@@ -1224,3 +1224,72 @@ func TestThirdPartyModeCheck_RestoreFailures_AreRateLimited(t *testing.T) {
 	assert.Contains(t, log, "failed restores in a row: 1;")
 	assert.Contains(t, log, "failed restores in a row: 25;")
 }
+
+// A series of failed control mode restores ends with a successful restore, or once the mode reads as expected again:
+// the next failure starts a new series and is logged again.
+func TestThirdPartyModeCheck_RestoreFailures_SeriesEnds(t *testing.T) {
+	tests := []struct {
+		name    string
+		recover func(g *glitchTest)
+		logged  string
+	}{
+		{"restored before the confirmation", func(g *glitchTest) {
+			require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeAutomatic))
+		}, "restoring it works again, after 1 failed restores"},
+		{"reads as expected again", func(g *glitchTest) {
+			require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModePWM))
+		}, "it reads as expected again, after 1 failed restores"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN a fan that a third party switched to full speed, whose control mode can't be written
+			g := newGlitchTest(t)
+			g.fan.modeWriteErr = errors.New("busy")
+			require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeDisabled))
+			log := g.updateEvery(t, 500*time.Millisecond, 5)
+			require.Equal(t, 1, strings.Count(log, "could not restore"), log)
+
+			// WHEN the mode can be written again, and the series ends
+			g.fan.modeWriteErr = nil
+			tt.recover(g)
+			log = g.updateEvery(t, 500*time.Millisecond, 8)
+
+			// THEN the recovery is logged
+			assert.Contains(t, log, tt.logged)
+
+			// WHEN a third party switches the fan to full speed again, and the mode can't be written
+			g.fan.modeWriteErr = errors.New("busy")
+			require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeDisabled))
+			log = g.updateEvery(t, 500*time.Millisecond, 5)
+
+			// THEN the failure is logged as the first of a new series
+			assert.Contains(t, log, "could not restore (failed restores in a row: 1;")
+		})
+	}
+}
+
+// A third party that holds a value between fan2go's previous and new value is only taken for a settling readback
+// within readbackSettleWindow after the new value: after that, it is reported.
+func TestThirdPartyPwmCheck_InBetweenValue_IsReportedAfterTheSettleWindow(t *testing.T) {
+	// GIVEN a target change from 100 to 200, updates every 200ms
+	g := newGlitchTest(t)
+	*g.curveValue = 200
+	g.updateEvery(t, 200*time.Millisecond, 1)
+	require.Equal(t, 200, g.fan.PWM)
+
+	// WHEN a third party holds 150 (sets it before every update)
+	var log strings.Builder
+	n := int((readbackSettleWindow + 5*time.Second) / (200 * time.Millisecond))
+	for i := 0; i < n; i++ {
+		g.fan.setThirdPartyPwm(150)
+		log.WriteString(g.updateEvery(t, 200*time.Millisecond, 1))
+		if i == int(readbackSettleWindow/(200*time.Millisecond))-2 {
+			// THEN it is not reported while the readback may still settle
+			require.NotContains(t, log.String(), thirdPartyWarning)
+		}
+	}
+
+	// THEN it is reported once that time has passed
+	assert.Contains(t, log.String(), "expected reported pwm '200' but was '150'")
+	assert.Positive(t, g.controller.GetStatistics().UnexpectedPwmValueCount)
+}

@@ -2857,11 +2857,22 @@ func (f *DefaultFanController) checkFanMode(force bool) (written bool) {
 					f.fan.GetId(), cm, expected, count, failureLogInterval, restoreErr)
 			}
 		} else {
-			f.modeRestoreFailures.succeed()
+			f.endModeRestoreFailures("restoring it works again")
 			ui.Debug("Fan mode of fan %s was %v, silently restored to %v", f.fan.GetId(), cm, expected)
 		}
 	}
+	if matches {
+		f.endModeRestoreFailures("it reads as expected again")
+	}
 	return written
+}
+
+// endModeRestoreFailures ends a series of failed control mode restores (see checkFanMode) and logs the recovery,
+// if there was one.
+func (f *DefaultFanController) endModeRestoreFailures(reason string) {
+	if failures := f.modeRestoreFailures.succeed(); failures > 0 {
+		ui.Info("Fan mode of fan %s: %s, after %d failed restores", f.fan.GetId(), reason, failures)
+	}
 }
 
 // modeRecheckDelay returns the time after which a second read of an unexpected control mode comes from a fresh
@@ -2883,6 +2894,7 @@ func (f *DefaultFanController) restoreModeBeforeConfirmation(cm fans.ControlMode
 		return false
 	}
 	f.pendingModeMismatch.noteWrite(true)
+	f.endModeRestoreFailures("restoring it works again")
 	return true
 }
 
