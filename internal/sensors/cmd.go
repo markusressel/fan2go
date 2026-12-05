@@ -3,9 +3,7 @@ package sensors
 import (
 	"fmt"
 	"github.com/markusressel/fan2go/internal/configuration"
-	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/markusressel/fan2go/internal/util"
-	"strconv"
 	"sync"
 )
 
@@ -39,10 +37,10 @@ func (sensor *CmdSensor) GetValue() (float64, error) {
 		return 0, fmt.Errorf("sensor %s: %s", sensor.GetId(), err.Error())
 	}
 
-	temp, err := strconv.ParseFloat(result, 64)
+	// rejects "NaN" and "Inf" too: a non-finite value is a failed reading, not a temperature
+	temp, err := util.ParseFiniteFloat(result)
 	if err != nil {
-		ui.Warning("sensor %s: Unable to read int from command output: %s", sensor.GetId(), exec)
-		return 0, err
+		return 0, fmt.Errorf("sensor %s: unable to read a number from the output of %s: %w", sensor.GetId(), exec, err)
 	}
 
 	return temp, nil

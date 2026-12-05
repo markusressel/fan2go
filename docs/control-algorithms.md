@@ -285,6 +285,24 @@ long (for example a slow `cmd` fan) is smoothed exactly as configured.
 **Trade-offs**: after a pause without a preset or reset (for example a write that blocked for a long time), the
 output can move by the whole pause's worth at once.
 
+### Non-finite values fail high
+
+**Decision**: a target that is NaN or infinite makes `Cycle` return 255 (full speed), for `direct` and `pid`. The
+loop continues from 255 afterwards, like after `Preset(255)`, so it comes down with the configured smoothing once the
+target is valid again. `Preset` with a non-finite value counts as 255. If the state of a loop becomes non-finite
+anyway (e.g. NaN gains, which the validation rejects), `Cycle` returns 255 and starts over from there. `direct`
+checks its state before the deadband, which would treat a NaN step as within the band. The fan
+controller never passes such a target (it treats it as a curve failure, see [fan-controller.md](fan-controller.md)),
+so this is a safety net.
+
+**Why**: before, `util.Coerce` passed NaN through. With the default `direct` options (`timeConstant` 2 s, `deadband`
+1 %), a NaN target made the filter state NaN, and the deadband treated every later step as within the band: the
+output froze at its last value forever, even after the curve returned 255. Without smoothing, NaN reached the PWM
+conversion.
+
+**Trade-offs**: after a non-finite target, the fan runs at full speed for at least one cycle, and comes down with the
+time constant or ramps (immediately without smoothing).
+
 ### `maxPwmChangePerCycle` counts cycles (deprecated)
 
 **Decision**: `maxPwmChangePerCycle` limits the change per call of `Cycle`, in curve value units. It still works as

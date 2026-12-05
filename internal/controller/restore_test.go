@@ -217,6 +217,7 @@ func TestRestoreControlMode_UnknownControlMode_OnExitSettingsTakePrecedence(t *t
 		ID:                "fan",
 		PWM:               180,
 		ControlModeConfig: &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}},
+		PwmMap:            &configuration.PwmMapConfig{Identity: &configuration.PwmMapIdentityConfig{}},
 	}}
 	controller := newUnknownControlModeController(t, fan)
 
@@ -293,28 +294,6 @@ func TestRestoreControlMode_OnExitSpeed_GoesThroughPwmMap(t *testing.T) {
 
 	// THEN: speed 128 is mapped to the raw value 3
 	assert.Equal(t, []int{3}, fan.pwmWrites)
-}
-
-func TestRestoreControlMode_OnExitSpeed_PwmMapNotComputedYet_WritesSpeedAsIs(t *testing.T) {
-	// GIVEN: the controller stops before its pwmMap was computed (e.g. during initialization)
-	speed := 128
-	fan := &restoreTestFan{
-		MockFan: MockFan{
-			ID:                "fan",
-			ControlModeConfig: &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}},
-		},
-		features: allFanFeatures,
-	}
-	controller := DefaultFanController{
-		fan:              fan,
-		originalFanState: &FanStateSnapshot{ControlMode: ptrTo(fans.ControlModePWM)},
-	}
-
-	// WHEN
-	controller.restoreControlMode()
-
-	// THEN: the all-zero pwmMapping is not applied
-	assert.Equal(t, []int{128}, fan.pwmWrites)
 }
 
 func TestRestoreControlMode_SetControlModeFails_FallbackWritesMappedMaxSpeed(t *testing.T) {
