@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -125,59 +126,48 @@ func (fan *hintTestFan) KnownQuirks() *quirks.Entry {
 	return testQuirk
 }
 
-func TestRunInitializationIfNeeded_KnownQuirksChanged_AnalyzesAgain(t *testing.T) {
+func TestRunInitializationIfNeeded_KnownQuirksChanged_KeepsData(t *testing.T) {
 	tests := []struct {
-		name          string
-		entry         *quirks.Entry
-		savedInfo     *persistence.FanAnalysisInfo
-		expectAnalyze bool
+		name      string
+		entry     *quirks.Entry
+		savedInfo *persistence.FanAnalysisInfo
 	}{
-		{"data from before the entry existed (no analysis info) is kept", testQuirk, nil, false},
-		{"older version of the entry", testQuirk, &persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 1}, true},
-		{"other entry", testQuirk, &persistence.FanAnalysisInfo{Quirk: "other", QuirkVersion: 2}, true},
-		{"entry removed or disabled", nil, &persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, true},
-		{"entry without readback formula, data from before", &quirks.Entry{ID: "hintonly", Version: 1, Hint: "x"}, nil, false},
-		{"same entry and version", testQuirk, &persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, false},
-		{"no entry, data from before", nil, nil, false},
+		{"data from before the entry existed (no analysis info)", testQuirk, nil},
+		{"older version of the entry", testQuirk, &persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 1}},
+		{"other entry", testQuirk, &persistence.FanAnalysisInfo{Quirk: "other", QuirkVersion: 2}},
+		{"entry added", testQuirk, &persistence.FanAnalysisInfo{}},
+		{"entry removed or disabled, saved set->get map", nil, &persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}},
+		{"entry without readback formula, data from before", &quirks.Entry{ID: "hintonly", Version: 1, Hint: "x"}, nil},
+		{"same entry and version", testQuirk, &persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}},
+		{"no entry, data from before", nil, nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			defer setUpInitTestConfig(true)()
+		for _, neverStop := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, neverStop: %v", tt.name, neverStop), func(t *testing.T) {
+				defer setUpInitTestConfig(true)()
 
-			// GIVEN: saved analysis data
-			log := &writeLog{}
-			fan := newQuirkInitTestFan(log, tt.entry)
-			p := newFakePersistence()
-			p.rpmData["fan"] = map[int]float64{0: 0, 255: 1000}
-			p.setPwmToGetPwmMaps["fan"] = map[int]int{0: 0, 255: 255}
-			p.pwmMaps["fan"] = make([]int, 256)
-			if tt.savedInfo != nil {
-				p.analysisInfos["fan"] = *tt.savedInfo
-			}
-			controller := newInitTestController(p, fan)
-
-			// WHEN
-			_, err := controller.runInitializationIfNeeded(context.Background())
-
-			// THEN
-			require.NoError(t, err)
-			savedCurve := map[int]float64{0: 0, 255: 1000}
-			if tt.expectAnalyze {
-				// the fan has no RPM sensor, so the new analysis saves no curve
-				assert.NotEqual(t, savedCurve, p.rpmData["fan"], "expected the fan to be analyzed again")
-				id, version := tt.entry.Fingerprint()
-				assert.Equal(t, id, p.analysisInfos["fan"].Quirk)
-				assert.Equal(t, version, p.analysisInfos["fan"].QuirkVersion)
-				// the old maps were deleted: the set->get map is the formula (not saved) or measured again,
-				// and the pwm map is computed again (from the 256 keys of the set->get map)
-				if tt.entry == nil {
-					assert.Len(t, p.setPwmToGetPwmMaps["fan"], 256)
-				} else {
-					assert.NotContains(t, p.setPwmToGetPwmMaps, "fan")
+				// GIVEN: saved analysis data
+				log := &writeLog{}
+				fan := newQuirkInitTestFan(log, tt.entry)
+				fan.shouldNeverStop = neverStop
+				p := newFakePersistence()
+				savedCurve := map[int]float64{0: 0, 255: 1000}
+				p.rpmData["fan"] = savedCurve
+				p.setPwmToGetPwmMaps["fan"] = map[int]int{0: 0, 255: 255}
+				p.pwmMaps["fan"] = make([]int, 256)
+				if tt.savedInfo != nil {
+					p.analysisInfos["fan"] = *tt.savedInfo
 				}
-				assert.Equal(t, 255, p.pwmMaps["fan"][255])
-			} else {
-				assert.Equal(t, savedCurve, p.rpmData["fan"], "expected the saved data to be used")
+				controller := newInitTestController(p, fan)
+
+				// WHEN
+				curveData, err := controller.runInitializationIfNeeded(context.Background())
+
+				// THEN: the fan isn't analyzed (the analysis stops it), the saved data is used and kept as it is
+				require.NoError(t, err)
+				assert.Empty(t, log.get())
+				assert.Equal(t, savedCurve, curveData)
+				assert.Equal(t, savedCurve, p.rpmData["fan"])
 				assert.Equal(t, map[int]int{0: 0, 255: 255}, p.setPwmToGetPwmMaps["fan"])
 				assert.Equal(t, make([]int, 256), p.pwmMaps["fan"])
 				if tt.savedInfo == nil {
@@ -185,91 +175,137 @@ func TestRunInitializationIfNeeded_KnownQuirksChanged_AnalyzesAgain(t *testing.T
 				} else {
 					assert.Equal(t, *tt.savedInfo, p.analysisInfos["fan"])
 				}
-				assert.Empty(t, log.get())
-			}
-		})
+				// the set->get map is saved: no sweep
+				assert.False(t, controller.initializeSequentially)
+			})
+		}
 	}
 }
 
-func TestRunInitializationIfNeeded_KnownQuirksChanged_NeverStop_KeepsData(t *testing.T) {
-	tests := []struct {
-		name      string
-		entry     *quirks.Entry
-		savedInfo persistence.FanAnalysisInfo
-	}{
-		{"older version of the entry", testQuirk, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 1}},
-		{"entry added", testQuirk, persistence.FanAnalysisInfo{}},
+// newEntryRemovedController returns a controller of a fan whose analysis data was measured with the readback formula
+// of an entry that doesn't apply anymore, so no set->get map is saved: computeFanSpecificMappings has to sweep.
+func newEntryRemovedController(id string, log *writeLog, p *fakePersistence, neverStop bool) *DefaultFanController {
+	fan := &quirkInitTestFan{initTestFan: newInitTestFan(id, log)}
+	fan.shouldNeverStop = neverStop
+	p.rpmData[id] = map[int]float64{0: 0, 255: 1000}
+	identity := make([]int, 256)
+	for i := range identity {
+		identity[i] = i
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			defer setUpInitTestConfig(true)()
+	p.pwmMaps[id] = identity
+	p.analysisInfos[id] = persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}
+	return newInitTestController(p, fan)
+}
 
-			// GIVEN: a fan with neverStop (e.g. a pump), whose data was measured with another readback formula
-			log := &writeLog{}
-			fan := newQuirkInitTestFan(log, tt.entry)
-			fan.shouldNeverStop = true
-			p := newFakePersistence()
-			savedCurve := map[int]float64{0: 0, 255: 1000}
-			p.rpmData["fan"] = savedCurve
-			p.setPwmToGetPwmMaps["fan"] = map[int]int{0: 0, 255: 255}
-			p.pwmMaps["fan"] = make([]int, 256)
-			p.analysisInfos["fan"] = tt.savedInfo
-			controller := newInitTestController(p, fan)
+// initializeAsync runs runInitializationIfNeeded and computeFanSpecificMappings, like Run, in a goroutine.
+func initializeAsync(ctx context.Context, controller *DefaultFanController) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := controller.runInitializationIfNeeded(ctx)
+		if err == nil {
+			err = controller.computeFanSpecificMappings(ctx)
+		}
+		done <- err
+	}()
+	return done
+}
 
-			// WHEN
-			curveData, err := controller.runInitializationIfNeeded(context.Background())
-
-			// THEN: the fan isn't analyzed (the analysis stops it), the saved data is used and kept
-			require.NoError(t, err)
-			assert.Empty(t, log.get())
-			assert.Equal(t, savedCurve, curveData)
-			assert.Equal(t, savedCurve, p.rpmData["fan"])
-			assert.Equal(t, map[int]int{0: 0, 255: 255}, p.setPwmToGetPwmMaps["fan"])
-			assert.Equal(t, make([]int, 256), p.pwmMaps["fan"])
-			assert.Equal(t, tt.savedInfo, p.analysisInfos["fan"])
-		})
+func awaitWaiting(t *testing.T, waiting <-chan string, fanId string) {
+	t.Helper()
+	select {
+	case id := <-waiting:
+		assert.Equal(t, fanId, id)
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for fan %s to wait for the initialization lock", fanId)
 	}
 }
 
-func TestRunInitializationIfNeeded_KnownQuirksChanged_AnalyzesOneFanAtATime(t *testing.T) {
+func TestRun_KnownQuirksEntryRemoved_NeverStop_DoesNotSweep(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+
+	// GIVEN: a fan with neverStop (e.g. a pump) whose entry doesn't apply anymore, and no saved set->get map
+	log := &writeLog{}
+	p := newFakePersistence()
+	controller := newEntryRemovedController("fan", log, p, true)
+	controller.startupSensorWarmup = 0
+
+	// WHEN
+	err := awaitError(t, func() <-chan error {
+		done := make(chan error, 1)
+		go func() { done <- controller.Run(context.Background()) }()
+		return done
+	}())
+
+	// THEN: the controller stops before it writes anything, and the saved data is kept
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "fan2go fan --id fan init")
+	assert.Contains(t, err.Error(), "setPwmToGetPwmMap: identity")
+	assert.Empty(t, log.get())
+	assert.Equal(t, map[int]float64{0: 0, 255: 1000}, p.rpmData["fan"])
+	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+}
+
+func TestRunInitializationIfNeeded_KnownQuirksEntryRemoved_SweepsOneFanAtATime(t *testing.T) {
 	// runFanInitializationInParallel: true (the default)
 	defer setUpInitTestConfig(true)()
 	waiting := waitHook(t)
 
-	// GIVEN: data measured with an older version of the entry, while another fan is being initialized
+	// GIVEN: two fans whose entry doesn't apply anymore, without a saved set->get map
 	log := &writeLog{}
-	fan := newQuirkInitTestFan(log, testQuirk)
 	p := newFakePersistence()
-	p.rpmData["fan"] = map[int]float64{0: 0, 255: 1000}
-	p.analysisInfos["fan"] = persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 1}
-	controller := newInitTestController(p, fan)
-	release := holdInitializationLock(t)
+	controllerA := newEntryRemovedController("a", log, p, false)
+	controllerB := newEntryRemovedController("b", log, p, false)
+	fanA := controllerA.fan.(*quirkInitTestFan)
+	releaseA := fanA.blockInFirstSetPwm(t)
 
-	// WHEN
-	done := make(chan error, 1)
-	go func() {
-		_, err := controller.runInitializationIfNeeded(context.Background())
-		done <- err
-	}()
+	// WHEN: fan a sweeps (and blocks in its first PWM write), then fan b starts
+	doneA := initializeAsync(context.Background(), controllerA)
+	await(t, fanA.blockedInSetPwm, "fan a to start its sweep")
+	doneB := initializeAsync(context.Background(), controllerB)
 
-	// THEN: the analysis waits for the other fan, and doesn't touch the fan meanwhile
-	select {
-	case id := <-waiting:
-		assert.Equal(t, "fan", id)
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for the analysis to wait for the initialization lock")
+	// THEN: fan b waits for fan a, without touching its fan
+	awaitWaiting(t, waiting, "b")
+	for _, write := range log.get() {
+		assert.NotContains(t, write, "b:", "fan b was written to while fan a was swept")
 	}
+
+	releaseA()
+	require.NoError(t, awaitError(t, doneA))
+	require.NoError(t, awaitError(t, doneB))
+	// the sweeps didn't overlap: all writes of fan a come before the first write of fan b
+	writes := log.get()
+	firstB := indexOfFirst(writes, "b:")
+	require.GreaterOrEqual(t, firstB, 0)
+	for _, write := range writes[firstB:] {
+		assert.NotContains(t, write, "a:")
+	}
+	// the saved RPM curve and pwm map are kept, the measured set->get map is saved
+	assert.Equal(t, map[int]float64{0: 0, 255: 1000}, p.rpmData["a"])
+	assert.Equal(t, 128, p.pwmMaps["a"][128])
+	assert.Len(t, p.setPwmToGetPwmMaps["a"], 256)
+	assert.Len(t, p.setPwmToGetPwmMaps["b"], 256)
+}
+
+func TestRunInitializationIfNeeded_KnownQuirksEntryRemoved_CancelWhileWaiting(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+	waiting := waitHook(t)
+
+	// GIVEN: a fan whose entry doesn't apply anymore, while another fan is being initialized
+	log := &writeLog{}
+	p := newFakePersistence()
+	controller := newEntryRemovedController("fan", log, p, false)
+	holdInitializationLock(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// WHEN: it is cancelled while it waits for the lock
+	done := initializeAsync(ctx, controller)
+	awaitWaiting(t, waiting, "fan")
+	cancel()
+
+	// THEN
+	assert.ErrorIs(t, awaitError(t, done), context.Canceled)
 	assert.Empty(t, log.get())
-
-	release()
-	select {
-	case err := <-done:
-		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for the analysis")
-	}
-	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
-	assert.False(t, controller.initializeSequentially)
 }
 
 func TestRunInitializationIfNeeded_FirstAnalysis_StillRunsInParallel(t *testing.T) {
@@ -284,12 +320,46 @@ func TestRunInitializationIfNeeded_FirstAnalysis_StillRunsInParallel(t *testing.
 	holdInitializationLock(t)
 
 	// WHEN
-	_, err := controller.runInitializationIfNeeded(context.Background())
+	done := initializeAsync(context.Background(), controller)
 
 	// THEN: runFanInitializationInParallel applies, the analysis didn't wait
-	require.NoError(t, err)
+	require.NoError(t, awaitError(t, done))
 	assert.Empty(t, waiting)
 	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+}
+
+// rpmSensorQuirkTestFan is a quirkInitTestFan with an RPM sensor.
+type rpmSensorQuirkTestFan struct {
+	*quirkInitTestFan
+}
+
+func (fan *rpmSensorQuirkTestFan) Supports(fans.FeatureFlag) bool {
+	return true
+}
+
+func TestCheckKnownQuirksOfSavedAnalysisData_EmptyCurveWithRpmSensor_DeletesStaleData(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+
+	// GIVEN: data without analysis info and without a curve (saved while the RPM sensor was missing), but the fan
+	// has an RPM sensor now, so it is analyzed anyway
+	log := &writeLog{}
+	fan := &rpmSensorQuirkTestFan{newQuirkInitTestFan(log, testQuirk)}
+	p := newFakePersistence()
+	p.rpmData["fan"] = map[int]float64{}
+	p.setPwmToGetPwmMaps["fan"] = map[int]int{0: 0, 255: 255}
+	p.pwmMaps["fan"] = make([]int, 256)
+	controller := newInitTestController(p, fan)
+
+	// WHEN
+	err := controller.checkKnownQuirksOfSavedAnalysisData()
+
+	// THEN: the stale maps are deleted, so the analysis doesn't use the old pwm map
+	require.NoError(t, err)
+	assert.Empty(t, log.get())
+	assert.NotContains(t, p.rpmData, "fan")
+	assert.NotContains(t, p.setPwmToGetPwmMaps, "fan")
+	assert.NotContains(t, p.pwmMaps, "fan")
+	assert.False(t, controller.initializeSequentially)
 }
 
 func TestRunInitializationIfNeeded_KnownQuirksChanged_RpmDataPersistenceError_DoesNotInitialize(t *testing.T) {

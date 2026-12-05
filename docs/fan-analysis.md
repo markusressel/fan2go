@@ -21,8 +21,7 @@ Run
  │    LoadFanRpmData ── ok ─────────────────────────────────────────────┐
  │        ├─ missing / corrupt / no curve although the fan has an RPM    │
  │        │  sensor (hwmon, nvidia) ─► RunInitialization                 │
- │        │      lock (if runFanInitializationInParallel: false, or      │
- │        │            after a known hardware quirks change)             │
+ │        │      lock (if runFanInitializationInParallel: false)         │
  │        │      computeFanSpecificMappings                              │
  │        │         setPwmToGetPwmMap: config | formula | db |              │
  │        │                            probe readback delay + sweep 0..255│
@@ -148,8 +147,8 @@ mappings and boundaries come from the config, but the RPM curve is still measure
 
 **Trade-offs**: The data is keyed by the fan `id` only. It goes stale if the hardware behind an `id` changes (other
 hwmon index, new fan) or if the `pwmMap` config changes. The user has to run `fan2go fan --id <id> init` (or `reset`)
-then. Only a change of the [known hardware quirks](hardware-quirks.md#persistence) entry of a hwmon fan deletes the
-data automatically, and only if the data has a record of the previous entry and the fan doesn't have `neverStop`.
+then. A change of the [known hardware quirks](hardware-quirks.md#persistence) entry of a hwmon fan doesn't delete
+usable data either: fan2go keeps it and logs a warning that recommends `fan init`.
 
 ### Re-analyze only on missing or corrupt data
 
@@ -212,7 +211,7 @@ value but has fewer real speeds (the readback doesn't show the levels) still get
 The grouped `pwmMap` (since 1.0.0) changes which raw value a target value writes on quantized drivers: a target
 range selects a level, instead of the raw value with the same number. Configured `minPwm`/`startPwm`/`maxPwm` are
 target values, so on such a fan they select another raw value than before. Saved `pwmMap`s are kept: only a new
-analysis (`fan init`, `fan reset`, or a changed known hardware quirks entry) computes the grouped map.
+analysis (`fan init`, or `fan reset` and a start) computes the grouped map.
 
 ### `maxPwm` is the lowest PWM with 98% of the peak RPM
 
@@ -425,9 +424,10 @@ search moves upwards, so the result can be too high.
 fan: the whole `RunInitialization` and the `setPwmToGetPwmMap` sweep. The lock is a channel
 (`initializationSequenceLock`), so a waiting controller can be cancelled. Nested calls don't wait again. Fans whose
 data is saved don't take the lock, unless their `setPwmToGetPwmMap` is missing and the sweep runs
-again. The default is `true` (parallel). An analysis that the daemon starts because the
-[known hardware quirks](hardware-quirks.md#persistence) entry of a fan changed always takes the lock
-(`initializeSequentially`), so after an entry's version bump the fans of a device are analyzed one at a time.
+again. The default is `true` (parallel). A sweep that is needed because the
+[known hardware quirks](hardware-quirks.md#persistence) entry of a fan doesn't apply anymore always takes the lock
+(`initializeSequentially`), so only one such fan at a time is swept. A first analysis of another fan doesn't take
+the lock in parallel mode, so it can run at the same time.
 
 **Why**: Analyzing all fans at once stops all of them at the same time and heats up the system. Serializing keeps the
 other fans under their previous control while one fan is measured. Before #549 the option had no effect: the lock was
@@ -576,8 +576,8 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
   fallback kick value and the default kick timing until the next `fan init`. Data analyzed by an older version has
   no breakaway value or timing either.
 - A fan that spins at PWM 0 gets RPM 0 stored for PWM 0 anyway, and its `startPwm` becomes the next measured value.
-- Saved data is keyed by fan `id` and not invalidated when the hardware or the `pwmMap` config changes (only a
-  changed known hardware quirks entry invalidates it, see [Persistence](hardware-quirks.md#persistence)).
+- Saved data is keyed by fan `id` and not invalidated when the hardware, the `pwmMap` config or the known hardware
+  quirks entry changes (for the entry, fan2go warns, see [Persistence](hardware-quirks.md#persistence)).
 - A fan whose output is quantized but whose readback isn't gets an identity `pwmMap`, and its derived `maxPwm` can be
   inside its second highest level. Set `maxPwm` (and a `pwmMap`) for such a fan.
 - Saved `pwmMap`s from before 1.0.0 are kept; quantized drivers get the grouped map only after a new analysis.
