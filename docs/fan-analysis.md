@@ -610,8 +610,8 @@ They are saved as `breakawayPwm` (target value, before the `pwmMap`), `tachInter
 `coastDownMillis` in the `fanAnalysisInfo` record, and loaded by the daemon (`loadKickStartInfo`; the tach interval
 and spin-up delay are capped at 10 s, the coast-down time at 30 s, a capped value is logged at INFO). A fan that
 didn't stop or didn't start at all gets no breakaway value. A record without the values (data from an older version,
-or analyzed with `kickStart.mode` `fixed` or `off`) is valid: the kick start uses its fallback value and default
-timing then (tach interval 1 s, spin-up delay 2 s, coast-down 5 s, see
+or analyzed with `kickStart.mode` `fixed` or `off`) is valid: the kick start uses its fallback value (only after the
+target didn't start the fan) and default timing then (tach interval 1 s, spin-up delay 2 s, coast-down 5 s, see
 [fan-controller.md](fan-controller.md#kick-start-from-standstill)). The fields can be added by a later separate
 measurement of `minPwm`/`startPwm` without a format change.
 
@@ -856,7 +856,7 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
 - `minPwm` and `startPwm` are not measured separately. The binary search mixes start-from-standstill and
   keep-spinning behaviour. The breakaway PWM value is measured separately, but only used for the kick start.
 - The breakaway measurement is skipped with `kickStart.mode` `fixed` or `off`; switching to `auto` later uses the
-  fallback kick value and the default kick timing until the next `fan init`. Data analyzed by an older version has
+  fallback kick value (after trying the target) and the default kick timing until the next `fan init`. Data analyzed by an older version has
   no breakaway value or timing either.
 - An analysis of a hwmon or nvidia fan with `neverStop` and an RPM sensor stops the fan (first start, or after the
   saved RPM curve is lost or corrupt). A `neverStop` fan without an RPM sensor, or a file or cmd fan with `neverStop`,

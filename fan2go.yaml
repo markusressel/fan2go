@@ -104,7 +104,10 @@ fans:
     minPwm: 30
     # (Optional) Override for the lowest PWM value at which the
     # fan will still be able to start rotating.
-    # Note: Settings this to a value that is too small
+    # With kickStart.mode: auto (default), a stopped fan is kicked at this value if it is
+    # above minPwm. At or below minPwm (like here), it can't be a kick, and the kick uses
+    # the value measured by the fan analysis instead.
+    # Note: Setting this to a value that is too small
     #       may damage your fans. Use at your own risk!
     startPwm: 30
     # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
@@ -128,7 +131,9 @@ fans:
     # Modes: auto (default) | fixed (requires pwm) | off (e.g. for pumps)
     # kickStart:
     #   mode: auto
+    #   # (Optional) PWM value of the kick (with auto: the first one). Default: measured by the analysis
     #   pwm: 120
+    #   # (Optional) How long a kick is held if fan2go can't read the fan's RPM. Default: 3s
     #   duration: 3s
     # (Optional) Configure how fan2go maps the internal [0..255] PWM range to
     # hardware-specific PWM values. If omitted, fan2go auto-detects this during

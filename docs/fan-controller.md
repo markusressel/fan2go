@@ -785,9 +785,20 @@ the fan was last seen spinning (RPM average at least 50 RPM), counts one stall i
 (`neverStopStallCounted`, `countNeverStopStall`), whether it raises the offset or stops the controller at the
 fail-safe speed: further raises during the same stall don't count again. So `StallCount` counts the stalls of every
 fan with an RPM sensor, with and without `neverStop`. Unlike `checkStall`, this path counts regardless of
-`tachIsCredible`, `rpmReadFailing` and `sanityCheck.fanStalled.enabled`: it counts exactly when it raises the offset
-or stops the controller. Without an RPM sensor, `neverStop` only sets the PWM floor, and fan2go logs a warning at
-startup. A fan that stands still when the controller starts is kicked
+`rpmReadFailing` and `sanityCheck.fanStalled.enabled`: it counts exactly when it raises the offset or stops the
+controller. Without an RPM sensor, `neverStop` only sets the PWM floor, and fan2go logs a warning at
+startup.
+
+Like `checkStall` and the kick start, the raise requires a credible tach (`tachIsCredible`). A fan that reads 0 RPM
+at its floor while its tach hasn't been seen working (no spinning point in the measured RPM curve of a hwmon or
+nvidia fan, no spinning reading in this run; file and cmd fans until they read a spinning value) may be stopped, or
+may have no tach signal. fan2go can't tell which, so it probes once per run (`startNeverStopTachProbe`,
+`continueNeverStopTachProbe`): it sets `fans.FailSafeMaxPwm` for `kickTimeout`, or until the RPM monitor reads the fan
+spinning. If it does, the tach is credible from then on, the fan gets its floor and its reaction period, and the
+detection above applies. If it doesn't, fan2go warns once and doesn't raise the offset or count a stall for this fan
+(`neverStopNoTach`, kept across an error restart of the controller like `kick.disabled`, reset by a reload) until
+the RPM monitor reads the fan spinning. With `kickStart.mode: off`, there is no probe (no burst of a higher PWM
+value), only the warning. A fan that stands still when the controller starts is kicked
 first (see [Kick start from standstill](#kick-start-from-standstill)); the detection is paused during the kick and
 gives the fan its reaction period after it, so the offset is only raised if the kicks didn't start the fan.
 
@@ -798,8 +809,11 @@ starts from standstill (zero-RPM mode) from being bumped at every start or reloa
 
 **Who benefits**: Users who rely on `neverStop` to keep a CPU fan or pump spinning.
 
-**Trade-offs**: A fan whose tach signal reports 0 RPM although it spins ends up at `maxPwm` and then uncontrolled;
-fan2go logs a hint to check the tach or disable `neverStop`. Detection is slow on purpose: from 1000 RPM with the
+**Trade-offs**: A fan whose tach signal worked and then reports 0 RPM although the fan spins ends up at `maxPwm` and
+then uncontrolled; fan2go logs a hint to check the tach or disable `neverStop`. A fan with a tach that was never seen
+working gets a few seconds at `maxPwm` once per run (the probe) instead of a ramp to full speed and a hand-back (about
+10 minutes with a WARNING per step, then an uncontrolled fan). If the probe reads 0 RPM, fan2go can't keep that fan
+from stopping, like a fan without an RPM sensor. Detection is slow on purpose: from 1000 RPM with the
 defaults it takes 29 s until the average is below 50 RPM, plus 3 s per step. The check only runs while the target
 is constant, so a target that alternates between two values (e.g. PID jitter) mostly skips it (#547). The default
 control algorithm (low-pass plus deadband) keeps the target constant while the curve value jitters by less than
@@ -878,15 +892,18 @@ When the supervision starts (all must hold):
 How a start is supervised:
 
 - **Kick right away** if a direct RPM reading and the last 2 samples of the RPM monitor all show standstill (below
-  50 RPM, `fans.IsRpmLikelySpinning`) and the kick value is above the target. At the first update of a run, the
+  50 RPM, `fans.IsRpmLikelySpinning`), and the kick value is above the target and configured or measured (not the
+  fallback, `kick.levelGuessed`: then the target is always watched first, see below). At the first update of a run, the
   monitor usually has only one sample: the start is watched instead, and a fan that stands still when fan2go starts
   is kicked about 3–6 s later.
 - **Otherwise the target is set and watched** (`kickPhaseWatching`): a single reading can be stale (a driver that
   caches the tach value), show a coasting fan, or be garbage (e.g. another program reading the same chip at the same
   time: one reading of all channels was wrong, 57 RPM for a fan at 800 RPM). If 2 samples in a row, taken after the
   fan could react (`responseDelay` after the write), show standstill, the fan is kicked. This also covers a kick
-  value that isn't above the target (e.g. a configured `startPwm` that is also `minPwm`): the target is tried first,
-  and if it doesn't start the fan, `mode: auto` kicks one step above it.
+  value that isn't above the target (e.g. `kickStart.pwm` at `minPwm`): the target is tried first, and if it doesn't
+  start the fan, `mode: auto` kicks one step above it. It also covers a fan without a measured breakaway and without
+  an explicit kick value: the fallback kick value is a guess, so it is only used once the target didn't start the
+  fan.
 - **During a kick** (`kickPhaseKicking`), the kick value is held until 2 samples in a row, taken after the readback
   delay, show the fan spinning. A single spinning reading doesn't end it. Then the target is written through the
   normal path (the control algorithm kept running during the kick), and the start is watched again. There is no ramp
@@ -929,7 +946,8 @@ Timing (derived from what the analysis measured, see
 - `tachInterval` = the measured tach update interval (default 1 s), at least `rpmPollingRate`;
 - `responseDelay` = readback delay + spin-up delay (measured, default 2 s) + `tachInterval`;
 - watch window = `responseDelay + 2 × tachInterval` (5 s with the defaults);
-- `kickTimeout` = max(watch window, 4 s, `kickStart.duration`);
+- `kickTimeout` = max(watch window, 4 s). `kickStart.duration` doesn't change it: with a working RPM sensor a kick is
+  held until the fan spins, and the timeout only decides when to try a higher value;
 - `coastDown` = the longest coast-down time measured by the analysis (default 5 s, at most 30 s): the allowance
   before spinning samples confirm a start.
 
@@ -938,10 +956,13 @@ Measured values above their limits (10 s; coast-down 30 s) are capped, and logge
 The kick value (before the `pwmMap`):
 
 - `mode: fixed` uses `kickStart.pwm`.
-- `mode: auto` uses, in this order, `kickStart.pwm`, a configured `startPwm` (its documented meaning is "the lowest
-  PWM value at which the fan starts from standstill"), the breakaway PWM value measured by the analysis plus a margin
-  of 1/32 of the full range (8), or, without a measured value (data from an older version, `fan init` not
-  run yet), `startPwm + (max - startPwm) / 4`. The first kick value of a run is logged at INFO once the fan is kicked.
+- `mode: auto` uses, in this order, `kickStart.pwm`, a configured `startPwm` above `minPwm` (its documented meaning
+  is "the lowest PWM value at which the fan starts from standstill"; at or below `minPwm` it can't be a kick, since
+  every spinning target is at least `minPwm`, the same rule as for fans without a working RPM sensor), the breakaway
+  PWM value measured by the analysis plus a margin of 1/32 of the full range (8), or, without a measured value (data
+  from an older version, `fan init` not run yet), `startPwm + (max - startPwm) / 4`. That last value is a guess: it is
+  only used after the target didn't start the fan. The first kick value of a run is logged at INFO once the fan is
+  kicked.
 - Every kick is at most `fans.FailSafeMaxPwm` (the configured `maxPwm`, else full speed). The target is written
   instead of the kick value if it rises above it. On it87 chips that report `pwm_enable` 0 at PWM 255 (see
   [hardware-quirks.md](hardware-quirks.md)), a kick at full speed is not mistaken for a third party.
@@ -1012,6 +1033,14 @@ users whose fan stands still when fan2go takes over.
   [fan-analysis.md](fan-analysis.md#no-continuous-re-analysis-at-runtime)); a raised value is learned again quickly.
 - Kick fans without an RPM sensor by default (`mode: auto`): fan2go could see neither standstill nor whether the kick
   worked, so every start would be a blind burst at a guessed value. An explicit value is required for them.
+- Kick right away at the fallback value when the readings show standstill (the first version): fans analyzed by
+  0.16 have no measured breakaway, so every start of a quiet setup (a curve that stops the fan) got a burst at a
+  quarter of the range above `startPwm`, also for fans whose target starts them. Trying the target first costs a
+  fan that needs a kick 3–6 s per start, until `fan init`.
+- `kickStart.duration` as the failure timeout with a tach and the hold time without one (the first version): the
+  same line had different effects depending on whether the tach worked, which can change at runtime. A separate
+  timeout key was not added: the derived timeout covers the measured fan, and a timeout that is too short only
+  raises the kick value one step.
 
 **Trade-offs**: A kick ends after two RPM readings that show the fan spinning, so the fan is briefly faster than its
 target (1–3 s at the kick value). A kick that fails costs `kickTimeout` (4–5 s with the defaults) per step: from a
@@ -1020,7 +1049,9 @@ is watched first, so a fan that really stands still is kicked one response delay
 supervised for about `coastDown + responseDelay + 2 × tachInterval` (about 10 s with the defaults), at most
 `coastDown + 2 × watch window` (15 s with the defaults) if the readings don't confirm it; the stall checks wait
 until then. Without a
-measured value, the first kick is a guess: it may be louder than needed, or fail and be raised. The RPM is read
+measured value, the first kick is a guess: it may be louder than needed, or fail and be raised; and since the target
+is tried first, a fan that needs a kick starts one response delay later at every start (about 3–6 s), until
+`fan init` measured the breakaway. A fan whose target starts it gets no kick at all, as in 0.16. The RPM is read
 directly once per possible start (a command for cmd fans). With `mode: auto`, the analysis takes longer (see
 [fan-analysis.md](fan-analysis.md#measure-the-breakaway-pwm-value)).
 
@@ -1143,7 +1174,7 @@ fan2go's own state).
 | `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `minPwm`. |
 | `fans[].kickStart.mode` | `auto` | `auto`, `fixed` or `off`, see [Kick start from standstill](#kick-start-from-standstill). |
 | `fans[].kickStart.pwm` | none | Kick PWM value (before the `pwmMap`), 1..255, at most a configured `maxPwm`. Required for `mode: fixed`; with `mode: auto` the first kick value (raised if it fails), and it lets `auto` kick a fan without a working RPM sensor. |
-| `fans[].kickStart.duration` | `0` (derived) | 0..60 s, a unit is required (`3s`). With a working RPM sensor: the time after which a kick counts as failed, at least the derived `kickTimeout`. Without one: the time a kick is held (default 3 s, at least 1 s). |
+| `fans[].kickStart.duration` | `0` (3 s) | 0..60 s, a unit is required (`3s`). The time a kick is held when fan2go can't read the RPM of the fan (default 3 s, at least 1 s). No effect with a working RPM sensor: the kick is held until the fan spins, `kickTimeout` is derived. |
 | `fans[].cmd.setPwm/getPwm/getRpm.timeout` | `2s` | Command timeout of `cmd` fans. |
 
 Not configurable (constants in `internal/controller/controller.go` and `kick_start.go`): startup warm-up 2 s, update
@@ -1165,7 +1196,11 @@ at the target.
   party) is not kicked: only a start from a stopping target or the first update of a run is. A fan without a
   working RPM sensor is only kicked with an explicit value, blindly at every such start (including every start or
   reload of fan2go). A broken tach that reads 0 RPM makes `mode: auto` kick once up to full speed per run, then it
-  stops kicking.
+  stops kicking. A fan without a measured breakaway and without an explicit kick value starts 3–6 s later when it
+  needs a kick (the target is tried first).
+- `neverStop` with a tach that was never seen working: one probe at `maxPwm` per run (none with `kickStart.mode:
+  off`). If the tach still reads 0, the floor is never raised: fan2go can't keep the fan from stopping, like a fan
+  without an RPM sensor, and warns once.
 - The `neverStop` stall detection only runs while the target doesn't change between two updates. A fan whose
   target keeps changing (e.g. PID jitter, a ramp) can stand still without a `minPwm` raise, and without being counted
   in `StallCount`.
