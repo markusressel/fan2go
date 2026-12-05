@@ -2,11 +2,13 @@ package fan
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/persistence"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -160,4 +162,36 @@ curves:
 	// THEN
 	assert.ErrorContains(t, err, "couldn't find the hwmon fan")
 	assert.False(t, hasOriginalState(t, p, "missing_fan"))
+}
+
+// The database fails the permission check (others can write its directory): reset doesn't use the saved configs of
+// cmd and file fans in it (the command doesn't run, the file isn't written), but deletes the states, as asked.
+func TestFanReset_UntrustedDatabase_DoesNotUseSavedCmdOrFileConfigButDeletesTheState(t *testing.T) {
+	if ok, err := util.CheckFilePermissionsForExecution("/bin/sh"); !ok {
+		t.Skipf("/bin/sh can't be used for the test: %v", err)
+	}
+	// GIVEN: saved states of a cmd fan and a file fan that are not configured anymore
+	dbDir := t.TempDir()
+	useFileFanConfig(t, dbDir)
+	marker := filepath.Join(t.TempDir(), "ran")
+	cmdCfg := configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{
+		SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", `touch "$1"`, "sh", marker}}}}
+	pwm := 120
+	p := saveOriginalStateOf(t, dbDir, cmdCfg, persistence.FanOriginalState{
+		Hardware: `cmd:/bin/sh -c touch "$1" sh ` + marker, Pwm: &pwm})
+	filePath := filepath.Join(t.TempDir(), "pwm")
+	require.NoError(t, os.WriteFile(filePath, []byte("30"), 0o600))
+	saveOriginalState(t, dbDir, "file", filePath, 120)
+	require.NoError(t, os.Chmod(dbDir, 0o777))
+
+	for _, id := range []string{"cmd", "file"} {
+		// WHEN
+		fanId = id
+		require.NoError(t, resetCmd.RunE(resetCmd, []string{}), id)
+
+		// THEN
+		assert.False(t, hasOriginalState(t, p, id), id)
+	}
+	assert.NoFileExists(t, marker)
+	assert.Equal(t, "30", readPwm(t, filePath))
 }

@@ -213,7 +213,8 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 // ResetSavedFanState hands back the fan of the original state saved under id, like the start does for a fan that no
 // controller uses (see handBackSavedFanState: with the saved fan config and its controlMode.onExit), and then deletes
 // the saved state, also if the hand back was incomplete or the fan can't be found or created: the user asked to clear
-// it (fan reset). The caller must hold the process lock of the database. Returns false if there is no saved state.
+// it (fan reset). The fan is created with createFanFromSavedConfig, so the saved config of a cmd or file fan from an
+// untrusted database is not used; its state is deleted all the same. The caller must hold the process lock of the database. Returns false if there is no saved state.
 func ResetSavedFanState(pers persistence.Persistence, id string) (found bool, err error) {
 	state, err := pers.LoadFanOriginalState(id)
 	switch {

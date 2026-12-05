@@ -140,7 +140,9 @@ controller runs, whether or not the fan is still configured:
   `file` fan is gone: `cmd` and `file` fans are always "found") is kept, and the warning repeats on every start.
   `fan2go fan --id <id> reset` (also for an id that is not configured anymore) hands the fan back once more like
   here (`internal.ResetSavedFanState`) and then deletes the state, also if that didn't work. The warnings point to
-  that command.
+  that command. It creates the fan with `createFanFromSavedConfig` too, so from an untrusted database it doesn't run
+  the command of a `cmd` fan or write the file of a `file` fan; it still deletes the state (the user asked to clear
+  it). The daemon itself never drops a state because the database is untrusted.
 - Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.
 
 In `cmd/root.go` (step 2), it takes the process lock itself, and does nothing if another process holds it or the
