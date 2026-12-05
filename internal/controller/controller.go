@@ -932,6 +932,9 @@ func (f *DefaultFanController) runInitializationIfNeeded(ctx context.Context) (m
 			return nil, err
 		}
 	}
+	if err := f.migrateSavedNvidiaPercentData(); err != nil {
+		return nil, err
+	}
 	ui.Info("Fan %s: Loading fan curve data...", fan.GetId())
 	fanRpmData, err := f.persistence.LoadFanRpmData(fan)
 	if err == nil {
@@ -1322,7 +1325,8 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 	var info *persistence.FanAnalysisInfo
 	if config := fan.GetConfig(); config.HwMon != nil || config.Nvidia != nil {
 		id, version := f.analysisQuirkFingerprint()
-		info = &persistence.FanAnalysisInfo{Quirk: id, QuirkVersion: version, SaturationRule: fanAnalyzer.saturationRule}
+		info = &persistence.FanAnalysisInfo{Quirk: id, QuirkVersion: version, SaturationRule: fanAnalyzer.saturationRule,
+			PwmRange: fans.MaxPwmValue}
 		if f.observedReadbackDelay != nil {
 			millis := f.observedReadbackDelay.Milliseconds()
 			if time.Duration(millis)*time.Millisecond < *f.observedReadbackDelay {
@@ -1344,10 +1348,9 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 		}
 		return curveData, nil
 	}
-	err = f.persistence.SaveFanRpmData(fan)
-	if err != nil {
-		return nil, fmt.Errorf("unable to save the fan curve data of fan %s: %w", fan.GetId(), err)
-	}
+	// the analysis info first: if saving the curve fails, the next start finds no curve and analyzes the fan again.
+	// The other way round, the next start would find a curve without analysis info, which counts as data of an older
+	// version (e.g. the percent values of an nvidia fan, see migrateSavedNvidiaPercentData).
 	if info != nil {
 		// describes the saved setPwmToGetPwmMap, which this analysis may not have replaced (see
 		// saveSetPwmToGetPwmMapAssumption)
@@ -1359,6 +1362,10 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 		if err := f.persistence.SaveFanAnalysisInfo(fan.GetId(), *info); err != nil {
 			return nil, fmt.Errorf("unable to save the analysis info of fan %s: %w", fan.GetId(), err)
 		}
+	}
+	err = f.persistence.SaveFanRpmData(fan)
+	if err != nil {
+		return nil, fmt.Errorf("unable to save the fan curve data of fan %s: %w", fan.GetId(), err)
 	}
 
 	return curveData, nil
@@ -1481,12 +1488,11 @@ func (f *DefaultFanController) loadReadbackDelay() {
 // reach the ratio although the level itself doesn't (e.g. a fan with 8 speed levels). The curve value of the
 // first target value of a level is used for the whole level; maxPwm is raised to the first level that reaches
 // the ratio (255 if none). Only fans that use their saturation point (maxPwmRule: saturation) are changed, not
-// configured maxPwm values and nvidia fans (whose values are percent). Must be called after
-// computeFanSpecificMappings.
+// configured maxPwm values. Must be called after computeFanSpecificMappings.
 func (f *DefaultFanController) alignDerivedMaxPwmWithOutputLevels() {
 	fan := f.fan
 	config := fan.GetConfig()
-	if !config.UsesSaturationMaxPwm() || config.Nvidia != nil || !f.pwmMapComputed {
+	if !config.UsesSaturationMaxPwm() || !f.pwmMapComputed {
 		return
 	}
 	curveData := fan.GetFanRpmCurveData()
@@ -3221,13 +3227,9 @@ func autodetectedPwmMap(fan fans.Fan, setPwmToGetPwmMap map[int]int) (mapping [2
 // known hardware quirks entry, the groups are the entry's output levels (quirks.Entry.OutputLevels).
 //
 // The grouping is only used if the readback looks like the output level of the fan: it doesn't decrease when the
-// written value increases, and there are at least two levels. Otherwise, and for nvidia fans (whose PWM
-// boundaries are percent values of the identity mapping), all accepted values are used.
+// written value increases, and there are at least two levels. Otherwise all accepted values are used.
 func outputLevelValues(fan fans.Fan, setPwmToGetPwmMap map[int]int) []int {
 	keys := util.SortedKeys(setPwmToGetPwmMap)
-	if fan.GetConfig().Nvidia != nil {
-		return keys
-	}
 	type level struct {
 		readback int
 		value    int

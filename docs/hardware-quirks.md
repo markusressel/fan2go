@@ -269,7 +269,7 @@ handled with the regular config:
 
 ## Known limitations
 
-- Only hwmon fans. NVIDIA fans handle their percent range in the backend.
+- Only hwmon fans. NVIDIA fans convert the PWM range 0..255 to the NVML percent range in the backend.
 - An entry applies to all channels of a device. There are no channel-specific entries. Only the `it87` behaviour
   depends on the channel (`FullDutyReadsAsFullSpeedFromChannel`); its hint applies to all channels.
 - `thinkpad`: no readback formula, because it differs between models with the same hwmon name; the set/get sweep

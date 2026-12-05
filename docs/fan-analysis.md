@@ -124,7 +124,7 @@ so as settled). It needs 3 stable checks in a row. If
 `AttachFanRpmCurveData` derives the boundaries from the stored curve with `ComputePwmBoundariesFromCurveData`:
 
 - `startPwm`: the lowest target value with at least 50 RPM.
-- `maxPwm`: by default (`maxPwmRule: fullRange` in the fan config) the full range: 255, nvidia: 100
+- `maxPwm`: by default (`maxPwmRule: fullRange` in the fan config) the full range: 255
   (`fans.FullRangeMaxPwm`), so curve value 255 (100%) is full speed. With `maxPwmRule: saturation`, the saturation
   point: the lowest target value (at or above `startPwm`) with at least 98% of the peak RPM (`fans.MaxPwmRpmRatio`),
   255 if there is none. The saturation rule that the analysis saved in the `fanAnalysisInfo` record (JSON
@@ -136,8 +136,8 @@ so as settled). It needs 3 stable checks in a row. If
 
 A flat curve is the exception: if the RPM of target values 1..255 (target value 0 is ignored, many fans stop there)
 varies by at most `max(5% of the peak RPM, 2 * maxRpmDiffForSettledFan)`, the fan doesn't react to PWM (e.g. a header
-without working PWM/DC control). The 98% rule would give a saturation point of 1 then, so it is the full range (255;
-nvidia: 100) instead (`fans.ComputeFanPwmBoundariesFromCurveData`, also shown by `fan init` and `fan curve`), and both
+without working PWM/DC control). The 98% rule would give a saturation point of 1 then, so it is the full range (255)
+instead (`fans.ComputeFanPwmBoundariesFromCurveData`, also shown by `fan init` and `fan curve`), and both
 `fan init` and every daemon start log a warning (`fans.IsFlatRpmCurve`). The daemon also shows it in the REST API as
 the fan warning `flatRpmCurve` until the fan controller starts again with a curve that isn't flat. Fans without an RPM
 sensor are not checked.
@@ -159,8 +159,8 @@ suggests `fan2go fan --id <id> init` if the saved data would give a saturation p
 | Saved saturation rule | Saved by | `maxPwm` with `maxPwmRule: saturation` |
 |---|---|---|
 | `peakRatio` | an analysis of 1.0.0 or newer | the lowest target value with 98% of the peak RPM (above) |
-| `unverified` | an analysis of 1.0.0 or newer of a fan without `maxPwmRule: saturation`, whose curve top would have to be measured again | the full range (255; nvidia: 100); the start of the fan controller suggests `fan init` |
-| `fullRange` | an analysis of 1.0.0 or newer that found no saturation point it could rely on (below) | the full range (255; nvidia: 100); the analysis logs the reason as a warning, the start of the fan controller logs it as info |
+| `unverified` | an analysis of 1.0.0 or newer of a fan without `maxPwmRule: saturation`, whose curve top would have to be measured again | the full range (255); the start of the fan controller suggests `fan init` |
+| `fullRange` | an analysis of 1.0.0 or newer that found no saturation point it could rely on (below) | the full range (255); the analysis logs the reason as a warning, the start of the fan controller logs it as info |
 | missing | fan2go 0.16 and older (no `fanAnalysisInfo` record), or a record without the field | the highest target value with 95% of the peak RPM (`fans.LegacyMaxPwmFromCurveData`), at least the `peakRatio` value: the rule of 0.16, which gives the full range for the curves 0.16 saved |
 | unknown (e.g. a newer version) | | the full range, logged as a warning |
 
@@ -338,7 +338,7 @@ In `autodetect` mode:
   If it only accepts e.g. 0..100, or has 8 levels, the target range 0..255 is divided between those values. For a
   [known hardware quirks](hardware-quirks.md) formula, the groups are the entry's `OutputLevels()`. The grouping is
   not used (every accepted value is used, like before) if the readback decreases somewhere, has fewer than two
-  values, or the fan is an nvidia fan (its `minPwm`/`maxPwm` are percent values of the identity map).
+  values.
 
 **Why**: Some drivers don't report the value that was written (e.g. they report 0..100 or round), others only accept
 part of the range. Mixing both into one map broke the third-party check (#371). Without the readback map, every
@@ -359,13 +359,13 @@ analysis (`fan init`, or `fan reset` and a start) computes the grouped map.
 
 ### `maxPwm` is the full range, the saturation point is opt-in
 
-**Decision**: Without a configured `maxPwm`, a fan uses the full range: `maxPwm` is 255 (nvidia: 100), so curve value
+**Decision**: Without a configured `maxPwm`, a fan uses the full range: `maxPwm` is 255, so curve value
 255 (100%) is full speed, like in 0.14-0.16. The per-fan key `maxPwmRule: saturation` makes `maxPwm` the saturation
 point instead: the lowest target value whose RPM is at least 98% of the peak RPM of the curve, raised to the first
 output level that reaches it (see "How the result is used"). `maxPwmRule: fullRange` is the default. A configured
 `maxPwm` always wins. The fail-safe paths (`onSensorFailure: max`, and the `neverStop` stall check that stops the
-controller "at max") never use the saturation point: they use the configured `maxPwm`, or full speed (255; nvidia:
-100) without one (`fans.FailSafeMaxPwm`).
+controller "at max") never use the saturation point: they use the configured `maxPwm`, or full speed
+(255) without one (`fans.FailSafeMaxPwm`).
 
 **Why full range by default**: Users expect curve value 100% to be full speed. Every report about a derived `maxPwm`
 before 0.14 was about one that was too low (#104, #184, #430: "My fan curve tells fan2go to go to 255 above 80
@@ -727,7 +727,7 @@ Data format: five buckets, keyed by fan `id`, values are JSON:
 | `fanSetPwmToGetPwmMap` | set PWM to reported PWM                  | `{"0":0,"1":1,...}`           |
 | `fanPwmMapping`        | `pwmMap`, an array of exactly 256 values | `[0,1,2,...,255]`             |
 | `fanOriginalState`     | state before fan2go took control, only while it controls the fan | `{"hardware":"hwmon:nct6798/0/pwm1","controlMode":2,"automaticControlMode":5,"pwm":120,"fan":{"version":1,"hwMon":{"platform":"nct6798","index":1,"rpmChannel":1,"pwmChannel":1,"hwmonName":"nct6798",...}}}` |
-| `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time, the saturation rule of the curve, and whether the saved `setPwmToGetPwmMap` was assumed for a `neverStop` fan (`assumedSetPwmToGetPwmMap`, also for file and cmd fans; see [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended)) | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio"}` |
+| `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time, the saturation rule of the curve, and whether the saved `setPwmToGetPwmMap` was assumed for a `neverStop` fan (`assumedSetPwmToGetPwmMap`, also for file and cmd fans; see [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended)), and the range of the saved PWM values (`pwmRange`, 255; a record without it has nvidia values in percent, converted on start, see [fan-controller.md](fan-controller.md#nvidia-fans-use-0255-like-every-other-fan-type)) | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio","pwmRange":255}` |
 
 A fan without an RPM sensor stores `null` in `fans`: it counts as "analyzed, no curve" as long as the fan has no
 RPM sensor. If a hwmon or nvidia fan has one later (a fixed `rpmChannel`, a driver that was loaded late), the `null`

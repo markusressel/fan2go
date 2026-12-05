@@ -70,8 +70,8 @@ func TestNvidiaFan_AttachFanRpmCurveData_ClampsDerivedMinPwm(t *testing.T) {
 	assert.Equal(t, 100, fan.GetMaxPwm())
 }
 
-func TestNvidiaFan_AttachFanRpmCurveData_MaxPwmCanOnlyBeRaisedTo100(t *testing.T) {
-	// GIVEN: a configured startPwm above the measured maxPwm and above the nvidia limit of 100
+func TestNvidiaFan_AttachFanRpmCurveData_StartPwmAbove100_UsesTheFullRange(t *testing.T) {
+	// GIVEN: a configured startPwm above 100 (nvidia fans take PWM values in 0..255, like every other fan type)
 	startPwm := 150
 	fan := &NvidiaFan{
 		Config:   configuration.FanConfig{ID: "gpu", Nvidia: &configuration.NvidiaFanConfig{}, StartPwm: &startPwm},
@@ -83,21 +83,19 @@ func TestNvidiaFan_AttachFanRpmCurveData_MaxPwmCanOnlyBeRaisedTo100(t *testing.T
 	// WHEN
 	err := fan.AttachFanRpmCurveData(&curveData)
 
-	// THEN: maxPwm is raised as far as possible, the derived minPwm is lowered to it, the configured startPwm is kept
+	// THEN: maxPwm is the full range 255, nothing is lowered
 	assert.NoError(t, err)
-	assert.Equal(t, 100, fan.GetMaxPwm())
-	assert.Equal(t, 100, fan.GetMinPwm())
+	assert.Equal(t, 255, fan.GetMaxPwm())
+	assert.Equal(t, 150, fan.GetMinPwm())
 	assert.Equal(t, 150, fan.GetStartPwm())
-	assert.Contains(t, warnings.String(), "Fan gpu: the derived maxPwm is below minPwm (150) or startPwm (150), using maxPwm 100")
-	assert.Contains(t, warnings.String(), "Fan gpu: the derived minPwm (150) is above maxPwm (100), using minPwm 100")
-	assert.Contains(t, warnings.String(), "Fan gpu: the configured startPwm (150) is above the highest possible maxPwm (100)")
+	assert.Empty(t, warnings.String())
 }
 
-func TestNvidiaFan_AttachFanRpmCurveData_FlatCurve_MaxPwmIs100(t *testing.T) {
-	// GIVEN: a fan that doesn't react to the fan speed setting (values are percent)
+func TestNvidiaFan_AttachFanRpmCurveData_FlatCurve_MaxPwmIs255(t *testing.T) {
+	// GIVEN: a fan that doesn't react to the fan speed setting
 	fan := &NvidiaFan{Config: configuration.FanConfig{ID: "gpu", Nvidia: &configuration.NvidiaFanConfig{}}, CanReadRPM: true}
 	curve := map[int]float64{0: 0}
-	for pwm := 1; pwm <= 100; pwm++ {
+	for pwm := 1; pwm <= 255; pwm++ {
 		curve[pwm] = 1500
 	}
 
@@ -106,24 +104,24 @@ func TestNvidiaFan_AttachFanRpmCurveData_FlatCurve_MaxPwmIs100(t *testing.T) {
 
 	// THEN: the full range of the fan
 	assert.Equal(t, 1, fan.GetStartPwm())
-	assert.Equal(t, 100, fan.GetMaxPwm())
+	assert.Equal(t, 255, fan.GetMaxPwm())
 }
 
-func TestDeriveMaxPwm_NvidiaFan_AtMost100(t *testing.T) {
-	// GIVEN: a curve with keys up to 255 (values are percent, so 100 is the highest value of the fan)
+func TestDeriveMaxPwm_NvidiaFan_UsesTheFullRange(t *testing.T) {
+	// GIVEN: a curve with keys up to 255
 	fan := &NvidiaFan{Config: configuration.FanConfig{ID: "gpu", Nvidia: &configuration.NvidiaFanConfig{}}}
 	curve := saturatingCurve()
 
-	// WHEN / THEN
-	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, SaturationRuleLegacy))
-	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, SaturationRuleFullRange))
+	// WHEN / THEN: like for every other fan type
+	assert.Equal(t, 255, DeriveMaxPwm(fan, curve, SaturationRuleFullRange))
+	assert.Equal(t, DeriveMaxPwm(&HwMonFan{}, curve, SaturationRuleLegacy), DeriveMaxPwm(fan, curve, SaturationRuleLegacy))
 }
 
 func TestNvidiaFan_AttachFanRpmCurveData_DefaultMaxPwmRule_UsesTheFullRange(t *testing.T) {
 	fan := &NvidiaFan{Config: configuration.FanConfig{ID: "fan", Nvidia: &configuration.NvidiaFanConfig{}}}
-	curve := map[int]float64{0: 0, 20: 1000, 50: 2000, 100: 2000}
+	curve := map[int]float64{0: 0, 50: 1000, 127: 2000, 255: 2000}
 
 	require.NoError(t, fan.AttachFanRpmCurveData(&curve))
 
-	assert.Equal(t, 100, fan.GetMaxPwm())
+	assert.Equal(t, 255, fan.GetMaxPwm())
 }
