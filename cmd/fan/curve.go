@@ -168,27 +168,60 @@ func savedMaxPwmRule(p persistence.Persistence, fan fans.Fan) fans.MaxPwmRule {
 	return info.MaxPwmRule
 }
 
-// pwmSettingsRows attaches the given saved curve data (nil if there is none) to the fan, applies the maxPwm rule,
-// and returns the rows of the PWM settings table of the fan.
-func pwmSettingsRows(fan fans.Fan, curveData *map[int]float64, maxPwmRule fans.MaxPwmRule) [][]string {
+// pwmSettingsRows attaches the given saved curve data (nil if there is none) to the fan, applies its maxPwm rule
+// (see fans.EffectiveMaxPwmRule) for the given rule saved by its analysis, and returns the rows of the PWM settings
+// table of the fan. "Measured Max PWM" is the saturation point (the maxPwm of maxPwmRule: saturation), also if the
+// fan doesn't use it.
+func pwmSettingsRows(fan fans.Fan, curveData *map[int]float64, savedRule fans.MaxPwmRule) [][]string {
 	measuredStartPwm, measuredMaxPwm := "-", "-"
 	if curveData != nil {
 		_ = fan.AttachFanRpmCurveData(curveData)
-		fans.ApplyMaxPwmRule(fan, maxPwmRule)
-		measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, *curveData, maxPwmRule)
+		fans.ApplyMaxPwmRule(fan, fans.EffectiveMaxPwmRule(fan.GetConfig(), savedRule))
+		measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, *curveData, savedRule)
 	}
 	return [][]string{
 		{"Min PWM", strconv.Itoa(fan.GetMinPwm())},
 		{"Start PWM", strconv.Itoa(fan.GetStartPwm())},
 		{"Max PWM", strconv.Itoa(fan.GetMaxPwm())},
+		{"Max PWM Rule", maxPwmRuleDescription(fan, curveData != nil, savedRule)},
 		{"Measured Start PWM", measuredStartPwm},
 		{"Measured Max PWM", measuredMaxPwm},
 	}
 }
 
-// measuredPwmBoundaries returns the start and max PWM derived from the given curve data of the fan with the given
-// maxPwm rule, without config overrides ("-" if there is no data). The max PWM of a flat curve is the full range
-// (see fans.ComputeFanPwmBoundariesFromCurveData and fans.DeriveMaxPwm).
+// maxPwmRuleDescription says which rule gives the "Max PWM" of the fan (see fans.EffectiveMaxPwmRule), for the given
+// rule saved by its analysis and whether there is saved curve data.
+func maxPwmRuleDescription(fan fans.Fan, hasCurveData bool, savedRule fans.MaxPwmRule) string {
+	config := fan.GetConfig()
+	if config.MaxPwm != nil {
+		return "configured maxPwm"
+	}
+	if !config.UsesSaturationMaxPwm() {
+		return fmt.Sprintf("%s: the full range", configuration.MaxPwmFullRange)
+	}
+	saturation := string(configuration.MaxPwmSaturation)
+	initHint := fmt.Sprintf("run 'fan2go fan --id %s init' to use it", fan.GetId())
+	if !hasCurveData {
+		return saturation + ": not analyzed yet, the full range"
+	}
+	switch savedRule {
+	case fans.MaxPwmRulePeakRatio:
+		return fmt.Sprintf("%s: the lowest PWM value with %.0f%% of the peak RPM", saturation, fans.MaxPwmRpmRatio*100)
+	case fans.MaxPwmRuleLegacy:
+		return fmt.Sprintf("%s: RPM curve of an older version, the highest PWM value with %.0f%% of the peak RPM (%s)",
+			saturation, fans.LegacyMaxPwmRpmRatio*100, initHint)
+	case fans.MaxPwmRuleUnverified:
+		return fmt.Sprintf("%s: top of the RPM curve not verified, the full range (%s)", saturation, initHint)
+	case fans.MaxPwmRuleFullRange:
+		return saturation + ": no reliable saturation point found, the full range"
+	default:
+		return fmt.Sprintf("%s: unknown saved rule %q, the full range", saturation, savedRule)
+	}
+}
+
+// measuredPwmBoundaries returns the start PWM and the saturation point derived from the given curve data of the fan
+// with the given maxPwm rule saved by its analysis, without config overrides ("-" if there is no data). The max PWM
+// of a flat curve is the full range (see fans.ComputeFanPwmBoundariesFromCurveData and fans.DeriveMaxPwm).
 func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64, rule fans.MaxPwmRule) (startPwm string, maxPwm string) {
 	if len(pwmData) == 0 {
 		return "-", "-"

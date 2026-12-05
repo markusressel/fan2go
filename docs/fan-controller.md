@@ -111,7 +111,9 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 6. `setTargetPwm` maps the target through the `pwmMap` (`applyPwmMapToTarget`) and writes the raw value.
 
 `minPwm`, `startPwm` and `maxPwm` come from the config if set, otherwise from the saved fan analysis
-(`AttachFanRpmCurveData`). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
+(`AttachFanRpmCurveData`). Without a configured `maxPwm` it is the full range (255; nvidia: 100), so curve value
+255 (100%) is full speed; with `maxPwmRule: saturation` it is the saturation point of the fan (the lowest PWM value
+with 98% of the peak RPM, see [fan-analysis.md](fan-analysis.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in)). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
 measured); file and cmd fans use a configured `startPwm` the same way (see below). The scaling doesn't use `startPwm`
 directly: it reaches the targets through that `minPwm`, and it is a kick value (see
 [Kick start from standstill](#kick-start-from-standstill)). `Run` logs it and warns if `minPwm > startPwm`. If a derived `minPwm` or
@@ -119,19 +121,19 @@ directly: it reaches the targets through that `minPwm`, and it is a kick value (
 warning and clamps (`clampDerivedPwmBoundaries`), so the scaling can't run backwards. A configured value always
 wins: with a configured `maxPwm`, the derived `minPwm`/`startPwm` are lowered to it; otherwise the derived `maxPwm`
 is raised to the (configured or derived) `minPwm`/`startPwm` (a higher PWM is the safe direction), as far as the
-fan allows (nvidia: 100); derived values still above it are lowered. After the PWM mappings are known, `Run` raises a
-derived `maxPwm` to the first output level that reaches 98% of the peak RPM
-(`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)), and applies the maxPwm rule saved by
-the analysis (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and
-a fan saved with `fullRange` (no `maxPwm` the analysis could rely on) uses the full range. The derived `maxPwm` is only the
-top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
+fan allows (nvidia: 100); derived values still above it are lowered. For a fan with `maxPwmRule: saturation`, after
+the PWM mappings are known, `Run` raises the saturation point to the first output level that reaches 98% of the peak
+RPM (`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)), and applies the maxPwm rule saved
+by the analysis (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and
+a fan saved with `fullRange` (no saturation point the analysis could rely on) or `unverified` uses the full range.
+The derived `maxPwm` is only the top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
 `maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
 standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
 to `maxPwm` 100, because NVML speeds are percent.
 
 **Why**: Curves describe the cooling demand on a fixed `0..255` (or `0..100%`) scale, independent of the fan.
-The controller scales that to the range in which the fan actually changes speed, so 1 % means "slowest spinning
-speed" and 100 % means "the fastest useful speed". The `pwmMap` then handles drivers that accept only some values
+The controller scales that to the range in which the fan spins, so 1 % means "slowest spinning speed" and 100 %
+means full speed (with `maxPwmRule: saturation`: "the fastest useful speed"). The `pwmMap` then handles drivers that accept only some values
 or a different range ([fan-analysis.md](fan-analysis.md)). `useUnscaledCurveValues` exists for users who want to
 write exact PWM values from the curve.
 
@@ -579,7 +581,7 @@ or control loop output that is NaN or infinite.
 next cycle tries again.
 
 - `max` (default): write the fail-safe speed (the configured `maxPwm`, else 255, nvidia: 100; through the `pwmMap`) on every
-  cycle while the failure lasts. The `maxPwm` derived from the curve is not used: it can be below full speed. A failed write is
+  cycle while the failure lasts. The saturation point (`maxPwmRule: saturation`) is not used: it is below full speed. A failed write is
   logged once per failure state, and it does not count towards the PWM write timeout.
 - `restore`: hand the fan back once, with the same logic as on exit. It only counts as success if the fan ends up
   in a control mode other than manual PWM (`restoreControlMode` returns `handedOver`). Otherwise (`onExit: none`,
@@ -639,7 +641,7 @@ writes failed.
 its RPM average is below 50 RPM (`fans.IsRpmLikelySpinning`) while the target is unchanged since the last update
 and the average has been seeded. It then raises `minPwmOffset` by 1 and the target by 1. After the first update
 and after each raise, the fan gets 3 `rpmPollingRate` periods to react (`minPwmIncreaseRpmPollingPeriods`,
-`hadTimeToReactToPwmFloor`). The floor can rise above a derived `maxPwm`. If the fan is still stalled at the
+`hadTimeToReactToPwmFloor`). The floor can rise above a saturation point used as `maxPwm`. If the fan is still stalled at the
 fail-safe speed (the configured `maxPwm`, else 255; nvidia: 100), `UpdateFanSpeed` returns
 `ErrFanStalledAtMaxPwm`, and the controller restores the fan and stops. The offset is in the statistics
 (`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. Without an RPM sensor, `neverStop` only sets
@@ -984,7 +986,8 @@ fan2go's own state).
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |
 | `sensorStaleTimeout` | max(10s, 10 x `tempSensorPollingRate`) | When a sensor counts as stale, so when `onSensorFailure` applies. See [sensors.md](sensors.md). |
 | `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. |
-| `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis | Range for scaling; validation requires `minPwm`, `startPwm` <= `maxPwm` if set; derived values are clamped. |
+| `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range) | Range for scaling; validation requires `minPwm`, `startPwm` <= `maxPwm` if set; derived values are clamped. |
+| `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
 | `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. |
 | `fans[].pwmMap`, `setPwmToGetPwmMap` | autodetect | See [fan-analysis.md](fan-analysis.md). |
 | `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer. |

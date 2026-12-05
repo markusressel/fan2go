@@ -28,26 +28,88 @@ func saturatingCurve() map[int]float64 {
 	return curve
 }
 
-func TestPwmSettingsRows_AppliesTheMaxPwmRule(t *testing.T) {
+func TestPwmSettingsRows_DefaultRule_FullRangeForEverySavedRule(t *testing.T) {
+	for _, rule := range []fans.MaxPwmRule{fans.MaxPwmRuleLegacy, fans.MaxPwmRulePeakRatio, fans.MaxPwmRuleFullRange,
+		fans.MaxPwmRuleUnverified, "someFutureRule"} {
+		t.Run(string(rule), func(t *testing.T) {
+			fan := &fans.HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}}}
+			curve := saturatingCurve()
+
+			rows := pwmSettingsRows(fan, &curve, rule)
+
+			assert.Contains(t, rows, []string{"Max PWM", "255"})
+			assert.Contains(t, rows, []string{"Max PWM Rule", "fullRange: the full range"})
+		})
+	}
+}
+
+func TestPwmSettingsRows_Saturation_AppliesTheSavedRule(t *testing.T) {
 	tests := map[string]struct {
-		rule fans.MaxPwmRule
-		want string
+		rule     fans.MaxPwmRule
+		want     string
+		wantRule string
 	}{
-		"new analysis":             {rule: fans.MaxPwmRulePeakRatio, want: "146"},
-		"data of an older version": {rule: fans.MaxPwmRuleLegacy, want: "255"},
-		"implausible curve top":    {rule: fans.MaxPwmRuleFullRange, want: "255"},
+		"new analysis": {rule: fans.MaxPwmRulePeakRatio, want: "146",
+			wantRule: "saturation: the lowest PWM value with 98% of the peak RPM"},
+		"data of an older version": {rule: fans.MaxPwmRuleLegacy, want: "255",
+			wantRule: "saturation: RPM curve of an older version, the highest PWM value with 95% of the peak RPM (run 'fan2go fan --id fan init' to use it)"},
+		"implausible curve top": {rule: fans.MaxPwmRuleFullRange, want: "255",
+			wantRule: "saturation: no reliable saturation point found, the full range"},
+		"analyzed without saturation": {rule: fans.MaxPwmRuleUnverified, want: "255",
+			wantRule: "saturation: top of the RPM curve not verified, the full range (run 'fan2go fan --id fan init' to use it)"},
+		"unknown": {rule: "someFutureRule", want: "255",
+			wantRule: `saturation: unknown saved rule "someFutureRule", the full range`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			fan := &fans.HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}}}
+			fan := &fans.HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{},
+				MaxPwmRule: configuration.MaxPwmSaturation}}
 			curve := saturatingCurve()
 
 			rows := pwmSettingsRows(fan, &curve, tt.rule)
 
 			assert.Contains(t, rows, []string{"Max PWM", tt.want})
 			assert.Contains(t, rows, []string{"Measured Max PWM", tt.want})
+			assert.Contains(t, rows, []string{"Max PWM Rule", tt.wantRule})
 		})
 	}
+}
+
+func TestPwmSettingsRows_MeasuredMaxPwmIsTheSaturationPoint(t *testing.T) {
+	// also without maxPwmRule: saturation, so users can see what it would give
+	fan := &fans.HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}}}
+	curve := saturatingCurve()
+
+	rows := pwmSettingsRows(fan, &curve, fans.MaxPwmRulePeakRatio)
+
+	assert.Contains(t, rows, []string{"Max PWM", "255"})
+	assert.Contains(t, rows, []string{"Measured Max PWM", "146"})
+}
+
+func TestPwmSettingsRows_ConfiguredMaxPwmWins(t *testing.T) {
+	for _, rule := range []configuration.MaxPwmRule{"", configuration.MaxPwmSaturation} {
+		t.Run(string(rule), func(t *testing.T) {
+			maxPwm := 200
+			fan := &fans.HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{},
+				MaxPwmRule: rule, MaxPwm: &maxPwm}, MaxPwm: &maxPwm}
+			curve := saturatingCurve()
+
+			rows := pwmSettingsRows(fan, &curve, fans.MaxPwmRulePeakRatio)
+
+			assert.Contains(t, rows, []string{"Max PWM", "200"})
+			assert.Contains(t, rows, []string{"Max PWM Rule", "configured maxPwm"})
+		})
+	}
+}
+
+func TestPwmSettingsRows_Saturation_NotAnalyzedYet(t *testing.T) {
+	fan := &fans.HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{},
+		MaxPwmRule: configuration.MaxPwmSaturation}}
+
+	rows := pwmSettingsRows(fan, nil, fans.MaxPwmRuleLegacy)
+
+	assert.Contains(t, rows, []string{"Max PWM", "255"})
+	assert.Contains(t, rows, []string{"Max PWM Rule", "saturation: not analyzed yet, the full range"})
 }
 
 func TestPwmSettingsRows_NoCurveData(t *testing.T) {

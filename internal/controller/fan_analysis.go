@@ -41,8 +41,12 @@ type FanCurveAnalyzer struct {
 	fanController *DefaultFanController
 	// settleSampleInterval is the time between two RPM readings in waitForFanToSettle
 	settleSampleInterval time.Duration
-	// maxPwmRule is how maxPwm is derived from the measured RPM curve (set by rpmCurveMeasurementCleanup)
+	// maxPwmRule is how the saturation point is derived from the measured RPM curve (set by
+	// rpmCurveMeasurementCleanup and cleanUpAndVerifyCurveTop)
 	maxPwmRule fans.MaxPwmRule
+	// verifyCurveTop is whether cleanUpAndVerifyCurveTop measures the top of the RPM curve again: only the
+	// saturation point (maxPwmRule: saturation) needs it
+	verifyCurveTop bool
 	// rpmOutliers are the PWM values of the samples rpmCurveMeasurementCleanup ignored (see removeRpmOutliers)
 	rpmOutliers []int
 	// slowsDownAtTop is whether the verified samples at the top of the curve show a fan that gets slower at high
@@ -57,6 +61,7 @@ func NewFanCurveAnalyzer(
 		fanController:        fanController,
 		settleSampleInterval: defaultSettleSampleInterval,
 		maxPwmRule:           fans.MaxPwmRulePeakRatio,
+		verifyCurveTop:       fanController.fan.GetConfig().UsesSaturationMaxPwm(),
 	}
 }
 
@@ -134,7 +139,10 @@ func (f *FanCurveAnalyzer) RunInitializationSequence(ctx context.Context) (rpmCu
 		ui.Warning("Fan %s: Ignoring the RPM samples at PWM %v: they are faster than the fan at higher PWM values",
 			fan.GetId(), f.rpmOutliers)
 	}
-	if f.maxPwmRule == fans.MaxPwmRuleFullRange {
+	if f.maxPwmRule == fans.MaxPwmRuleFullRange && !f.verifyCurveTop {
+		// the fan uses the full range anyway
+		ui.Debug("Fan %s: The top of the RPM curve is implausible, the saturation point is the full range", fan.GetId())
+	} else if f.maxPwmRule == fans.MaxPwmRuleFullRange {
 		if f.slowsDownAtTop {
 			// a new analysis gives the same result
 			ui.Warning("Fan %s: The fan slows down at high PWM values, using the full range as maxPwm. "+
@@ -435,6 +443,9 @@ const (
 // from a driver cache, and cleans up again, until the derived maxPwm rests on verified samples only. The new
 // measurement always replaces the sample; rpmContradicts only decides whether the change is logged. Each value is
 // measured again at most once.
+// Only fans that use their saturation point (verifyCurveTop) are measured again: for the others, the rule is
+// fans.MaxPwmRuleUnverified if a value would have to be measured again, so the analysis isn't longer than the full
+// range needs.
 // The fan uses the full range (fans.MaxPwmRuleFullRange) if that takes more than maxCurveTopVerificationRounds
 // rounds, if a value can't be measured again (the fan doesn't report the PWM value), or if the fan still doesn't spin
 // at the highest measured PWM value after it was measured again (see isTopSampleSuspect, isTopSampleStopped).
@@ -456,6 +467,12 @@ func (f *FanCurveAnalyzer) cleanUpAndVerifyCurveTop(ctx context.Context, fan fan
 				ui.Warning("Fan %s: Unable to verify the top of the RPM curve: the fan doesn't report the PWM value, or doesn't spin at the highest one", fan.GetId())
 				f.maxPwmRule = fans.MaxPwmRuleFullRange
 			}
+			return curveData, nil
+		}
+		if !f.verifyCurveTop {
+			ui.Debug("Fan %s: Not measuring PWM %v again, the fan doesn't use its saturation point as maxPwm",
+				fan.GetId(), toVerify)
+			f.maxPwmRule = fans.MaxPwmRuleUnverified
 			return curveData, nil
 		}
 		if round >= maxCurveTopVerificationRounds {

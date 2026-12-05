@@ -58,7 +58,7 @@ func analyzeMaxPwm(t *testing.T, rpm func(int) float64, garbage garbageReadings)
 	t.Helper()
 	setUpAnalysisTestConfig(t)
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
-	fan := newAnalysisTestFan(clock)
+	fan := newSaturationTestFan(clock)
 	fan.rpm = garbage.rpmFunc(clock, rpm)
 	p := newFakePersistence()
 	controller := newAnalysisTestController(p, fan, clock)
@@ -272,7 +272,7 @@ func TestFanController_Run_DataOfAnOlderVersion_KeepsTheFullRange(t *testing.T) 
 			defer setUpInitTestConfig(true)()
 
 			// GIVEN: data saved by fan2go 0.16 (no analysis info), and the maxPwm AttachFanRpmCurveData derives
-			fan := &noManualModeFan{newAnalysisTestFan(util.NewFakeClock(time.Unix(1000, 0)))}
+			fan := &noManualModeFan{newSaturationTestFan(util.NewFakeClock(time.Unix(1000, 0)))}
 			_, derived := fans.ComputePwmBoundariesFromCurveData(tt.curve, fans.MaxPwmValue)
 			require.Less(t, derived, 255)
 			fan.derivedMax = &derived
@@ -302,7 +302,7 @@ func verifyCurveTopOf(t *testing.T, rpm func(int) float64, samples map[int]float
 	t.Helper()
 	setUpAnalysisTestConfig(t)
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
-	fan := newAnalysisTestFan(clock)
+	fan := newSaturationTestFan(clock)
 	fan.rpm = rpm
 	if modify != nil {
 		modify(fan)
@@ -389,7 +389,7 @@ func fallingRpm(pwm int) float64 {
 func TestRunInitialization_FanSlowsDownAtHighPwm_UsesTheFullRangeAndSaysWhy(t *testing.T) {
 	setUpAnalysisTestConfig(t)
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
-	fan := newAnalysisTestFan(clock)
+	fan := newSaturationTestFan(clock)
 	fan.rpm = fallingRpm
 	p := newFakePersistence()
 	controller := newAnalysisTestController(p, fan, clock)
@@ -455,7 +455,7 @@ func TestRunInitialization_NoisySaturatingFan_DoesntSlowDown(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		setUpAnalysisTestConfig(t)
 		clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
-		fan := newAnalysisTestFan(clock)
+		fan := newSaturationTestFan(clock)
 		// 3% noise on every reading
 		fan.rpm = func(pwm int) float64 {
 			return saturatingRpm(pwm) * (1 + 0.03*rng.NormFloat64())
@@ -480,7 +480,7 @@ func TestRunInitialization_FanThatDoesntSaturate_IsNotMeasuredAgain(t *testing.T
 	// GIVEN: a fan whose maxPwm is within curveTopVerificationMinPwmDifference of the top
 	setUpAnalysisTestConfig(t)
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
-	fan := newAnalysisTestFan(clock)
+	fan := newSaturationTestFan(clock)
 	fan.rpm = linear400Rpm
 	controller := newAnalysisTestController(newFakePersistence(), fan, clock)
 

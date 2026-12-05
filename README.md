@@ -468,15 +468,22 @@ fans:
     # Note: Settings this to a value that is too small
     #       may damage your fans. Use at your own risk!
     startPwm: 30
-    # (Optional) Override for the PWM value the highest curve value is mapped to.
-    # If not set, it is derived from the measured fan curve: the lowest PWM value
-    # at which the fan reaches 98% of its peak RPM (higher values hardly make it faster).
-    # Curves measured by fan2go 0.16 or older keep their old maxPwm (full speed)
-    # until the fan is analyzed again (`fan2go fan --id <id> init`).
+    # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
+    # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
     # Note: you can also use this to limit the max speed of a fan.
     maxPwm: 255
+    # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
+    #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
+    #   saturation: the saturation point of the fan, the lowest PWM value at which it reaches
+    #               98% of its peak RPM (higher values hardly make it faster), derived from the
+    #               measured fan curve. A fan that is at full speed at PWM 150 then uses the
+    #               whole curve range up to 150. The fan analysis measures the top of the curve
+    #               again to make sure of it. If a fan was analyzed by fan2go 0.16 or older, or
+    #               without this setting, fan2go logs whether to run `fan2go fan --id <id> init`.
+    #               Only hwmon and nvidia fans are analyzed.
+    maxPwmRule: fullRange
     # Note: minPwm, startPwm and maxPwm must be in [0..255], and minPwm and startPwm
     #       must not be greater than maxPwm. minPwm > startPwm only causes a warning.
     #       Values that aren't configured are derived from the measured fan curve. If a derived
@@ -748,6 +755,8 @@ temperature sensors.
 
 > **Speed values:** Curve values range from `0` to `255` (equivalently `0%` to `100%`).
 > By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
+> Without a configured `maxPwm`, `100%` is full speed (PWM `255`; nvidia: `100`), unless the fan uses its
+> saturation point (`maxPwmRule: saturation`).
 > File and cmd fans aren't analyzed: they use the configured `minPwm` (else the configured `startPwm`, else 0) and
 > always `255` as the top of the range, a configured `maxPwm` doesn't change their scaling.
 > - `0` / `0%` → fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`)
@@ -1400,10 +1409,16 @@ the same database (`dbPath`), and the daemon refuses to start while one of them 
 the same fans, and the daemon would keep using the old data. fan2go marks the database as in use with an advisory
 lock on the file `<dbPath>.lock`, which the system releases when the process exits, also if it is killed.
 
-The derived `maxPwm` is the lowest PWM value at which the fan reaches 98% of its peak RPM, so a fan that is at full
-speed at PWM 150 uses the whole curve range up to 150. For fans with a few speed levels it is the first value of the
-level that reaches 98%. The fail-safe paths (`onSensorFailure: max`, a `neverStop` fan that doesn't spin) use a
-configured `maxPwm`, or full speed (255; nvidia: 100) without one.
+Without a configured `maxPwm`, a fan uses its full range: curve value 255 (100%) is full speed (255; nvidia: 100).
+With `maxPwmRule: saturation`, `maxPwm` is the lowest PWM value at which the fan reaches 98% of its peak RPM, so a fan
+that is at full speed at PWM 150 uses the whole curve range up to 150. For fans with a few speed levels it is the
+first value of the level that reaches 98%. To make sure of it, the analysis of such a fan measures the values at the
+top of the curve again (roughly 1 minute for a fan that saturates early). If the analysis finds no saturation point it
+can rely on, the fan uses the full range and fan2go logs why. A fan analyzed by fan2go 0.16 or older, or without
+`maxPwmRule: saturation`, keeps the full range until you run `fan2go fan --id <id> init`; fan2go logs at every start
+whether that would change it. `fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its
+saturation point ("Measured Max PWM"). The fail-safe paths (`onSensorFailure: max`, a `neverStop` fan that doesn't
+spin) use a configured `maxPwm`, or full speed (255; nvidia: 100) without one.
 
 During the analysis, fan2go also measures how long the driver takes to report a written PWM value (the readback
 delay), up to 2 seconds. Some drivers (e.g. older versions of the out-of-tree `nct6687` driver) report the old value
@@ -1754,6 +1769,14 @@ cards but is probably not limited to them. See #64 for more detail.
 
 If you are sure that this warning is not justified, you can disable this check on a per-fan basis.
 See the `sanityCheck` section in the [fan configuration](#advanced-options) for more details.
+
+## Why doesn't my fan get faster in the upper part of the curve?
+
+Many fans reach their top speed well below PWM 255. By default, curve value `100%` is full speed (PWM 255; nvidia:
+100), like in fan2go 0.16, so such a fan runs at the same speed in the upper part of the curve. To use the whole
+curve range for speed changes, set `maxPwmRule: saturation` for the fan (and run `fan2go fan --id <id> init` if fan2go
+asks for it), or set `maxPwm` to the PWM value at which the fan reaches its top speed. `fan2go fan --id <id> curve`
+shows the saturation point that fan2go measured ("Measured Max PWM").
 
 ## My components are overheating during initialization, what can I do about this?
 

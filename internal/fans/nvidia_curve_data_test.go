@@ -118,3 +118,12 @@ func TestDeriveMaxPwm_NvidiaFan_AtMost100(t *testing.T) {
 	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, MaxPwmRuleLegacy))
 	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, MaxPwmRuleFullRange))
 }
+
+func TestNvidiaFan_AttachFanRpmCurveData_DefaultMaxPwmRule_UsesTheFullRange(t *testing.T) {
+	fan := &NvidiaFan{Config: configuration.FanConfig{ID: "fan", Nvidia: &configuration.NvidiaFanConfig{}}}
+	curve := map[int]float64{0: 0, 20: 1000, 50: 2000, 100: 2000}
+
+	require.NoError(t, fan.AttachFanRpmCurveData(&curve))
+
+	assert.Equal(t, 100, fan.GetMaxPwm())
+}

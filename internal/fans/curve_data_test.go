@@ -152,7 +152,7 @@ func TestHwMonFan_AttachFanRpmCurveData_ClampsDerivedPwmBoundaries(t *testing.T)
 			warnings := captureWarnings(t)
 			fan := &HwMonFan{
 				Config: configuration.FanConfig{
-					ID: "fan", HwMon: &configuration.HwMonFanConfig{},
+					ID: "fan", HwMon: &configuration.HwMonFanConfig{}, MaxPwmRule: configuration.MaxPwmSaturation,
 					MinPwm: tt.minPwm, StartPwm: tt.startPwm, MaxPwm: tt.maxPwm,
 				},
 				MinPwm: tt.minPwm, StartPwm: tt.startPwm, MaxPwm: tt.maxPwm,
@@ -238,8 +238,64 @@ func TestDeriveMaxPwm(t *testing.T) {
 	assert.Equal(t, 146, DeriveMaxPwm(fan, curve, MaxPwmRulePeakRatio))
 	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, MaxPwmRuleLegacy))
 	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, MaxPwmRuleFullRange))
+	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, MaxPwmRuleUnverified))
 	// e.g. saved by a newer version
 	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, "someFutureRule"))
+}
+
+// savedMaxPwmRules are the rules the analysis saves, MaxPwmRuleLegacy for data of fan2go 0.16 and older
+var savedMaxPwmRules = []MaxPwmRule{MaxPwmRuleLegacy, MaxPwmRulePeakRatio, MaxPwmRuleFullRange, MaxPwmRuleUnverified, "someFutureRule"}
+
+func TestEffectiveMaxPwmRule(t *testing.T) {
+	configured := 200
+	hwmon := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}}
+	for _, saved := range savedMaxPwmRules {
+		t.Run(string(saved), func(t *testing.T) {
+			// the default: the full range, whatever the analysis saved
+			assert.Equal(t, MaxPwmRuleFullRange, EffectiveMaxPwmRule(hwmon, saved))
+			explicit := hwmon
+			explicit.MaxPwmRule = configuration.MaxPwmFullRange
+			assert.Equal(t, MaxPwmRuleFullRange, EffectiveMaxPwmRule(explicit, saved))
+
+			// the opt-in: the saved rule
+			saturation := hwmon
+			saturation.MaxPwmRule = configuration.MaxPwmSaturation
+			assert.Equal(t, saved, EffectiveMaxPwmRule(saturation, saved))
+
+			// a configured maxPwm wins (ApplyMaxPwmRule doesn't change it)
+			withMaxPwm := saturation
+			withMaxPwm.MaxPwm = &configured
+			assert.Equal(t, MaxPwmRuleFullRange, EffectiveMaxPwmRule(withMaxPwm, saved))
+
+			// fans that aren't analyzed
+			file := configuration.FanConfig{ID: "fan", File: &configuration.FileFanConfig{}, MaxPwmRule: configuration.MaxPwmSaturation}
+			assert.Equal(t, MaxPwmRuleFullRange, EffectiveMaxPwmRule(file, saved))
+		})
+	}
+}
+
+func TestHwMonFan_AttachFanRpmCurveData_DefaultMaxPwmRule_UsesTheFullRange(t *testing.T) {
+	for _, rule := range []configuration.MaxPwmRule{"", configuration.MaxPwmFullRange} {
+		t.Run(string(rule), func(t *testing.T) {
+			fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}, MaxPwmRule: rule}}
+			curve := saturatingCurve()
+
+			require.NoError(t, fan.AttachFanRpmCurveData(&curve))
+
+			assert.Equal(t, MaxPwmValue, fan.GetMaxPwm())
+			assert.Equal(t, 50, fan.GetMinPwm())
+			assert.Equal(t, 50, fan.GetStartPwm())
+		})
+	}
+}
+
+func TestHwMonFan_AttachFanRpmCurveData_Saturation_UsesTheSaturationPoint(t *testing.T) {
+	fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}, MaxPwmRule: configuration.MaxPwmSaturation}}
+	curve := saturatingCurve()
+
+	require.NoError(t, fan.AttachFanRpmCurveData(&curve))
+
+	assert.Equal(t, 146, fan.GetMaxPwm())
 }
 
 func TestApplyMaxPwmRule(t *testing.T) {
@@ -256,7 +312,8 @@ func TestApplyMaxPwmRule(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}, MaxPwm: tt.configured}, MaxPwm: tt.configured}
+			fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{},
+				MaxPwmRule: configuration.MaxPwmSaturation, MaxPwm: tt.configured}, MaxPwm: tt.configured}
 			curve := saturatingCurve()
 			require.NoError(t, fan.AttachFanRpmCurveData(&curve))
 
