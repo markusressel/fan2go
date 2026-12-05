@@ -1266,8 +1266,9 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 
 	f.ensureNoThirdPartyIsMessingWithUs()
 
-	// ensure target value is within bounds of possible values
-	if target > fans.MaxPwmValue {
+	// ensure target value is within bounds of possible values (NaN and ±Inf fail high, like any other invalid
+	// value; calculateTargetSpeed doesn't return them). This also keeps the conversions to int below in range.
+	if !util.IsFinite(target) || target > fans.MaxPwmValue {
 		ui.Warning("Tried to set out-of-bounds PWM value %.2f on fan %s", target, fan.GetId())
 		target = fans.MaxPwmValue
 	} else if target < fans.MinPwmValue {
@@ -1977,9 +1978,15 @@ func (f *DefaultFanController) applyPwmMapForRestore(target int) int {
 // If the curve can be evaluated again after a failure (see handleCurveFailure), the control loop
 // continues from the speed the fan has now, instead of from its output before the failure.
 func (f *DefaultFanController) calculateTargetSpeed() (float64, error) {
-	result := f.getCurve().CurrentResult()
+	curve := f.getCurve()
+	result := curve.CurrentResult()
 	if result.Err != nil {
 		return 0, result.Err
+	}
+	if !util.IsFinite(result.Value) {
+		// the curves report such a value as an error, this is a safety net: a NaN would freeze the
+		// control loop, and NaN or -Inf would become PWM 0 with useUnscaledCurveValues
+		return 0, fmt.Errorf("curve %s: %w: %v", curve.GetId(), util.ErrNotFinite, result.Value)
 	}
 
 	// this runs before recoverFromCurveFailure, which leaves the failure state
@@ -1994,6 +2001,12 @@ func (f *DefaultFanController) calculateTargetSpeed() (float64, error) {
 
 	// the new target speed to set, which approaches the actual target based on the control loop
 	newTarget := f.controlLoop.Cycle(f.getClock().Now(), result.Value)
+	if !util.IsFinite(newTarget) {
+		// the control loops never return such a value, this is a safety net: start over once the
+		// target is valid again, and fail safe until then
+		f.controlLoop.Reset()
+		return 0, fmt.Errorf("control loop: %w: %v", util.ErrNotFinite, newTarget)
+	}
 
 	return newTarget, nil
 }

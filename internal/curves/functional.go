@@ -126,6 +126,7 @@ func (c *FunctionSpeedCurve) evaluate() (value float64, err error) {
 }
 
 func (c *FunctionSpeedCurve) storeResult(value float64, err error, now time.Time) (float64, error) {
+	err = checkFiniteResult(c.Config.ID, value, err)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err == nil {

@@ -62,6 +62,7 @@ func (e evaluation) result(value float64) CurveResult {
 // an evaluation that panicked as a failed result of the curve.
 type resultStore interface {
 	// storeResult stores the result of an evaluation at now: value (only if err is nil) and err.
+	// A value that is NaN or infinite is stored as a failed evaluation (see checkFiniteResult).
 	// It returns the value of the curve after that (the previous value if err is set) and err.
 	storeResult(value float64, err error, now time.Time) (float64, error)
 }
@@ -75,7 +76,27 @@ func getSensorReading(registry RegistryReader, sensorId string, now time.Time) (
 		return nil, sensors.Reading{}, fmt.Errorf("sensor not found with id '%s'", sensorId)
 	}
 	reading, err := sensors.FreshReading(sensor, now, configuration.CurrentConfig.GetSensorStaleTimeout())
-	return sensor, reading, err
+	if err != nil {
+		return sensor, reading, err
+	}
+	// the sensor monitor never records a non-finite value, this is a safety net
+	if !util.IsFinite(reading.Value) {
+		return sensor, reading, fmt.Errorf("sensor %s: last reading: %w: %v", sensorId, util.ErrNotFinite, reading.Value)
+	}
+	if avg := sensor.GetMovingAvg(); !util.IsFinite(avg) {
+		return sensor, reading, fmt.Errorf("sensor %s: moving average: %w: %v", sensorId, util.ErrNotFinite, avg)
+	}
+	return sensor, reading, nil
+}
+
+// checkFiniteResult returns err, or, if err is nil and value is NaN or infinite, an error wrapping
+// util.ErrNotFinite: such a value is a failed evaluation, so the fans using the curve fail safe
+// (onSensorFailure) instead of using it.
+func checkFiniteResult(curveId string, value float64, err error) error {
+	if err == nil && !util.IsFinite(value) {
+		return fmt.Errorf("curve %s: %w: %v", curveId, util.ErrNotFinite, value)
+	}
+	return err
 }
 
 // getClock returns clock, or util.RealClock if it is nil.

@@ -93,7 +93,11 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 
 **Decision**: `UpdateFanSpeed` turns the control loop output into a raw PWM value in fixed steps:
 
-1. Clamp the output to `[0..255]` (logs a warning if it was out of range).
+1. Clamp the output to `[0..255]` (logs a warning if it was out of range). NaN and ±Inf become 255. This is a safety net:
+   `calculateTargetSpeed` already treats a curve value or a control loop output that is NaN or infinite as a curve
+   failure (wrapping `util.ErrNotFinite`), so `onSensorFailure` applies, and resets the control loop in the second
+   case. The clamp also keeps the conversions to `int` below in range: `int(math.Round(NaN))` is `math.MinInt64` on
+   amd64, which the `pwmMap` mapped to PWM 0 with `useUnscaledCurveValues`.
 2. Scale it, unless `useUnscaledCurveValues` is set:
    - output `< 1` and no `neverStop`: PWM target 0 (the fan may stop).
    - otherwise output `[1..255]` is mapped linearly to `[minPwm..maxPwm]`
@@ -383,7 +387,8 @@ it on its exit (see above). Ctrl-C twice still waits for the restore. A stopped 
 
 **Decision**: A curve that can't be evaluated does not stop the controller. Causes: a stale sensor (no successful
 reading for `sensorStaleTimeout`, or never read; see [sensors.md](sensors.md)), a sensor that was skipped at startup
-or reload ("sensor not found", until the next reload), a failed sub-curve, or a panic in the curve.
+or reload ("sensor not found", until the next reload), a failed sub-curve, a panic in the curve, or a curve value
+or control loop output that is NaN or infinite.
 `handleCurveFailure` applies `onSensorFailure` and returns `ErrCurveEvaluation`, which the update loop ignores; the
 next cycle tries again.
 
