@@ -72,6 +72,20 @@ func (c *Configuration) GetSensorStaleTimeout() time.Duration {
 	return max(minDefaultSensorStaleTimeout, defaultSensorStaleTimeoutPollingPeriods*c.TempSensorPollingRate)
 }
 
+// ConfigSearchPaths are the directories that are searched for the config file if none is given with --config, in
+// this order. The first fan2go.yaml found is used (or fan2go with another extension viper reads, e.g. .yml or
+// .json). "$HOME" stands for the home directory of the user.
+var ConfigSearchPaths = []string{".", "$HOME", "/etc/fan2go"}
+
+// ConfigSearchPathsDescription describes ConfigSearchPaths for help texts, e.g. "./, $HOME/ and /etc/fan2go/"
+func ConfigSearchPathsDescription() string {
+	dirs := make([]string, len(ConfigSearchPaths))
+	for i, dir := range ConfigSearchPaths {
+		dirs[i] = dir + "/"
+	}
+	return strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
+}
+
 // InitConfig sets up viper to find the config file. The returned error is a ConfigError.
 func InitConfig(cfgFile string) error {
 	viper.SetConfigName("fan2go")
@@ -86,9 +100,9 @@ func InitConfig(cfgFile string) error {
 			return NewConfigError(fmt.Errorf("couldn't detect home directory: %w", err))
 		}
 
-		viper.AddConfigPath(".")
-		viper.AddConfigPath(home)
-		viper.AddConfigPath("/etc/fan2go/")
+		for _, dir := range ConfigSearchPaths {
+			viper.AddConfigPath(strings.ReplaceAll(dir, "$HOME", home))
+		}
 	}
 
 	bindEnvironmentVariables()

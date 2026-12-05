@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mitchellh/go-homedir"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,4 +57,38 @@ func TestDetectAndReadConfigFile_InvalidFileHasNoHint(t *testing.T) {
 	// THEN
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "fan2go.yaml.example")
+}
+
+func TestInitConfig_SearchPathOrder(t *testing.T) {
+	homedir.DisableCache = true
+	t.Cleanup(func() { homedir.DisableCache = false })
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	homeConfig := filepath.Join(home, "fan2go.yaml")
+	require.NoError(t, os.WriteFile(homeConfig, []byte("dbPath: /tmp/home.db\n"), 0o600))
+	// a hidden file or directory in $HOME is not searched
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".fan2go.yaml"), []byte("dbPath: /tmp/hidden.db\n"), 0o600))
+
+	read := func() string {
+		viper.Reset()
+		t.Cleanup(viper.Reset)
+		require.NoError(t, InitConfig(""))
+		path, err := DetectAndReadConfigFile()
+		require.NoError(t, err)
+		return path
+	}
+
+	// GIVEN only $HOME/fan2go.yaml THEN it is used
+	assert.Equal(t, homeConfig, read())
+
+	// GIVEN also ./fan2go.yaml THEN it comes first
+	cwdConfig := filepath.Join(cwd, "fan2go.yaml")
+	require.NoError(t, os.WriteFile(cwdConfig, []byte("dbPath: /tmp/cwd.db\n"), 0o600))
+	assert.Equal(t, cwdConfig, read())
+}
+
+func TestConfigSearchPathsDescription(t *testing.T) {
+	assert.Equal(t, "./, $HOME/ and /etc/fan2go/", ConfigSearchPathsDescription())
 }

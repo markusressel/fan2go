@@ -219,11 +219,15 @@ access.
 
 ## Configuration
 
-Then configure fan2go by creating a YAML configuration file in **one** of the following locations:
+Then configure fan2go by creating the YAML configuration file `/etc/fan2go/fan2go.yaml`. The systemd unit passes
+this path with `-c`. Without `-c`, fan2go uses the first `fan2go.yaml` it finds in these directories, in this order:
 
-* `/etc/fan2go/fan2go.yaml` (recommended)
-* `/root/.fan2go/fan2go.yaml`
-* `./fan2go.yaml`
+1. the current directory (`./fan2go.yaml`)
+2. the home directory of the user (`$HOME/fan2go.yaml`, e.g. `/root/fan2go.yaml` for root)
+3. `/etc/fan2go/` (`/etc/fan2go/fan2go.yaml`, recommended)
+
+So a `fan2go.yaml` in the current directory wins over `/etc/fan2go/fan2go.yaml` when you run a `fan2go` command
+there. Other extensions viper can read (e.g. `fan2go.yml`, `fan2go.json`) are found too.
 
 ```shell
 sudo mkdir -p /etc/fan2go
@@ -1005,7 +1009,7 @@ Available Commands:
   version     Print the version number of fan2go
 
 Flags:
-  -c, --config string   config file (default is $HOME/.fan2go.yaml)
+  -c, --config string   config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)
   -h, --help            help for fan2go
       --no-color        Disable all terminal output coloration
       --no-style        Disable all terminal output styling

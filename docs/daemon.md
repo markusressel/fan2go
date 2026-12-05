@@ -20,7 +20,8 @@ Details of the individual subsystems are in their own documents:
 ### Startup sequence
 
 1. **Read the config file** (`configuration.DetectAndReadConfigFile`). The path comes from `-c`, otherwise viper
-   searches `fan2go.yaml` in `.`, `$HOME` and `/etc/fan2go/`. A missing file or a YAML syntax error exits with code 78.
+   uses the first `fan2go.yaml` (or `fan2go` with another extension viper reads, e.g. `.yml`) in `./`, `$HOME/` and
+   `/etc/fan2go/`, in this order (`ConfigSearchPaths`). The systemd unit passes `-c /etc/fan2go/fan2go.yaml`. A missing file or a YAML syntax error exits with code 78.
 2. **Load and validate** (`configuration.LoadConfig`, `configuration.ValidateConfig`). Errors are logged once, sent as
    a desktop notification and make the process exit with code 78 (`loggedError` in `cmd/root.go`, see "Exit codes").
    Before it exits, fan2go hands back the fans an earlier run didn't hand back (`HandBackFansOfEarlierRun`, see
@@ -602,6 +603,7 @@ checked if it has any, and every executable is checked before it runs.
   database, the next run takes the manual state as the original one.
 - **`CurrentConfig` is global mutable state.** Passing the config into the components is not done yet (out of scope
   of #542).
-- **`-c` help text** says the default is `$HOME/.fan2go.yaml`; the actual search is `fan2go.yaml` (or `.yml`, etc.) in
-  `.`, `$HOME` and `/etc/fan2go/`.
+- **The current directory comes first in the config search.** Without `-c`, a `fan2go.yaml` in the current
+  directory wins over `/etc/fan2go/fan2go.yaml`, e.g. when a CLI command runs in a fan2go source checkout. The
+  daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
 - **Non-config errors are retried forever** by the systemd unit (every 10 s), e.g. when no configured fan is found.
