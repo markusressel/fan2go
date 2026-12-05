@@ -61,7 +61,7 @@ Each entry under `sensors:` has an `id` and exactly one of `hwmon`, `nvidia`, `f
 |---|---|---|
 | `hwmon` | the sysfs `tempN_input` file found through libsensors | integer from the file |
 | `nvidia` | NVML `GetTemperature(TEMPERATURE_GPU)` | degrees x 1000 |
-| `file` | any file (`~` is expanded to the home of the user running fan2go) | integer from the file |
+| `file` | any file (a leading `~/` is expanded to the home of the user running fan2go) | integer from the file |
 | `cmd` | stdout of an executable | float, parsed with `util.ParseFiniteFloat` (rejects `NaN` and `Inf`) |
 | `disk` | sysfs hwmon of the block device, fallback ATA SMART | millidegrees |
 
@@ -428,7 +428,7 @@ Per sensor (`sensors[]`):
 | `hwmon.index` / `hwmon.channel` | Exactly one, >= 1. Prefer `channel`. |
 | `nvidia.device` | Regex, not empty. Only in builds with NVML. |
 | `nvidia.index` | Accepted, unused. |
-| `file.path` | Integer in milli-units. `~` is expanded. |
+| `file.path` | Integer in milli-units. A leading `~/` is expanded. |
 | `cmd.exec`, `cmd.args` | Executable must be root-owned and not writable by others. |
 | `cmd.timeout` | Default `2s` (`DefaultCmdTimeout`), `0` means default, negative is rejected. A unit is required. Warning if not shorter than `sensorStaleTimeout`. |
 | `disk.device` | Required. Path or by-id name. |

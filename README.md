@@ -417,6 +417,9 @@ fans:
 3421
 ```
 
+A leading `~/` in `path` and `rpmPath` is expanded to the home directory of the user running fan2go (`~user/` is not
+expanded).
+
 #### CMD
 
 Please also make sure to read the section about
@@ -623,7 +626,8 @@ fans:
     #   Accepts: "pwm" (default), "disabled", "auto", or an integer. If the mode can't be set,
     #   fan2go doesn't control the fan (there is no fallback to another mode).
     #   On hwmon fans, integers >= 3 are written to pwmX_enable as is (e.g. a driver specific mode like 5);
-    #   0, 1 and 2 mean disabled, pwm and auto. Nvidia fans don't support integers >= 3.
+    #   0, 1 and 2 mean disabled, pwm and auto. Negative integers, and integers >= 3 on nvidia fans,
+    #   are rejected when the config is validated. The same applies to onExit.mode.
     # onExit: what to do when fan2go exits.
     #   This also applies when a fan controller stops because of an error, and to onSensorFailure: restore.
     #   Further SIGINT/SIGTERM/SIGHUP
@@ -632,8 +636,12 @@ fans:
     #   is killed (SIGKILL, OOM, crash), the fan is handed back like on exit (to that saved state): by the
     #   fan's controller when it stops the next time, or right at the next start if that start fails (e.g.
     #   an invalid config) or the fan was removed from the config.
-    #   If the config file is missing or can't be parsed, only the database at the default dbPath
+    #   If the start fails because of a config error, the database at the dbPath of that config is
+    #   only used if the config file is owned by root and not writable by group or others; otherwise
+    #   (and if the file is missing or can't be parsed) the database at the default dbPath
     #   (/var/lib/fan2go/fan2go.db) is checked.
+    #   cmd and file fans are only handed back from the saved config if the database file and its
+    #   directory are owned by root or the user fan2go runs as, and not writable by group or others.
     #   String shorthand:
     #     onExit: restore   # restore original control mode and PWM value (default).
     #                       # A control mode fan2go could not read when it started is not restored.
@@ -641,6 +649,10 @@ fans:
     #                       # the fan is set to full speed (255, through the pwmMap) instead, unless
     #                       # it is handed back to automatic control. Set speed (below) to choose
     #                       # another speed.
+    #                       # After fan2go was killed, the next start sets a configured fan to its
+    #                       # saved original state until its controller takes over (never lower than
+    #                       # it runs already). If its original PWM is unknown, onExit: none leaves
+    #                       # the fan as it is and onExit.speed is used, instead of full speed.
     #                       # If the original control mode is unknown, but fan2go can set it, the
     #                       # fan is switched to automatic control instead. Only if that fails, it
     #                       # is set back to its original PWM value (if known) in manual mode.
@@ -1520,7 +1532,11 @@ until it is done; fans whose analysis data is saved usually start right away.
 `fan2go fan --id <id> init` re-runs the analysis for a single fan and hands the fan back afterwards (restoring its
 original control mode, or as configured in `controlMode.onExit`), so it doesn't stay at the last PWM value of the
 analysis. It replaces the saved data of the fan only if the analysis succeeds. `fan2go fan --id <id> reset` deletes
-the saved data, so the daemon analyzes the fan again on its next start.
+the saved data, so the daemon analyzes the fan again on its next start. If fan2go didn't hand the fan back completely
+the last time it ran (it was killed, crashed or its restore failed), `reset` first hands the fan back to its saved
+original state (like on exit, with the `controlMode.onExit` saved with it), and then deletes that state, also if the
+hand back didn't work. This also works with the id of a fan that is not configured anymore, or whose device can't be
+found, e.g. to stop the warning the daemon logs on every start for a saved state it can't hand back.
 
 Stop the fan2go daemon before you run `fan init` or `fan reset` (e.g. `sudo systemctl stop fan2go`), and start it
 again afterwards. Both commands, and `fan speed <value>` and `fan mode <value>`, refuse to run while the daemon uses
