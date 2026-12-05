@@ -1059,7 +1059,8 @@ The unit restricts what fan2go can access. Two restrictions can affect your conf
   other addresses are dropped silently.
 - **Filesystem:** the system is read-only for fan2go (`ProtectSystem=strict`), except for `/sys/class/hwmon`,
   `/sys/class/thermal`, `/sys/devices` and the directories `/var/lib/fan2go`, `/var/log/fan2go` and `/run/fan2go`.
-  A `dbPath` outside `/var/lib/fan2go` can't be written, so fan2go can't save the results of the fan initialization.
+  A `dbPath` outside `/var/lib/fan2go` can't be written, so fan2go doesn't start: it needs to write its lock file
+  (`<dbPath>.lock`) and the database. It exits with a config error (exit code 78) that names the directory.
 
 To lift one of them, add a drop-in with `sudo systemctl edit fan2go`, for example:
 
@@ -1080,7 +1081,7 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 |------|------------------------------------------------------------------------------------------------------------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded                       |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line                         |
-| 78   | Config error: the config file can't be found, read, parsed or validated, or its curves can't be set up (e.g. a curve dependency cycle) |
+| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the directory of `dbPath` isn't writable |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
 invalid config. fan2go isn't restarted by systemd after a config error, since a restart can't fix it. "No fan could be

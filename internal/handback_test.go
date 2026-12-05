@@ -2,10 +2,12 @@ package internal
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -516,4 +518,86 @@ func TestHandBackSavedFanStates_AdoptedFanFasterThanItsOriginalState_IsNotLowere
 	// THEN
 	assert.Equal(t, "230", readFile(t, path))
 	assert.Contains(t, savedStates(t, pers), "fan")
+}
+
+// Another process holds the lock of the database: the daemon doesn't start and asks to stop the other process. A
+// restart may help (the other process may finish), so it is not a config error.
+func TestRunDaemon_DatabaseLockedByAnotherProcess(t *testing.T) {
+	// GIVEN
+	fanPath := filepath.Join(t.TempDir(), "fan_pwm")
+	writeFile(t, fanPath, "80")
+	dbPath := filepath.Join(t.TempDir(), "fan2go.db")
+	useValidDaemonConfig(t, dbPath, fanPath)
+	release, err := persistence.AcquireProcessLock(dbPath)
+	require.NoError(t, err)
+	defer release()
+
+	// WHEN
+	err = runDaemon(context.Background(), fakeSignals())
+
+	// THEN
+	require.Error(t, err)
+	var locked *persistence.ProcessLockedError
+	assert.ErrorAs(t, err, &locked)
+	assert.Contains(t, err.Error(), "stop it first")
+	assert.False(t, configuration.IsConfigError(err), "%v", err)
+	assert.Equal(t, "80", readFile(t, fanPath))
+}
+
+// The directory of dbPath isn't writable (or can't be created): the daemon doesn't start, with a config error that
+// names the directory instead of asking to stop another process.
+func TestRunDaemon_DatabaseDirectoryNotWritable_IsAConfigError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to read-only directories")
+	}
+	tests := []struct {
+		name   string
+		dbPath func(readOnlyDir string) string
+	}{
+		{"existing directory", func(dir string) string { return filepath.Join(dir, "fan2go.db") }},
+		{"directory to create", func(dir string) string { return filepath.Join(dir, "sub", "fan2go.db") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN
+			fanPath := filepath.Join(t.TempDir(), "fan_pwm")
+			writeFile(t, fanPath, "80")
+			readOnlyDir := t.TempDir()
+			require.NoError(t, os.Chmod(readOnlyDir, 0o555))
+			t.Cleanup(func() { _ = os.Chmod(readOnlyDir, 0o755) })
+			dbPath := tt.dbPath(readOnlyDir)
+			useValidDaemonConfig(t, dbPath, fanPath)
+
+			// WHEN
+			err := runDaemon(context.Background(), fakeSignals())
+
+			// THEN
+			require.Error(t, err)
+			assert.True(t, configuration.IsConfigError(err), "%v", err)
+			assert.ErrorIs(t, err, os.ErrPermission)
+			assert.NotContains(t, err.Error(), "stop it first")
+			assert.Contains(t, err.Error(), filepath.Dir(dbPath))
+			assert.Contains(t, err.Error(), "ReadWritePaths=")
+			assert.Equal(t, "80", readFile(t, fanPath))
+		})
+	}
+}
+
+// A read-only file system (e.g. ProtectSystem=strict of the systemd unit) and permission errors are config errors,
+// other errors (e.g. a full disk) are not, since a restart may help.
+func TestDatabaseAccessError(t *testing.T) {
+	keepCurrentConfig(t)
+	configuration.CurrentConfig = configuration.Configuration{DbPath: "/srv/fan2go/fan2go.db"}
+
+	for _, errno := range []syscall.Errno{syscall.EROFS, syscall.EACCES, syscall.EPERM} {
+		err := databaseAccessError(fmt.Errorf("unable to start: %w", &os.PathError{Op: "open", Path: "/srv/fan2go/fan2go.db.lock", Err: errno}))
+		assert.True(t, configuration.IsConfigError(err), "%v", errno)
+		assert.ErrorIs(t, err, errno)
+		assert.Contains(t, err.Error(), "(/srv/fan2go)")
+		assert.Contains(t, err.Error(), "ReadWritePaths=")
+	}
+
+	err := databaseAccessError(fmt.Errorf("unable to start: %w", &os.PathError{Op: "open", Path: "/srv/fan2go/fan2go.db.lock", Err: syscall.ENOSPC}))
+	assert.False(t, configuration.IsConfigError(err))
+	assert.NotContains(t, err.Error(), "ReadWritePaths=")
 }

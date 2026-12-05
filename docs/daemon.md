@@ -30,7 +30,11 @@ Details of the individual subsystems are in their own documents:
 3. **Check the process owner** (`checkProcessOwner`). Running as non-root only logs a hint. Then create the database
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
-   and names its PID. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
+   and names its PID. If the directory or the lock file can't be created because of missing permissions or a
+   read-only file system (e.g. a `dbPath` outside `/var/lib/fan2go` under the systemd unit), it exits with code 78
+   and names the directory (`databaseAccessError`). The daemon doesn't run without the lock and the database: the
+   lock keeps other fan2go processes away from the fans, and the database holds the original fan states needed for
+   the hand-back. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
    From here on, `SIGINT`/`SIGTERM` never kill the process with their default action. Whenever the daemon returns
    from here on (it fails, its startup panics, or it stops), it hands back all fans an earlier run didn't hand back,
    whose saved state is still there, before it releases the lock (`handBackSavedFanStates`, see "Hand back the fans
@@ -223,11 +227,13 @@ keys on `.`, so a `.templates` section shows up as an unused top-level key with 
 |---|---|
 | 0 | Stopped normally (`SIGINT`/`SIGTERM`), or the command succeeded |
 | 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands |
-| 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, or the daemon can't create its curves or the curve evaluator from it |
+| 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, or the directory of `dbPath` isn't writable (permission denied, read-only file system) |
 
 Errors caused by the config are marked as `configuration.ConfigError` (`InitConfig`, `ReadInConfig`, `LoadConfig`,
 `ValidateConfig`, and the curve and curve evaluator creation in `RunDaemon`; sensors and fans that can't be created
-are skipped there). An error registering the Prometheus collectors (`statistics.ReplaceAll` in
+are skipped there). A database directory or lock file that can't be created because of permissions or a read-only
+file system is one too (`databaseAccessError`): a restart can't fix it, the `dbPath`, the permissions or the unit have
+to be changed. Other database errors (e.g. a full disk) exit with 1. An error registering the Prometheus collectors (`statistics.ReplaceAll` in
 `initializeFanControllers`) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
 `fan2go fan curve`); an error there exits with 1. Every command returns its errors to cobra (`RunE`); `cmd.Execute` prints
 errors that weren't logged yet and maps them to the exit code (`exitCode`); `main` shuts NVML down and calls `os.Exit`.
@@ -361,7 +367,7 @@ failed unit and the error.
 fan found) are still retried every 10 s forever. The unit's `IPAddressAllow=localhost` blocks remote Prometheus
 scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; users need a drop-in override with
 `IPAddressAllow=`. A `dbPath` outside `/var/lib/fan2go` is read-only under `ProtectSystem=strict` and needs
-`ReadWritePaths=`. Both are documented in the README ("As a Service"). NVIDIA access needed manual overrides in the past
+`ReadWritePaths=`; without it, fan2go doesn't start (exit code 78). Both are documented in the README ("As a Service"). NVIDIA access needed manual overrides in the past
 (#472, #510). The unit now allows the NVIDIA device groups (`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`,
 `char-nvidia-uvm`, `char-nvidia-caps`), which cover every GPU and device nodes created after the start. systemd resolves
 them when the unit starts, though: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it
