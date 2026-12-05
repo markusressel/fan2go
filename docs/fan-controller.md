@@ -588,17 +588,23 @@ next cycle tries again.
   `handedOver`). Otherwise (`onExit: none`, only `onExit.speed`, original mode manual, mode unknown or not writable,
   e.g. `file` and `cmd` fans, original state never captured), the fan is set to the fail-safe speed like `max`, and
   the failure state is `max`. The restore writes the original mode and PWM value before that, in the same update. If
-  writing the original control mode fails, `restoreControlMode` sets full speed itself and counts that as handed
-  over: the state is `sensor_failure_restored`, and fan2go doesn't write to the fan until the curve recovers.
+  writing the original control mode fails, `restoreControlMode` sets full speed itself, but doesn't count that as
+  handed over: the mode didn't change, and nobody else keeps the fan at full speed (the EC, the driver or another
+  tool may lower it). So this is a fallback to `max` as well: fan2go writes the fail-safe speed on every cycle, the
+  state is `sensor_failure_max`, `restoreOnce` is armed again, and a stop restores the fan again.
 - `max`: write the fail-safe speed (the configured `maxPwm`, else 255, nvidia: 100; through the `pwmMap`) on every
   cycle while the failure lasts. The saturation point (`maxPwmRule: saturation`) is not used: it is below full speed. A failed write is
   logged once per failure state, and it does not count towards the PWM write timeout.
 - Recovery (`recoverFromCurveFailure`): after `max`, normal control resumes on the first update that can evaluate
   the curve. After `restore`, the curve must be evaluable in every update for `sensorFailureRecoveryHold` (twice the
-  `sensorStaleTimeout`, 20 s by default) first. A failure in between starts the hold over
+  `sensorStaleTimeout`, so 20 s by default while `tempSensorPollingRate` is at most 1 s) first. The hold has no upper
+  limit: with a long `sensorStaleTimeout` (e.g. 5 min for a slow `cmd` sensor), the fan stays with the firmware for
+  twice that time after each failure. A failure in between starts the hold over
   (`curveEvaluableSince`). Meanwhile the fan stays handed back, and the state stays `sensor_failure_restored` with an
   error that names the hold time. Then fan2go saves the original state again (`markMayWriteToFan`), arms a
-  new `restoreOnce` and takes manual control again (like at startup). If that fails, the fan stays handed back, the
+  new `restoreOnce` and takes manual control again (like at startup). After that, it resets `pwmFloorSetAt`, so a
+  `neverStop` fan that the firmware stopped meanwhile gets the full reaction period to spin up before its `minPwm` is
+  raised, like at startup. If taking manual control fails, the fan stays handed back, the
   state stays `sensor_failure_restored` with the error, and fan2go tries again on every cycle. The first failed
   attempt is warned about and notified once; the following ones are only logged at debug level. Only after manual
   control was taken again (logged once), a later failed attempt notifies again; a new curve failure in between
@@ -615,8 +621,9 @@ next cycle tries again.
 
 **Why `restore` is the default**:
 
-- It is what fan2go 0.16 did: an error of `UpdateFanSpeed`, including a curve error (a PID curve, a curve whose
-  sensor was not found), handed the fan back to its original mode. The maintainer described this as the design in
+- It is what fan2go 0.16 did for curve errors: an error of `UpdateFanSpeed`, including a curve error (a PID curve, a
+  curve whose sensor was not found), handed the fan back to its original mode. 0.16 had no stale detection: a sensor
+  that stopped delivering readings kept its last value, and the fan kept following the curve with it. The maintainer described this as the design in
   #415: "If a failure occurs during runtime the fan is restored to its original state as configured". #551 had
   made `max` the default; 1.0 returns to the hand-back, but keeps the controller running, so control resumes when
   the sensor recovers (0.16 stopped the controller until a restart).
@@ -649,7 +656,9 @@ needed, see above). A hold time that grows with every flap (more state for littl
 **Trade-offs**: `restore` relies on the firmware curve. Some boards' automatic mode is poor, and a BIOS curve usually
 follows the CPU temperature only: a case fan that fan2go drives from a GPU sensor may stay slow while the GPU is
 under load and its sensor is gone. Users who want full cooling whenever a sensor fails set `onSensorFailure: max`.
-After the sensor recovers, the fan stays with the firmware for the hold time (20 s by default). A sensor that
+After the sensor recovers, the fan stays with the firmware for the hold time (20 s by default). While handed back,
+a `neverStop` fan follows the firmware and may stop there (e.g. a zero RPM mode of the BIOS); fan2go 0.16 did the
+same. Users who need the fan to keep spinning set `onSensorFailure: max`. A sensor that
 flaps with `max` notifies on every flap. A sensor that flaps with `restore` keeps the fan handed back as long as it
 flaps.
 

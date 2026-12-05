@@ -344,16 +344,97 @@ func (fan *autoModeFailingFan) SetControlMode(mode fans.ControlMode) error {
 	return fan.panickingFan.SetControlMode(mode)
 }
 
-// If the original control mode can't be written back, the fan is set to full speed instead.
+// If the original control mode can't be written back, the restore sets the fan to full speed, and fan2go keeps
+// controlling it like onSensorFailure: max: the control mode didn't change, so nobody else keeps it at a safe speed.
 func TestSensorFailure_Default_RestoreFails_SetsFullSpeed(t *testing.T) {
-	fan := newPanickingFan()
-	fan.MaxPWM = 200
-	test := newFailureKindsTestFor(t, fan, &autoModeFailingFan{fan}, false, "linear", failureKindsLinear)
-	require.NoError(t, test.cycle(true))
+	// failsDuringFailure lets the restore fail, and returns the test in the failure state
+	failsDuringFailure := func(t *testing.T) (*failureKindsTest, *panickingFan) {
+		fan := newPanickingFan()
+		fan.MaxPWM = 200
+		test := newFailureKindsTestFor(t, fan, &autoModeFailingFan{fan}, false, "linear", failureKindsLinear)
+		require.NoError(t, test.cycle(true))
 
+		test.sensor.RecordReading(sensors.Reading{Value: math.NaN(), Time: test.clock.Now()})
+		require.ErrorIs(t, test.cycle(false), ErrCurveEvaluation)
+		return test, fan
+	}
+
+	t.Run("fail-safe speed", func(t *testing.T) {
+		test, fan := failsDuringFailure(t)
+
+		// THEN: the restore wrote full speed, then the fail-safe speed (the configured maxPwm) followed
+		assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
+		assert.Equal(t, 200, fan.PWM)
+		assertState(t, test.controller, status.StateSensorFailureMax, "not a finite number")
+		require.Len(t, test.notified, 1)
+		assert.Contains(t, test.notified[0], "set it to its max PWM instead (onSensorFailure: restore)")
+	})
+
+	t.Run("third party lowers PWM after the failed mode write", func(t *testing.T) {
+		test, fan := failsDuringFailure(t)
+
+		// WHEN: e.g. the EC or another tool lowers the PWM value while the failure lasts
+		fan.PWM = 30
+		require.ErrorIs(t, test.cycle(false), ErrCurveEvaluation)
+
+		// THEN: fan2go sets the fail-safe speed again
+		assert.Equal(t, 200, fan.PWM)
+		assertState(t, test.controller, status.StateSensorFailureMax, "not a finite number")
+	})
+
+	t.Run("exit after the failed mode write", func(t *testing.T) {
+		test, fan := failsDuringFailure(t)
+		fan.PWM = 30
+
+		// WHEN: fan2go exits while the failure lasts
+		test.controller.restoreControlModeOnce()
+
+		// THEN: the exit restores the fan again (full speed, because automatic mode still can't be set)
+		assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
+		assert.Equal(t, fans.MaxPwmValue, fan.PWM)
+	})
+}
+
+// kickStartOffFan is a panickingFan with kickStart off.
+type kickStartOffFan struct {
+	*panickingFan
+}
+
+func (fan *kickStartOffFan) GetConfig() configuration.FanConfig {
+	config := fan.panickingFan.GetConfig()
+	config.KickStart = &configuration.KickStartConfig{Mode: configuration.KickStartOff}
+	return config
+}
+
+// The BIOS may stop a neverStop fan while it is handed back. After fan2go takes control again, the fan gets the
+// full reaction period to spin up before its minPwm is raised, like at startup.
+func TestSensorFailure_Default_NeverStopFanStoppedWhileHandedBack_GetsTimeToSpinUp(t *testing.T) {
+	fan := newPanickingFan()
+	fan.MinPWM = 20
+	fan.shouldNeverStop = true
+	test := newFailureKindsTestFor(t, fan, &kickStartOffFan{fan}, false, "linear", failureKindsLinear)
+	configuration.CurrentConfig.RpmPollingRate = failureKindsTick
+	test.controller.measureRpm(fan)
+	// the fan spins under fan2go's control for longer than the reaction period
+	for i := 0; i < 2*minPwmIncreaseRpmPollingPeriods; i++ {
+		require.NoError(t, test.cycle(true))
+	}
+
+	// the curve fails, the fan is handed back, and the BIOS stops it
 	test.sensor.RecordReading(sensors.Reading{Value: math.NaN(), Time: test.clock.Now()})
 	require.ErrorIs(t, test.cycle(false), ErrCurveEvaluation)
+	test.assertHandedBack("not a finite number")
+	fan.RPM = 0
 
-	assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
-	assert.Equal(t, 255, fan.PWM)
+	// WHEN: fan2go takes control again after the hold time
+	for elapsed := time.Duration(0); elapsed <= failureKindsRecoveryHold; elapsed += failureKindsTick {
+		require.NoError(t, test.cycle(true))
+	}
+	assertState(t, test.controller, status.StateRunning, "")
+
+	// THEN: the fan (still at 0 RPM) gets the reaction period before its minPwm is raised
+	for i := 0; i < minPwmIncreaseRpmPollingPeriods-1; i++ {
+		require.NoError(t, test.cycle(true))
+	}
+	assert.Equal(t, 0, test.controller.GetStatistics().IncreasedMinPwmCount)
 }

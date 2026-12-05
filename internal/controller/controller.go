@@ -862,7 +862,6 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.sensorFailureAction = ""
 	f.sensorFailureMaxWriteFailed = false
 	f.retakeManualControlFailed = false
-	f.curveEvaluableSince = time.Time{}
 	f.pwmWriteFailures = consecutiveFailures{}
 	f.thirdPartyPwmChanges = consecutiveFailures{}
 	f.clearPendingThirdPartyChecks()
@@ -2057,6 +2056,9 @@ func (f *DefaultFanController) recoverFromCurveFailure() bool {
 			f.retakeManualControlFailed = false
 			ui.Info("Fan %s: Manual control taken again", f.fan.GetId())
 		}
+		// the BIOS may have stopped a neverStop fan meanwhile: like at startup, give it time to spin up
+		// before its minPwm is raised
+		f.pwmFloorSetAt = time.Time{}
 	}
 	f.sensorFailureAction = ""
 	f.sensorFailureMaxWriteFailed = false
@@ -2129,9 +2131,11 @@ func (f *DefaultFanController) panicToError(where string, r any) error {
 // Exception: if the original control mode is unknown on restore (default), but the fan supports
 // writing it, the fan is handed back to automatic control (see restoreUnknownControlMode).
 //
-// handedOver is true if the fan was handed over to a control mode other than manual PWM (e.g. automatic),
-// or set to max speed because its control mode couldn't be restored. Otherwise, the fan is left at a fixed
-// PWM value (or wasn't changed at all).
+// handedOver is true if the fan was handed over to a control mode other than manual PWM (e.g. automatic).
+// Otherwise, the fan is left at a fixed PWM value (or wasn't changed at all). A fan that was set to full speed
+// because its control mode couldn't be written doesn't count as handed over: its mode didn't change, and
+// nobody keeps it at full speed (e.g. against a third party that lowers it), so onSensorFailure: restore falls
+// back to max for it.
 // complete is true if the restore did what controlMode.onExit asks for, as far as the original state is
 // known: no write failed, and it didn't fall back to max speed.
 func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete bool) {
@@ -2219,9 +2223,9 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 				ui.Warning("Fan %s: Error restoring control mode %d, setting max speed instead: %v", f.fan.GetId(), *controlModeToSet, err)
 				if err := f.writePwm(mapTarget(fans.MaxPwmValue)); err != nil {
 					ui.Warning("Unable to restore fan %s, make sure it is running!", f.fan.GetId())
-					return false, false
 				}
-				return true, false
+				// not handed over: the fan stays in its current (manual) mode, at full speed
+				return false, false
 			}
 			handedOver = *controlModeToSet != fans.ControlModePWM
 		} else {
@@ -2243,7 +2247,7 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 // it falls back to manual control at the original PWM value, if that is known, or else to full speed
 // (like a failed write of a known control mode).
 // Returns true (handedOver and complete) if the fan was handed back to automatic control.
-// The fallback to manual control doesn't count as complete.
+// The fallbacks (manual control or full speed) count neither as handed over nor as complete.
 func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) (handedOver bool, complete bool) {
 	err := f.fan.SetControlMode(fans.ControlModeAutomatic)
 	if err == nil {
@@ -2258,9 +2262,9 @@ func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) 
 		ui.Warning("Original PWM value of fan %s is unknown, setting it to full speed", f.fan.GetId())
 		if err := f.writePwm(f.restorePwmMapper()(fans.MaxPwmValue)); err != nil {
 			ui.Warning("Unable to restore fan %s, make sure it is running!", f.fan.GetId())
-			return false, false
 		}
-		return true, false
+		// not handed over: the fan stays in its current (manual) mode, at full speed
+		return false, false
 	}
 	if err := f.fan.SetControlMode(fans.ControlModePWM); err != nil {
 		ui.Warning("Fan %s: Error setting manual control mode: %v", f.fan.GetId(), err)

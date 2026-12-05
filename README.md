@@ -1630,26 +1630,28 @@ stale can't be evaluated. This also applies to a `function` curve if any of its 
 While the curve of a fan can't be evaluated (for any reason), fan2go applies the fan's `onSensorFailure` option:
 
 - `restore` (default): the fan is handed back like on exit (see `controlMode.onExit`), e.g. to the automatic control
-  of the BIOS, like fan2go 0.16 did. A fixed PWM value is not fail-safe, so if that doesn't hand the fan over to a
-  control mode other than manual PWM, the fan is set to its fail-safe speed like with `max`. This is the case if:
+  of the BIOS, like fan2go 0.16 did for curve errors (0.16 had no stale detection). A fixed PWM value is not
+  fail-safe, so if that doesn't hand the fan over to a control mode other than manual PWM, the fan is set to its
+  fail-safe speed like with `max`. This is the case if:
   - the fan's original mode was manual (e.g. the BIOS or a tool left it at a fixed 30%): the fan goes to its
     fail-safe speed, not back to that fixed value,
   - the fan's control mode can't be written (`file` and `cmd` fans) or the original state is unknown,
-  - `controlMode.onExit` is `none` or only sets a `speed`.
-
-  If writing the original control mode fails, the fan is set to full speed.
+  - `controlMode.onExit` is `none` or only sets a `speed`,
+  - writing the original control mode fails.
 - `max`: the fan is set to its configured `maxPwm`, or to full speed (255; nvidia: 100) if `maxPwm` is not configured
   (mapped through its `pwmMap`, like any other speed). The `maxPwm` derived from the fan curve is not used here.
 
 With `restore`, the fan runs at the speed its BIOS (or driver) chooses while the sensor is gone. That is what you
 had before fan2go, but it may be slower than fan2go's curve: a BIOS curve usually follows the CPU temperature only,
-so a case fan driven by a GPU sensor may stay slow while the GPU is under load. If you want full cooling whenever a
-sensor fails, set `onSensorFailure: max` for that fan.
+so a case fan driven by a GPU sensor may stay slow while the GPU is under load. A fan with `neverStop: true` follows
+the BIOS as well, and may stop if the BIOS stops it (e.g. in a zero RPM mode), like in fan2go 0.16. If you want full
+cooling whenever a sensor fails, set `onSensorFailure: max` for that fan.
 
 In both cases, fan2go keeps trying to evaluate the curve on every cycle, and resumes normal control as soon as it
 can. After `restore`, fan2go takes manual control again only once the curve could be evaluated without interruption
-for twice the `sensorStaleTimeout` (20 s by default), so a sensor that only delivers a reading now and then doesn't
-switch the control mode back and forth. Entering this state is logged and notified once, and so is the
+for twice the `sensorStaleTimeout` (20 s by default, as long as `tempSensorPollingRate` is at most 1 s), so a
+sensor that only delivers a reading now and then doesn't switch the control mode back and forth. With a long
+`sensorStaleTimeout`, the fan stays with the BIOS for that long after each failure. Entering this state is logged and notified once, and so is the
 recovery. The fan controller only stops for good if a fan with `neverStop: true` doesn't spin even at its `maxPwm`
 (see above); this check is paused while the fan is in the failure state. A PID curve continues with its integral
 when its sensor recovers from a stale value. After `max`, the control algorithm continues from the fan's maximum speed, so the fan
