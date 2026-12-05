@@ -295,15 +295,17 @@ type FanStalledConfig struct {
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
 }
 
+// PwmValueChangedByThirdPartyConfig configures the check that reports PWM values that fan2go didn't set.
+// fan2go restores its value whether the check is enabled or not.
 type PwmValueChangedByThirdPartyConfig struct {
+	// Enabled defines whether the check is enabled (default true).
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
 }
 
-// FanModeChangedByThirdPartyConfig (re)sets the PWM mode to manual each cycle.
-// Can be used to work around buggy BIOS and similar that overwrites fan2go's settings.
-// Disabled by default.
+// FanModeChangedByThirdPartyConfig configures the check that sets the control mode (controlMode.active) again when
+// something else changed it. Can be used to work around buggy BIOS and similar that overwrites fan2go's settings.
 type FanModeChangedByThirdPartyConfig struct {
-	// Enabled defines whether the check is enabled.
+	// Enabled defines whether the check is enabled (default true).
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
 
 	// ThrottleDuration defines a duration to wait after each sanity check execution.

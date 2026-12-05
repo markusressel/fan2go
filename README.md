@@ -638,18 +638,17 @@ fans:
     # (Optional) Configuration options for sanity checks
     sanityCheck:
       # (Optional) Control the behavior of the "pwmValueChangedByThirdParty" sanity check
-      # This check is used to detect if the PWM value of a fan has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so 
-      # fan2go will log a warning if this happens.
+      # fan2go always writes its PWM value again on the next update if the fan reports another one, whether this
+      # check is enabled or not. The check only reports it: it logs a warning if the value is still wrong about
+      # 2 seconds later, or if fan2go had to restore it 3 times within 60 seconds. That usually means that an
+      # external program (or the BIOS) is trying to control the fan at the same time as fan2go.
       pwmValueChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true
       # (Optional) Control the behavior of the "fanModeChangedByThirdParty" sanity check
-      # This check is used to detect if the fan mode (automatic/manual) has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so
-      # fan2go will reset the desired fan mode and log a warning if this happens.
+      # This check reads the fan mode (automatic/manual) every throttleDuration, and right after a failed PWM write.
+      # If an external program or the BIOS changed it, fan2go sets the expected mode again, once a second read
+      # (after about 1.5 seconds) shows the change too. The restore is only logged at debug level.
       fanModeChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true
@@ -1736,13 +1735,12 @@ and something else (like f.ex. the mainboard or another fan control software) is
 of the fan, competing with fan2go. Since fan2go cannot figure out what other software is, you have to investigate
 this yourself.
 
-fan2go only reports a change once a later reading confirms it: the PWM value still doesn't match about 2 seconds
-later, or it changed again after fan2go restored it. A value lower than expected is restored right away (on the
-update that reads it), a higher one only after the confirmation. A single wrong reading (e.g. when the BIOS and the
-kernel driver access the same chip at the same time) is only logged at debug level, and counted in the
-`fan2go_controller_pwm_read_glitch_count` metric, or in `fan2go_controller_pwm_restored_before_confirmation_count`
-if fan2go wrote the value again. A third party that lowers the PWM value only once, or less often than every 2
-seconds, is undone every time, and only counted in `fan2go_controller_pwm_restored_before_confirmation_count`.
+fan2go writes its own value again on the next update whenever the fan reports another one, whether this check is
+enabled or not. It only warns once the change is confirmed: the PWM value still doesn't match about 2 seconds later,
+it changed again after fan2go restored it, or fan2go had to restore it 3 times within 60 seconds. A single wrong
+reading (e.g. when the BIOS and the kernel driver access the same chip at the same time) is restored too, but not
+reported. Every restore is counted in the `fan2go_controller_pwm_restored_before_confirmation_count` metric: if a fan
+runs slower or faster than expected now and then without a warning, check it.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are
 logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric
