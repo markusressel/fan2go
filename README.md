@@ -602,8 +602,9 @@ fans:
     #       speed: 128      # set a fixed speed on exit (0..255). It is mapped through the
     #                       # pwmMap of the fan (not scaled to minPwm..maxPwm) before it is written,
     #                       # like a curve value; minPwm, startPwm and neverStop are not applied.
-    #                       # If fan2go stops before the fan was ever analyzed (e.g. during the first
-    #                       # analysis) and the pwmMap isn't configured, it writes full speed instead.
+    #                       # If fan2go stops before the pwmMap of the fan is known (e.g. during the
+    #                       # first analysis of a fan without a configured pwmMap or setPwmToGetPwmMap,
+    #                       # or if the database couldn't be read), it writes full speed instead.
     #     # mode and speed can be combined or used independently.
     controlMode:
       active: pwm
