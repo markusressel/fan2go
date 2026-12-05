@@ -203,3 +203,21 @@ func TestWriteIntToFile_InvalidPath(t *testing.T) {
 	// THEN
 	assert.Error(t, err)
 }
+
+func TestExpandHomeDir(t *testing.T) {
+	original := CurrentUserHomeDir
+	CurrentUserHomeDir = func() (string, error) { return "/home/test", nil }
+	t.Cleanup(func() { CurrentUserHomeDir = original })
+
+	for path, expected := range map[string]string{
+		"~/pwm":       "/home/test/pwm",
+		"~":           "/home/test",
+		"/tmp/pwm":    "/tmp/pwm",
+		"relative":    "relative",
+		"/tmp/~/file": "/tmp/~/file",
+	} {
+		result, err := ExpandHomeDir(path)
+		assert.NoError(t, err)
+		assert.Equal(t, expected, result, path)
+	}
+}

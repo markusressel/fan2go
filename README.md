@@ -392,6 +392,8 @@ fans:
 3421
 ```
 
+A leading `~` in `path` and `rpmPath` is expanded to the home directory of the user running fan2go.
+
 #### CMD
 
 Please also make sure to read the section about

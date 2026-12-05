@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -76,6 +77,29 @@ func WriteIntToFile(value int, path string) error {
 
 	err = os.WriteFile(path, []byte(valueAsString), 0644)
 	return err
+}
+
+// CurrentUserHomeDir returns the home directory of the user fan2go runs as. It is a variable so tests can
+// replace it.
+var CurrentUserHomeDir = func() (string, error) {
+	currentUser, err := user.Current()
+	if err != nil {
+		return "", err
+	}
+	return currentUser.HomeDir, nil
+}
+
+// ExpandHomeDir replaces a leading "~" in path with the home directory of the user fan2go runs as. Other paths
+// are returned unchanged.
+func ExpandHomeDir(path string) (string, error) {
+	if !strings.HasPrefix(path, "~") {
+		return path, nil
+	}
+	homeDir, err := CurrentUserHomeDir()
+	if err != nil {
+		return path, err
+	}
+	return filepath.Join(homeDir, path[1:]), nil
 }
 
 func resolvePath(path string) (string, error) {
