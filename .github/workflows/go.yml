@@ -41,19 +41,32 @@ jobs:
   # .github/scripts/check-binary.sh (glibc floor, no libsensors link, NVML symbols, qemu smoke test).
   snapshot:
     name: GoReleaser snapshot
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    # The build machine is a plain Ubuntu container, not the runner image: the image's preinstalled toolchain can be
+    # newer than the Ubuntu archive, which the foreign-architecture (multiarch) packages have to match.
+    container: ubuntu:26.04
     needs: test
     if: github.ref_type != 'tag'
 
     steps:
+      # git for actions/checkout (otherwise it downloads the sources without history, which GoReleaser needs)
+      - name: Install git
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+
       - name: Checkout the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # the workspace belongs to the runner user, not to root in the container
+      - name: Mark the workspace as safe for git
+        run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+
       - name: Install the cross-compilation toolchains
-        run: sudo .github/scripts/install-cross-toolchains.sh
+        run: .github/scripts/install-cross-toolchains.sh
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -92,7 +105,9 @@ jobs:
   # builds the release, attaches the assets to the existing release (its notes are kept) and attests every asset.
   release:
     name: Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    # a plain Ubuntu container, like the snapshot job
+    container: ubuntu:26.04
     needs: test
     if: github.ref_type == 'tag'
     concurrency:
@@ -104,14 +119,24 @@ jobs:
       attestations: write # store the attestations
 
     steps:
+      # git for actions/checkout, the GitHub CLI for the release steps
+      - name: Install git and the GitHub CLI
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git gh
+
       - name: Checkout the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # the workspace belongs to the runner user, not to root in the container
+      - name: Mark the workspace as safe for git
+        run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+
       - name: Install the cross-compilation toolchains
-        run: sudo .github/scripts/install-cross-toolchains.sh
+        run: .github/scripts/install-cross-toolchains.sh
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

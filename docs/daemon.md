@@ -445,7 +445,7 @@ the NVIDIA fans, sensors and the NVML handle. CI builds both variants for every 
 the `disable_nvml` variant. The `.deb` and `.rpm` packages ship the NVML variant. The test suite runs with
 `disable_nvml`.
 
-All release binaries are built on Ubuntu 24.04. They don't link libsensors: fan2go loads `libsensors.so.5`,
+All release binaries are built on Ubuntu 26.04. They don't link libsensors: fan2go loads `libsensors.so.5`,
 `libsensors.so.4` (Fedora, RHEL, openSUSE) or `libsensors.so` at runtime and detects the hwmon chips in sysfs if none
 is installed (see [sensors](sensors.md#libsensors-is-loaded-at-runtime-with-a-sysfs-fallback)). So the plain
 binaries, the `.deb` and the `.rpm` packages contain the same binary, and the packages only recommend libsensors. CI
