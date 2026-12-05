@@ -164,9 +164,14 @@ configured from it (see above); file and cmd fans aren't analyzed, and hwmon/nvi
 - `startPwm` (file and cmd fans): the configured value, else `minPwm`, at least 1.
 - `maxPwm`: the configured value, else full speed (255; nvidia: 100). A configured `maxPwm` is the top of the
   scaling, the fail-safe speed and the kick cap. It is a target value, before the `pwmMap`: with a `pwmMap` from
-  `0..255` to a device range of `0..100`, `maxPwm: 100` limits the fan to `pwmMap[100]` (39). Validation warns if a
-  configured `maxPwm` is at least the highest value of the configured `pwmMap`, but the `pwmMap` maps it to a lower
-  value (`warnAboutMaxPwmWithPwmMap`): it then looks like a raw value, and the fan never reaches its top speed.
+  `0..255` to a device range of `0..100`, `maxPwm: 100` limits the fan to `pwmMap[100]` (39). Validation warns
+  (`warnAboutMaxPwmWithPwmMap`) if:
+  - `maxPwm` is 0, or the configured `pwmMap` maps it to 0: the fan never spins while fan2go controls it (every
+    fan type);
+  - a file or cmd fan has a configured `pwmMap` that maps `maxPwm` to another value: up to 0.16, `maxPwm` didn't
+    limit the scaling of these fans, so it may be written in device units;
+  - on other fans, `maxPwm` is at least the highest value of the configured `pwmMap`, but the `pwmMap` maps it to a
+    lower value: it then looks like a raw value, and the fan never reaches its top speed.
 - With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` (step 3 above). A configured
   `maxPwm` doesn't cap unscaled values: this mode writes the curve values as they are.
 
@@ -199,8 +204,8 @@ values at a configured `maxPwm`: this mode is meant for exact values, so a cap w
 **Trade-offs**: A fan that ran fine below its `startPwm` (without RPM curve data) now runs faster at low curve values.
 Setting `minPwm` explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan.
 An unscaled curve that used values between 1 and `minPwm` as "off" now runs the fan at `minPwm`; such a curve has to
-use 0 for "off". A file or cmd fan with a configured `maxPwm` now runs slower at high curve values, which is what the
-setting asks for.
+use 0 for "off". A file or cmd fan with a configured `maxPwm` now runs slower at every curve value above 1, and
+at most at `maxPwm`, which is what the setting asks for.
 
 ### Skip writes that would not change anything, and check what the fan reports
 

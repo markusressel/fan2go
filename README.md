@@ -503,7 +503,9 @@ fans:
     # Note: you can also use this to limit the max speed of a fan (every fan type).
     #       maxPwm is a value before the pwmMap (like minPwm and startPwm): with a pwmMap
     #       from 0..255 to a device range of 0..100, maxPwm: 100 limits the fan to the value
-    #       the pwmMap writes for 100 (39), not to 100. fan2go warns about such a maxPwm.
+    #       the pwmMap writes for 100 (39), not to 100. fan2go warns about a maxPwm that
+    #       looks like a raw value, about one the pwmMap changes on a file or cmd fan, and
+    #       about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
     #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
@@ -1761,8 +1763,7 @@ fans:
         rampDown: 2%
         # Changes smaller than this are not applied, which avoids constant small speed changes (and writes) at a
         # steady temperature. Same units. Fan off (0), full speed (255), and starting or stopping the fan are
-        # always applied. With useUnscaledCurveValues, a start or stop is only detected when the value crosses 1,
-        # not minPwm, so it can be delayed by up to the deadband. Default: 0 (off)
+        # always applied. Default: 0 (off)
         deadband: 1%
 ```
 

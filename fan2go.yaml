@@ -108,7 +108,9 @@ fans:
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
     # Note: you can also use this to limit the max speed of a fan (every fan type).
-    #       maxPwm is a value before the pwmMap, like minPwm and startPwm.
+    #       maxPwm is a value before the pwmMap, like minPwm and startPwm. fan2go warns about
+    #       a maxPwm that looks like a raw value, about one the pwmMap changes on a file or
+    #       cmd fan, and about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
     #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
