@@ -156,10 +156,29 @@ func validatePidControlAlgorithmGains(fanID, key string, p, i, d float64) error 
 }
 
 // removedControlLoopError returns the error for a fan that still uses the controlLoop key, which was removed in
-// 1.0.0. It shows the controlAlgorithm block that replaces it. An omitted controlLoop gain was 0, while an omitted
-// controlAlgorithm.pid gain takes its default, so the example lists all three gains with 0 for omitted ones,
-// which keeps the behaviour of the old config.
+// 1.0.0. It shows the controlAlgorithm that replaces it:
+//   - for the object form, a controlAlgorithm.pid block with all three gains, 0 for omitted ones: an omitted
+//     controlLoop gain was 0, while an omitted controlAlgorithm.pid gain takes its default. If i is not > 0 (a P or
+//     PD only loop, which controlAlgorithm.pid rejects), the block uses the default i instead, so it validates.
+//   - for a string (e.g. "pid"), controlAlgorithm with that string.
+//
+// If the fan also has a controlAlgorithm, controlLoop took precedence before 1.0.0, so the hint says to replace it.
 func removedControlLoopError(fanConfig FanConfig) error {
+	action := "replace it with"
+	if fanConfig.ControlAlgorithm != nil {
+		action = "remove it and replace your controlAlgorithm with"
+	}
+	if name, ok := fanConfig.RemovedControlLoop.(string); ok {
+		replacement := "controlAlgorithm: pid"
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case string(Direct):
+			replacement = "controlAlgorithm: direct"
+		}
+		return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, %s:\n    %s\n"+
+			"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
+			fanConfig.ID, action, replacement)
+	}
+
 	gains := map[string]interface{}{"p": 0, "i": 0, "d": 0}
 	if values, ok := fanConfig.RemovedControlLoop.(map[string]interface{}); ok {
 		for key, value := range values {
@@ -168,14 +187,36 @@ func removedControlLoopError(fanConfig FanConfig) error {
 			}
 		}
 	}
-	return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid:\n"+
+	note := ""
+	if i, ok := toFloat(gains["i"]); ok && i <= 0 {
+		note = fmt.Sprintf("controlAlgorithm.pid needs i > 0 (a loop with only P or PD is no longer supported: its output "+
+			"settled at a fraction of the curve value), so the example uses the default i: %v. ", control_loop.DefaultPidConfig.I)
+		gains["i"] = control_loop.DefaultPidConfig.I
+	}
+	return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, %s controlAlgorithm.pid. %se.g.:\n"+
 		"    controlAlgorithm:\n"+
 		"      pid:\n"+
 		"        p: %v\n"+
 		"        i: %v\n"+
 		"        d: %v\n"+
 		"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
-		fanConfig.ID, gains["p"], gains["i"], gains["d"])
+		fanConfig.ID, action, note, gains["p"], gains["i"], gains["d"])
+}
+
+// toFloat converts a number decoded from the config (or a string containing one) to a float64.
+func toFloat(value interface{}) (float64, bool) {
+	switch v := value.(type) {
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case float64:
+		return v, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return f, err == nil
+	}
+	return 0, false
 }
 
 // pidControlAlgorithmGains returns the gains of the pid control algorithm the fan uses, and the config key

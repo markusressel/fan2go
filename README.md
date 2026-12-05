@@ -1718,7 +1718,8 @@ control algorithm). Only one of `direct` and
 `pid` may be set (and one must be, if `controlAlgorithm` is given).
 
 The `controlLoop` setting of older versions was removed in 1.0.0. fan2go refuses to start with it and shows the
-`controlAlgorithm` block that replaces it:
+`controlAlgorithm` block that replaces it. An omitted `controlLoop` value was `0`, so write all three values. A loop
+without an I term (`i` omitted or `0`) is no longer supported, use an `i` greater than `0` (the default is `0.4`):
 
 ```yaml
 fans:

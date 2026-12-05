@@ -1488,9 +1488,12 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        maxPwmChangePerCycle: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
 
 		// removed controlLoop: an error with the replacement (omitted gains were 0)
-		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid:\n    controlAlgorithm:\n      pid:\n        p: 0.05\n        i: 0.4\n        d: 0.01\nor remove it"},
+		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid. e.g.:\n    controlAlgorithm:\n      pid:\n        p: 0.05\n        i: 0.4\n        d: 0.01\nor remove it"},
 		{name: "controlLoop with omitted gains", fanExtra: "    controlLoop:\n      i: 0.4", wantErr: "      pid:\n        p: 0\n        i: 0.4\n        d: 0\n"},
-		{name: "controlLoop and controlAlgorithm", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n    controlAlgorithm: direct", wantErr: "fan fan: controlLoop was removed in 1.0.0"},
+		{name: "controlLoop without i", fanExtra: "    controlLoop:\n      p: 0.1\n      d: 0.01", wantErr: "controlAlgorithm.pid needs i > 0 (a loop with only P or PD is no longer supported: its output settled at a fraction of the curve value), so the example uses the default i: 0.4. e.g.:\n    controlAlgorithm:\n      pid:\n        p: 0.1\n        i: 0.4\n        d: 0.01\n"},
+		{name: "controlLoop with i: 0", fanExtra: "    controlLoop:\n      p: 0.1\n      i: 0", wantErr: "so the example uses the default i: 0.4"},
+		{name: "controlLoop and controlAlgorithm", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n    controlAlgorithm: direct", wantErr: "fan fan: controlLoop was removed in 1.0.0, remove it and replace your controlAlgorithm with controlAlgorithm.pid. e.g.:"},
+		{name: "controlLoop as a string", fanExtra: "    controlLoop: pid", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with:\n    controlAlgorithm: pid\nor remove it"},
 
 		// stability of the pid control algorithm
 		{name: "pid control algorithm with the default gains overshoots at 1s", globals: "fanController:\n  adjustmentTickRate: 1s", fanExtra: "    controlAlgorithm: pid", wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) overshoots a change of the curve value by about 8% with fanController.adjustmentTickRate 1s"},
