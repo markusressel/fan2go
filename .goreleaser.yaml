@@ -1,7 +1,7 @@
 # GoReleaser configuration for fan2go releases (https://goreleaser.com).
 #
-# The Go workflow (.github/workflows/go.yml) runs this on an amd64 Ubuntu 26.04 runner; foreign architectures are
-# cross-compiled with cgo (toolchains: .github/scripts/install-cross-toolchains.sh).
+# The Go workflow (.github/workflows/go.yml) runs this in an Ubuntu 26.04 container on an amd64 runner; foreign
+# architectures are cross-compiled with cgo (toolchains: .github/scripts/install-cross-toolchains.sh).
 # Every binary is checked by .github/scripts/check-binary.sh (glibc floor, no libsensors link, NVML symbols, smoke
 # test).
 #

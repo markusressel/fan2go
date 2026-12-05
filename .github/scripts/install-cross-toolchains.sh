@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs everything the GoReleaser build needs on an amd64 Ubuntu machine (CI: the release workflow's runner):
+# Installs everything the GoReleaser build needs on an amd64 Ubuntu machine (in CI: an Ubuntu container):
 # the native and cross C toolchains (cgo), binutils (readelf, for the binary checks), qemu-user (static) and libsensors5
 # for every target architecture (to smoke test the binaries, which load libsensors at runtime), and rpm (to check the
 # versions of the .rpm packages).
@@ -61,8 +61,8 @@ apt-get "${apt_opts[@]}" update
 
 # qemu-user has static binaries since 1:9.1 (Ubuntu 25.04), before that they came with qemu-user-static
 qemu_pkg="qemu-user"
-dpkg --compare-versions "$(apt-cache show qemu-user 2>/dev/null | sed -n 's/^Version: //p' | head -n 1 || true)" ge 1:9.1 2>/dev/null ||
-  qemu_pkg="qemu-user-static"
+qemu_version="$(apt-cache show qemu-user 2>/dev/null | sed -n 's/^Version: //p' | head -n 1 || true)"
+dpkg --compare-versions "${qemu_version}" ge 1:9.1 2>/dev/null || qemu_pkg="qemu-user-static"
 packages=(build-essential binutils file libsensors5 "${qemu_pkg}" rpm)
 for arch in "${FOREIGN_ARCHES[@]}"; do
   packages+=("crossbuild-essential-${arch}" "libsensors5:${arch}")
