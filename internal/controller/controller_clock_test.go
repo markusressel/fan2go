@@ -279,6 +279,7 @@ func TestEnsureFanModeIsSetToExpectedMode_ThrottleUsesClock(t *testing.T) {
 	// THEN
 	assert.Equal(t, 2, fan.controlModeReads)
 	assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
+	assert.False(t, controller.pendingModeMismatch.pending())
 
 	// WHEN: a third party changes the mode, and the throttle has not passed yet
 	fan.ControlMode = fans.ControlModeAutomatic

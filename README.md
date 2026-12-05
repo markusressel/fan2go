@@ -1726,12 +1726,16 @@ and something else (like f.ex. the mainboard or another fan control software) is
 of the fan, competing with fan2go. Since fan2go cannot figure out what other software is, you have to investigate
 this yourself.
 
-fan2go only reports a change after it read the PWM value again about 2 seconds later and it still didn't match.
-A single wrong reading (e.g. when the BIOS and the kernel driver access the same chip at the same time) is only
-logged at debug level and counted in the `fan2go_controller_pwm_read_glitch_count` metric.
+fan2go only reports a change once a later reading confirms it: the PWM value still doesn't match about 2 seconds
+later, or it changed again after fan2go restored it. A value lower than expected is restored right away (on the
+update that reads it), a higher one only after the confirmation. A single wrong reading (e.g. when the BIOS and the
+kernel driver access the same chip at the same time) is only logged at debug level, and counted in the
+`fan2go_controller_pwm_read_glitch_count` metric, or in `fan2go_controller_pwm_restored_before_confirmation_count`
+if fan2go wrote the value again. A third party that lowers the PWM value only once, or less often than every 2
+seconds, is undone every time, and only counted in `fan2go_controller_pwm_restored_before_confirmation_count`.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are
-logged. Every change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric
+logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric
 (see [Statistics](#statistics)).
 
 Another common reason this message can occur is when the driver of the fan in question does not actually support

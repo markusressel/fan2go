@@ -686,9 +686,9 @@ func TestFanController_StallCheck_ThirdPartyPwmChangeRestartsTheReactionPeriod(t
 	s := newStallCheckTest(t, nil)
 	s.spinThenStop(t)
 
-	// WHEN a third party sets PWM 0 (found on the first update, confirmed by a second read 2 updates later)
+	// WHEN a third party sets PWM 0 (found and restored on the first update)
 	require.NoError(t, os.WriteFile(s.pwmPath, []byte("0"), 0644))
-	s.pollAndUpdateN(t, 3)
+	s.pollAndUpdateN(t, 1)
 
 	// THEN
 	assert.Empty(t, s.notifications)
