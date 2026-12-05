@@ -101,6 +101,7 @@ func TestFanController_Run_SavesOriginalStateWhenTakingControl_DeletesItOnExit(t
 		Hardware:    originalStateHardwareKey(fan.GetConfig()),
 		ControlMode: intPointer(int(fans.ControlModeAutomatic)),
 		Pwm:         intPointer(100),
+		Fan:         newOriginalStateFan(fan.GetConfig()),
 	}, saved)
 
 	// WHEN: fan2go stops
@@ -142,6 +143,7 @@ func TestFanController_Run_SavedOriginalStateWinsOverCurrentState(t *testing.T) 
 		Hardware:    originalStateHardwareKey(fan.GetConfig()),
 		ControlMode: intPointer(int(fans.ControlModeAutomatic)),
 		Pwm:         intPointer(120),
+		Fan:         newOriginalStateFan(fan.GetConfig()),
 	}
 
 	// WHEN: fan2go runs and stops
@@ -154,6 +156,228 @@ func TestFanController_Run_SavedOriginalStateWinsOverCurrentState(t *testing.T) 
 	_, ok := p.originalState("fan")
 	assert.False(t, ok)
 	assert.Equal(t, 0, p.originalStateSaves, "the saved state is not overwritten")
+}
+
+// A saved state without the fan config (saved by an older version) is saved again with it when a controller uses
+// it, so it can be handed back without the config of the fan.
+func TestFanController_Run_SavedOriginalStateWithoutFanConfig_IsSavedWithIt(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	fan.ControlMode = fans.ControlModePWM
+	p := newFakePersistence()
+	p.originalStates["fan"] = persistence.FanOriginalState{
+		Hardware:    originalStateHardwareKey(fan.GetConfig()),
+		ControlMode: intPointer(int(fans.ControlModeAutomatic)),
+		Pwm:         intPointer(120),
+	}
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+
+	// THEN
+	saved, ok := p.originalState("fan")
+	require.True(t, ok)
+	assert.Equal(t, persistence.FanOriginalState{
+		Hardware:    originalStateHardwareKey(fan.GetConfig()),
+		ControlMode: intPointer(int(fans.ControlModeAutomatic)),
+		Pwm:         intPointer(120),
+		Fan:         newOriginalStateFan(fan.GetConfig()),
+	}, saved)
+	test.stop()
+	assert.Equal(t, fans.ControlModeAutomatic, fan.ControlMode)
+}
+
+// A saved state with the fan config of the earlier run (here: without onExit) is saved again with the current fan
+// config (onExit.speed 200) when a controller uses it, keeping the original control mode and PWM: a hand back without
+// the controller (e.g. after an incomplete restore on exit) then uses the current onExit, not the one of the killed
+// run.
+func TestFanController_Run_SavedOriginalStateWithOldFanConfig_IsSavedWithTheCurrentOne(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	fan.ControlMode = fans.ControlModePWM
+	p := newFakePersistence()
+	p.originalStates["fan"] = persistence.FanOriginalState{
+		Hardware:    originalStateHardwareKey(fan.GetConfig()),
+		ControlMode: intPointer(int(fans.ControlModePWM)),
+		Pwm:         intPointer(0),
+		Fan:         newOriginalStateFan(fan.GetConfig()),
+	}
+	speed := 200
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}}
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+	defer test.stop()
+
+	// THEN
+	saved, ok := p.originalState("fan")
+	require.True(t, ok)
+	assert.Equal(t, persistence.FanOriginalState{
+		Hardware:    originalStateHardwareKey(fan.GetConfig()),
+		ControlMode: intPointer(int(fans.ControlModePWM)),
+		Pwm:         intPointer(0),
+		Fan:         newOriginalStateFan(fan.GetConfig()),
+	}, saved)
+	require.NotNil(t, saved.Fan.OnExit)
+	assert.Equal(t, &speed, saved.Fan.OnExit.Speed)
+}
+
+// unreadableModeFan is a fan whose control mode can't be read.
+type unreadableModeFan struct {
+	*MockFan
+}
+
+func (fan unreadableModeFan) GetControlMode() (fans.ControlMode, error) {
+	return 0, errors.New("read failed")
+}
+
+// The startup sets a fan whose controller uses its saved state to that state, but never lowers a fan in manual control
+// that runs at least as fast as its manual original state (e.g. the killed run left it at 230 under load).
+func TestWriteSavedOriginalFanState(t *testing.T) {
+	manual, automatic := int(fans.ControlModePWM), int(fans.ControlModeAutomatic)
+	tests := []struct {
+		name         string
+		mode         fans.ControlMode
+		pwm          int
+		unreadable   bool
+		originalMode *int
+		wantMode     fans.ControlMode
+		wantPwm      int
+	}{
+		{name: "manual, faster than the manual original: not lowered", mode: fans.ControlModePWM, pwm: 230, originalMode: &manual, wantMode: fans.ControlModePWM, wantPwm: 230},
+		{name: "manual, as fast as the manual original: not touched", mode: fans.ControlModePWM, pwm: 60, originalMode: &manual, wantMode: fans.ControlModePWM, wantPwm: 60},
+		{name: "manual, slower than the manual original: raised", mode: fans.ControlModePWM, pwm: 0, originalMode: &manual, wantMode: fans.ControlModePWM, wantPwm: 60},
+		{name: "automatic original: written also if the fan is faster", mode: fans.ControlModePWM, pwm: 230, originalMode: &automatic, wantMode: fans.ControlModeAutomatic, wantPwm: 230},
+		{name: "unknown original mode: handed back to automatic control", mode: fans.ControlModePWM, pwm: 230, originalMode: nil, wantMode: fans.ControlModeAutomatic, wantPwm: 230},
+		{name: "fan not in manual control now: written", mode: fans.ControlModeAutomatic, pwm: 230, originalMode: &manual, wantMode: fans.ControlModePWM, wantPwm: 60},
+		{name: "current control mode unreadable: written", mode: fans.ControlModePWM, pwm: 230, unreadable: true, originalMode: &manual, wantMode: fans.ControlModePWM, wantPwm: 60},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN
+			mock := &MockFan{ID: "fan", ControlMode: tt.mode, PWM: tt.pwm, MaxPWM: 255}
+			var fan fans.Fan = mock
+			if tt.unreadable {
+				fan = unreadableModeFan{mock}
+			}
+			saved := persistence.FanOriginalState{Hardware: originalStateHardwareKey(fan.GetConfig()),
+				ControlMode: tt.originalMode, Pwm: intPointer(60)}
+			p := newFakePersistence()
+			p.originalStates["fan"] = saved
+
+			// WHEN
+			complete := WriteSavedOriginalFanState(p, fan, saved)
+
+			// THEN
+			assert.True(t, complete)
+			assert.Equal(t, tt.wantMode, mock.ControlMode)
+			assert.Equal(t, tt.wantPwm, mock.PWM)
+			stored, ok := p.originalState("fan")
+			require.True(t, ok, "the saved state is kept")
+			assert.Equal(t, saved.Pwm, stored.Pwm)
+			assert.Equal(t, newOriginalStateFan(fan.GetConfig()), stored.Fan)
+		})
+	}
+}
+
+// The saved state of a fan id belongs to other hardware (e.g. the pwmChannel changed, and the old device wasn't
+// handed back): it is moved out of the way instead of being overwritten by the state of the new device.
+func TestFanController_Run_SavedOriginalStateOfOtherHardware_IsKept(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	p := newFakePersistence()
+	other := persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(30),
+		Fan: &persistence.FanOriginalStateFan{Version: persistence.FanOriginalStateFanVersion,
+			File: &persistence.FanOriginalStateFile{Path: "/other"}}}
+	p.originalStates["fan"] = other
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+
+	// THEN: the state of the other hardware is kept under another key, the fan saves its own
+	moved, ok := p.originalState(otherHardwareStateKeys("fan", "file:/other")[0])
+	require.True(t, ok)
+	assert.Equal(t, other, moved)
+	saved, ok := p.originalState("fan")
+	require.True(t, ok)
+	assert.Equal(t, originalStateHardwareKey(fan.GetConfig()), saved.Hardware)
+
+	// WHEN
+	test.stop()
+
+	// THEN
+	_, ok = p.originalState(otherHardwareStateKeys("fan", "file:/other")[0])
+	assert.True(t, ok, "the state of the other hardware is not deleted by this fan")
+}
+
+// The moved state of the other hardware exists already (e.g. its hand back was incomplete), for the same device: it
+// is kept (it is the earlier, more original state), and the fan saves its own state.
+func TestFanController_Run_SavedOriginalStateOfOtherHardware_MovedStateOfSameDeviceExists_KeepsTheEarlierOne(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	p := newFakePersistence()
+	p.originalStates["fan"] = persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(30)}
+	movedKey := otherHardwareStateKeys("fan", "file:/other")[0]
+	earlier := persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(120)}
+	p.originalStates[movedKey] = earlier
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+
+	// THEN
+	assert.Equal(t, earlier, p.originalStates[movedKey])
+	saved, ok := p.originalState("fan")
+	require.True(t, ok)
+	assert.Equal(t, originalStateHardwareKey(fan.GetConfig()), saved.Hardware)
+	test.stop()
+	assert.Len(t, p.originalStates, 1, "%v", p.originalStates)
+}
+
+// The key of the moved state holds the state of another device with the same hardware key (another hwmon device):
+// the state is moved to the next free key.
+func TestFanController_Run_SavedOriginalStateOfOtherHardware_MovedStateOfOtherDeviceExists_UsesTheNextKey(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	p := newFakePersistence()
+	hwmonState := func(devicePath string, pwm int) persistence.FanOriginalState {
+		return persistence.FanOriginalState{Hardware: "hwmon:it87/0/pwm1", Pwm: intPointer(pwm),
+			Fan: &persistence.FanOriginalStateFan{Version: persistence.FanOriginalStateFanVersion,
+				HwMon: &persistence.FanOriginalStateHwMon{Platform: "it87", PwmChannel: 1, HwmonName: "it87", DevicePath: devicePath}}}
+	}
+	other := hwmonState("/sys/devices/platform/it87.2", 30)
+	existing := hwmonState("/sys/devices/platform/it87.1", 120)
+	keys := otherHardwareStateKeys("fan", other.Hardware)
+	p.originalStates["fan"] = other
+	p.originalStates[keys[0]] = existing
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+	test.stop()
+
+	// THEN
+	assert.Equal(t, existing, p.originalStates[keys[0]])
+	assert.Equal(t, other, p.originalStates[keys[1]])
+	assert.Equal(t, "fan (hwmon:it87/0/pwm1) #2", keys[1])
+}
+
+func TestFanController_Run_SavedOriginalStateOfOtherHardware_CannotBeMoved_IsNotOverwritten(t *testing.T) {
+	// GIVEN: a state of other hardware, and the key it is moved to can't be loaded (in both attempts of the Run)
+	fan := newPanickingFan()
+	p := newFakePersistence()
+	other := persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(30)}
+	p.originalStates["fan"] = other
+	locked := errors.New("database is locked")
+	p.loadOriginalStateErrors = []error{nil, locked, nil, locked}
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+	test.stop()
+
+	// THEN
+	saved, ok := p.originalState("fan")
+	require.True(t, ok)
+	assert.Equal(t, other, saved)
+	assert.Len(t, p.originalStates, 1)
 }
 
 func TestFanController_Run_SavedOriginalState_RestoredAlsoWhenStoppedBeforeTakingControl(t *testing.T) {
@@ -286,6 +510,7 @@ func TestFanController_Run_DatabaseErrors_FanIsControlledAndRestoredAsBefore(t *
 		p.originalStates["fan"] = persistence.FanOriginalState{
 			Hardware:    originalStateHardwareKey(fan.GetConfig()),
 			ControlMode: intPointer(int(fans.ControlModeAutomatic)),
+			Fan:         newOriginalStateFan(fan.GetConfig()),
 		}
 
 		test := startOriginalStateRun(t, fan, p, "")
@@ -410,6 +635,10 @@ func TestOriginalState_HwMonFan_SavesTheDriverValueOfTheAutomaticMode(t *testing
 		ControlMode:          intPointer(int(fans.ControlModeAutomatic)),
 		AutomaticControlMode: intPointer(5),
 		Pwm:                  intPointer(120),
+		Fan: &persistence.FanOriginalStateFan{
+			Version: persistence.FanOriginalStateFanVersion,
+			HwMon:   &persistence.FanOriginalStateHwMon{Platform: "nct6798", PwmChannel: 1},
+		},
 	}, saved)
 }
 

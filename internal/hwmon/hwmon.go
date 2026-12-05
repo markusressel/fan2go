@@ -553,3 +553,17 @@ func setFanConfigPaths(config *configuration.HwMonFanConfig) {
 	config.PwmPath = path.Join(config.SysfsPath, fmt.Sprintf("pwm%d", config.PwmChannel))
 	config.PwmEnablePath = path.Join(config.SysfsPath, fmt.Sprintf("pwm%d_enable", config.PwmChannel))
 }
+
+// DevicePath returns the resolved path of the device of the hwmon directory sysfsPath (the target of its device
+// link, e.g. /sys/devices/platform/nct6775.656), or "" if it can't be resolved. Unlike the hwmon directory
+// (hwmonN), it doesn't change if other hwmon devices appear.
+func DevicePath(sysfsPath string) string {
+	if sysfsPath == "" {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(filepath.Join(sysfsPath, "device"))
+	if err != nil {
+		return ""
+	}
+	return resolved
+}

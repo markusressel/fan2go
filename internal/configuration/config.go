@@ -97,8 +97,11 @@ func InitConfig(cfgFile string) error {
 	return nil
 }
 
+// defaultDbPath is the default of dbPath
+const defaultDbPath = "/var/lib/fan2go/fan2go.db"
+
 func setDefaultValues() {
-	viper.SetDefault("dbpath", "/var/lib/fan2go/fan2go.db")
+	viper.SetDefault("dbpath", defaultDbPath)
 	viper.SetDefault("RunFanInitializationInParallel", true)
 	viper.SetDefault("MaxRpmDiffForSettledFan", 20.0)
 	viper.SetDefault("FanResponseDelay", 2)
@@ -206,6 +209,16 @@ func LoadAndValidateConfigFile() (string, error) {
 // ReadInConfig reads and parses the config file. The returned error is a ConfigError.
 func ReadInConfig() error {
 	return NewConfigError(viper.ReadInConfig())
+}
+
+// UnvalidatedDbPath returns the dbPath of the config file read by ReadInConfig, or the default if the file couldn't
+// be read or parsed or doesn't set a valid one. Unlike CurrentConfig.DbPath, it is available if the config can't
+// be loaded or is invalid.
+func UnvalidatedDbPath() string {
+	if path, ok := viper.Get("dbpath").(string); ok && path != "" {
+		return path
+	}
+	return defaultDbPath
 }
 
 // GetFilePath this is only populated _after_ ReadInConfig()
