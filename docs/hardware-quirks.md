@@ -155,20 +155,57 @@ nvidia fans) have no measured delay. It is optional: records
 written before it existed have no such field, which means "not measured", and they stay valid. The readback delay
 is not compared: a different delay doesn't make fan2go analyze the fan again.
 
-Before it loads the saved data, `runInitializationIfNeeded` compares the stored values with the current entry. Data
-without a record was measured without an entry, so it counts as `("", 0)`. If they differ, fan2go deletes the RPM
-curve, the set→get map, the pwm map and the record, logs it at INFO, and analyzes the fan again. This happens when an
-entry with a formula is added, its formula changes (version bump), it is removed, disabled with
-`quirks.enabled: false`, or overridden in the config. A read error other than
-missing/corrupt data stops the controller, like for the other analysis data. `fan2go fan reset` deletes the record
-together with the other data; `fan2go fan init` replaces it together with the other data once the analysis succeeded.
+Before it loads the saved data, `runInitializationIfNeeded` compares the stored values with the current entry
+(`deleteAnalysisDataIfKnownQuirksChanged`). If they differ and a saved RPM curve exists:
+
+1. **No record** (missing, or corrupt and deleted), but a formula applies now: the data was saved by fan2go 0.16 or
+   older, or the record couldn't be saved or read. fan2go keeps all of the data, doesn't write a record, and doesn't
+   analyze the fan. It logs a warning on every start that recommends `fan2go fan --id <id> init`. Data without a
+   record for a fan without a formula counts as `("", 0)` and is used as before.
+2. **A record from another entry or version**, and the fan has `neverStop: true`: fan2go keeps the data and the
+   record, doesn't analyze the fan, and logs the same warning on every start.
+3. **A record from another entry or version**, and the fan doesn't have `neverStop`: fan2go deletes the RPM curve,
+   the set→get map, the pwm map and the record, logs it at INFO, and analyzes the fan again. This analysis takes
+   the initialization lock, also with `runFanInitializationInParallel: true`, so these fans are analyzed one at a
+   time (see [Fan analysis](fan-analysis.md#optional-serialized-initialization-runfaninitializationinparallel)).
+   This happens when an entry with a formula is added, its formula changes (version bump), it is removed, disabled
+   with `quirks.enabled: false`, or overridden in the config.
+
+Without a saved RPM curve, the fan is analyzed anyway (first analysis), so fan2go deletes the other data and the
+record as in case 3, and the analysis runs like any first analysis. A read error other than missing/corrupt data (of
+the record or the RPM curve) stops the controller, like for the other analysis data. `fan2go fan reset` deletes the
+record together with the other data; `fan2go fan init` replaces it together with the other data once the analysis
+succeeded.
 
 **Why the RPM curve too**: the curve was measured with the readback the old map predicted. A wrong map skips
 measurement points, a sweep with failed writes leaves values out of the map (and so out of the pwmMap), and a future
 formula may change the key set.
 
-**Trade-off**: after an upgrade that adds an entry with a formula, the fans of that device are analyzed once more,
-even if the old data was right (on Aquacomputer devices this takes longer, every PWM read and write waits 200 ms).
+**Why no automatic analysis of data without a record**: the analysis takes minutes and stops the fan to find its
+start PWM (and again for the breakaway measurement with `kickStart.mode: auto`). Nobody watches it when the daemon
+starts, and there is no temperature guard during the analysis. With the default `runFanInitializationInParallel:
+true`, all channels of a device would stop at the same time, and on an Aquacomputer D5 Next one of them is the
+coolant pump. The kept data is what the fan ran with before the upgrade. While a formula applies, the set→get map
+comes from the formula anyway (the saved, measured map is not used), so only the RPM curve and the `pwmMap` are the
+old measurement.
+fan2go doesn't migrate the data instead (write a record for it): the formula only replaces the set→get map, which
+the daemon doesn't load from the database while a formula applies. A record would hide that the RPM curve and the
+`pwmMap` were measured without the formula, and the warning would disappear.
+
+**Why `neverStop` protects a fan**: fan2go can't tell a pump from a fan. `neverStop: true` is how a user says that
+the fan must not stop, and the analysis can't measure the curve without stopping it.
+
+**Trade-offs**:
+
+- Data without a record keeps the old `pwmMap` and RPM curve until `fan init` (see
+  [Known limitations](#known-limitations)). A later version bump of the entry doesn't analyze such a fan either.
+- A fan with `neverStop` keeps data measured with the old formula until `fan init`. The set→get map is the new
+  formula, so the readback checks match the driver.
+- A pump without `neverStop` is still analyzed automatically after a version bump, one fan at a time. Set
+  `neverStop: true` on pumps.
+- If an entry is removed or disabled for a fan whose set→get map came from the formula, no measured map is saved, so
+  the sweep through all PWM values (including 0) runs on the next start, also for a fan with `neverStop`. This only
+  happens after a config change (`quirks.enabled: false`) or a release that removes a formula.
 
 ## Devices without an entry
 
@@ -208,7 +245,9 @@ handled with the regular config:
 - Only add a field to `quirks.Entry` if the entry needs it, and document where it applies.
 - Add advice functions for settings that the device rejects or that don't help on it.
 - Increment `Version` on every change of an entry's `Readback` (not for hints, levels, advice, doc or source link
-  changes). This makes fan2go analyze the affected fans again.
+  changes). This makes the daemon analyze the affected fans again, one at a time, if their data has a record of the
+  previous version. Fans with `neverStop` and data without a record (fan2go 0.16 or older) keep their data, and the
+  daemon logs a warning that recommends `fan init` (see [Persistence](#persistence)).
 - Tests: registry invariants and formulas (`internal/quirks`), a fake sysfs tree in
   `internal/hwmon/testdata/sysfs/<device>` (`name`, `device/modalias`, `pwm1`, `fan1_input`, `pwm1_enable` if the
   driver has it), and advice tests.
@@ -228,3 +267,5 @@ handled with the regular config:
 - The `pwmMap` of fans analyzed before 1.0.0 is kept: it is the identity, not one value per output level, until the fan
   is analyzed again (`fan init`). A change of the `pwmMap` derivation doesn't bump entry versions, because the saved
   data stays valid.
+- Fans with an entry that were analyzed by fan2go 0.16 or older keep their RPM curve and `pwmMap` until `fan init`.
+  Only the set→get map comes from the formula. The daemon warns about it on every start.

@@ -248,6 +248,11 @@ type DefaultFanController struct {
 	// is neither used nor changed until the analysis succeeded, then it is replaced (see saveFreshAnalysisData).
 	// Only accessed by the goroutine that runs the initialization.
 	freshAnalysis bool
+	// initializeSequentially is true while Run analyzes the fan again because its known hardware quirks changed
+	// (see deleteAnalysisDataIfKnownQuirksChanged): the analysis then waits for the initialization of other
+	// fans, also if runFanInitializationInParallel is true, so the fans of one device don't stop at the same time.
+	// Only accessed by the goroutine that runs the initialization.
+	initializeSequentially bool
 	// pendingSetPwmToGetPwmMap is the measured setPwmToGetPwmMap of a fresh analysis, saved once it succeeded
 	// (nil: nothing to save, e.g. it comes from the config or a known readback formula)
 	pendingSetPwmToGetPwmMap map[int]int
@@ -836,8 +841,10 @@ func (f *DefaultFanController) runInitializationIfNeeded(ctx context.Context) (m
 	fan := f.fan
 	// check if we have data for this fan in persistence,
 	// if not we need to run the initialization sequence
+	quirksChanged := false
 	if fan.GetConfig().HwMon != nil {
-		if err := f.deleteAnalysisDataIfKnownQuirksChanged(); err != nil {
+		var err error
+		if quirksChanged, err = f.deleteAnalysisDataIfKnownQuirksChanged(); err != nil {
 			return nil, err
 		}
 	}
@@ -870,6 +877,9 @@ func (f *DefaultFanController) runInitializationIfNeeded(ctx context.Context) (m
 		fanCurveData, err := func() (map[int]float64, error) {
 			f.initializing.Store(true)
 			defer f.initializing.Store(false)
+			// nobody asked for this analysis: analyze one fan at a time
+			f.initializeSequentially = quirksChanged
+			defer func() { f.initializeSequentially = false }()
 			return f.RunInitialization(ctx)
 		}()
 		if err != nil {
@@ -902,37 +912,65 @@ func (f *DefaultFanController) needsRpmCurve() bool {
 
 // deleteAnalysisDataIfKnownQuirksChanged deletes the saved analysis data of the fan (RPM curve, setPwmToGetPwmMap,
 // pwmMap) if it was measured with another known hardware quirks readback formula than the one that applies now
-// (see analysisQuirkFingerprint), so it is measured again. Data without analysis info was measured without one.
+// (see analysisQuirkFingerprint), so it is measured again. Data with analysis info ("", 0) was measured without
+// one. It returns true if it deleted a saved RPM curve, i.e. the change triggers the analysis.
 // The RPM curve and pwmMap are deleted too: they were measured with the readback the old map predicted (a wrong
 // map skips measurement points, a sweep with failed writes leaves keys out), and a formula may change the key set.
-func (f *DefaultFanController) deleteAnalysisDataIfKnownQuirksChanged() error {
+//
+// The analysis stops the fan, and nobody watches it when the daemon starts it. So the saved data is kept, with a
+// warning that recommends `fan init`, if it has no (readable) analysis info: it was saved by fan2go 0.16 or older
+// (the fan ran with it), or the info couldn't be saved or read. It is also kept for a fan with neverStop, which may
+// be a pump.
+func (f *DefaultFanController) deleteAnalysisDataIfKnownQuirksChanged() (analyzeAgain bool, err error) {
 	fan := f.fan
 	id, version := f.analysisQuirkFingerprint()
 	saved, err := f.persistence.LoadFanAnalysisInfo(fan.GetId())
 	if err != nil && !persistence.IsMissingOrCorrupt(err) {
-		return fmt.Errorf("unable to load the analysis info of fan %s: %w", fan.GetId(), err)
+		return false, fmt.Errorf("unable to load the analysis info of fan %s: %w", fan.GetId(), err)
 	}
+	hasInfo := err == nil
 	if saved.Quirk == id && saved.QuirkVersion == version {
-		return nil
+		return false, nil
 	}
 
-	if _, err := f.persistence.LoadFanRpmData(fan); err == nil {
-		ui.Info("Fan %s: The known hardware quirks of the fan changed since it was analyzed (%s -> %s), analyzing it again",
-			fan.GetId(), quirkFingerprintName(saved.Quirk, saved.QuirkVersion), quirkFingerprintName(id, version))
+	_, rpmDataErr := f.persistence.LoadFanRpmData(fan)
+	if rpmDataErr != nil && !persistence.IsMissingOrCorrupt(rpmDataErr) {
+		return false, fmt.Errorf("unable to load the fan curve data of fan %s: %w", fan.GetId(), rpmDataErr)
+	}
+	if rpmDataErr == nil {
+		now := quirkFingerprintName(id, version)
+		if !hasInfo {
+			ui.Warning("Fan %s: The saved analysis data was measured before the known hardware quirk %s applied "+
+				"(e.g. by fan2go 0.16 or older). fan2go keeps using it and doesn't analyze the fan again on its own, "+
+				"because the analysis stops the fan. To measure it again, stop the daemon and run "+
+				"`fan2go fan --id %s init` while you watch the temperatures.", fan.GetId(), now, fan.GetId())
+			return false, nil
+		}
+		was := quirkFingerprintName(saved.Quirk, saved.QuirkVersion)
+		if fan.ShouldNeverStop() {
+			ui.Warning("Fan %s: The known hardware quirks of the fan changed since it was analyzed (%s -> %s). "+
+				"fan2go keeps the saved data and doesn't analyze a fan with neverStop on its own, because the "+
+				"analysis stops the fan. To measure it again, stop the daemon and run `fan2go fan --id %s init` "+
+				"while you watch the temperatures.", fan.GetId(), was, now, fan.GetId())
+			return false, nil
+		}
+		ui.Info("Fan %s: The known hardware quirks of the fan changed since it was analyzed (%s -> %s), "+
+			"analyzing it again (one fan at a time)", fan.GetId(), was, now)
+		analyzeAgain = true
 	}
 	if err := f.persistence.DeleteFanRpmData(fan); err != nil {
-		return fmt.Errorf("unable to delete the fan curve data of fan %s: %w", fan.GetId(), err)
+		return false, fmt.Errorf("unable to delete the fan curve data of fan %s: %w", fan.GetId(), err)
 	}
 	if err := f.persistence.DeleteFanSetPwmToGetPwmMap(fan.GetId()); err != nil {
-		return fmt.Errorf("unable to delete the setPwmToGetPwmMap of fan %s: %w", fan.GetId(), err)
+		return false, fmt.Errorf("unable to delete the setPwmToGetPwmMap of fan %s: %w", fan.GetId(), err)
 	}
 	if err := f.persistence.DeleteFanPwmMap(fan.GetId()); err != nil {
-		return fmt.Errorf("unable to delete the pwm map of fan %s: %w", fan.GetId(), err)
+		return false, fmt.Errorf("unable to delete the pwm map of fan %s: %w", fan.GetId(), err)
 	}
 	if err := f.persistence.DeleteFanAnalysisInfo(fan.GetId()); err != nil {
-		return fmt.Errorf("unable to delete the analysis info of fan %s: %w", fan.GetId(), err)
+		return false, fmt.Errorf("unable to delete the analysis info of fan %s: %w", fan.GetId(), err)
 	}
-	return nil
+	return analyzeAgain, nil
 }
 
 // analysisQuirkFingerprint returns the id and version of the known hardware quirks entry that the analysis data
@@ -1020,11 +1058,12 @@ func (f *DefaultFanController) runInitializationSequentially(ctx context.Context
 }
 
 // lockInitializationSequence waits until no other fan controller runs a part of the initialization
-// that moves the fan, if runFanInitializationInParallel is false, and returns the function to call
+// that moves the fan, if runFanInitializationInParallel is false or initializeSequentially is true, and returns the
+// function to call
 // when this controller is done. Returns ctx.Err() if ctx is done while waiting.
 // Nested calls (e.g. the setPwm -> getPwm detection during the initialization) don't wait again.
 func (f *DefaultFanController) lockInitializationSequence(ctx context.Context) (unlock func(), err error) {
-	if configuration.CurrentConfig.RunFanInitializationInParallel || f.holdsInitializationLock {
+	if (configuration.CurrentConfig.RunFanInitializationInParallel && !f.initializeSequentially) || f.holdsInitializationLock {
 		return func() {}, nil
 	}
 

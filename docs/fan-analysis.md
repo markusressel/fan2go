@@ -21,7 +21,8 @@ Run
  │    LoadFanRpmData ── ok ─────────────────────────────────────────────┐
  │        ├─ missing / corrupt / no curve although the fan has an RPM    │
  │        │  sensor (hwmon, nvidia) ─► RunInitialization                 │
- │        │      lock (if runFanInitializationInParallel: false)         │
+ │        │      lock (if runFanInitializationInParallel: false, or      │
+ │        │            after a known hardware quirks change)             │
  │        │      computeFanSpecificMappings                              │
  │        │         setPwmToGetPwmMap: config | formula | db |              │
  │        │                            probe readback delay + sweep 0..255│
@@ -148,7 +149,7 @@ mappings and boundaries come from the config, but the RPM curve is still measure
 **Trade-offs**: The data is keyed by the fan `id` only. It goes stale if the hardware behind an `id` changes (other
 hwmon index, new fan) or if the `pwmMap` config changes. The user has to run `fan2go fan --id <id> init` (or `reset`)
 then. Only a change of the [known hardware quirks](hardware-quirks.md#persistence) entry of a hwmon fan deletes the
-data automatically.
+data automatically, and only if the data has a record of the previous entry and the fan doesn't have `neverStop`.
 
 ### Re-analyze only on missing or corrupt data
 
@@ -424,7 +425,9 @@ search moves upwards, so the result can be too high.
 fan: the whole `RunInitialization` and the `setPwmToGetPwmMap` sweep. The lock is a channel
 (`initializationSequenceLock`), so a waiting controller can be cancelled. Nested calls don't wait again. Fans whose
 data is saved don't take the lock, unless their `setPwmToGetPwmMap` is missing and the sweep runs
-again. The default is `true` (parallel).
+again. The default is `true` (parallel). An analysis that the daemon starts because the
+[known hardware quirks](hardware-quirks.md#persistence) entry of a fan changed always takes the lock
+(`initializeSequentially`), so after an entry's version bump the fans of a device are analyzed one at a time.
 
 **Why**: Analyzing all fans at once stops all of them at the same time and heats up the system. Serializing keeps the
 other fans under their previous control while one fan is measured. Before #549 the option had no effect: the lock was
@@ -514,7 +517,8 @@ arbitrary speed, and the old data survives a failed run.
 
 **Trade-offs**: The daemon has to be stopped for `fan init` and `fan reset`, also to analyze a fan it doesn't control.
 The daemon (which analyzes only fans without usable data) saves the curve and the analysis info in two transactions;
-if it is killed in between, the record is missing, and a fan with a known hardware quirks formula is analyzed again.
+if it is killed in between, the record is missing. A fan with a known hardware quirks formula then keeps its data, and
+the daemon logs a warning that recommends `fan init` (see [Persistence](hardware-quirks.md#persistence)).
 
 ### No continuous re-analysis at runtime
 
@@ -573,7 +577,7 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
   no breakaway value or timing either.
 - A fan that spins at PWM 0 gets RPM 0 stored for PWM 0 anyway, and its `startPwm` becomes the next measured value.
 - Saved data is keyed by fan `id` and not invalidated when the hardware or the `pwmMap` config changes (only a
-  changed known hardware quirks entry invalidates it).
+  changed known hardware quirks entry invalidates it, see [Persistence](hardware-quirks.md#persistence)).
 - A fan whose output is quantized but whose readback isn't gets an identity `pwmMap`, and its derived `maxPwm` can be
   inside its second highest level. Set `maxPwm` (and a `pwmMap`) for such a fan.
 - Saved `pwmMap`s from before 1.0.0 are kept; quantized drivers get the grouped map only after a new analysis.
