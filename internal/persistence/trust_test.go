@@ -121,3 +121,27 @@ func TestPersistence_SymlinkInTrustedDirectory_IsFollowed(t *testing.T) {
 	require.NoError(t, err)
 	assert.FileExists(t, target)
 }
+
+// The check of the opened database file uses that file (fstat), not the path: a file swapped in at the path after the
+// open (here: a trusted one in place of the opened one that others can write) doesn't change the result.
+func TestTrustOfOpenedFile_ChecksTheOpenedFileNotThePath(t *testing.T) {
+	// GIVEN: the opened file is writable by others
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "fan2go.db")
+	require.NoError(t, os.WriteFile(dbPath, nil, 0o600))
+	require.NoError(t, os.Chmod(dbPath, 0o666))
+	file, err := os.Open(dbPath)
+	require.NoError(t, err)
+	defer func() { _ = file.Close() }()
+	// a trusted file is moved to the path after the open
+	trusted := filepath.Join(dir, "trusted.db")
+	require.NoError(t, os.WriteFile(trusted, nil, 0o600))
+	require.NoError(t, os.Rename(trusted, dbPath))
+	require.NoError(t, CheckDatabaseTrust(dbPath), "the path itself passes now")
+
+	// WHEN
+	err = trustOfOpenedFile(dbPath, file)
+
+	// THEN
+	assert.Error(t, err)
+}

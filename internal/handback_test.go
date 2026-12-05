@@ -567,9 +567,9 @@ func markerCmdFanState(t *testing.T, marker string) persistence.FanOriginalState
 	}
 	pwm := 120
 	cfg := configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{
-		SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", "touch " + marker}},
+		SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", `touch "$1"`, "sh", marker}},
 	}}
-	return persistence.FanOriginalState{Hardware: "cmd:/bin/sh -c touch " + marker, Pwm: &pwm, Fan: persistence.NewFanOriginalStateFan(cfg, "")}
+	return persistence.FanOriginalState{Hardware: `cmd:/bin/sh -c touch "$1" sh ` + marker, Pwm: &pwm, Fan: persistence.NewFanOriginalStateFan(cfg, "")}
 }
 
 // The saved configs of cmd and file fans in a database that others can write are never used: such a database could
