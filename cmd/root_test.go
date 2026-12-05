@@ -377,3 +377,9 @@ func TestRootCommand_InitConfigErrorFails(t *testing.T) {
 	assert.ErrorContains(t, err, "couldn't detect home directory")
 	assert.Equal(t, ExitCodeConfigError, exitCode(err))
 }
+
+func TestRootCommand_ConfigFlagHelpNamesTheSearchPaths(t *testing.T) {
+	usage := rootCmd.PersistentFlags().Lookup("config").Usage
+
+	assert.Equal(t, "config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)", usage)
+}

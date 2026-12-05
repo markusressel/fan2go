@@ -20,7 +20,8 @@ Details of the individual subsystems are in their own documents:
 ### Startup sequence
 
 1. **Read the config file** (`configuration.DetectAndReadConfigFile`). The path comes from `-c`, otherwise viper
-   searches `fan2go.yaml` in `.`, `$HOME` and `/etc/fan2go/`. A missing file or a YAML syntax error exits with code 78.
+   uses the first `fan2go.yaml` (or `fan2go` with another extension viper reads, e.g. `.yml`) in `./`, `$HOME/` and
+   `/etc/fan2go/`, in this order (`ConfigSearchPaths`). The systemd unit passes `-c /etc/fan2go/fan2go.yaml`. A missing file or a YAML syntax error exits with code 78.
 2. **Load and validate** (`configuration.LoadConfig`, `configuration.ValidateConfig`). Errors are logged once, sent as
    a desktop notification and make the process exit with code 78 (`loggedError` in `cmd/root.go`, see "Exit codes").
    Before it exits, fan2go hands back the fans an earlier run didn't hand back (`HandBackFansOfEarlierRun`, see
@@ -660,9 +661,27 @@ version is tagged, after they already run the change. The Makefile's `VERSION` d
 | `api.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9001` | REST API |
 | `profiling.enabled` / `host` / `port` | `false` / `127.0.0.1` / `6060` | pprof, not reloadable |
 
-CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`. viper's `AutomaticEnv` is enabled, so
-environment variables that match a config key override it. Fan, sensor, curve, analysis and failure-handling keys are
-described in the subsystem documents.
+CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`. Fan, sensor, curve, analysis and
+failure-handling keys are described in the subsystem documents.
+
+Environment variables override config keys (`bindEnvironmentVariables` in `internal/configuration/config.go`). The
+name is `FAN2GO_` plus the key path in upper case, with `_` between the levels: `FAN2GO_DBPATH` for `dbPath`,
+`FAN2GO_API_PORT` for `api.port`. Every key with a single value can be set this way, also keys without a default
+(`FAN2GO_SENSORSTALETIMEOUT`); the lists (`fans`, `sensors`, `curves`) can't. The value is decoded and validated like
+a value from the config file. An environment value is always a string, so the decode hooks read a string that is a
+plain number like that number: `FAN2GO_TEMPSENSORPOLLINGRATE=500` is 500 ms, as `tempSensorPollingRate: 500` in the
+file (`durationMillisecondsHookFunc`). Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
+prefix let any variable named like a top-level key (`DBPATH`, `API`, ...) override it, which an unrelated variable of
+the same name could do by accident. `InitConfig` logs a warning for every set variable named like a top-level
+single-value key without the prefix (`unprefixedEnvironmentVariables`), so an upgrade from 0.16 doesn't silently
+fall back to the config file value: a `DBPATH` that is ignored means another database, and fan2go analyzes all fans
+again, which stops them. Nested keys are not checked, 0.16 didn't read them either.
+
+Only the environment of the process counts, so for the daemon only root can set them (in the unit, e.g. with a
+drop-in). An environment value takes the same path as a value from the config file: the same decoding, the same
+validation, and the same rules wherever the config is used, also where fan2go uses the config's values after a
+config error. They can't add `cmd` fans or sensors: commands only come from the config file, whose permissions are
+checked if it has any, and every executable is checked before it runs.
 
 ## Known limitations and open questions
 
@@ -691,6 +710,7 @@ described in the subsystem documents.
   database, the next run takes the manual state as the original one.
 - **`CurrentConfig` is global mutable state.** Passing the config into the components is not done yet (out of scope
   of #542).
-- **`-c` help text** says the default is `$HOME/.fan2go.yaml`; the actual search is `fan2go.yaml` (or `.yml`, etc.) in
-  `.`, `$HOME` and `/etc/fan2go/`.
+- **The current directory comes first in the config search.** Without `-c`, a `fan2go.yaml` in the current
+  directory wins over `/etc/fan2go/fan2go.yaml`, e.g. when a CLI command runs in a fan2go source checkout. The
+  daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
 - **Non-config errors are retried forever** by the systemd unit (every 10 s), e.g. when no configured fan is found.

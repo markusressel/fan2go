@@ -137,7 +137,7 @@ func (e loggedError) Unwrap() error {
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVarP(&global.CfgFile, "config", "c", "", "config file (default is $HOME/.fan2go.yaml)")
+	rootCmd.PersistentFlags().StringVarP(&global.CfgFile, "config", "c", "", "config file (default: the first fan2go.yaml found in "+configuration.ConfigSearchPathsDescription()+")")
 	rootCmd.PersistentFlags().BoolVarP(&global.NoColor, "no-color", "", false, "Disable all terminal output coloration")
 	rootCmd.PersistentFlags().BoolVarP(&global.NoStyle, "no-style", "", false, "Disable all terminal output styling")
 	rootCmd.PersistentFlags().BoolVarP(&global.Verbose, "verbose", "v", false, "More verbose output")

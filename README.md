@@ -71,6 +71,9 @@ Development version, built from the latest `master`. It contains unreleased chan
 yay -S fan2go-git
 ```
 
+Both packages install the [example configuration](/fan2go.yaml) as `/usr/share/fan2go/fan2go.yaml`. Copy it to
+`/etc/fan2go/fan2go.yaml` and adapt it (see [Configuration](#configuration)).
+
 Both packages print upgrade notes when an update contains breaking changes. The full notes for every version are on
 the [releases page](https://github.com/markusressel/fan2go/releases).
 
@@ -223,11 +226,15 @@ access.
 
 ## Configuration
 
-Then configure fan2go by creating a YAML configuration file in **one** of the following locations:
+Then configure fan2go by creating the YAML configuration file `/etc/fan2go/fan2go.yaml`. The systemd unit passes
+this path with `-c`. Without `-c`, fan2go uses the first `fan2go.yaml` it finds in these directories, in this order:
 
-* `/etc/fan2go/fan2go.yaml` (recommended)
-* `/root/.fan2go/fan2go.yaml`
-* `./fan2go.yaml`
+1. the current directory (`./fan2go.yaml`)
+2. the home directory of the user (`$HOME/fan2go.yaml`, e.g. `/root/fan2go.yaml` for root)
+3. `/etc/fan2go/` (`/etc/fan2go/fan2go.yaml`, recommended)
+
+So a `fan2go.yaml` in the current directory wins over `/etc/fan2go/fan2go.yaml` when you run a `fan2go` command
+there. Other extensions viper can read (e.g. `fan2go.yml`, `fan2go.json`) are found too.
 
 ```shell
 sudo mkdir -p /etc/fan2go
@@ -235,10 +242,17 @@ sudo nano /etc/fan2go/fan2go.yaml
 ```
 
 The [example configuration](/fan2go.yaml) (installed by the `.deb` and `.rpm` packages as
-`/usr/share/doc/fan2go/fan2go.yaml.example`) is a good starting point. Without a configuration file, fan2go exits
+`/usr/share/doc/fan2go/fan2go.yaml.example`, by the AUR packages as `/usr/share/fan2go/fan2go.yaml`) is a good
+starting point. Without a configuration file, fan2go exits
 with an error that names the expected location.
 
 The most important configuration options you need to define are the `fans:`, `sensors:` and `curves:` sections.
+
+Environment variables override single-value configuration keys. The name is `FAN2GO_` plus the key path in upper
+case, with `_` between the levels, e.g. `FAN2GO_DBPATH` for `dbPath` or `FAN2GO_API_PORT` for `api.port`. The
+`fans`, `sensors` and `curves` lists can't be set this way. Variables without the `FAN2GO_` prefix are ignored
+(up to 0.16 they were used: write `FAN2GO_DBPATH` instead of `DBPATH`). fan2go logs a warning at startup for a
+variable named like a top-level key without the prefix, e.g. `DBPATH`.
 
 fan2go warns about unknown configuration keys, except for top-level keys starting with `x-` or `.`. Use such a key
 to hold YAML anchors that you reuse elsewhere in the file:
@@ -275,6 +289,9 @@ silently mean 10 milliseconds.
 | `sensors[].cmd.timeout`, `fans[].cmd.{setPwm,getPwm,getRpm}.timeout` | not allowed, a unit is required  |
 | `fans[].kickStart.duration`                                          | not allowed, a unit is required  |
 | `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
+
+A quoted number (`"10"`) and an environment variable (`FAN2GO_TEMPSENSORPOLLINGRATE=10`) mean the same as the plain
+number. A number too large for a duration (more than about 292 years) is an error.
 
 ### Fans
 
@@ -1055,7 +1072,7 @@ Available Commands:
   version     Print the version number of fan2go
 
 Flags:
-  -c, --config string   config file (default is $HOME/.fan2go.yaml)
+  -c, --config string   config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)
   -h, --help            help for fan2go
       --no-color        Disable all terminal output coloration
       --no-style        Disable all terminal output styling
