@@ -245,6 +245,98 @@ func TestRun_KnownQuirksEntryRemoved_NeverStop_DoesNotSweep(t *testing.T) {
 	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
 }
 
+func TestRunInitializationIfNeeded_KnownQuirksEntryRemoved_NeverStop_ConfiguredMap(t *testing.T) {
+	tests := []struct {
+		name   string
+		config configuration.SetPwmToGetPwmMapConfig
+	}{
+		{"identity", configuration.SetPwmToGetPwmMapConfig{Identity: &configuration.SetPwmToGetPwmMapIdentityConfig{}}},
+		{"values", configuration.SetPwmToGetPwmMapConfig{Values: &configuration.SetPwmToGetPwmMapValuesConfig{0: 0, 255: 255}}},
+		{"linear", configuration.SetPwmToGetPwmMapConfig{Linear: &configuration.SetPwmToGetPwmMapLinearConfig{0: 0, 255: 255}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			defer setUpInitTestConfig(true)()
+
+			// GIVEN: a fan with neverStop whose entry doesn't apply anymore, no saved set->get map, but one in the
+			// config (the way out that the error recommends)
+			log := &writeLog{}
+			p := newFakePersistence()
+			controller := newEntryRemovedController("fan", log, p, true)
+			controller.fan.(*quirkInitTestFan).SetPwmToGetPwmMap = &tt.config
+
+			// WHEN
+			err := awaitError(t, initializeAsync(context.Background(), controller))
+
+			// THEN: the configured map is used, nothing is written to the fan, and the saved data is kept
+			require.NoError(t, err)
+			assert.Empty(t, log.get())
+			assert.Len(t, controller.setPwmToGetPwmMap, 256)
+			assert.False(t, controller.initializeSequentially)
+			assert.NotContains(t, p.setPwmToGetPwmMaps, "fan")
+			assert.Equal(t, map[int]float64{0: 0, 255: 1000}, p.rpmData["fan"])
+			assert.Equal(t, 128, p.pwmMaps["fan"][128])
+		})
+	}
+}
+
+func TestRun_NeverStop_SavedDataWithoutSetPwmToGetPwmMap_DoesNotSweep(t *testing.T) {
+	tests := []struct {
+		name      string
+		loadError error
+	}{
+		{"missing", nil},
+		{"corrupt", persistence.ErrCorruptData},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			defer setUpInitTestConfig(true)()
+
+			// GIVEN: a fan with neverStop and no known hardware quirks entry, with a saved RPM curve and pwm map,
+			// but without a usable saved set->get map
+			log := &writeLog{}
+			p := newFakePersistence()
+			controller := newEntryRemovedController("fan", log, p, true)
+			p.analysisInfos["fan"] = persistence.FanAnalysisInfo{}
+			if tt.loadError != nil {
+				p.loadSetPwmToGetPwmMapErrors = []error{tt.loadError}
+			}
+			controller.startupSensorWarmup = 0
+
+			// WHEN
+			done := make(chan error, 1)
+			go func() { done <- controller.Run(context.Background()) }()
+			err := awaitError(t, done)
+
+			// THEN: the controller stops before it writes anything, and the saved data is kept
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "fan2go fan --id fan init")
+			assert.Contains(t, err.Error(), "setPwmToGetPwmMap: identity")
+			assert.Empty(t, log.get())
+			assert.Equal(t, map[int]float64{0: 0, 255: 1000}, p.rpmData["fan"])
+		})
+	}
+}
+
+func TestRunInitializationIfNeeded_NeverStop_NoSavedData_IsAnalyzed(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+
+	// GIVEN: a fan with neverStop and no known hardware quirks entry, without any saved data
+	log := &writeLog{}
+	fan := newQuirkInitTestFan(log, nil)
+	fan.shouldNeverStop = true
+	p := newFakePersistence()
+	controller := newInitTestController(p, fan)
+
+	// WHEN
+	err := awaitError(t, initializeAsync(context.Background(), controller))
+
+	// THEN: the first analysis runs as before (it sweeps the fan)
+	require.NoError(t, err)
+	assert.NotEmpty(t, log.get())
+	assert.Len(t, p.setPwmToGetPwmMaps["fan"], 256)
+}
+
 func TestRunInitializationIfNeeded_KnownQuirksEntryRemoved_SweepsOneFanAtATime(t *testing.T) {
 	// runFanInitializationInParallel: true (the default)
 	defer setUpInitTestConfig(true)()

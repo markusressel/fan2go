@@ -37,7 +37,8 @@ Run
  ├─ AttachFanRpmCurveData  ◄────────────────────────────────────────────┘
  │      derives startPwm, maxPwm (and minPwm = startPwm) unless configured
  ├─ computeFanSpecificMappings   (loads the saved mappings; sweeps again if
- │                                 setPwmToGetPwmMap is missing or corrupt)
+ │                                 setPwmToGetPwmMap is missing or corrupt,
+ │                                 except for neverStop fans: error before)
  ├─ alignDerivedMaxPwmWithOutputLevels, loadReadbackDelay, loadKickStartInfo
  └─ takeManualControl, control loop  (see fan-controller.md)
 ```
@@ -159,6 +160,13 @@ the saved `setPwmToGetPwmMap` and `pwmMap`: a read error doesn't trigger the det
 Corrupt entries (unparsable JSON, a `pwmMap` without 256 entries) return `persistence.ErrCorruptData`. The `Load*`
 functions delete the entry in a separate write transaction, so the fan is analyzed again exactly once and the new
 result overwrites it.
+
+Exception: a hwmon fan with `neverStop` that has usable saved data (an RPM curve, or saved data of a fan without an RPM
+sensor) but no saved `setPwmToGetPwmMap` (missing or deleted as corrupt) isn't swept. The sweep would run unattended
+through PWM 0, and the fan may be a pump. `refuseSetPwmToGetPwmMapSweepOfNeverStopFan` stops its controller with an
+error before it writes to the fan; the error recommends `fan2go fan --id <id> init` or a configured
+`setPwmToGetPwmMap` (e.g. `identity`). Fans with a known hardware quirks formula or a configured map don't need the
+sweep, and a fan without saved data is analyzed as before.
 
 **Why**: Before #549, any load error started a new analysis. A database locked by another process for more than a
 minute made the daemon sweep the fan, and then saving the result failed anyway. Corrupt entries were "deleted" inside
@@ -424,7 +432,8 @@ search moves upwards, so the result can be too high.
 fan: the whole `RunInitialization` and the `setPwmToGetPwmMap` sweep. The lock is a channel
 (`initializationSequenceLock`), so a waiting controller can be cancelled. Nested calls don't wait again. Fans whose
 data is saved don't take the lock, unless their `setPwmToGetPwmMap` is missing and the sweep runs
-again. The default is `true` (parallel). A sweep that is needed because the
+again. A fan with `neverStop` and saved data is never swept like this: its controller stops with an error before it
+writes to the fan (see "Re-analyze only on missing or corrupt data"). The default is `true` (parallel). A sweep that is needed because the
 [known hardware quirks](hardware-quirks.md#persistence) entry of a fan doesn't apply anymore always takes the lock
 (`initializeSequentially`), so only one such fan at a time is swept. A first analysis of another fan doesn't take
 the lock in parallel mode, so it can run at the same time.

@@ -847,6 +847,9 @@ func (f *DefaultFanController) runInitializationIfNeeded(ctx context.Context) (m
 		if err := f.checkKnownQuirksOfSavedAnalysisData(); err != nil {
 			return nil, err
 		}
+		if err := f.refuseSetPwmToGetPwmMapSweepOfNeverStopFan(); err != nil {
+			return nil, err
+		}
 	}
 	ui.Info("Fan %s: Loading fan curve data...", fan.GetId())
 	fanRpmData, err := f.persistence.LoadFanRpmData(fan)
@@ -932,11 +935,11 @@ func (f *DefaultFanController) checkKnownQuirksOfSavedAnalysisData() error {
 		return nil
 	}
 
-	curveData, err := f.persistence.LoadFanRpmData(fan)
-	if err != nil && !persistence.IsMissingOrCorrupt(err) {
-		return fmt.Errorf("unable to load the fan curve data of fan %s: %w", fan.GetId(), err)
+	usable, err := f.hasUsableSavedCurve()
+	if err != nil {
+		return err
 	}
-	if err == nil && (len(curveData) > 0 || !f.needsRpmCurve()) {
+	if usable {
 		return f.keepAnalysisDataAfterKnownQuirksChange(saved, hasInfo, id, version)
 	}
 
@@ -969,7 +972,7 @@ func (f *DefaultFanController) keepAnalysisDataAfterKnownQuirksChange(saved pers
 	}
 
 	if id == "" {
-		// the setPwmToGetPwmMap of the old formula wasn't saved
+		// no formula applies anymore, and the setPwmToGetPwmMap of the old one wasn't saved
 		sweep, err := f.setPwmToGetPwmMapNeedsSweep()
 		if err != nil {
 			return err
@@ -993,6 +996,39 @@ func (f *DefaultFanController) keepAnalysisDataAfterKnownQuirksChange(saved pers
 	return nil
 }
 
+// hasUsableSavedCurve returns true if the saved RPM curve of the fan can be used without a new analysis: it exists,
+// and it isn't empty, unless the fan has no RPM sensor (see needsRpmCurve).
+func (f *DefaultFanController) hasUsableSavedCurve() (bool, error) {
+	curveData, err := f.persistence.LoadFanRpmData(f.fan)
+	if err != nil && !persistence.IsMissingOrCorrupt(err) {
+		return false, fmt.Errorf("unable to load the fan curve data of fan %s: %w", f.fan.GetId(), err)
+	}
+	return err == nil && (len(curveData) > 0 || !f.needsRpmCurve()), nil
+}
+
+// refuseSetPwmToGetPwmMapSweepOfNeverStopFan returns an error, before anything is written to the fan, if the fan has
+// neverStop and usable saved analysis data, but computeSetPwmToGetPwmMap would sweep it through all PWM values,
+// starting at 0, because no set→get map is saved (e.g. it was deleted as corrupt). Nobody watches the sweep when the
+// daemon starts, and the fan may be a pump. A fan without saved data is analyzed as before (first analysis).
+func (f *DefaultFanController) refuseSetPwmToGetPwmMapSweepOfNeverStopFan() error {
+	fan := f.fan
+	if !fan.ShouldNeverStop() {
+		return nil
+	}
+	usable, err := f.hasUsableSavedCurve()
+	if err != nil || !usable {
+		return err
+	}
+	sweep, err := f.setPwmToGetPwmMapNeedsSweep()
+	if err != nil || !sweep {
+		return err
+	}
+	return fmt.Errorf("fan %s has saved analysis data, but no saved set→get PWM map (e.g. it was corrupt). Measuring "+
+		"it sweeps the fan through all PWM values, starting at 0, and fan2go doesn't do that on its own for a fan "+
+		"with neverStop. Stop the daemon and run `fan2go fan --id %s init` while you watch the temperatures, or set "+
+		"`setPwmToGetPwmMap: identity` for the fan", fan.GetId(), fan.GetId())
+}
+
 // setPwmToGetPwmMapNeedsSweep returns true if computeSetPwmToGetPwmMap would sweep the fan through all PWM values:
 // the map comes neither from the config nor from a known readback formula, the PWM of the fan can be read, and no
 // map is saved.
@@ -1001,6 +1037,8 @@ func (f *DefaultFanController) setPwmToGetPwmMapNeedsSweep() (bool, error) {
 	if cfg := config.SetPwmToGetPwmMap; cfg != nil && (cfg.Identity != nil || cfg.Values != nil || cfg.Linear != nil) {
 		return false, nil
 	}
+	// false after a quirks change to no formula (keepAnalysisDataAfterKnownQuirksChange), but not for
+	// refuseSetPwmToGetPwmMapSweepOfNeverStopFan, which checks every fan with neverStop
 	if fans.KnownQuirksOf(f.fan).UsesReadback(config, f.assumePwmMapIdentity) {
 		return false, nil
 	}

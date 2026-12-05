@@ -172,8 +172,12 @@ counts as `("", 0)` and is used as before. If the values differ, there are two c
    and `computeFanSpecificMappings` would sweep the fan through all PWM values, starting at 0 (after 4 probe writes,
    two of them 0). Then:
    - for a fan with `neverStop: true`, the controller stops with an error before it writes to the fan. The fan stays
-     in the state it had before fan2go started. The error recommends `fan2go fan --id <id> init` or
-     `setPwmToGetPwmMap: identity`.
+     in the state fan2go handed it back in (see `controlMode.onExit`), or in its original state after a killed run.
+     The error recommends `fan2go fan --id <id> init` or `setPwmToGetPwmMap: identity` (or `linear`/`values`).
+     The same applies to every fan with `neverStop` that has usable saved data but no saved set→get map, also
+     without an entry (e.g. the saved map was deleted as corrupt; see
+     [Fan analysis](fan-analysis.md#re-analyze-only-on-missing-or-corrupt-data)). A fan without saved data is
+     analyzed as before.
    - other fans are swept, but the sweep takes the initialization lock (`initializeSequentially`), also with
      `runFanInitializationInParallel: true`, so only one fan at a time runs it.
 2. **No usable saved data** (no RPM curve, or an empty one although the fan has an RPM sensor): the fan is analyzed
