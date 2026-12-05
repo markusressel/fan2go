@@ -61,8 +61,10 @@ type FanControllerStatistics struct {
 	ControlModeReadGlitchCount int
 	IncreasedMinPwmCount       int
 	MinPwmOffset               int
-	// StallCount is the number of times the stall check of a fan without neverStop found the fan stopped
-	// (once per stall, see checkStall)
+	// StallCount is the number of stalls: times the fan stopped spinning although fan2go set a PWM value at
+	// which it should spin. A stall counts once, until the fan spins again: for a fan without neverStop when
+	// checkStall reports it, for a fan with neverStop when its stall detection first finds it stopped (see
+	// countNeverStopStall)
 	StallCount int
 	// KickStartCount is the number of kicks that should start the fan from standstill (each attempt counts)
 	KickStartCount int
@@ -322,6 +324,9 @@ type DefaultFanController struct {
 	stallCheckSince  time.Time
 	stallCheckTarget int
 	stallReported    bool
+	// neverStopStallCounted is true from a stall of a fan with neverStop that was counted in StallCount until
+	// the fan spins again (see countNeverStopStall), only used by the update loop
+	neverStopStallCounted bool
 	// lastRpmReading is the last successful RPM reading of the RPM monitor, and rpmSpinSeen is set once a
 	// reading showed the fan spinning in this Run (written by the RPM monitor, read by the update loop)
 	lastRpmReading atomic.Int64
@@ -839,6 +844,7 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.stallCheckSince = time.Time{}
 	f.stallCheckTarget = 0
 	f.stallReported = false
+	f.neverStopStallCounted = false
 	f.lastRpmReading.Store(0)
 	f.rpmSpinSeen.Store(false)
 	f.rpmSample.Store(nil)
@@ -1565,11 +1571,16 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 			lastTarget := *f.lastTarget
 			lastSetTargetEqualsNewTarget := lastTarget == speedTarget
 			// skip until the RPM monitor seeded the average, which is meaningless before that
+			if shouldNeverStop && f.rpmAvgSeeded.Load() && fans.IsRpmLikelySpinning(fan.GetRpmAvg()) {
+				// the fan spins: a later stall is a new one
+				f.neverStopStallCounted = false
+			}
 			if shouldNeverStop && lastSetTargetEqualsNewTarget && f.rpmAvgSeeded.Load() && !supervising {
 				avgRpm := fan.GetRpmAvg()
 				now := f.getClock().Now()
 				// give the fan time to react to its first PWM value or the last increase before reacting (again)
 				if !fans.IsRpmLikelySpinning(avgRpm) && f.hadTimeToReactToPwmFloor(now) {
+					f.countNeverStopStall()
 					// a fan that stalls at a derived maxPwm still gets the range up to full speed (see fans.FailSafeMaxPwm)
 					if speedTarget >= fans.FailSafeMaxPwm(fan) {
 						ui.Error("CRITICAL: Fan %s avg. RPM is %d, even at PWM value %d", fan.GetId(), int(avgRpm), lastTarget)
@@ -3005,6 +3016,18 @@ func (f *DefaultFanController) updateDistinctPwmValues() {
 	f.targetValuesWithDistinctPWMValue = targetValues
 
 	ui.Debug("Target values with distinct PWM value of fan %s: %v", f.fan.GetId(), targetValues)
+}
+
+// countNeverStopStall counts a stall of a fan with neverStop in StallCount, once until the fan spins again: the
+// minPwm offset may be raised many times (or the controller stops at maxPwm) during the same stall.
+func (f *DefaultFanController) countNeverStopStall() {
+	if f.neverStopStallCounted {
+		return
+	}
+	f.neverStopStallCounted = true
+	f.statsMutex.Lock()
+	f.stats.StallCount += 1
+	f.statsMutex.Unlock()
 }
 
 func (f *DefaultFanController) increaseMinPwmOffset() {

@@ -228,6 +228,56 @@ func TestFanController_NeverStop_StalledAtMaxPwm(t *testing.T) {
 	assert.Equal(t, 2, controller.GetStatistics().IncreasedMinPwmCount)
 }
 
+// A stall of a fan with neverStop is counted once, however often its minPwm is raised, until the fan spins again.
+func TestFanController_NeverStop_StallIsCountedOncePerStall(t *testing.T) {
+	// GIVEN a running fan
+	setupStallTestConfig(t)
+	s := newStallTestHwMonFan(t, 20, 255)
+	controller, clock := newStallTestController(t, s.fan)
+	s.setRpm(t, "1000")
+	pollAndUpdateN(t, controller, clock, 20)
+	require.Equal(t, 0, controller.GetStatistics().StallCount)
+
+	// WHEN it stops, and its minPwm is raised several times
+	s.setRpm(t, "0")
+	pollAndUpdateN(t, controller, clock, 29+2*minPwmIncreaseRpmPollingPeriods)
+
+	// THEN
+	stats := controller.GetStatistics()
+	require.Equal(t, 3, stats.IncreasedMinPwmCount)
+	assert.Equal(t, 1, stats.StallCount)
+
+	// WHEN it spins again, and stops again
+	s.setRpm(t, "1000")
+	pollAndUpdateN(t, controller, clock, 20)
+	assert.Equal(t, 1, controller.GetStatistics().StallCount)
+	s.setRpm(t, "0")
+	pollAndUpdateN(t, controller, clock, 29)
+
+	// THEN the second stall is counted as well
+	stats = controller.GetStatistics()
+	require.Equal(t, 4, stats.IncreasedMinPwmCount)
+	assert.Equal(t, 2, stats.StallCount)
+}
+
+// A fan with neverStop that doesn't spin even at maxPwm counts as one stall.
+func TestFanController_NeverStop_StallAtMaxPwmIsCounted(t *testing.T) {
+	// GIVEN a fan that doesn't spin, with minPwm = maxPwm
+	setupStallTestConfig(t)
+	s := newStallTestHwMonFan(t, 22, 22)
+	controller, clock := newStallTestController(t, s.fan)
+	pollAndUpdateN(t, controller, clock, minPwmIncreaseRpmPollingPeriods)
+
+	// WHEN
+	err := pollAndUpdate(t, controller, clock)
+
+	// THEN
+	require.ErrorIs(t, err, ErrFanStalledAtMaxPwm)
+	stats := controller.GetStatistics()
+	assert.Equal(t, 0, stats.IncreasedMinPwmCount)
+	assert.Equal(t, 1, stats.StallCount)
+}
+
 // A fan at standstill before fan2go takes control (e.g. a zero RPM mode) gets time to spin up at minPwm.
 func TestFanController_NeverStop_FanStoppedAtStartGetsTimeToSpinUp(t *testing.T) {
 	// GIVEN a fan at standstill, the first reading seeds the RPM average with 0
@@ -569,10 +619,10 @@ func TestFanController_StallCheck_NeverStopFansUseTheirOwnStallHandling(t *testi
 	// WHEN it stalls
 	test.pollAndUpdateN(t, 1)
 
-	// THEN only the minPwm offset is increased, as before, and nothing is notified
+	// THEN only the minPwm offset is increased, as before, and nothing is notified. The stall is counted once.
 	assert.Equal(t, 1, test.controller.GetStatistics().IncreasedMinPwmCount)
 	assert.Equal(t, 21, test.pwm(t))
-	assert.Equal(t, 0, test.controller.GetStatistics().StallCount)
+	assert.Equal(t, 1, test.controller.GetStatistics().StallCount)
 	assert.Empty(t, test.notifications)
 }
 

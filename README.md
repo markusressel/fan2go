@@ -1206,8 +1206,9 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   stale), since the fans don't follow it then,
 - `fan2go_curve_error`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
   action), 0 otherwise; missing before the first evaluation,
-- `fan2go_controller_stall_count`: the number of times a fan without `neverStop` was found stalled (see
-  [Monitoring](#monitoring)),
+- `fan2go_controller_stall_count`: the number of stalls of the fan, with or without `neverStop`: times it stopped
+  spinning although fan2go set a PWM value at which it should spin. A stall counts once until the fan spins again,
+  however often fan2go raises the `minPwm` of a `neverStop` fan meanwhile (see [Monitoring](#monitoring)),
 - `fan2go_controller_kick_start_count`, `fan2go_controller_failed_kick_start_count`: the number of kicks that
   should start a fan from standstill, and of those that didn't start it (see [Kick start](#kick-start-from-standstill)),
 - `fan2go_controller_kick_start_pwm`: the PWM value of the last kick (0 if there was none since fan2go started or

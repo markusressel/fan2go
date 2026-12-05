@@ -57,7 +57,7 @@ func NewControllerCollector(controllers []controller.FanController) *ControllerC
 			[]string{"id"}, nil,
 		),
 		stallCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "stall_count"),
-			"Counter for stalls of a fan without neverStop: the fan didn't spin although its PWM value was at least its minPwm",
+			"Counter for stalls of the fan, with or without neverStop: the fan stopped spinning although fan2go set a PWM value at which it should spin. A stall counts once until the fan spins again",
 			[]string{"id"}, nil,
 		),
 		kickStartCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "kick_start_count"),

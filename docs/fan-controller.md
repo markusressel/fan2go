@@ -642,7 +642,11 @@ and after each raise, the fan gets 3 `rpmPollingRate` periods to react (`minPwmI
 `hadTimeToReactToPwmFloor`). The floor can rise above a derived `maxPwm`. If the fan is still stalled at the
 fail-safe speed (the configured `maxPwm`, else 255; nvidia: 100), `UpdateFanSpeed` returns
 `ErrFanStalledAtMaxPwm`, and the controller restores the fan and stops. The offset is in the statistics
-(`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. Without an RPM sensor, `neverStop` only sets
+(`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. The first detection after the fan was last seen
+spinning (RPM average at least 50 RPM) counts one stall in `StallCount` (`neverStopStallCounted`,
+`countNeverStopStall`), whether it raises the offset or stops the controller at the fail-safe speed: further raises
+during the same stall don't count again. So `StallCount` counts the stalls of every fan with an RPM sensor, with
+and without `neverStop`. Without an RPM sensor, `neverStop` only sets
 the PWM floor, and fan2go logs a warning at startup. A fan that stands still when the controller starts is kicked
 first (see [Kick start from standstill](#kick-start-from-standstill)); the detection is paused during the kick and
 gives the fan its reaction period after it, so the offset is only raised if the kicks didn't start the fan.
@@ -691,8 +695,9 @@ that lasts is reported again, and the tach has to be seen working again.
 
 It is configured with `sanityCheck.fanStalled.enabled` per fan (default `true`). Fans with `neverStop` are never
 checked here, whatever the config says: their own stall detection (above) raises the PWM and notifies when the fan
-stalls at `maxPwm`, so a fan is never reported by both. Fans without an RPM sensor (`cmd`/`file` fans without an
-RPM source, NVIDIA fans that can't read the RPM) are never checked.
+stalls at `maxPwm`, so a fan is never reported by both. Both count their stalls in `StallCount`, once per stall.
+Fans without an RPM sensor (`cmd`/`file` fans without an RPM source, NVIDIA fans that can't read the RPM) are never
+checked.
 
 **Why**: The only stall check used to be the `neverStop` one. A fan without it could read 0 RPM even at `maxPwm`
 while the controller reported `running`, without a log line or notification. Typical causes are a broken or blocked
