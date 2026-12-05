@@ -425,7 +425,10 @@ func (f *DefaultFanController) timedKickStart(config configuration.KickStartConf
 	}
 	level, ok := f.explicitKickStartLevel(config)
 	if !ok {
-		if !f.kick.cantKickLogged {
+		// a configured startPwm at or below minPwm needs no kick: the target is already at least startPwm
+		startPwm := f.fan.GetConfig().StartPwm
+		startPwmIsFloor := startPwm != nil && *startPwm <= f.fan.GetMinPwm()
+		if !f.kick.cantKickLogged && !startPwmIsFloor {
 			f.kick.cantKickLogged = true
 			ui.Info("Fan %s: kickStart.mode: auto can't kick this fan from standstill: its RPM sensor is missing or "+
 				"hasn't been seen working. Set kickStart.pwm, or kickStart.mode: fixed with kickStart.pwm, to kick it", f.fan.GetId())
@@ -568,7 +571,7 @@ func (f *DefaultFanController) targetSpinsFan(target int) bool {
 
 // explicitKickStartLevel returns the kick value configured for the fan, and false if there is none:
 // kickStart.pwm, or (mode auto) a configured startPwm above the minPwm the target is scaled to (GetMinPwm:
-// configured or derived; file and cmd fans don't derive it, it is 0 for them without a configured one).
+// configured, else derived; without a configured minPwm it is the configured startPwm, so that one doesn't kick).
 func (f *DefaultFanController) explicitKickStartLevel(config configuration.KickStartConfig) (int, bool) {
 	highest := fans.FailSafeMaxPwm(f.fan)
 	if config.Pwm != nil {
