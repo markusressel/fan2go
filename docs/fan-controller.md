@@ -102,9 +102,9 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
    - output `< 1` and no `neverStop`: PWM target 0 (the fan may stop).
    - otherwise output `[1..255]` is mapped linearly to `[minPwm..maxPwm]`
      (`minPwm + round((output-1)/254 * (maxPwm-minPwm))`). With `neverStop`, an output below 1 is treated like 1.
-3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` becomes 0, because
-   the fan would not spin at that value anyway. File and cmd fans raise it to `minPwm` instead (see below).
-   Without `neverStop`, fan2go logs a warning the first time this stops the fan (once per controller and `minPwm`).
+3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` is raised to
+   `minPwm`, for every fan type. Only 0 stops the fan, like in scaled mode. A configured `maxPwm` doesn't cap
+   unscaled values (see below).
 4. With `neverStop`, the target is raised to at least `minPwm + minPwmOffset` (see stall detection).
 5. If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
    (see [Kick start from standstill](#kick-start-from-standstill)).
@@ -114,7 +114,7 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 (`AttachFanRpmCurveData`). Without a configured `maxPwm` it is the full range (255; nvidia: 100), so curve value
 255 (100%) is full speed; with `maxPwmRule: saturation` it is the saturation point of the fan (the lowest PWM value
 with 98% of the peak RPM, see [fan-analysis.md](fan-analysis.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in)). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
-measured); file and cmd fans use a configured `startPwm` the same way (see below). The scaling doesn't use `startPwm`
+measured). Fans without RPM curve data use a configured `startPwm` the same way (see below). The scaling doesn't use `startPwm`
 directly: it reaches the targets through that `minPwm`, and it is a kick value (see
 [Kick start from standstill](#kick-start-from-standstill)). `Run` logs it and warns if `minPwm > startPwm`. If a derived `minPwm` or
 `startPwm` ends up above `maxPwm` (e.g. `maxPwm: 100` and a measured start of 120), `AttachFanRpmCurveData` logs a
@@ -127,7 +127,9 @@ RPM (`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md
 by the analysis (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and
 a fan saved with `fullRange` (no saturation point the analysis could rely on) or `unverified` uses the full range.
 The derived `maxPwm` is only the top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
-`maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
+`maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`), for every fan type and in both
+scaling modes. With a configured `maxPwm`, the top of the scaling and the fail-safe speed are the same value. The
+kick is capped at the same value. A fan that has to start from
 standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
 to `maxPwm` 100, because NVML speeds are percent.
 
@@ -139,35 +141,71 @@ write exact PWM values from the curve.
 
 **Who benefits**: Users who write curves in percent for fans with different or odd PWM ranges.
 
-**Trade-offs**: Three value domains exist side by side: the curve/control loop output, the pre-`pwmMap` target
-(`lastTarget`, `onExit.speed`, metric `fan2go_controller_kick_start_pwm`) and the raw value (`lastSetPwm`,
-`FanStateSnapshot.PwmValue`, metric `fan2go_fan_pwm`). Mixing them up caused bugs before (#541, #543), and the code
-comments now mark the domain of each value. The `minPwm` the fan
-uses after an analysis is really its start PWM, which is higher than needed to keep a spinning fan turning.
+**Trade-offs**: Three value domains exist side by side (see the table below). Mixing them up caused bugs before
+(#541, #543), and the code comments now mark the domain of each value. The `minPwm` the fan uses after an analysis is
+really its start PWM, which is higher than needed to keep a spinning fan turning.
 
-File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
+| Domain | Values |
+|---|---|
+| Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown`, `maxPwmChangePerCycle` |
+| Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, metric `fan2go_controller_kick_start_pwm` |
+| Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `lastSetPwm`, `FanStateSnapshot.PwmValue`, metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
 
-- `minPwm`: the configured value, else the configured `startPwm` (like hwmon fans, whose `minPwm` is the
-  `startPwm` without a configured one), else 0. A configured `minPwm` always wins.
-- `startPwm`: the configured value, else `minPwm`, at least 1.
-- `maxPwm`: always 255, a configured `maxPwm` only limits the fail-safe paths and the kick (`fans.FailSafeMaxPwm`).
-  Validation warns about a configured `maxPwm` on these fans (`validateFanPwmLimits`).
-- With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` instead of becoming 0
-  (step 3 above).
+### One set of PWM rules for every fan type
 
-**Why**: Up to 0.16, file and cmd fans ignored a configured `minPwm` and `startPwm` and always reported 0 and 1. A
-configured `minPwm` now applies like for hwmon fans, so the fan runs at least at it. Unscaled values below `minPwm`
-are raised to it instead of becoming 0, because these fans used to get them as is and must not run slower now.
+**Decision**: `minPwm`, `startPwm` and `maxPwm` follow the same rules for hwmon, nvidia, file and cmd fans. Only
+where the values come from differs: hwmon and nvidia fans with RPM curve data derive the values that aren't
+configured from it (see above); file and cmd fans aren't analyzed, and hwmon/nvidia fans without RPM curve data
+(e.g. without an RPM sensor) have nothing to derive them from (`unanalyzedMinPwm`, `unanalyzedMaxPwm`,
+`unanalyzedStartPwm`):
 
-A configured `startPwm` without a configured `minPwm` also became the `minPwm`. Before, such a fan was scaled
-from 0: with `startPwm: 30` and a low curve value, it got a kick at 30 and then e.g. 4, where it may stall. Most of
-these fans have no RPM sensor, so nothing noticed. Now it gets a steady target of at least 30 (34 for that curve
-value), and no kick, because the target is already at `startPwm` (`explicitKickStartLevel`). This only raises
-targets: the scaled target grows with `minPwm`, unscaled values below it are raised, and the `neverStop` floor and
+- `minPwm`: the configured value, else the configured `startPwm`, else 0. This is the rule of the analysis too,
+  whose `minPwm` is the (configured, else measured) `startPwm`. A configured `minPwm` always wins.
+- `startPwm` (file and cmd fans): the configured value, else `minPwm`, at least 1.
+- `maxPwm`: the configured value, else full speed (255; nvidia: 100). A configured `maxPwm` is the top of the
+  scaling, the fail-safe speed and the kick cap. It is a target value, before the `pwmMap`: with a `pwmMap` from
+  `0..255` to a device range of `0..100`, `maxPwm: 100` limits the fan to `pwmMap[100]` (39). Validation warns
+  (`warnAboutMaxPwmWithPwmMap`) if:
+  - `maxPwm` is 0, or the configured `pwmMap` maps it to 0: the fan never spins while fan2go controls it (every
+    fan type);
+  - a file or cmd fan has a configured `pwmMap` that maps `maxPwm` to another value: up to 0.16, `maxPwm` didn't
+    limit the scaling of these fans, so it may be written in device units;
+  - on other fans, `maxPwm` is at least the highest value of the configured `pwmMap`, but the `pwmMap` maps it to a
+    lower value: it then looks like a raw value, and the fan never reaches its top speed.
+- With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` (step 3 above). A configured
+  `maxPwm` doesn't cap unscaled values: this mode writes the curve values as they are.
+
+**Why**: The differences between fan types were never intended. File and cmd fans started as test stubs that
+returned fixed values (`minPwm` 0, `maxPwm` 255), and the `minPwm`/`maxPwm` config keys were later wired only into
+hwmon fans. The README documented `maxPwm` ("limit the max speed of a fan") for every fan type. Up to 0.16, file and
+cmd fans ignored a configured `minPwm`, `startPwm` and `maxPwm`. On these fans a configured `maxPwm` limited the
+fail-safe speed (`onSensorFailure: max`) below the normal maximum, so "max" meant less than the curve maximum.
+
+The rule "`minPwm` is the `startPwm` unless configured" used to apply only through the analysis, so an hwmon fan
+without an RPM sensor kept `minPwm` 0: with `startPwm: 30` and a low curve value, it got a kick at 30 and then e.g.
+PWM 4, where it may stall, and nothing noticed without an RPM sensor. `neverStop` gave it no protection either (floor
+`minPwm + minPwmOffset` = 0). Now it gets a steady target of at least 30 (34 for that curve value), and no kick,
+because the target is already at `startPwm` (`explicitKickStartLevel`).
+
+Up to 0.16, an unscaled value between 1 and `minPwm` became 0 ("the fan wouldn't spin anyway"). That stopped fans
+that would have kept spinning, because the `minPwm` of an analysis is the start PWM, which is higher than the
+value that keeps a spinning fan turning. It was the only path where a curve value above 0 stopped a fan. Raising it to
+`minPwm` matches the scaled mode and `neverStop`: 0 means off, anything above means at least the lowest spinning
+speed.
+
+All three changes only raise targets, except a configured `maxPwm` on file and cmd fans, which now limits them as
+configured: the scaled target grows with `minPwm`, unscaled values below it are raised, and the `neverStop` floor and
 the stall check (`max(minPwm, 1)`) only move up. Target 0 still stops the fan without `neverStop`.
 
-**Trade-offs**: A fan that ran fine below its `startPwm` now runs faster at low curve values. Setting `minPwm`
-explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan.
+**Alternatives considered**: Keeping "unscaled values below `minPwm` become 0" for all fan types. File and cmd fans
+would then stop at values they ran at before, and most of them have no RPM sensor that would notice. Capping unscaled
+values at a configured `maxPwm`: this mode is meant for exact values, so a cap would be a new rule, not a fix.
+
+**Trade-offs**: A fan that ran fine below its `startPwm` (without RPM curve data) now runs faster at low curve values.
+Setting `minPwm` explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan.
+An unscaled curve that used values between 1 and `minPwm` as "off" now runs the fan at `minPwm`; such a curve has to
+use 0 for "off". A file or cmd fan with a configured `maxPwm` now runs slower at every curve value above 1, and
+at most at `maxPwm`, which is what the setting asks for.
 
 ### Skip writes that would not change anything, and check what the fan reports
 
@@ -347,7 +385,11 @@ hint is added to the error.
 
 On hwmon, `SetControlMode` reads `pwm_enable` back to verify it. Any value `>= 2` counts as automatic; the last
 automatic value seen (e.g. 5 on nct6775) is remembered and written when fan2go hands the fan back to automatic.
-Integer `active` values `>= 3` are written as is. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
+Integer `active` values `>= 3` are written as is. Config validation rejects negative integers (all fans) and
+integers `>= 3` on nvidia fans, in `active` and `onExit.mode`. hwmon fans reject a negative mode and nvidia fans a
+mode `>= 3` when it is set; on exit that meant full speed and an incomplete restore whose saved state warned on every
+start. On nvidia fans a negative mode meant automatic control (use `auto`), on `cmd` and `file` fans the mode has no
+effect. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
 accepted without verification. Many `it87` chips report manual mode at `pwm` 255 as `pwm_enable` 0; for them, the
 [`it87` known hardware quirks entry](hardware-quirks.md#it87-pwm_enable-0-at-full-duty) makes 0 with `pwm` 255 count
 as manual mode (also in the `fanModeChangedByThirdParty` sanity check).
@@ -540,12 +582,17 @@ others can change is not covered (the hand back then uses the default `dbPath`).
 **Trade-offs**: A fan left behind by a killed run is only handed back when fan2go starts the next time, not right
 after the kill (systemd restarts it after 10 s). If the user changes the fan state between the kill and the next
 start, the saved state still wins. A configured fan whose controller uses its entry is only set to its saved state at
-the start (ignoring `onExit`), not handed back like on exit, until its controller takes over. The hand back at
+the start, not handed back like on exit, until its controller takes over. `onExit` only counts there where the saved
+state doesn't say what to write: with `none`, a fan whose original PWM is unknown and that isn't handed back to
+automatic control is left untouched instead of being set to full speed (the loud burst `none` is chosen to avoid); a
+known original state is still written. `speed` replaces an unknown original PWM, which is written as full speed
+otherwise. The hand back at
 the start maps `onExit.speed` like a stop before the `pwmMap` was computed (configured, else saved, else full speed);
 a `pwmMap` that would only be measured is not known there.
 Without a working database, the behaviour is the old one. A fan whose restore always fails (e.g. a driver that
 rejects automatic mode) keeps its entry, so every start logs the "didn't hand the fan back completely" warning; the
-saved state is still its true original. `fan2go fan init` refuses to run while the daemon uses the same database
+saved state is still its true original. `fan2go fan --id <id> reset` hands such a fan back once more and deletes the
+entry (also for a fan that is not configured anymore). `fan2go fan init` refuses to run while the daemon uses the same database
 (see [fan-analysis.md](fan-analysis.md)), so it can't use and delete the daemon's entry.
 
 ### Panics, signals and hanging commands must not skip the restore
@@ -997,11 +1044,11 @@ fan2go's own state).
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |
 | `sensorStaleTimeout` | max(10s, 10 x `tempSensorPollingRate`) | When a sensor counts as stale, so when `onSensorFailure` applies. See [sensors.md](sensors.md). |
 | `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. |
-| `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range) | Range for scaling; validation requires `minPwm`, `startPwm` <= `maxPwm` if set; derived values are clamped. |
+| `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range); without RPM curve data `minPwm` = configured `startPwm`, else 0 | Range for scaling, for every fan type (target values, before the `pwmMap`); validation requires `minPwm`, `startPwm` <= `maxPwm` if set and warns about a `maxPwm` that looks like a raw value of the `pwmMap`; derived values are clamped. |
 | `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
-| `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. |
+| `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. Values between 1 and `minPwm` are raised to `minPwm`, a configured `maxPwm` doesn't cap them. |
 | `fans[].pwmMap`, `setPwmToGetPwmMap` | autodetect | See [fan-analysis.md](fan-analysis.md). |
-| `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer. |
+| `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer >= 0 (0..2 on nvidia fans; validation rejects other integers, also in `onExit.mode`). |
 | `fans[].controlMode.onExit` | `restore` | `restore`, `none`, or `mode` and/or `speed` (0..255, through the `pwmMap`). |
 | `fans[].onSensorFailure` | `max` | `max` or `restore`. |
 | `fans[].sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | Compare the reported PWM with the last target. |

@@ -905,6 +905,28 @@ func TestValidateControlMode_Active_Invalid(t *testing.T) {
 	assert.EqualError(t, err, `fan 'fan': invalid controlMode.active "bogus" (valid: auto, pwm, disabled, or integer)`)
 }
 
+func TestValidateControlMode_NegativeInteger_IsRejected(t *testing.T) {
+	v := ControlModeValue("-1")
+	for _, cm := range []*ControlModeConfig{{Active: &v}, {OnExit: &OnExitConfig{ControlMode: &v}}} {
+		cfg := minimalFanConfigWithControlMode(cm)
+		err := ValidateConfig(&cfg, "")
+		assert.ErrorContains(t, err, "-1: integer control modes must be >= 0")
+	}
+}
+
+func TestValidateControlModeValue_Nvidia(t *testing.T) {
+	nvidiaFan := FanConfig{ID: "gpu", Nvidia: &NvidiaFanConfig{Device: "nvidia-10DE2489-0800", Index: 1}}
+	hwmonFan := FanConfig{ID: "cpu", HwMon: &HwMonFanConfig{Platform: "nct6798", RpmChannel: 1}}
+	for _, s := range []string{"0", "1", "2", "auto", "pwm", "disabled"} {
+		assert.NoError(t, validateControlModeValue(nvidiaFan, "controlMode.active", s), s)
+	}
+	for _, s := range []string{"3", "5"} {
+		assert.EqualError(t, validateControlModeValue(nvidiaFan, "controlMode.onExit.mode", s),
+			"fan 'gpu': invalid controlMode.onExit.mode "+s+": nvidia fans support only auto (2), pwm (1) and disabled (0)")
+		assert.NoError(t, validateControlModeValue(hwmonFan, "controlMode.onExit.mode", s), "a driver specific mode of an hwmon fan")
+	}
+}
+
 func TestValidateControlMode_OnExit_Restore(t *testing.T) {
 	cfg := minimalFanConfigWithControlMode(&ControlModeConfig{
 		OnExit: &OnExitConfig{Restore: &OnExitRestoreConfig{}},
@@ -1268,20 +1290,56 @@ func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 	}
 }
 
-// File and cmd fans always scale curve values to minPwm..255: a configured maxPwm only limits the fail-safe value
-// and the kick start, so fan2go warns about it. hwmon fans scale to the configured maxPwm and get no warning.
-func TestValidateFanPwmLimits_MaxPwmFileAndCmdFans(t *testing.T) {
+// A configured maxPwm is the top of the curve scaling for every fan type, so no fan type gets a warning for it as
+// such. File and cmd fans get a warning if their configured pwmMap changes maxPwm (up to 0.16 their maxPwm didn't
+// limit the scaling, so it may be meant in device units). Other fans get one if maxPwm looks like a raw value of the
+// configured pwmMap (at least its highest value, but mapped to a lower one). Every fan type gets one if the fan
+// never spins (maxPwm 0, or mapped to 0).
+func TestValidateFanPwmLimits_MaxPwm(t *testing.T) {
+	percentMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 0, 255: 100}}
+	limitingMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 0, 200: 200, 255: 200}}
+	zeroMap := &PwmMapConfig{Values: &PwmMapValuesConfig{0: 0, 100: 100}}
 	tests := []struct {
 		name        string
 		fanConfig   FanConfig
-		maxPwm      bool
-		wantWarning bool
+		maxPwm      int
+		wantWarning string
 	}{
-		{name: "hwmon with maxPwm", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, maxPwm: true},
-		{name: "file with maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, maxPwm: true, wantWarning: true},
-		{name: "cmd with maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, maxPwm: true, wantWarning: true},
-		{name: "file without maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
-		{name: "cmd without maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+		{name: "hwmon", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, maxPwm: 200},
+		{name: "nvidia", fanConfig: FanConfig{ID: "fan", Nvidia: &NvidiaFanConfig{}}, maxPwm: 200},
+		{name: "file", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, maxPwm: 200},
+		{name: "cmd", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, maxPwm: 200},
+		{name: "cmd, identity pwmMap", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{},
+			PwmMap: &PwmMapConfig{Identity: &PwmMapIdentityConfig{}}}, maxPwm: 200},
+		// 100 is the highest value of the pwmMap, but the pwmMap maps 100 to 39
+		// file and cmd fans: every maxPwm that the pwmMap changes (it may be meant in device units)
+		{name: "cmd, percent pwmMap, maxPwm 100", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}, PwmMap: percentMap},
+			maxPwm: 100, wantWarning: "fan fan: maxPwm (100) is a value before the pwmMap, which maps it to 39, so the " +
+				"fan never gets faster than 39. If maxPwm is meant in the units of the device (after the pwmMap), " +
+				"convert it to a value before the pwmMap, or remove it"},
+		{name: "file, percent pwmMap, maxPwm 80", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}, PwmMap: percentMap},
+			maxPwm: 80, wantWarning: "fan fan: maxPwm (80) is a value before the pwmMap, which maps it to 31, so the fan never gets faster than 31"},
+		{name: "cmd, percent pwmMap, maxPwm 50", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}, PwmMap: percentMap},
+			maxPwm: 50, wantWarning: "fan fan: maxPwm (50) is a value before the pwmMap, which maps it to 19"},
+		// the pwmMap doesn't change maxPwm
+		{name: "cmd, limiting pwmMap, maxPwm 200", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}, PwmMap: limitingMap},
+			maxPwm: 200},
+		// other fans: only a maxPwm that looks like the highest raw value of the pwmMap
+		{name: "hwmon, percent pwmMap, maxPwm 100", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}, PwmMap: percentMap},
+			maxPwm: 100, wantWarning: "fan fan: maxPwm (100) is a value before the pwmMap, which maps it to 39, below " +
+				"the highest value the pwmMap writes (100), so the fan never gets faster than 39"},
+		{name: "hwmon, percent pwmMap, maxPwm 50", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}, PwmMap: percentMap},
+			maxPwm: 50},
+		// the fan never spins
+		{name: "hwmon, maxPwm 0", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}},
+			maxPwm: 0, wantWarning: "fan fan: maxPwm is 0, so the fan never spins while fan2go controls it"},
+		{name: "cmd, maxPwm 0", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}},
+			maxPwm: 0, wantWarning: "fan fan: maxPwm is 0, so the fan never spins"},
+		{name: "hwmon, pwmMap maps maxPwm to 0", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}, PwmMap: zeroMap},
+			maxPwm: 50, wantWarning: "fan fan: maxPwm (50) is a value before the pwmMap, which maps it to 0, so the fan " +
+				"never spins while fan2go controls it"},
+		{name: "file, pwmMap maps maxPwm to 0", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}, PwmMap: zeroMap},
+			maxPwm: 50, wantWarning: "fan fan: maxPwm (50) is a value before the pwmMap, which maps it to 0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1290,17 +1348,13 @@ func TestValidateFanPwmLimits_MaxPwmFileAndCmdFans(t *testing.T) {
 			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
 			t.Cleanup(func() { pterm.Warning = oldWarning })
 
-			if tt.maxPwm {
-				maxPwm := 200
-				tt.fanConfig.MaxPwm = &maxPwm
-			}
+			tt.fanConfig.MaxPwm = &tt.maxPwm
 
 			assert.NoError(t, validateFanPwmLimits(tt.fanConfig))
-			const warning = "fan fan: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, not the curve scaling"
-			if tt.wantWarning {
-				assert.Contains(t, warnings.String(), warning)
+			if tt.wantWarning != "" {
+				assert.Contains(t, warnings.String(), tt.wantWarning)
 			} else {
-				assert.NotContains(t, warnings.String(), "maxPwm only limits")
+				assert.NotContains(t, warnings.String(), "maxPwm")
 			}
 		})
 	}

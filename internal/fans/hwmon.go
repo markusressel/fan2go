@@ -135,6 +135,8 @@ func (fan *HwMonFan) GetIndex() int {
 	return fan.Index
 }
 
+// GetMinPwm returns the configured minPwm, else the one derived from the RPM curve data, else (no RPM curve data,
+// e.g. no RPM sensor) the configured startPwm or MinPwmValue (see unanalyzedMinPwm).
 func (fan *HwMonFan) GetMinPwm() int {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
@@ -142,7 +144,7 @@ func (fan *HwMonFan) GetMinPwm() int {
 		return *fan.MinPwm
 	}
 
-	return MinPwmValue
+	return unanalyzedMinPwm(fan.Config)
 }
 
 func (fan *HwMonFan) SetMinPwm(pwm int, force bool) {

@@ -1,7 +1,10 @@
 # The path of the database file
 dbPath: "/var/lib/fan2go/fan2go.db"
 
-# Allow the fan initialization sequence to run in parallel for all configured fans
+# Allow the fan initialization sequence to run in parallel for all configured fans.
+# The default is true. This example sets false on purpose: the analysis stops each fan
+# it measures, and analyzing one fan at a time keeps the other fans cooling. Set true
+# (or remove the line) for a faster first start on a system with enough passive cooling.
 runFanInitializationInParallel: false
 # The maximum difference between consecutive RPM measurements to
 # consider a fan speed "settled"
@@ -108,7 +111,10 @@ fans:
     # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
-    # Note: you can also use this to limit the max speed of a fan.
+    # Note: you can also use this to limit the max speed of a fan (every fan type).
+    #       maxPwm is a value before the pwmMap, like minPwm and startPwm. fan2go warns about
+    #       a maxPwm that looks like a raw value, about one the pwmMap changes on a file or
+    #       cmd fan, and about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
     #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
@@ -116,7 +122,8 @@ fans:
     #               derived from the measured fan curve (see README).
     # maxPwmRule: saturation
     # Note: minPwm, startPwm and maxPwm must be in [0..255], and minPwm and startPwm
-    #       must not be greater than maxPwm.
+    #       must not be greater than maxPwm. Without a configured minPwm, the (configured or
+    #       derived) startPwm is also the minPwm, for every fan type.
     # (Optional) How fan2go starts this fan from standstill (see README, "Kick start from standstill").
     # Modes: auto (default) | fixed (requires pwm) | off (e.g. for pumps)
     # kickStart:
@@ -178,9 +185,9 @@ fans:
     # actually set the speed in the fan's controlling device).
     # If useUnscaledCurveValues is set to true, the values from the curve for a specific temperature
     # are directly mapped with PwmMap, *without* scaling them first.
-    # Note: If neverStop is also set to true, values smaller than MinPwm (incl. 0) are replaced with
-    #   MinPwm, otherwise values smaller than MinPwm are replaced with 0 (the fan wouldn't turn anyway).
-    #   But all values >= MinPwm are used as is if this option is set to true.
+    # Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if neverStop is
+    #   also set to true, 0 is replaced with MinPwm too). All values >= MinPwm are used as is,
+    #   a configured MaxPwm doesn't limit them.
     useUnscaledCurveValues: false
     # (Optional) Configuration options for sanity checks
     sanityCheck:

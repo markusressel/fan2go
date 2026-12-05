@@ -99,9 +99,10 @@ func TestHwMonFan_GetMinPwm_ShouldNeverStop_Default(t *testing.T) {
 	assert.Equal(t, expected, minPwm)
 }
 
+// Without a minPwm of its own (e.g. no curve data attached), the fan uses the configured one
 func TestHwMonFan_GetMinPwm(t *testing.T) {
 	// GIVEN
-	expected := 0
+	expected := 30
 	minPwm := 30
 	fan := HwMonFan{
 		Config: configuration.FanConfig{
@@ -115,6 +116,35 @@ func TestHwMonFan_GetMinPwm(t *testing.T) {
 
 	// THEN
 	assert.Equal(t, expected, result)
+}
+
+// minPwmWithoutCurveDataTests: a configured startPwm without a configured minPwm is also the minPwm of an hwmon or
+// nvidia fan without curve data (e.g. without an RPM sensor), like for fans with curve data and for file and cmd
+// fans. A configured minPwm and a minPwm derived from the curve data win.
+var minPwmWithoutCurveDataTests = []struct {
+	name             string
+	minPwm, startPwm *int
+	derivedMinPwm    *int
+	wantMin          int
+}{
+	{name: "not configured", wantMin: MinPwmValue},
+	{name: "startPwm only", startPwm: intPtr(40), wantMin: 40},
+	{name: "minPwm and startPwm", minPwm: intPtr(30), startPwm: intPtr(40), wantMin: 30},
+	{name: "derived minPwm", startPwm: intPtr(40), derivedMinPwm: intPtr(50), wantMin: 50},
+}
+
+func TestHwMonFan_GetMinPwm_WithoutCurveData(t *testing.T) {
+	for _, tt := range minPwmWithoutCurveDataTests {
+		t.Run(tt.name, func(t *testing.T) {
+			fan, err := NewFan(configuration.FanConfig{ID: "hwmon", HwMon: &configuration.HwMonFanConfig{},
+				MinPwm: tt.minPwm, StartPwm: tt.startPwm})
+			assert.NoError(t, err)
+			if tt.derivedMinPwm != nil {
+				fan.SetMinPwm(*tt.derivedMinPwm, false)
+			}
+			assert.Equal(t, tt.wantMin, fan.GetMinPwm())
+		})
+	}
 }
 
 func TestHwMonFan_SetMinPwm(t *testing.T) {

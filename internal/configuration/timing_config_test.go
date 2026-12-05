@@ -90,8 +90,8 @@ func TestLoadConfig_FanResponseDelayFromFlagAndEnv(t *testing.T) {
 				assert.NoError(t, flags.Parse([]string{"--fan-response-delay", *tt.flag}))
 			}
 			if tt.env != nil {
-				t.Setenv("FANRESPONSEDELAY", *tt.env)
-				viper.AutomaticEnv()
+				t.Setenv("FAN2GO_FANRESPONSEDELAY", *tt.env)
+				bindEnvironmentVariables()
 			}
 
 			cfg, err := LoadConfig()

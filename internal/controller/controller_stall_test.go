@@ -846,7 +846,8 @@ func TestFanController_StallCheck_NoReportWhileReadingTheRpmFails(t *testing.T) 
 	assert.Len(t, s.notifications, 1)
 }
 
-// With useUnscaledCurveValues, a curve value below minPwm becomes 0 and isn't checked, one at minPwm is.
+// With useUnscaledCurveValues, a curve value of 0 stops the fan and isn't checked. One below minPwm is raised to
+// minPwm and is checked like one at minPwm.
 func TestFanController_StallCheck_UnscaledCurveValues(t *testing.T) {
 	// GIVEN
 	s := newStallCheckTest(t, func(config *configuration.FanConfig) {
@@ -856,15 +857,15 @@ func TestFanController_StallCheck_UnscaledCurveValues(t *testing.T) {
 	})
 	s.spinThenStop(t)
 
-	// WHEN the curve value is below minPwm
-	*s.curveValue = stallCheckTestMinPwm - 1
+	// WHEN the curve value is 0
+	*s.curveValue = 0
 	s.pollAndUpdateN(t, 20)
 	// THEN
 	assert.Equal(t, 0, s.pwm(t))
 	assert.Empty(t, s.notifications)
 
-	// WHEN it is at minPwm
-	*s.curveValue = stallCheckTestMinPwm
+	// WHEN it is below minPwm
+	*s.curveValue = stallCheckTestMinPwm - 1
 	s.pollAndUpdateN(t, minPwmIncreaseRpmPollingPeriods+1)
 	// THEN
 	assert.Equal(t, stallCheckTestMinPwm, s.pwm(t))

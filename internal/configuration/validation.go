@@ -852,7 +852,7 @@ func validateFans(config *Configuration) error {
 			cm := fanConfig.ControlMode
 
 			if cm.Active != nil {
-				if err := validateControlModeValue(fanConfig.ID, "controlMode.active", string(*cm.Active)); err != nil {
+				if err := validateControlModeValue(fanConfig, "controlMode.active", string(*cm.Active)); err != nil {
 					return err
 				}
 			}
@@ -874,7 +874,7 @@ func validateFans(config *Configuration) error {
 				}
 
 				if hasMode {
-					if err := validateControlModeValue(fanConfig.ID, "controlMode.onExit.mode", string(*cm.OnExit.ControlMode)); err != nil {
+					if err := validateControlModeValue(fanConfig, "controlMode.onExit.mode", string(*cm.OnExit.ControlMode)); err != nil {
 						return err
 					}
 				}
@@ -946,11 +946,7 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 		if fanConfig.StartPwm != nil && *fanConfig.StartPwm > maxPwm {
 			return fmt.Errorf("fan %s: startPwm (%d) must be <= maxPwm (%d)", fanConfig.ID, *fanConfig.StartPwm, maxPwm)
 		}
-		if fanConfig.File != nil || fanConfig.Cmd != nil {
-			// file and cmd fans always scale curve values to minPwm..255 (fans.FileFan/CmdFan GetMaxPwm)
-			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
-				"not the curve scaling", fanConfig.ID)
-		}
+		warnAboutMaxPwmWithPwmMap(fanConfig, maxPwm)
 	}
 
 	switch fanConfig.MaxPwmRule {
@@ -981,6 +977,49 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	}
 
 	return nil
+}
+
+// warnAboutMaxPwmWithPwmMap warns about a configured maxPwm that doesn't do what the user likely meant. maxPwm is a
+// target value (before the pwmMap), for every fan type:
+//   - maxPwm 0, or a configured pwmMap that maps maxPwm to 0: the fan never spins while fan2go controls it.
+//   - file and cmd fans with a configured pwmMap that changes maxPwm: up to 0.16 their maxPwm didn't limit the curve
+//     scaling, so a maxPwm written in device units (after the pwmMap) limits them more than meant.
+//   - other fans: maxPwm looks like a raw value of the pwmMap. It is at least the highest value the pwmMap writes,
+//     but the pwmMap maps it to a lower one. E.g. with a pwmMap from 0..255 to 0..100 (a device that takes
+//     percent), maxPwm: 100 limits the fan to the value the pwmMap writes for 100 (39), not to 100 %.
+func warnAboutMaxPwmWithPwmMap(fanConfig FanConfig, maxPwm int) {
+	if maxPwm == 0 {
+		ui.Warning("fan %s: maxPwm is 0, so the fan never spins while fan2go controls it", fanConfig.ID)
+		return
+	}
+	pwmMap := configuredPwmMapValues(fanConfig.PwmMap)
+	if pwmMap == nil {
+		return
+	}
+	mapped := pwmMap[maxPwm]
+	if mapped == 0 {
+		ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to 0, so the fan never spins "+
+			"while fan2go controls it", fanConfig.ID, maxPwm)
+		return
+	}
+	if fanConfig.File != nil || fanConfig.Cmd != nil {
+		if mapped != maxPwm {
+			ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to %d, so the fan never gets "+
+				"faster than %d. If maxPwm is meant in the units of the device (after the pwmMap), convert it to a value "+
+				"before the pwmMap, or remove it", fanConfig.ID, maxPwm, mapped, mapped)
+		}
+		return
+	}
+	highestRaw := 0
+	for _, value := range pwmMap {
+		highestRaw = max(highestRaw, value)
+	}
+	if maxPwm >= highestRaw && mapped < highestRaw {
+		ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to %d, below the highest value "+
+			"the pwmMap writes (%d), so the fan never gets faster than %d. If maxPwm is meant as the highest value "+
+			"of the device, remove it: the pwmMap already limits the values written to the fan",
+			fanConfig.ID, maxPwm, mapped, highestRaw, mapped)
+	}
 }
 
 // warnAboutOnExitSpeed warns if controlMode.onExit.speed (a valid target value) may leave the fan stopped
@@ -1105,15 +1144,25 @@ func curveIdExists(curveId string, config *Configuration) bool {
 	return false
 }
 
-func validateControlModeValue(fanID, field, s string) error {
-	if _, err := strconv.Atoi(s); err == nil {
-		return nil // valid integer
+// validateControlModeValue checks a control mode value of the fan fanConfig (in the field field). It rejects negative
+// integers and, on nvidia fans, integers >= 3 (driver specific modes of hwmon fans). hwmon fans reject a negative mode
+// and nvidia fans a mode >= 3 when it is set (on exit: a fallback to full speed and an incomplete restore that warns on
+// every start). On nvidia fans, a negative mode meant automatic control, on cmd and file fans the mode has no effect.
+func validateControlModeValue(fanConfig FanConfig, field, s string) error {
+	if i, err := strconv.Atoi(s); err == nil {
+		if i < 0 {
+			return fmt.Errorf("fan '%s': invalid %s %d: integer control modes must be >= 0 (or use auto, pwm or disabled)", fanConfig.ID, field, i)
+		}
+		if fanConfig.Nvidia != nil && i > 2 {
+			return fmt.Errorf("fan '%s': invalid %s %d: nvidia fans support only auto (2), pwm (1) and disabled (0)", fanConfig.ID, field, i)
+		}
+		return nil
 	}
 	switch strings.ToLower(s) {
 	case "auto", "automatic", "pwm", "manual", "disabled":
 		return nil
 	default:
-		return fmt.Errorf("fan '%s': invalid %s %q (valid: auto, pwm, disabled, or integer)", fanID, field, s)
+		return fmt.Errorf("fan '%s': invalid %s %q (valid: auto, pwm, disabled, or integer)", fanConfig.ID, field, s)
 	}
 }
 

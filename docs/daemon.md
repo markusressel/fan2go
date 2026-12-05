@@ -20,7 +20,8 @@ Details of the individual subsystems are in their own documents:
 ### Startup sequence
 
 1. **Read the config file** (`configuration.DetectAndReadConfigFile`). The path comes from `-c`, otherwise viper
-   searches `fan2go.yaml` in `.`, `$HOME` and `/etc/fan2go/`. A missing file or a YAML syntax error exits with code 78.
+   uses the first `fan2go.yaml` (or `fan2go` with another extension viper reads, e.g. `.yml`) in `./`, `$HOME/` and
+   `/etc/fan2go/`, in this order (`ConfigSearchPaths`). The systemd unit passes `-c /etc/fan2go/fan2go.yaml`. A missing file or a YAML syntax error exits with code 78.
 2. **Load and validate** (`configuration.LoadConfig`, `configuration.ValidateConfig`). Errors are logged once, sent as
    a desktop notification and make the process exit with code 78 (`loggedError` in `cmd/root.go`, see "Exit codes").
    Before it exits, fan2go hands back the fans an earlier run didn't hand back (`HandBackFansOfEarlierRun`, see
@@ -73,9 +74,15 @@ controller runs, whether or not the fan is still configured:
 - When the daemon starts normally (step 6), a fan whose controller uses the saved state (a created fan with the same
   id, whose device is the one the state was saved for, `controller.SavedStateMismatch`) is not handed back like on
   exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
-  saved control mode and PWM, whatever `onExit` is; an unknown PWM is written as full speed), and the saved state is
-  kept, saved again with the current fan config (so a later hand back uses the current `onExit`). A fan whose
-  original state is manual control at a known PWM is not touched if it is in manual control at that PWM or above
+  saved control mode and PWM; an unknown PWM is written as full speed), and the saved state is kept, saved again with
+  the current fan config (so a later hand back uses the current `onExit`). The current `onExit` only counts where the
+  saved state doesn't say what to write: with `onExit: none`, a fan whose original PWM is unknown and that the restore
+  wouldn't hand back to automatic control is not touched (like on exit) instead of being set to full speed; a known
+  original state is still written, since the killed run may have left the fan at a low PWM (e.g. 0 during an analysis,
+  which can take minutes with `runFanInitializationInParallel: false`). With `onExit.speed`, an unknown original PWM
+  is written as that speed (through the `pwmMap`, like on exit before the `pwmMap` was computed) instead of full
+  speed. A fan whose original state is manual control at a known PWM (or at
+  the `onExit.speed` that replaces an unknown one) is not touched if it is in manual control at that PWM or above
   already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
   automatic or other original control mode is always written, and so is the original state if the current state
   can't be read. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
@@ -119,7 +126,8 @@ controller runs, whether or not the fan is still configured:
   configured `pwmMap` saved with the state, else the saved maps of the fan id (loaded with the short database
   timeout of 5 s), else full speed (raw 255). A complete restore deletes the saved state.
 - If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured (or the config is
-  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. If the fan is
+  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. The warning
+  repeats on every start; if the device is gone for good, `fan2go fan --id <id> reset` deletes the state. If the fan is
   neither configured nor found, the state is logged (with the saved control mode and PWM, so the user can check that
   fan) and deleted.
 - States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
@@ -128,7 +136,14 @@ controller runs, whether or not the fan is still configured:
   may still be in the state the earlier run left behind. If no controller uses it, the warning repeats on every start.
   To clear it, start the version of fan2go that saved it once (it hands the fan back), or configure a fan with the id
   of the state for that device and start fan2go once (its controller uses the state, and deletes it when it hands
-  the fan back on exit).
+  the fan back on exit), or delete it with `fan2go fan --id <id> reset`.
+- A state whose hand back is incomplete (e.g. the command of a removed `cmd` fan fails, or the file of a removed
+  `file` fan is gone: `cmd` and `file` fans are always "found") is kept, and the warning repeats on every start.
+  `fan2go fan --id <id> reset` (also for an id that is not configured anymore) hands the fan back once more like
+  here (`internal.ResetSavedFanState`) and then deletes the state, also if that didn't work. The warnings point to
+  that command. It creates the fan with `createFanFromSavedConfig` too, so from an untrusted database it doesn't run
+  the command of a `cmd` fan or write the file of a `file` fan; it still deletes the state (the user asked to clear
+  it). The daemon itself never drops a state because the database is untrusted.
 - Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.
 
 In `cmd/root.go` (step 2), it takes the process lock itself, and does nothing if another process holds it or the
@@ -646,9 +661,27 @@ version is tagged, after they already run the change. The Makefile's `VERSION` d
 | `api.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9001` | REST API |
 | `profiling.enabled` / `host` / `port` | `false` / `127.0.0.1` / `6060` | pprof, not reloadable |
 
-CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`. viper's `AutomaticEnv` is enabled, so
-environment variables that match a config key override it. Fan, sensor, curve, analysis and failure-handling keys are
-described in the subsystem documents.
+CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`. Fan, sensor, curve, analysis and
+failure-handling keys are described in the subsystem documents.
+
+Environment variables override config keys (`bindEnvironmentVariables` in `internal/configuration/config.go`). The
+name is `FAN2GO_` plus the key path in upper case, with `_` between the levels: `FAN2GO_DBPATH` for `dbPath`,
+`FAN2GO_API_PORT` for `api.port`. Every key with a single value can be set this way, also keys without a default
+(`FAN2GO_SENSORSTALETIMEOUT`); the lists (`fans`, `sensors`, `curves`) can't. The value is decoded and validated like
+a value from the config file. An environment value is always a string, so the decode hooks read a string that is a
+plain number like that number: `FAN2GO_TEMPSENSORPOLLINGRATE=500` is 500 ms, as `tempSensorPollingRate: 500` in the
+file (`durationMillisecondsHookFunc`). Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
+prefix let any variable named like a top-level key (`DBPATH`, `API`, ...) override it, which an unrelated variable of
+the same name could do by accident. `InitConfig` logs a warning for every set variable named like a top-level
+single-value key without the prefix (`unprefixedEnvironmentVariables`), so an upgrade from 0.16 doesn't silently
+fall back to the config file value: a `DBPATH` that is ignored means another database, and fan2go analyzes all fans
+again, which stops them. Nested keys are not checked, 0.16 didn't read them either.
+
+Only the environment of the process counts, so for the daemon only root can set them (in the unit, e.g. with a
+drop-in). An environment value takes the same path as a value from the config file: the same decoding, the same
+validation, and the same rules wherever the config is used, also where fan2go uses the config's values after a
+config error. They can't add `cmd` fans or sensors: commands only come from the config file, whose permissions are
+checked if it has any, and every executable is checked before it runs.
 
 ## Known limitations and open questions
 
@@ -677,6 +710,7 @@ described in the subsystem documents.
   database, the next run takes the manual state as the original one.
 - **`CurrentConfig` is global mutable state.** Passing the config into the components is not done yet (out of scope
   of #542).
-- **`-c` help text** says the default is `$HOME/.fan2go.yaml`; the actual search is `fan2go.yaml` (or `.yml`, etc.) in
-  `.`, `$HOME` and `/etc/fan2go/`.
+- **The current directory comes first in the config search.** Without `-c`, a `fan2go.yaml` in the current
+  directory wins over `/etc/fan2go/fan2go.yaml`, e.g. when a CLI command runs in a fan2go source checkout. The
+  daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
 - **Non-config errors are retried forever** by the systemd unit (every 10 s), e.g. when no configured fan is found.
