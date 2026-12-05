@@ -15,6 +15,9 @@ import (
 
 var fanId string
 
+// errFanNotConfigured is returned by getFan if the config has no fan with the id.
+var errFanNotConfigured = errors.New("no fan with id found")
+
 var Command = &cobra.Command{
 	Use:              "fan",
 	Short:            "Fan related commands",
@@ -60,7 +63,7 @@ func getFan(id string) (fans.Fan, error) {
 		}
 	}
 
-	return nil, fmt.Errorf("no fan with id found: %s, options: %s", id, availableFanIds)
+	return nil, fmt.Errorf("%w: %s, options: %s", errFanNotConfigured, id, availableFanIds)
 }
 
 // openPersistenceExclusively creates the database directory if needed and takes the process lock of the

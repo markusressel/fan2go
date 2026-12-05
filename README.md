@@ -1398,7 +1398,11 @@ until it is done; fans whose analysis data is saved usually start right away.
 `fan2go fan --id <id> init` re-runs the analysis for a single fan and hands the fan back afterwards (restoring its
 original control mode, or as configured in `controlMode.onExit`), so it doesn't stay at the last PWM value of the
 analysis. It replaces the saved data of the fan only if the analysis succeeds. `fan2go fan --id <id> reset` deletes
-the saved data, so the daemon analyzes the fan again on its next start.
+the saved data, so the daemon analyzes the fan again on its next start. If fan2go didn't hand the fan back completely
+the last time it ran (it was killed, crashed or its restore failed), `reset` first hands the fan back to its saved
+original state (like on exit, with the `controlMode.onExit` saved with it), and then deletes that state, also if the
+hand back didn't work. This also works with the id of a fan that is not configured anymore, e.g. to stop the warning
+the daemon logs on every start for a saved state it can't hand back.
 
 Stop the fan2go daemon before you run `fan init` or `fan reset` (e.g. `sudo systemctl stop fan2go`), and start it
 again afterwards. Both commands, and `fan speed <value>` and `fan mode <value>`, refuse to run while the daemon uses

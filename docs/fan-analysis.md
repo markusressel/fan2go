@@ -644,8 +644,12 @@ data. It prints the measured curve. It always hands the fan back afterwards: on 
 and on panics (unless it failed before writing to the fan). Hand-back means the original control mode and PWM, or
 `controlMode.onExit` (see [Fan controller](fan-controller.md)). Like the daemon, it saves the original state in
 `fanOriginalState` while it controls the fan, uses a saved one (left behind by a killed daemon or `fan init`) instead
-of the current state, and deletes it after a complete hand-back. `reset` doesn't touch it. Flags:
-`--fan-response-delay` (`-e`) and `--assume-pwm-map-identity`. `fan2go fan --id <id> reset` only deletes the data.
+of the current state, and deletes it after a complete hand-back. Flags: `--fan-response-delay` (`-e`) and
+`--assume-pwm-map-identity`. `fan2go fan --id <id> reset` deletes the data. If there is a saved original state, it
+first hands the fan back to it like the start does for a fan without a controller (with the saved fan config and
+`onExit`), and then deletes it, also if the hand back was incomplete or the fan can't be found (see "Hand back the
+fans of an earlier run" in [daemon.md](daemon.md)). It accepts the id of a fan that is not configured anymore if it
+has a saved original state.
 
 Both commands create the database directory (`Persistence.Init`), and both refuse to run while the daemon (or
 another `fan init`/`reset`) uses the same database: "another fan2go process (PID 1234) uses the fan2go database

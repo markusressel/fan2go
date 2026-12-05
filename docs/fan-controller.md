@@ -543,7 +543,8 @@ the start maps `onExit.speed` like a stop before the `pwmMap` was computed (conf
 a `pwmMap` that would only be measured is not known there.
 Without a working database, the behaviour is the old one. A fan whose restore always fails (e.g. a driver that
 rejects automatic mode) keeps its entry, so every start logs the "didn't hand the fan back completely" warning; the
-saved state is still its true original. `fan2go fan init` refuses to run while the daemon uses the same database
+saved state is still its true original. `fan2go fan --id <id> reset` hands such a fan back once more and deletes the
+entry (also for a fan that is not configured anymore). `fan2go fan init` refuses to run while the daemon uses the same database
 (see [fan-analysis.md](fan-analysis.md)), so it can't use and delete the daemon's entry.
 
 ### Panics, signals and hanging commands must not skip the restore

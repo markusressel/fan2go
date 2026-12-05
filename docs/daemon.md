@@ -105,7 +105,12 @@ controller runs, whether or not the fan is still configured:
   may still be in the state the earlier run left behind. If no controller uses it, the warning repeats on every start.
   To clear it, start the version of fan2go that saved it once (it hands the fan back), or configure a fan with the id
   of the state for that device and start fan2go once (its controller uses the state, and deletes it when it hands
-  the fan back on exit).
+  the fan back on exit), or delete it with `fan2go fan --id <id> reset`.
+- A state whose hand back is incomplete (e.g. the command of a removed `cmd` fan fails, or the file of a removed
+  `file` fan is gone: `cmd` and `file` fans are always "found") is kept, and the warning repeats on every start.
+  `fan2go fan --id <id> reset` (also for an id that is not configured anymore) hands the fan back once more like
+  here (`internal.ResetSavedFanState`) and then deletes the state, also if that didn't work. The warnings point to
+  that command.
 - Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.
 
 In `cmd/root.go` (step 2), it takes the process lock itself, and does nothing if another process holds it or the
