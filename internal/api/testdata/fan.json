@@ -7,25 +7,13 @@
       "useUnscaledCurveValues": false,
       "sanityCheck": {
         "pwmValueChangedByThirdParty": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         },
         "fanModeChangedByThirdParty": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         },
         "fanStalled": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         }
       },
       "cmd": {
@@ -50,7 +38,8 @@
     "movingAvg": 3,
     "rpm": 500,
     "pwm": 50,
-    "rpmMovingAvg": 0
+    "rpmMovingAvg": 0,
+    "warnings": []
   },
   "file_fan": {
     "config": {
@@ -60,25 +49,13 @@
       "useUnscaledCurveValues": false,
       "sanityCheck": {
         "pwmValueChangedByThirdParty": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         },
         "fanModeChangedByThirdParty": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         },
         "fanStalled": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         }
       },
       "file": {
@@ -89,7 +66,8 @@
     "movingAvg": 12.5,
     "pwm": 100,
     "rpm": 1000,
-    "rpmMovingAvg": 0
+    "rpmMovingAvg": 0,
+    "warnings": []
   },
   "hwmon_fan": {
     "label": "hwmon_fan",
@@ -103,25 +81,13 @@
       "useUnscaledCurveValues": false,
       "sanityCheck": {
         "pwmValueChangedByThirdParty": {
-          "enabled": {
-            "Value": false,
-            "Present": true,
-            "RuntimeOverride": false
-          }
+          "enabled": false
         },
         "fanModeChangedByThirdParty": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         },
         "fanStalled": {
-          "enabled": {
-            "Value": false,
-            "Present": false,
-            "RuntimeOverride": false
-          }
+          "enabled": true
         }
       },
       "hwMon": {
@@ -146,6 +112,12 @@
       "255": 1800
     },
     "rpm": 1200,
-    "pwm": 128
+    "pwm": 128,
+    "warnings": [
+      {
+        "code": "flatRpmCurve",
+        "message": "RPM stays at ~1800 across the whole PWM range."
+      }
+    ]
   }
 }

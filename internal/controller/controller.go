@@ -23,6 +23,7 @@ import (
 	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/markusressel/fan2go/internal/util"
+	"github.com/markusressel/fan2go/internal/warnings"
 	"github.com/oklog/run"
 )
 
@@ -48,11 +49,23 @@ var initializationLockWaitHook func(fanId string)
 
 type FanControllerStatistics struct {
 	UnexpectedPwmValueCount int
-	IncreasedMinPwmCount    int
-	MinPwmOffset            int
+	// PwmReadGlitchCount is the number of PWM mismatches of the pwmValueChangedByThirdParty check that a second
+	// read didn't confirm (see pendingConfirmation)
+	PwmReadGlitchCount int
+	// ControlModeReadGlitchCount is the number of control mode mismatches of the fanModeChangedByThirdParty check
+	// that a second read didn't confirm
+	ControlModeReadGlitchCount int
+	IncreasedMinPwmCount       int
+	MinPwmOffset               int
 	// StallCount is the number of times the stall check of a fan without neverStop found the fan stopped
 	// (once per stall, see checkStall)
 	StallCount int
+	// KickStartCount is the number of kicks that should start the fan from standstill (each attempt counts)
+	KickStartCount int
+	// FailedKickStartCount is the number of kicks after which the RPM sensor didn't show the fan spinning
+	FailedKickStartCount int
+	// KickStartPwm is the PWM value (before the pwmMap) of the last kick, 0 if there was none in this Run
+	KickStartPwm int
 }
 
 type FanController interface {
@@ -131,6 +144,9 @@ type DefaultFanController struct {
 	// the fan speed once per notification. If nil, the update loop uses its own ticker at updateRate instead
 	// (and something else has to evaluate the curve).
 	curveCycles <-chan struct{}
+	// warnings receives the warnings the controller detects about the fan (shown in the REST API).
+	// nil if there is no store (e.g. `fan2go fan init`): then they are only logged.
+	warnings *warnings.Store
 	// rate to update the target fan speed, if there are no curveCycles
 	updateRate time.Duration
 	// the fan state as it was before the controller started (nil until captured)
@@ -276,6 +292,26 @@ type DefaultFanController struct {
 	// reading showed the fan spinning in this Run (written by the RPM monitor, read by the update loop)
 	lastRpmReading atomic.Int64
 	rpmSpinSeen    atomic.Bool
+	// rpmSample is the last new sample of the RPM monitor in this Run, nil before the first one (see
+	// recordRpmSample). Written by the RPM monitor as a whole, so a reader never mixes two readings.
+	rpmSample atomic.Pointer[rpmSample]
+	// kick is the state of the kick start from standstill (see kick_start.go), only used by the update loop
+	kick kickStartState
+	// breakawayPwm is the PWM value (pre-pwmMap) that started the fan from standstill during the analysis
+	// (see loadKickStartInfo), nil if it is unknown. Only used by the goroutine that runs Run.
+	breakawayPwm *int
+	// tachInterval and spinUpDelay are the tach update interval and the time from a write to the first spinning
+	// RPM reading when the fan starts from standstill, measured by the analysis (0: unknown, see kickTiming)
+	tachInterval time.Duration
+	spinUpDelay  time.Duration
+	// coastDown is the time the fan took to stop after a stopping write, measured by the analysis (0: unknown)
+	coastDown time.Duration
+	// measuredBreakawayPwm, measuredTachInterval and measuredSpinUpDelay are the results of the breakaway
+	// measurement of the current analysis (nil: not measured)
+	measuredBreakawayPwm *int
+	measuredTachInterval *time.Duration
+	measuredSpinUpDelay  *time.Duration
+	measuredCoastDown    *time.Duration
 	// rpmReadFailing is true while the last RPM reading of the RPM monitor failed
 	rpmReadFailing atomic.Bool
 
@@ -296,6 +332,10 @@ type DefaultFanController struct {
 	// thirdPartyPwmChanges tracks consecutive updates where the PWM value of the fan didn't match the
 	// value fan2go set last (only used by the update loop)
 	thirdPartyPwmChanges consecutiveFailures
+	// pendingPwmMismatch and pendingModeMismatch are the mismatches of the pwmValueChangedByThirdParty and
+	// fanModeChangedByThirdParty checks that wait for their confirmation (only used by the update loop)
+	pendingPwmMismatch  pendingConfirmation
+	pendingModeMismatch pendingConfirmation
 	// rpmReadFailures tracks consecutive failures to read the RPM value of the fan (only used by the RPM monitor)
 	rpmReadFailures consecutiveFailures
 	// set once a missing setPwmToGetPwmMap (entry) has been logged, so it is logged only once per controller
@@ -376,6 +416,22 @@ func (f *DefaultFanController) getCurve() curves.SpeedCurve {
 
 func (f *DefaultFanController) SetCurveCycles(cycles <-chan struct{}) {
 	f.curveCycles = cycles
+}
+
+// SetWarnings sets the store the controller reports the warnings it detects about the fan to.
+// Must not be called while Run is running.
+func (f *DefaultFanController) SetWarnings(store *warnings.Store) {
+	f.warnings = store
+}
+
+// updateFlatRpmCurveWarning logs a warning if the RPM curve data attached to the fan is flat
+// (see fans.WarnIfFlatRpmCurve), and sets or clears the matching warning in the warnings store.
+func (f *DefaultFanController) updateFlatRpmCurveWarning() {
+	if flat, message := fans.WarnIfFlatRpmCurve(f.fan); flat {
+		f.warnings.Set(warnings.KindFan, f.fan.GetId(), warnings.CodeFlatRpmCurve, message)
+	} else {
+		f.warnings.Clear(warnings.KindFan, f.fan.GetId(), warnings.CodeFlatRpmCurve)
+	}
 }
 
 func NewFanController(
@@ -586,6 +642,9 @@ func (f *DefaultFanController) Run(ctx context.Context) (err error) {
 	}
 	f.alignDerivedMaxPwmWithOutputLevels()
 	f.loadReadbackDelay()
+	f.loadKickStartInfo()
+	// explains a derived maxPwm of 255 (the curve data gives no speed range)
+	f.updateFlatRpmCurveWarning()
 
 	ui.Debug("setPwmToGetPwmMap of fan '%s': %v", fan.GetId(), f.setPwmToGetPwmMap)
 	ui.Debug("pwmMap of fan '%s': %v", fan.GetId(), f.pwmMapping)
@@ -739,6 +798,12 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.stallReported = false
 	f.lastRpmReading.Store(0)
 	f.rpmSpinSeen.Store(false)
+	f.rpmSample.Store(nil)
+	// a fan that a kick at full speed didn't start, or that a kick can't keep spinning at a target, isn't kicked
+	// again (at that target) after an error restart of the controller (a reload or a new start of fan2go creates a
+	// new controller)
+	f.kick = kickStartState{disabled: f.kick.disabled, tooLowTarget: f.kick.tooLowTarget,
+		targetTooLowLogged: f.kick.targetTooLowLogged}
 	f.rpmReadFailing.Store(false)
 	f.lastFanModeCheckTime = time.Unix(0, 0)
 	f.sensorFailureAction = ""
@@ -746,15 +811,19 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.retakeManualControlFailed = false
 	f.pwmWriteFailures = consecutiveFailures{}
 	f.thirdPartyPwmChanges = consecutiveFailures{}
+	f.clearPendingThirdPartyChecks()
 	if f.controlLoop != nil {
 		f.controlLoop.Reset()
 	}
+	// re-evaluated once Run has the curve data of the fan
+	f.warnings.Clear(warnings.KindFan, f.fan.GetId(), warnings.CodeFlatRpmCurve)
 
 	f.statsMutex.Lock()
 	defer f.statsMutex.Unlock()
 	f.lastSetPwm = nil
 	f.minPwmOffset = 0
 	f.stats.MinPwmOffset = 0
+	f.stats.KickStartPwm = 0
 }
 
 // IsInitializing returns true while Run analyzes the fan or runs the setPwm -> getPwm sweep (or waits for
@@ -931,7 +1000,11 @@ func (f *DefaultFanController) RunInitializationAndRestore(ctx context.Context) 
 			f.restoreControlModeOnce()
 		}
 	}()
-	return f.RunInitialization(ctx)
+	curveData, err = f.RunInitialization(ctx)
+	if err == nil {
+		f.updateFlatRpmCurveWarning()
+	}
+	return curveData, err
 }
 
 // runInitializationSequentially runs runInitialization, holding the initialization lock
@@ -979,6 +1052,10 @@ func (f *DefaultFanController) lockInitializationSequence(ctx context.Context) (
 func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]float64, error) {
 	fan := f.fan
 	f.observedReadbackDelay = nil
+	f.measuredBreakawayPwm = nil
+	f.measuredTachInterval = nil
+	f.measuredSpinUpDelay = nil
+	f.measuredCoastDown = nil
 
 	err := f.computeFanSpecificMappings(ctx)
 	if err != nil {
@@ -994,7 +1071,7 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 		return nil, err
 	}
 
-	rawStartPwm, rawMaxPwm := fans.ComputePwmBoundariesFromCurveData(curveData, fans.MaxPwmValue)
+	rawStartPwm, rawMaxPwm := fans.ComputeFanPwmBoundariesFromCurveData(fan, curveData, fans.MaxPwmValue)
 	ui.Info("Fan %s: Analysis boundaries detected (before config overrides): Start %d, Max %d", fan.GetId(), rawStartPwm, rawMaxPwm)
 
 	err = fan.AttachFanRpmCurveData(&curveData)
@@ -1019,6 +1096,10 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 			}
 			info.ReadbackDelayMillis = &millis
 		}
+		info.BreakawayPwm = f.measuredBreakawayPwm
+		info.TachIntervalMillis = durationMillis(f.measuredTachInterval)
+		info.SpinUpMillis = durationMillis(f.measuredSpinUpDelay)
+		info.CoastDownMillis = durationMillis(f.measuredCoastDown)
 	}
 
 	// save to database to restore it on restarts
@@ -1170,6 +1251,8 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	// calculate the direct optimal target speed
 	target, err := f.calculateTargetSpeed()
 	if err != nil {
+		// the onSensorFailure action decides the PWM value now
+		f.abortKickStart()
 		f.handleCurveFailure(err)
 		return fmt.Errorf("%w: %w", ErrCurveEvaluation, err)
 	}
@@ -1236,11 +1319,20 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 		speedTarget = minPwm + f.minPwmOffset
 	}
 
+	// a fan that has to start from standstill is supervised until it spins, and kicked if needed (see kickStart).
+	// The stall checks are skipped meanwhile, and give it the full reaction period afterwards.
+	if kickTarget, kicking := f.kickStart(speedTarget); kicking {
+		err = f.setTargetPwm(kickTarget)
+		f.kickStartAfterWrite(err == nil)
+		return f.handlePwmWriteResult(err)
+	}
+	supervising := f.kickStartSupervising()
+
 	hasRpmSensor := fan.Supports(fans.FeatureRpmSensor)
 	if hasRpmSensor {
 		// make sure fans never stop by validating the current RPM
 		// and adjusting the target PWM value upwards if necessary
-		if shouldNeverStop && f.pwmFloorSetAt.IsZero() {
+		if shouldNeverStop && f.pwmFloorSetAt.IsZero() && !supervising {
 			// the fan may be at standstill before the first update, give it time to spin up
 			f.pwmFloorSetAt = f.getClock().Now()
 		}
@@ -1248,7 +1340,7 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 			lastTarget := *f.lastTarget
 			lastSetTargetEqualsNewTarget := lastTarget == speedTarget
 			// skip until the RPM monitor seeded the average, which is meaningless before that
-			if shouldNeverStop && lastSetTargetEqualsNewTarget && f.rpmAvgSeeded.Load() {
+			if shouldNeverStop && lastSetTargetEqualsNewTarget && f.rpmAvgSeeded.Load() && !supervising {
 				avgRpm := fan.GetRpmAvg()
 				now := f.getClock().Now()
 				// give the fan time to react to its first PWM value or the last increase before reacting (again)
@@ -1271,7 +1363,8 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	}
 
 	err = f.setTargetPwm(speedTarget)
-	if hasRpmSensor && !shouldNeverStop {
+	f.kickStartAfterWrite(err == nil)
+	if hasRpmSensor && !shouldNeverStop && !supervising {
 		f.checkStall(speedTarget, minPwm, err == nil)
 	}
 	return f.handlePwmWriteResult(err)
@@ -1427,6 +1520,7 @@ func (f *DefaultFanController) measureRpm(fan fans.Fan) {
 		ui.Info("Fan %s: reading the RPM value succeeded again after %d failed readings", fan.GetId(), failures)
 	}
 	f.lastRpmReading.Store(int64(rpm))
+	f.recordRpmSample(rpm, f.getClock().Now())
 	if fans.IsRpmLikelySpinning(float64(rpm)) {
 		f.rpmSpinSeen.Store(true)
 	}
@@ -1589,6 +1683,7 @@ func (f *DefaultFanController) handleCurveFailure(err error) {
 			// fan2go didn't set the current PWM value, so don't compare it with the last target after the recovery
 			f.lastTarget = nil
 			f.thirdPartyPwmChanges.succeed()
+			f.clearPendingThirdPartyChecks()
 			description = "handed the fan back (onSensorFailure: restore)"
 		} else {
 			// fan2go still controls the fan, so it must be restored when the controller stops
@@ -1925,6 +2020,11 @@ func (f *DefaultFanController) getPwmSetDelay() time.Duration {
 // ensureNoThirdPartyIsMessingWithUs checks if the PWM value of the fan does not match the last
 // value PWM set by fan2go. If that is the case, it is assumed that a third party has changed the PWM value
 // of the fan, which can lead to unexpected behavior.
+//
+// A mismatch is only reported once a second read confirms it (see pendingConfirmation): the first one is
+// remembered, and a later update reads the value again after thirdPartyConfirmationDelay. If that read shows the
+// expected value, the first one was a read glitch (or, if fan2go wrote a PWM value in between, it can't tell).
+// While a mismatch is pending, setTargetPwm doesn't write just because of what the fan reports.
 func (f *DefaultFanController) ensureNoThirdPartyIsMessingWithUs() {
 	fanConfig := f.fan.GetConfig()
 	sanityCheckConfig := fanConfig.SanityCheck
@@ -1946,27 +2046,56 @@ func (f *DefaultFanController) ensureNoThirdPartyIsMessingWithUs() {
 		return
 	}
 
-	if f.lastTarget != nil {
-		pwmMappedValue := f.applyPwmMapToTarget(*f.lastTarget)
-		expectedReportedPwm := f.getReportedPwmAfterApplyingPwm(pwmMappedValue)
-		if currentPwm, err := f.fan.GetPwm(); err == nil {
-			if currentPwm != expectedReportedPwm {
-				// the third party may have stopped the fan, give it time to start again after fan2go's write
-				f.restartStallReactionPeriod()
-				// the statistics count every change, the warning is rate-limited
-				f.statsMutex.Lock()
-				f.stats.UnexpectedPwmValueCount += 1
-				f.statsMutex.Unlock()
-				count, _, log := f.thirdPartyPwmChanges.fail(f.getClock().Now())
-				if log {
-					ui.Warning("PWM of %s was changed by third party! Last set PWM value was '%d', expected reported pwm '%d' but was '%d' "+
-						"(changes in a row: %d; only the first and every %dth change are logged)",
-						f.fan.GetId(), pwmMappedValue, expectedReportedPwm, currentPwm, count, failureLogInterval)
-				}
-			} else if count := f.thirdPartyPwmChanges.succeed(); count > 0 {
-				ui.Info("PWM of %s matches the value set by fan2go again, after %d unexpected values in a row", f.fan.GetId(), count)
-			}
+	now := f.getClock().Now()
+	if f.lastTarget == nil || f.pendingPwmMismatch.waiting(now) {
+		return
+	}
+	pwmMappedValue := f.applyPwmMapToTarget(*f.lastTarget)
+	expectedReportedPwm := f.getReportedPwmAfterApplyingPwm(pwmMappedValue)
+	currentPwm, err := f.fan.GetPwm()
+	if err != nil {
+		return
+	}
+	switch f.pendingPwmMismatch.observe(now, f.thirdPartyConfirmationDelay(), currentPwm == expectedReportedPwm) {
+	case confirmationStarted:
+		// a third party may have stopped the fan: don't report a stall before the mismatch is resolved
+		f.restartStallReactionPeriod()
+		ui.Debug("PWM of %s reads '%d' instead of the expected '%d', reading it again in %s before reacting",
+			f.fan.GetId(), currentPwm, expectedReportedPwm, f.thirdPartyConfirmationDelay())
+	case confirmationGlitch:
+		f.statsMutex.Lock()
+		f.stats.PwmReadGlitchCount += 1
+		f.statsMutex.Unlock()
+		ui.Debug("PWM of %s reads the expected '%d' again, the unexpected value before was a read glitch",
+			f.fan.GetId(), expectedReportedPwm)
+		f.logThirdPartyPwmRecovery()
+	case confirmationOverwritten:
+		ui.Debug("PWM of %s reads the expected '%d' again after fan2go wrote a new value, ignoring the unexpected value before",
+			f.fan.GetId(), expectedReportedPwm)
+		f.logThirdPartyPwmRecovery()
+	case confirmationMatch:
+		f.logThirdPartyPwmRecovery()
+	case confirmationConfirmed:
+		// the third party may have stopped the fan, give it time to start again after fan2go's write
+		f.restartStallReactionPeriod()
+		// the statistics count every change, the warning is rate-limited
+		f.statsMutex.Lock()
+		f.stats.UnexpectedPwmValueCount += 1
+		f.statsMutex.Unlock()
+		count, _, log := f.thirdPartyPwmChanges.fail(now)
+		if log {
+			ui.Warning("PWM of %s was changed by third party! Last set PWM value was '%d', expected reported pwm '%d' but was '%d' "+
+				"(changes in a row: %d; only the first and every %dth change are logged)",
+				f.fan.GetId(), pwmMappedValue, expectedReportedPwm, currentPwm, count, failureLogInterval)
 		}
+	}
+}
+
+// logThirdPartyPwmRecovery ends a series of PWM values changed by a third party (see ensureNoThirdPartyIsMessingWithUs),
+// and logs the recovery if there was one.
+func (f *DefaultFanController) logThirdPartyPwmRecovery() {
+	if count := f.thirdPartyPwmChanges.succeed(); count > 0 {
+		ui.Info("PWM of %s matches the value set by fan2go again, after %d unexpected values in a row", f.fan.GetId(), count)
 	}
 }
 
@@ -1991,6 +2120,10 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 			// the readback may still show an older value (e.g. A, B, A within the delay would read A and skip the
 			// second A, so B would stay): compare with the value written last instead
 			alreadySet = f.lastPwmWriteValue == pwmMappedValue
+		} else if f.pendingPwmMismatch.pending() && f.lastTarget != nil {
+			// the fan reported an unexpected value that isn't confirmed yet (see ensureNoThirdPartyIsMessingWithUs):
+			// don't write just because of that read, which may have been a glitch. A new target is written as usual.
+			alreadySet = f.applyPwmMapToTarget(*f.lastTarget) == pwmMappedValue
 		} else {
 			current, err := f.getPwm()
 			alreadySet = err == nil && expectedReportedPwmValue == current
@@ -2018,6 +2151,7 @@ func (f *DefaultFanController) writePwm(raw int) error {
 		f.lastPwmWriteValue = raw
 		f.lastPwmWriteAt = f.getClock().Now()
 		f.pwmWriteCount++
+		f.pendingPwmMismatch.noteWrite()
 	}
 	return err
 }
@@ -2125,7 +2259,8 @@ func (f *DefaultFanController) probeReadbackDelay(ctx context.Context) (time.Dur
 }
 
 // ensureFanModeIsSetToExpectedMode makes sure that the fan control mode is set to the expected mode (manual PWM control),
-// by checking periodically.
+// by checking periodically. Like ensureNoThirdPartyIsMessingWithUs, it only reacts to a mode that a second read
+// confirms after thirdPartyConfirmationDelay (see pendingConfirmation); that read ignores the throttle.
 func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 	sanityCheckConfig := f.fan.GetConfig().SanityCheck.FanModeChangedByThirdParty
 
@@ -2140,9 +2275,14 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 		return
 	}
 
-	// make sure we don't check this too often
 	now := f.getClock().Now()
-	if f.lastFanModeCheckTime.Add(sanityCheckConfig.ThrottleDuration).After(now) {
+	if f.pendingModeMismatch.pending() {
+		// the confirmation of an unexpected mode is due after its delay, whatever the throttle says
+		if f.pendingModeMismatch.waiting(now) {
+			return
+		}
+	} else if f.lastFanModeCheckTime.Add(sanityCheckConfig.ThrottleDuration).After(now) {
+		// make sure we don't check this too often
 		return
 	}
 	f.lastFanModeCheckTime = now
@@ -2152,7 +2292,19 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 		ui.Warning("Cannot read control mode of fan %s: %v", f.fan.GetId(), e)
 		return
 	}
-	if cm != fans.ControlModePWM {
+	switch f.pendingModeMismatch.observe(now, f.thirdPartyConfirmationDelay(), cm == fans.ControlModePWM) {
+	case confirmationStarted:
+		// the fan may run in another mode: don't report a stall before the mismatch is resolved
+		f.restartStallReactionPeriod()
+		ui.Debug("Fan mode of fan %s reads %v (expected PWM), reading it again in %s before reacting",
+			f.fan.GetId(), cm, f.thirdPartyConfirmationDelay())
+	case confirmationGlitch, confirmationOverwritten:
+		// PWM writes don't change the mode: both mean that the unexpected mode was a read glitch
+		f.statsMutex.Lock()
+		f.stats.ControlModeReadGlitchCount += 1
+		f.statsMutex.Unlock()
+		ui.Debug("Fan mode of fan %s reads PWM again, the unexpected mode before was a read glitch", f.fan.GetId())
+	case confirmationConfirmed:
 		// the fan may have been stopped in the other mode, give it time to start again
 		f.restartStallReactionPeriod()
 		restoreErr := trySetManualPwm(f.fan)

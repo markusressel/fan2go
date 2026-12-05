@@ -6,25 +6,13 @@
     "useUnscaledCurveValues": false,
     "sanityCheck": {
       "pwmValueChangedByThirdParty": {
-        "enabled": {
-          "Value": false,
-          "Present": false,
-          "RuntimeOverride": true
-        }
+        "enabled": false
       },
       "fanModeChangedByThirdParty": {
-        "enabled": {
-          "Value": false,
-          "Present": false,
-          "RuntimeOverride": true
-        }
+        "enabled": false
       },
       "fanStalled": {
-        "enabled": {
-          "Value": false,
-          "Present": false,
-          "RuntimeOverride": false
-        }
+        "enabled": true
       }
     },
     "file": {
@@ -35,5 +23,6 @@
   "movingAvg": 0,
   "pwm": 0,
   "rpm": 0,
-  "rpmMovingAvg": 0
+  "rpmMovingAvg": 0,
+  "warnings": []
 }
