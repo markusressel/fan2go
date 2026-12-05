@@ -577,7 +577,9 @@ func TestRunDaemon_DatabaseDirectoryNotWritable_IsAConfigError(t *testing.T) {
 			assert.ErrorIs(t, err, os.ErrPermission)
 			assert.NotContains(t, err.Error(), "stop it first")
 			assert.Contains(t, err.Error(), filepath.Dir(dbPath))
-			assert.Contains(t, err.Error(), "ReadWritePaths=")
+			assert.Contains(t, err.Error(), "ReadWritePaths="+filepath.Dir(dbPath))
+			// systemd can't set up ReadWritePaths= for a directory that doesn't exist
+			assert.Contains(t, err.Error(), "sudo mkdir -p "+filepath.Dir(dbPath))
 			assert.Equal(t, "80", readFile(t, fanPath))
 		})
 	}
