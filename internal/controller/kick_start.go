@@ -425,7 +425,10 @@ func (f *DefaultFanController) timedKickStart(config configuration.KickStartConf
 	}
 	level, ok := f.explicitKickStartLevel(config)
 	if !ok {
-		if !f.kick.cantKickLogged {
+		// a configured startPwm at or below minPwm needs no kick: the target is already at least startPwm
+		startPwm := f.fan.GetConfig().StartPwm
+		startPwmIsFloor := startPwm != nil && *startPwm <= f.fan.GetMinPwm()
+		if !f.kick.cantKickLogged && !startPwmIsFloor {
 			f.kick.cantKickLogged = true
 			ui.Info("Fan %s: kickStart.mode: auto can't kick this fan from standstill: its RPM sensor is missing or "+
 				"hasn't been seen working. Set kickStart.pwm, or kickStart.mode: fixed with kickStart.pwm, to kick it", f.fan.GetId())

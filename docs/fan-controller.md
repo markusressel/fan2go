@@ -111,8 +111,10 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 6. `setTargetPwm` maps the target through the `pwmMap` (`applyPwmMapToTarget`) and writes the raw value.
 
 `minPwm`, `startPwm` and `maxPwm` come from the config if set, otherwise from the saved fan analysis
-(`AttachFanRpmCurveData`). Without config values, `minPwm` is set to the measured `startPwm`. `startPwm` itself
-is not used by the update loop: it is only logged, and `Run` warns if `minPwm > startPwm`. If a derived `minPwm` or
+(`AttachFanRpmCurveData`). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
+measured); file and cmd fans use a configured `startPwm` the same way (see below). The scaling doesn't use `startPwm`
+directly: it reaches the targets through that `minPwm`, and it is a kick value (see
+[Kick start from standstill](#kick-start-from-standstill)). `Run` logs it and warns if `minPwm > startPwm`. If a derived `minPwm` or
 `startPwm` ends up above `maxPwm` (e.g. `maxPwm: 100` and a measured start of 120), `AttachFanRpmCurveData` logs a
 warning and clamps (`clampDerivedPwmBoundaries`), so the scaling can't run backwards. A configured value always
 wins: with a configured `maxPwm`, the derived `minPwm`/`startPwm` are lowered to it; otherwise the derived `maxPwm`
@@ -816,8 +818,9 @@ it at every start from a stopping target and at the first update of a run. With 
 or `mode: auto` with `kickStart.pwm` or a configured `startPwm` above `minPwm`), the fan is kicked at it for
 `kickStart.duration` (default 3 s, at least 1 s). `startPwm` is compared with the `minPwm` that the target is scaled
 to. Without a configured `minPwm`, a configured `startPwm` is also the `minPwm` for every fan type, so it doesn't kick
-the fan: the target is already at least `startPwm`. Without one, `mode: auto` doesn't kick it and logs that once at
-INFO, pointing to `kickStart.pwm` and `mode: fixed`.
+the fan: the target is already at least `startPwm`. Without an explicit kick value, `mode: auto` doesn't kick it and
+logs that once at INFO, pointing to `kickStart.pwm` and `mode: fixed`. That log is skipped if a configured `startPwm`
+is at or below `minPwm`: such a fan needs no kick.
 
 Interaction with the other checks:
 

@@ -982,6 +982,67 @@ func TestUpdateFanSpeed_FileAndCmdFan_StartPwmIsTheFloor(t *testing.T) {
 			})
 		}
 	}
+
+	for _, cmd := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cmd=%v,neverStop", cmd), func(t *testing.T) {
+			// GIVEN a file (or cmd) fan with neverStop, without an RPM sensor and with startPwm 30, but no minPwm
+			fan := newKickTestFan(116, 32)
+			fan.noRpmSensor = true
+			fan.shouldNeverStop = true
+			test := newKickTest(t, fan, nil)
+			test.controller.fan = &configuredFileFan{kickTestFan: fan, startPwm: intPtr(30), cmd: cmd}
+
+			// WHEN the curve value is 0
+			*test.curveValue = 0
+			test.updates(t, 10)
+
+			// THEN the fan is held at startPwm (it used to get 0)
+			assert.Equal(t, []int{30}, fan.pwmWrites())
+		})
+	}
+}
+
+// A fan without an RPM sensor whose configured startPwm is also its minPwm needs no kick: its target is already at
+// least startPwm. fan2go doesn't log that mode auto can't kick it, unlike for a fan without a configured startPwm or
+// with a startPwm above minPwm (which is kicked).
+func TestKickStart_NoRpmSensor_NoCantKickLogWhenStartPwmIsMinPwm(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		cmd              bool
+		minPwm, startPwm *int
+		wantLog          bool
+	}{
+		{name: "file, startPwm 30", startPwm: intPtr(30)},
+		{name: "cmd, startPwm 30", cmd: true, startPwm: intPtr(30)},
+		{name: "file, minPwm 30, startPwm 30", minPwm: intPtr(30), startPwm: intPtr(30)},
+		{name: "file, minPwm 30", minPwm: intPtr(30), wantLog: true},
+		{name: "file, not configured", wantLog: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN a fan without an RPM sensor
+			fan := newKickTestFan(116, 32)
+			fan.noRpmSensor = true
+			test := newKickTest(t, fan, nil)
+			test.controller.fan = &configuredFileFan{kickTestFan: fan, minPwm: tc.minPwm, startPwm: tc.startPwm, cmd: tc.cmd}
+
+			// WHEN it starts from standstill, stops and starts again
+			log := captureLog(t, func() {
+				*test.curveValue = 5
+				test.updates(t, 10)
+				*test.curveValue = 0
+				test.updates(t, 5)
+				*test.curveValue = 5
+				test.updates(t, 5)
+			})
+
+			// THEN
+			if tc.wantLog {
+				assert.Equal(t, 1, countOccurrences(log, "kickStart.mode: auto can't kick this fan"))
+			} else {
+				assert.Equal(t, 0, countOccurrences(log, "kickStart.mode: auto can't kick this fan"))
+			}
+		})
+	}
 }
 
 func countOccurrences(s string, sub string) int {
