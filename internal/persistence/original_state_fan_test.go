@@ -66,6 +66,7 @@ func TestPersistence_FanOriginalState_FanConfigRoundTrip(t *testing.T) {
 
 			// THEN
 			require.NoError(t, err)
+			state.Trusted = true // a database of the user fan2go runs as, see CheckDatabaseTrust
 			assert.Equal(t, state, loaded)
 			restored := loaded.Fan.FanConfig(cfg.ID)
 			if cfg.ControlMode != nil && cfg.ControlMode.OnExit.Restore != nil {
@@ -134,7 +135,7 @@ func TestPersistence_FanOriginalState_UnreadableFanConfig_KeepsTheState(t *testi
 
 			// THEN
 			require.NoError(t, err)
-			expected := FanOriginalState{Hardware: "cmd:/usr/bin/set", Pwm: intPtr(120), FanUnreadable: true}
+			expected := FanOriginalState{Hardware: "cmd:/usr/bin/set", Pwm: intPtr(120), FanUnreadable: true, Trusted: true}
 			assert.Equal(t, expected, loaded)
 			require.NoError(t, allErr)
 			assert.Equal(t, map[string]FanOriginalState{"fan": expected}, all)

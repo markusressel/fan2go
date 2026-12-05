@@ -49,6 +49,7 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 			"writing, or a second daemon); stop it first", err)
 	}
 	defer releaseLock()
+	warnAboutUntrustedDatabase(configuration.CurrentConfig.DbPath)
 
 	// subscribe to the signals before any fan is touched (the startup hands back fans of an earlier run), so a
 	// SIGTERM never kills the process with its default action after a fan has been changed
@@ -116,6 +117,21 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 
 	ui.Info("Done.")
 	return nil
+}
+
+// warnAboutUntrustedDatabase logs a warning if the database at dbPath (if it exists) fails the permission check of
+// persistence.CheckDatabaseTrust: other users could change it. The hand back then doesn't use the saved config of
+// cmd and file fans, but the database still decides how the other fans are handed back after a crash (e.g. manual
+// control at PWM 0) and holds the measured pwmMap and RPM data the controllers use.
+func warnAboutUntrustedDatabase(dbPath string) {
+	if _, err := os.Lstat(dbPath); err != nil {
+		return
+	}
+	if err := persistence.CheckDatabaseTrust(dbPath); err != nil {
+		ui.Warning("The database %s can be changed by other users than root and the user fan2go runs as (%v). "+
+			"Make it and its directory owned by root (or that user) and not writable by group or others: "+
+			"other users could change the saved fan data, and cmd and file fans are not handed back from it after a crash.", dbPath, err)
+	}
 }
 
 // handBackSavedFanStatesOnExit hands back all fans with a saved original state when the daemon returns (see
