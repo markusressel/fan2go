@@ -177,24 +177,109 @@ func validatePidControlAlgorithmGains(fanID, key string, p, i, d float64) error 
 		}
 	}
 	if i <= 0 {
-		return fmt.Errorf("fan %s: %s.i must be > 0, got %v (omitted values are 0, the defaults are p: %v, i: %v, d: %v)",
+		return fmt.Errorf("fan %s: %s.i must be > 0, got %v (the defaults are p: %v, i: %v, d: %v)",
 			fanID, key, i, control_loop.DefaultPidConfig.P, control_loop.DefaultPidConfig.I, control_loop.DefaultPidConfig.D)
 	}
 	return nil
+}
+
+// removedControlLoopError returns the error for a fan that still uses the controlLoop key, which was removed in
+// 1.0.0. It shows the controlAlgorithm that replaces it:
+//   - for the object form, a controlAlgorithm.pid block with all three gains, 0 for omitted ones: an omitted
+//     controlLoop gain was 0, while an omitted controlAlgorithm.pid gain takes its default. If i is not > 0 (a P or
+//     PD only loop, which controlAlgorithm.pid rejects), the block uses the default i instead, so it validates.
+//   - for a string (e.g. "pid"), controlAlgorithm with that string.
+//
+// If the fan also has a controlAlgorithm, controlLoop took precedence before 1.0.0, so the hint says to replace it.
+func removedControlLoopError(fanConfig FanConfig) error {
+	action := "replace it with"
+	if fanConfig.ControlAlgorithm != nil {
+		action = "remove it and replace your controlAlgorithm with"
+	}
+	if name, ok := fanConfig.RemovedControlLoop.(string); ok {
+		replacement := "controlAlgorithm: pid"
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case string(Direct):
+			replacement = "controlAlgorithm: direct"
+		}
+		return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, %s:\n    %s\n"+
+			"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
+			fanConfig.ID, action, replacement)
+	}
+
+	gains := map[string]interface{}{"p": 0, "i": 0, "d": 0}
+	if values, ok := fanConfig.RemovedControlLoop.(map[string]interface{}); ok {
+		for key, value := range values {
+			if _, isGain := gains[strings.ToLower(key)]; isGain {
+				gains[strings.ToLower(key)] = value
+			}
+		}
+	}
+	note := ""
+	if i, ok := toFloat(gains["i"]); ok && i <= 0 {
+		note = fmt.Sprintf("controlAlgorithm.pid needs i > 0 (a loop with only P or PD is no longer supported: its output "+
+			"settled at a fraction of the curve value), so the example uses the default i: %v. ", control_loop.DefaultPidConfig.I)
+		gains["i"] = control_loop.DefaultPidConfig.I
+	}
+	return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, %s controlAlgorithm.pid. %se.g.:\n"+
+		"    controlAlgorithm:\n"+
+		"      pid:\n"+
+		"        p: %v\n"+
+		"        i: %v\n"+
+		"        d: %v\n"+
+		"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
+		fanConfig.ID, action, note, gains["p"], gains["i"], gains["d"])
+}
+
+// toFloat converts a number decoded from the config (or a string containing one) to a float64.
+func toFloat(value interface{}) (float64, bool) {
+	switch v := value.(type) {
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case float64:
+		return v, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return f, err == nil
+	}
+	return 0, false
 }
 
 // pidControlAlgorithmGains returns the gains of the pid control algorithm the fan uses, and the config key
 // they come from. ok is false if the fan uses another control algorithm. Mirrors the selection in
 // createControlLoop (internal/factory.go).
 func pidControlAlgorithmGains(fanConfig FanConfig) (p, i, d float64, key string, ok bool) {
-	if controlLoop := fanConfig.ControlLoop; controlLoop != nil { //nolint:all
-		return controlLoop.P, controlLoop.I, controlLoop.D, "controlLoop", true
-	}
 	// without controlAlgorithm, the fan uses the default (direct), see GetControlAlgorithm
 	if algorithm := fanConfig.GetControlAlgorithm(); algorithm.Pid != nil {
 		return algorithm.Pid.P, algorithm.Pid.I, algorithm.Pid.D, "controlAlgorithm.pid", true
 	}
 	return 0, 0, 0, "", false
+}
+
+// defaultedGainsHint returns a hint for the stability messages of a pid control algorithm whose omitted gains
+// were filled with their defaults (empty if none was), e.g.
+// " (d was omitted and defaults to 0.01, before 1.0.0 an omitted gain was 0; set d: 0 to keep the old behaviour)".
+func defaultedGainsHint(fanConfig FanConfig) string {
+	algorithm := fanConfig.GetControlAlgorithm()
+	if algorithm.Pid == nil || len(algorithm.Pid.DefaultedGains) == 0 {
+		return ""
+	}
+	defaults := DefaultPidControlAlgorithmConfig()
+	values := map[string]float64{"p": defaults.P, "i": defaults.I, "d": defaults.D}
+	var omitted, filled, zeros []string
+	for _, gain := range algorithm.Pid.DefaultedGains {
+		omitted = append(omitted, gain)
+		filled = append(filled, fmt.Sprintf("%v", values[gain]))
+		zeros = append(zeros, gain+": 0")
+	}
+	verb, defaultsTo := "was", "defaults to"
+	if len(omitted) > 1 {
+		verb, defaultsTo = "were", "default to"
+	}
+	return fmt.Sprintf(" (%s %s omitted and %s %s, before 1.0.0 an omitted gain was 0; set %s to keep the old behaviour)",
+		strings.Join(omitted, " and "), verb, defaultsTo, strings.Join(filled, " and "), strings.Join(zeros, " and "))
 }
 
 // validatePidControlAlgorithms checks that the pid control algorithm of each fan is stable with the
@@ -207,6 +292,8 @@ func validatePidControlAlgorithms(config *Configuration) error {
 	type algorithm struct {
 		key     string
 		p, i, d float64
+		// hint explains gains that were filled with their defaults, see defaultedGainsHint
+		hint string
 	}
 	tickRate := config.FanController.AdjustmentTickRate
 	gapDt := control_loop.GapDt(tickRate)
@@ -218,13 +305,13 @@ func validatePidControlAlgorithms(config *Configuration) error {
 		if !ok {
 			continue
 		}
-		a := algorithm{key: key, p: p, i: i, d: d}
+		a := algorithm{key: key, p: p, i: i, d: d, hint: defaultedGainsHint(fanConfig)}
 		if _, seen := fanIds[a]; !seen {
 			if !control_loop.AnalyzePidStability(p, i, d, tickRate).Stable {
 				return fmt.Errorf("fan %s: %s (p: %v, i: %v, d: %v) is unstable with fanController.adjustmentTickRate %s, "+
 					"its output would oscillate between 0 and 255. Lower i (for a slow adjustmentTickRate) or d (for a fast one), "+
-					"change the adjustmentTickRate, or use controlAlgorithm: direct",
-					fanConfig.ID, key, p, i, d, tickRate)
+					"change the adjustmentTickRate, or use controlAlgorithm: direct%s",
+					fanConfig.ID, key, p, i, d, tickRate, a.hint)
 			}
 			algorithms = append(algorithms, a)
 		}
@@ -239,14 +326,14 @@ func validatePidControlAlgorithms(config *Configuration) error {
 		fans := strings.Join(fanIds[a], ", ")
 		if result := control_loop.AnalyzePidStability(a.p, a.i, a.d, tickRate); result.Overshoots() {
 			ui.Warning("%s %s: %s (p: %v, i: %v, d: %v) overshoots a change of the curve value by about %.0f%% with fanController.adjustmentTickRate %s. "+
-				"Lower i or d, or the adjustmentTickRate, to avoid this",
-				label, fans, a.key, a.p, a.i, a.d, result.Overshoot*100, tickRate)
+				"Lower i or d, or the adjustmentTickRate, to avoid this%s",
+				label, fans, a.key, a.p, a.i, a.d, result.Overshoot*100, tickRate, a.hint)
 		}
 		if gapDt != tickRate && !control_loop.AnalyzePidStability(a.p, a.i, a.d, gapDt).Stable {
 			ui.Warning("%s %s: %s (p: %v, i: %v, d: %v) is unstable at a time step of %s. A fan whose updates take longer than "+
 				"the gap threshold (e.g. a slow cmd fan) runs the loop at this step, so its output would oscillate between 0 and 255. "+
-				"Lower i if this applies to your fan",
-				label, fans, a.key, a.p, a.i, a.d, gapDt)
+				"Lower i if this applies to your fan%s",
+				label, fans, a.key, a.p, a.i, a.d, gapDt, a.hint)
 		}
 	}
 	return nil
@@ -472,6 +559,9 @@ func validateCurves(config *Configuration) error {
 			if len(curveConfig.Staircase.InSteps) <= 0 {
 				return fmt.Errorf("curve %s: missing steps", curveConfig.ID)
 			}
+			if down := curveConfig.Staircase.Hysteresis.Down; math.IsNaN(down) || math.IsInf(down, 0) || down < 0 {
+				return fmt.Errorf("curve %s: hysteresis.down must be a finite number >= 0, got %v", curveConfig.ID, down)
+			}
 		}
 
 		if curveConfig.PID != nil {
@@ -617,15 +707,8 @@ func validateFans(config *Configuration) error {
 			return err
 		}
 
-		if fanConfig.ControlLoop != nil { //nolint:all
-			ui.Warning("fan %s: controlLoop is deprecated, use controlAlgorithm.pid instead", fanConfig.ID)
-			if fanConfig.ControlAlgorithm != nil {
-				return fmt.Errorf("fan %s: controlLoop and controlAlgorithm can't be used together, remove the deprecated controlLoop", fanConfig.ID)
-			}
-			controlLoop := fanConfig.ControlLoop //nolint:all
-			if err := validatePidControlAlgorithmGains(fanConfig.ID, "controlLoop", controlLoop.P, controlLoop.I, controlLoop.D); err != nil {
-				return err
-			}
+		if fanConfig.RemovedControlLoop != nil {
+			return removedControlLoopError(fanConfig)
 		}
 
 		if fanConfig.ControlAlgorithm != nil {
@@ -838,7 +921,7 @@ func validateFans(config *Configuration) error {
 	return nil
 }
 
-// validateFanPwmLimits checks the configured minPwm, startPwm and maxPwm of a fan.
+// validateFanPwmLimits checks the configured minPwm, startPwm, maxPwm and maxPwmRule of a fan.
 // Unset values are detected during fan initialization and can't be checked here.
 func validateFanPwmLimits(fanConfig FanConfig) error {
 	limits := []struct {
@@ -868,6 +951,21 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
 				"not the curve scaling", fanConfig.ID)
 		}
+	}
+
+	switch fanConfig.MaxPwmRule {
+	case "", MaxPwmFullRange:
+	case MaxPwmSaturation:
+		if fanConfig.MaxPwm != nil {
+			ui.Warning("fan %s: maxPwmRule: %s is ignored, the configured maxPwm (%d) is used", fanConfig.ID,
+				MaxPwmSaturation, *fanConfig.MaxPwm)
+		} else if fanConfig.HwMon == nil && fanConfig.Nvidia == nil {
+			ui.Warning("fan %s: maxPwmRule: %s is ignored, only hwmon and nvidia fans are analyzed", fanConfig.ID,
+				MaxPwmSaturation)
+		}
+	default:
+		return fmt.Errorf("fan %s: invalid maxPwmRule %q, must be one of: %s | %s",
+			fanConfig.ID, fanConfig.MaxPwmRule, MaxPwmFullRange, MaxPwmSaturation)
 	}
 
 	if fanConfig.MinPwm != nil && fanConfig.StartPwm != nil && *fanConfig.MinPwm > *fanConfig.StartPwm {

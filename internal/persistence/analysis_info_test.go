@@ -43,7 +43,7 @@ func TestPersistence_LoadFanAnalysisInfo_CorruptData(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
-func TestPersistence_LoadFanAnalysisInfo_RecordWithoutMaxPwmRule_IsLegacy(t *testing.T) {
+func TestPersistence_LoadFanAnalysisInfo_RecordWithoutSaturationRule_IsLegacy(t *testing.T) {
 	// GIVEN: a record written before the maxPwm rule was saved
 	p, dbPath := newTempPersistence(t)
 	putRaw(t, dbPath, BucketFanAnalysisInfo, "cpu", []byte(`{"quirk":"","quirkVersion":0}`))
@@ -53,12 +53,12 @@ func TestPersistence_LoadFanAnalysisInfo_RecordWithoutMaxPwmRule_IsLegacy(t *tes
 
 	// THEN
 	require.NoError(t, err)
-	assert.Equal(t, fans.MaxPwmRuleLegacy, loaded.MaxPwmRule)
+	assert.Equal(t, fans.SaturationRuleLegacy, loaded.SaturationRule)
 }
 
-func TestPersistence_FanAnalysisInfo_MaxPwmRule(t *testing.T) {
+func TestPersistence_FanAnalysisInfo_SaturationRule(t *testing.T) {
 	p, _ := newTempPersistence(t)
-	info := FanAnalysisInfo{MaxPwmRule: fans.MaxPwmRulePeakRatio}
+	info := FanAnalysisInfo{SaturationRule: fans.SaturationRulePeakRatio}
 
 	require.NoError(t, p.SaveFanAnalysisInfo("cpu", info))
 	loaded, err := p.LoadFanAnalysisInfo("cpu")

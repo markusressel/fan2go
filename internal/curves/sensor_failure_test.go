@@ -175,10 +175,11 @@ func TestPidCurve_StepsOnlyOnNewReadings(t *testing.T) {
 	assert.InDelta(t, 30.0, result, 0.001)
 }
 
-// After the sensor value was stale, the PID loop starts over, instead of applying the whole outage
-// as one step to the I term.
-func TestPidCurve_StartsOverAfterStaleSensor(t *testing.T) {
+// After the sensor value was stale, the PID loop continues where it was: the outage counts as one step
+// of staleGapDt, instead of applying the whole outage as one step to the I term, or starting over.
+func TestPidCurve_ContinuesAfterStaleSensor(t *testing.T) {
 	setUpStaleTimeout(t, 10*time.Second)
+	configuration.CurrentConfig.TempSensorPollingRate = 200 * time.Millisecond
 	// I only: the I term lags one step behind (see pid_test.go)
 	curve, sensor, _ := setupTest(t, 0, testI, 0, 61.0)
 	clock := util.NewFakeClock(time.Unix(1000, 0))
@@ -186,36 +187,108 @@ func TestPidCurve_StartsOverAfterStaleSensor(t *testing.T) {
 	sensor.ReadingTime = func() time.Time { return readingTime }
 	curve.SetClock(clock)
 
-	// two steps 1s apart: afterwards integral = -1 * 1s = -1
-	_, err := curve.Evaluate()
-	require.NoError(t, err)
-	readingTime = readingTime.Add(time.Second)
-	clock.Advance(time.Second)
-	_, err = curve.Evaluate()
-	require.NoError(t, err)
+	// three steps 1s apart: afterwards integral = -1 * 2s = -2
+	for step := 0; step < 3; step++ {
+		if step > 0 {
+			readingTime = readingTime.Add(time.Second)
+			clock.Advance(time.Second)
+		}
+		_, err := curve.Evaluate()
+		require.NoError(t, err)
+	}
+	assert.InDelta(t, 10.0, curve.CurrentValue(), 0.001)
 
 	// WHEN: the sensor value is stale for a minute, and then a new reading arrives
 	clock.Advance(time.Minute)
-	_, err = curve.Evaluate()
+	_, err := curve.Evaluate()
 	require.ErrorIs(t, err, sensors.ErrSensorStale)
 	readingTime = clock.Now()
 	result, err := curve.Evaluate()
 
-	// THEN: the loop starts over (output = P term = 0), instead of I = -10 * (-1 - 60) = 610 (clamped to 255)
+	// THEN: the loop continues with its integral (I = -10 * -2 = 20), instead of starting over
+	// (P term = 0) or applying the outage as one step (I = -10 * (-2 - 60) = 620, clamped to 255)
 	require.NoError(t, err)
-	assert.Equal(t, 0.0, result)
+	assert.InDelta(t, 20.0, result, 0.001)
 
-	// and the next step only uses the integral of the time after the outage: I = -10 * (-1 * 1s) = 10
+	// and the outage counted as one step of staleGapDt (1s): integral = -2 + -1 * 1s = -3, I = 30
 	readingTime = readingTime.Add(time.Second)
 	clock.Advance(time.Second)
 	result, err = curve.Evaluate()
 	require.NoError(t, err)
-	assert.InDelta(t, 0.0, result, 0.001, "the I term lags one step")
-	readingTime = readingTime.Add(time.Second)
-	clock.Advance(time.Second)
-	result, err = curve.Evaluate()
+	assert.InDelta(t, 30.0, result, 0.001)
+}
+
+// A temperature change during the outage doesn't enter the D term of the step after it as a change within
+// staleGapDt: with a large d, a drop of 2 °C counted over 1s would lower the output by 20 at once.
+func TestPidCurve_NoDerivativeKickAfterStaleSensor(t *testing.T) {
+	setUpStaleTimeout(t, 10*time.Second)
+	configuration.CurrentConfig.TempSensorPollingRate = 200 * time.Millisecond
+	curve, sensor, _ := setupTest(t, 0, testI, testD, 61.0)
+	clock := util.NewFakeClock(time.Unix(1000, 0))
+	readingTime := clock.Now()
+	sensor.ReadingTime = func() time.Time { return readingTime }
+	curve.SetClock(clock)
+
+	// three steps 1s apart at a constant temperature: integral = -1 * 2s = -2, no D term
+	for step := 0; step < 3; step++ {
+		if step > 0 {
+			readingTime = readingTime.Add(time.Second)
+			clock.Advance(time.Second)
+		}
+		_, err := curve.Evaluate()
+		require.NoError(t, err)
+	}
+	assert.InDelta(t, 10.0, curve.CurrentValue(), 0.001)
+
+	// WHEN: the sensor value is stale for a minute, and the next reading is 2 °C lower
+	clock.Advance(time.Minute)
+	_, err := curve.Evaluate()
+	require.ErrorIs(t, err, sensors.ErrSensorStale)
+	sensor.MovingAvg = 59000
+	readingTime = clock.Now()
+	result, err := curve.Evaluate()
+
+	// THEN: only the I term (-10 * -2 = 20), no D term of -(-10) * (59 - 61) / 1s = -20
 	require.NoError(t, err)
-	assert.InDelta(t, 10.0, result, 0.001)
+	assert.InDelta(t, 20.0, result, 0.001)
+}
+
+// A cooling PID curve (negative gains) that holds a high output through its I term, 10 °C above its
+// setPoint, keeps that output after a stale period of its sensor. Starting over would drop the output to
+// the P term alone (0.5), which stops a fan without neverStop although the system is hot.
+func TestPidCurve_HotSystem_OutputDoesNotCollapseAfterStaleSensor(t *testing.T) {
+	setUpStaleTimeout(t, 10*time.Second)
+	configuration.CurrentConfig.TempSensorPollingRate = time.Second
+	// the example gains of the README
+	curve, sensor, _ := setupTest(t, -0.05, -0.005, -0.005, setPoint+10)
+	clock := util.NewFakeClock(time.Unix(1000, 0))
+	readingTime := clock.Now()
+	sensor.ReadingTime = func() time.Time { return readingTime }
+	curve.SetClock(clock)
+
+	// run for an hour with one reading per second: the I term builds up to 0.05 * 3600 = 180
+	for step := 0; step < 3600; step++ {
+		if step > 0 {
+			readingTime = readingTime.Add(time.Second)
+			clock.Advance(time.Second)
+		}
+		_, err := curve.Evaluate()
+		require.NoError(t, err)
+	}
+	before := curve.CurrentValue()
+	require.Greater(t, before, 150.0)
+
+	// WHEN: the sensor value is stale for a minute, and then a new reading arrives (still 10 °C too hot)
+	clock.Advance(time.Minute)
+	_, err := curve.Evaluate()
+	require.ErrorIs(t, err, sensors.ErrSensorStale)
+	readingTime = clock.Now()
+	after, err := curve.Evaluate()
+
+	// THEN: the output continues from where it was, it doesn't drop to the P term
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, after, before)
+	assert.InDelta(t, before, after, 0.1)
 }
 
 func TestFunctionCurve_SubCurveError_KeepsPreviousValue(t *testing.T) {
