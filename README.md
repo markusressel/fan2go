@@ -251,7 +251,8 @@ The most important configuration options you need to define are the `fans:`, `se
 Environment variables override single-value configuration keys. The name is `FAN2GO_` plus the key path in upper
 case, with `_` between the levels, e.g. `FAN2GO_DBPATH` for `dbPath` or `FAN2GO_API_PORT` for `api.port`. The
 `fans`, `sensors` and `curves` lists can't be set this way. Variables without the `FAN2GO_` prefix are ignored
-(up to 0.16 they were used: write `FAN2GO_DBPATH` instead of `DBPATH`).
+(up to 0.16 they were used: write `FAN2GO_DBPATH` instead of `DBPATH`). fan2go logs a warning at startup for a
+variable named like a top-level key without the prefix, e.g. `DBPATH`.
 
 fan2go warns about unknown configuration keys, except for top-level keys starting with `x-` or `.`. Use such a key
 to hold YAML anchors that you reuse elsewhere in the file:
@@ -290,7 +291,7 @@ silently mean 10 milliseconds.
 | `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
 
 A quoted number (`"10"`) and an environment variable (`FAN2GO_TEMPSENSORPOLLINGRATE=10`) mean the same as the plain
-number.
+number. A number too large for a duration (more than about 292 years) is an error.
 
 ### Fans
 

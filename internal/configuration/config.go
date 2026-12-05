@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -106,8 +107,28 @@ func InitConfig(cfgFile string) error {
 	}
 
 	bindEnvironmentVariables()
+	for _, name := range unprefixedEnvironmentVariables(os.LookupEnv) {
+		ui.Warning("Environment variable %s is ignored, use %s_%s to override the config key", name, EnvPrefix, name)
+	}
 	setDefaultValues()
 	return nil
+}
+
+// unprefixedEnvironmentVariables returns the names of the set environment variables that are named like a top-level
+// config key without the FAN2GO_ prefix (e.g. DBPATH). Up to 0.16 they overrode the key, now they are ignored.
+// Nested keys are left out: 0.16 didn't read them.
+func unprefixedEnvironmentVariables(lookupEnv func(string) (string, bool)) []string {
+	var names []string
+	for _, key := range envKeys(reflect.TypeFor[Configuration](), "") {
+		if strings.Contains(key, ".") {
+			continue
+		}
+		name := strings.ToUpper(key)
+		if _, ok := lookupEnv(name); ok {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // EnvPrefix is the prefix of the environment variables that override config keys, see bindEnvironmentVariables

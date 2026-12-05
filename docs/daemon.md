@@ -636,7 +636,10 @@ a value from the config file. An environment value is always a string, so the de
 plain number like that number: `FAN2GO_TEMPSENSORPOLLINGRATE=500` is 500 ms, as `tempSensorPollingRate: 500` in the
 file (`durationMillisecondsHookFunc`). Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
 prefix let any variable named like a top-level key (`DBPATH`, `API`, ...) override it, which an unrelated variable of
-the same name could do by accident.
+the same name could do by accident. `InitConfig` logs a warning for every set variable named like a top-level
+single-value key without the prefix (`unprefixedEnvironmentVariables`), so an upgrade from 0.16 doesn't silently
+fall back to the config file value: a `DBPATH` that is ignored means another database, and fan2go analyzes all fans
+again, which stops them. Nested keys are not checked, 0.16 didn't read them either.
 
 Only the environment of the process counts, so for the daemon only root can set them (in the unit, e.g. with a
 drop-in). An environment value takes the same path as a value from the config file: the same decoding, the same

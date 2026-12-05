@@ -256,3 +256,74 @@ func (u *textUnmarshalling) UnmarshalText(text []byte) error {
 	u.value = string(text)
 	return nil
 }
+
+func TestUnprefixedEnvironmentVariables(t *testing.T) {
+	env := map[string]string{
+		"DBPATH":                "/tmp/x.db",
+		"TEMPSENSORPOLLINGRATE": "500",
+		// 0.16 didn't read nested keys, so these aren't reported
+		"API_PORT": "1234",
+		"API":      "something",
+		// prefixed and unrelated variables aren't reported
+		"FAN2GO_DBPATH": "/tmp/y.db",
+		"PATH":          "/usr/bin",
+	}
+	lookup := func(name string) (string, bool) {
+		value, ok := env[name]
+		return value, ok
+	}
+
+	names := unprefixedEnvironmentVariables(lookup)
+
+	slices.Sort(names)
+	assert.Equal(t, []string{"DBPATH", "TEMPSENSORPOLLINGRATE"}, names)
+}
+
+func TestUnprefixedEnvironmentVariables_NoneSet(t *testing.T) {
+	names := unprefixedEnvironmentVariables(func(string) (string, bool) { return "", false })
+
+	assert.Empty(t, names)
+}
+
+func TestEnv_DurationOutOfRangeIsRejected(t *testing.T) {
+	for _, value := range []string{"1e300", "-1e300", "9.3e12", "10000000000000"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("FAN2GO_TEMPSENSORPOLLINGRATE", value)
+
+			_, _, err := loadConfigFileWithEnv(t, "dbPath: /tmp/from-file.db\n")
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "out of range")
+		})
+	}
+}
+
+func TestLoadConfig_DurationOutOfRangeIsRejected(t *testing.T) {
+	for _, yaml := range []string{
+		"fanController:\n  pwmSetDelay: 9.3e12\n",
+		"tempSensorPollingRate: 1e300\n",
+		"tempSensorPollingRate: 10000000000000\n",
+		"tempSensorPollingRate: -10000000000000\n",
+		"rpmPollingRate: \"9.3e12\"\n",
+	} {
+		t.Run(yaml, func(t *testing.T) {
+			_, _, err := loadConfigFileWithEnv(t, yaml)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "out of range")
+		})
+	}
+}
+
+func TestLoadConfig_LargestDurationInRangeIsAccepted(t *testing.T) {
+	cfg, _, err := loadConfigFileWithEnv(t, "tempSensorPollingRate: 9000000000000\n")
+
+	require.NoError(t, err)
+	assert.Equal(t, 9000000000000*time.Millisecond, cfg.TempSensorPollingRate)
+}
+
+func TestSecondsToDuration_MaxSecondsIsRejected(t *testing.T) {
+	_, err := secondsToDuration(maxSeconds)
+
+	require.Error(t, err)
+}
