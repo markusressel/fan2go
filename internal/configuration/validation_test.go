@@ -12,6 +12,7 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateDuplicateFanId(t *testing.T) {
@@ -1220,6 +1221,59 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 			} else {
 				assert.NotContains(t, warnings.String(), "suspicious pwm config")
 				assert.NotContains(t, warnings.String(), "without neverStop")
+			}
+		})
+	}
+}
+
+func TestValidateConfig_OnExitSpeedWarnings(t *testing.T) {
+	onExitSpeed := func(speed int) string {
+		return fmt.Sprintf("    controlMode:\n      onExit:\n        speed: %d", speed)
+	}
+	stepPwmMap := "    pwmMap:\n      values:\n        0: 0\n        128: 3\n        255: 6"
+	linearPwmMap := "    pwmMap:\n      linear:\n        0: 0\n        255: 100"
+	tests := []struct {
+		name     string
+		fanExtra string
+		// wantWarning is a substring of the expected warning about onExit.speed, empty means none is expected
+		wantWarning string
+	}{
+		{name: "speed 0 with the autodetected pwmMap", fanExtra: onExitSpeed(0), wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan may stop when fan2go exits"},
+		{name: "speed 0 mapped to 0 by the pwmMap", fanExtra: onExitSpeed(0) + "\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan stops when fan2go exits"},
+		{name: "speed 0 mapped above 0 by the pwmMap", fanExtra: onExitSpeed(0) + "\n    pwmMap:\n      linear:\n        0: 60\n        255: 255"},
+		{name: "speed mapped to 0 by the step pwmMap", fanExtra: onExitSpeed(100) + "\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, so the fan stops when fan2go exits"},
+		{name: "speed mapped to 0 by the linear pwmMap", fanExtra: onExitSpeed(1) + "\n" + linearPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (1) is mapped to 0 by the pwmMap"},
+		{name: "speed mapped to 0 with mode auto", fanExtra: "    controlMode:\n      onExit:\n        mode: auto\n        speed: 100\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, so the fan may stop (unless it ignores the speed in controlMode.onExit.mode auto) when fan2go exits"},
+		{name: "speed mapped to the value of speed 0, which isn't 0", fanExtra: onExitSpeed(100) + "\n    pwmMap:\n      values:\n        0: 2\n        128: 3\n        255: 6"},
+		{name: "speed mapped above 0", fanExtra: onExitSpeed(128) + "\n" + stepPwmMap},
+		{name: "speed below minPwm", fanExtra: onExitSpeed(50) + "\n    minPwm: 80\n    neverStop: true",
+			wantWarning: "fan fan: controlMode.onExit.speed (50) is below minPwm (80), so the fan may stop when fan2go exits"},
+		{name: "speed below startPwm", fanExtra: onExitSpeed(90) + "\n    minPwm: 80\n    startPwm: 120",
+			wantWarning: "fan fan: controlMode.onExit.speed (90) is below startPwm (120), so a fan that is stopped when fan2go exits may not start again"},
+		{name: "speed at minPwm and startPwm", fanExtra: onExitSpeed(120) + "\n    minPwm: 80\n    startPwm: 120"},
+		{name: "speed with autodetected pwmMap", fanExtra: onExitSpeed(100)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var warnings bytes.Buffer
+			oldWarning := pterm.Warning
+			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
+			t.Cleanup(func() { pterm.Warning = oldWarning })
+
+			err := loadAndValidateYaml(t, validationGapsYaml("", tt.fanExtra, ""))
+
+			// only a warning, never an error
+			require.NoError(t, err)
+			if tt.wantWarning != "" {
+				assert.Contains(t, warnings.String(), tt.wantWarning)
+				assert.Equal(t, 1, strings.Count(warnings.String(), "controlMode.onExit.speed"), warnings.String())
+			} else {
+				assert.NotContains(t, warnings.String(), "controlMode.onExit.speed")
 			}
 		})
 	}
