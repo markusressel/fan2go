@@ -199,3 +199,31 @@ func TestPersistence_ReplaceFanAnalysisData_InvalidPwmMap_ChangesNothing(t *test
 	require.NoError(t, err)
 	assert.Equal(t, "old", info.Quirk)
 }
+
+func TestPersistence_FanAnalysisInfo_AssumedSetPwmToGetPwmMap(t *testing.T) {
+	// GIVEN
+	p, dbPath := newTempPersistence(t)
+	info := FanAnalysisInfo{AssumedSetPwmToGetPwmMap: true}
+
+	// WHEN
+	require.NoError(t, p.SaveFanAnalysisInfo("cpu", info))
+	loaded, err := p.LoadFanAnalysisInfo("cpu")
+
+	// THEN
+	require.NoError(t, err)
+	assert.True(t, loaded.AssumedSetPwmToGetPwmMap)
+	assert.Equal(t, `{"quirk":"","quirkVersion":0,"assumedSetPwmToGetPwmMap":true}`, string(getRaw(t, dbPath, BucketFanAnalysisInfo, "cpu")))
+}
+
+func TestPersistence_LoadFanAnalysisInfo_RecordWithoutAssumedSetPwmToGetPwmMap_IsMeasured(t *testing.T) {
+	// GIVEN: a record written before the field existed
+	p, dbPath := newTempPersistence(t)
+	putRaw(t, dbPath, BucketFanAnalysisInfo, "cpu", []byte(`{"quirk":"","quirkVersion":0,"readbackDelayMillis":20}`))
+
+	// WHEN
+	loaded, err := p.LoadFanAnalysisInfo("cpu")
+
+	// THEN: the saved setPwmToGetPwmMap counts as measured
+	require.NoError(t, err)
+	assert.False(t, loaded.AssumedSetPwmToGetPwmMap)
+}

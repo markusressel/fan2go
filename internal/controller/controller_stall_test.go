@@ -532,6 +532,34 @@ func TestFanController_StallCheck_NoReportForATachNeverSeenSpinning(t *testing.T
 	assert.Len(t, s.notifications, 1)
 }
 
+func TestFanController_StallCheck_FileAndCmdCurveDataDoesNotMakeTheTachCredible(t *testing.T) {
+	// GIVEN a file fan whose RPM input always reads 0 (e.g. no tach connected). Its curve data is the fixed
+	// linear curve of file and cmd fans, not a measurement.
+	setupStallTestConfig(t)
+	s := newStallTestFileFan(t)
+	config := s.fan.GetConfig()
+	config.NeverStop = false
+	s.fan.SetConfig(config)
+	require.NotNil(t, s.fan.GetFanRpmCurveData())
+	test := newStallCheckTestForFan(t, s)
+
+	// WHEN
+	test.pollAndUpdateN(t, 50)
+
+	// THEN no stall is reported
+	assert.Empty(t, test.notifications)
+	assert.Equal(t, 0, test.controller.GetStatistics().StallCount)
+
+	// WHEN the RPM monitor reads a spinning fan once, and it stops
+	test.setRpm(t, "1000")
+	test.pollAndUpdateN(t, 10)
+	test.setRpm(t, "0")
+	test.pollAndUpdateN(t, 50)
+
+	// THEN the stall is reported
+	assert.Len(t, test.notifications, 1)
+}
+
 func TestFanController_StallCheck_NoCheckWhileTargetIsZero(t *testing.T) {
 	// GIVEN a fan whose curve stops it
 	s := newStallCheckTest(t, nil)

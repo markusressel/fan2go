@@ -44,6 +44,11 @@ type FanAnalysisInfo struct {
 	// written before it existed have no such field and load as fans.SaturationRuleLegacy. It doesn't invalidate the
 	// analysis data when it changes.
 	SaturationRule fans.SaturationRule `json:"maxPwmRule,omitempty"`
+	// AssumedSetPwmToGetPwmMap is true if the saved setPwmToGetPwmMap wasn't measured, but assumed to be 1:1,
+	// because the fan has neverStop and the daemon doesn't sweep such a fan on its own. A later start that may
+	// sweep the fan (it has no neverStop anymore, or it is analyzed) measures the map instead of using it. Records
+	// written before it existed have no such field: their map was measured. Saved for fans of every type.
+	AssumedSetPwmToGetPwmMap bool `json:"assumedSetPwmToGetPwmMap,omitempty"`
 }
 
 // SaveFanAnalysisInfo saves the analysis info of the given fan, overwriting a saved one.

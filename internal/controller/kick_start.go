@@ -549,18 +549,9 @@ func (f *DefaultFanController) kickStartSucceeded(config configuration.KickStart
 
 // kickStartCanCheckRpm returns true if the RPM of the fan shows whether it stands still and whether a kick started
 // it: the fan has an RPM sensor, and it has been seen working (a measured RPM curve with a spinning point, or a
-// spinning fan in this run). The curve data of file and cmd fans isn't measured, so it doesn't count.
+// spinning fan in this run, see tachIsCredible).
 func (f *DefaultFanController) kickStartCanCheckRpm() bool {
-	if !f.fan.Supports(fans.FeatureRpmSensor) {
-		return false
-	}
-	if f.rpmSpinSeen.Load() {
-		return true
-	}
-	if config := f.fan.GetConfig(); config.HwMon == nil && config.Nvidia == nil {
-		return false
-	}
-	return f.tachIsCredible()
+	return f.fan.Supports(fans.FeatureRpmSensor) && f.tachIsCredible()
 }
 
 // targetSpinsFan returns true if the given target (pre-pwmMap) should make the fan spin: it is above 0 and the
