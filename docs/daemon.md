@@ -25,8 +25,11 @@ Details of the individual subsystems are in their own documents:
    a desktop notification and make the process exit with code 78 (`loggedError` in `cmd/root.go`, see "Exit codes").
    Before it exits, fan2go hands back the fans an earlier run didn't hand back (`HandBackFansOfEarlierRun`, see
    "Hand back the fans of an earlier run" below), because systemd doesn't restart it after a config error. It uses
-   the `dbPath` of the config file if viper could read the file (also if the config is invalid); if the file is
-   missing or can't be parsed, it uses the default `dbPath` (`/var/lib/fan2go/fan2go.db`).
+   the `dbPath` of the config file only if viper could read the file and the file passes the permission check of a
+   config with `cmd` fans (`util.CheckFilePermissionsForExecution`: owned by root, not writable by group, unless the
+   group is root, or others: the error is a mistake, not a config another user changed). Otherwise it uses the
+   default `dbPath` (`/var/lib/fan2go/fan2go.db`): a config that others can change must not decide which database,
+   and so which saved commands, fan2go uses (`handBackDbPath` in `cmd/root.go`).
 3. **Check the process owner** (`checkProcessOwner`). Running as non-root only logs a hint. Then create the database
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
@@ -70,9 +73,15 @@ controller runs, whether or not the fan is still configured:
 - When the daemon starts normally (step 6), a fan whose controller uses the saved state (a created fan with the same
   id, whose device is the one the state was saved for, `controller.SavedStateMismatch`) is not handed back like on
   exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
-  saved control mode and PWM, whatever `onExit` is; an unknown PWM is written as full speed), and the saved state is
-  kept, saved again with the current fan config (so a later hand back uses the current `onExit`). A fan whose
-  original state is manual control at a known PWM is not touched if it is in manual control at that PWM or above
+  saved control mode and PWM; an unknown PWM is written as full speed), and the saved state is kept, saved again with
+  the current fan config (so a later hand back uses the current `onExit`). The current `onExit` only counts where the
+  saved state doesn't say what to write: with `onExit: none`, a fan whose original PWM is unknown and that the restore
+  wouldn't hand back to automatic control is not touched (like on exit) instead of being set to full speed; a known
+  original state is still written, since the killed run may have left the fan at a low PWM (e.g. 0 during an analysis,
+  which can take minutes with `runFanInitializationInParallel: false`). With `onExit.speed`, an unknown original PWM
+  is written as that speed (through the `pwmMap`, like on exit before the `pwmMap` was computed) instead of full
+  speed. A fan whose original state is manual control at a known PWM (or at
+  the `onExit.speed` that replaces an unknown one) is not touched if it is in manual control at that PWM or above
   already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
   automatic or other original control mode is always written, and so is the original state if the current state
   can't be read. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
@@ -91,13 +100,33 @@ controller runs, whether or not the fan is still configured:
   (`hwmon.DevicePath`). So a platform regex that matches several chips doesn't resolve to another chip that appeared
   meanwhile. After the resolution, the identity is checked again; a device that doesn't match is not touched. One
   hwmon scan, only if needed.
+- The saved config of a `cmd` fan decides which commands run, the one of a `file` fan which file is written (as
+  root). They are only used if the database passed its permission check (`persistence.CheckDatabaseTrust`): the
+  database file is a regular file, not a symlink, and it and its directory are owned by root or the user fan2go runs
+  as, and not writable by group (unless the group is root) or others. The loaders of the saved states
+  (`LoadFanOriginalState(s)`) check the file they read (`fstat` of the opened file, so it can't be swapped between
+  the check and the read) and mark each state (`FanOriginalState.Trusted`). `createFanFromSavedConfig`, which every
+  hand back from a saved state uses to create the fan, only creates `hwmon` and `nvidia` fans from an untrusted
+  state; any other fan is skipped with a warning, and its saved state is kept (a controller of the fan still uses it:
+  it uses the fan of the config, not the saved config). Otherwise a user who can write the database or its directory
+  could make fan2go run any command, or overwrite any file, as root. The default database (created by the daemon as
+  root with mode `0600` in `/var/lib/fan2go`) passes, and so does a database of a daemon that runs as a normal user
+  in a directory of that user.
+- `hwmon` and `nvidia` fans are handed back from an untrusted database too: they are only resolved among the devices
+  of the machine, so the database can't make fan2go touch anything but a fan. It can still decide how such a fan is
+  handed back (e.g. manual control at PWM 0), and the measured `pwmMap` and RPM data that the controllers use. So
+  the daemon logs a warning at startup if the database fails the check (`warnAboutUntrustedDatabase`).
+- In a directory that fails the check, the database is opened without following a symlink (`O_NOFOLLOW`): with
+  `O_CREATE`, a dangling symlink another user put there would create its target as root. The lock file
+  (`<dbPath>.lock`, which is truncated) is always opened with `O_NOFOLLOW` and must be a regular file.
 - It is handed back like on exit (`controller.HandBackSavedFanState`, `restoreControlMode` with the saved `onExit`).
   `onExit.speed` and the full speed fallback go through the `pwmMap` like on a stop before the `pwmMap` was computed
   (`ResolveRestorePwmMap`, see "`onExit.speed` is a target value" in [fan-controller.md](fan-controller.md)): the
   configured `pwmMap` saved with the state, else the saved maps of the fan id (loaded with the short database
   timeout of 5 s), else full speed (raw 255). A complete restore deletes the saved state.
 - If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured (or the config is
-  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. If the fan is
+  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. The warning
+  repeats on every start; if the device is gone for good, `fan2go fan --id <id> reset` deletes the state. If the fan is
   neither configured nor found, the state is logged (with the saved control mode and PWM, so the user can check that
   fan) and deleted.
 - States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
@@ -106,7 +135,14 @@ controller runs, whether or not the fan is still configured:
   may still be in the state the earlier run left behind. If no controller uses it, the warning repeats on every start.
   To clear it, start the version of fan2go that saved it once (it hands the fan back), or configure a fan with the id
   of the state for that device and start fan2go once (its controller uses the state, and deletes it when it hands
-  the fan back on exit).
+  the fan back on exit), or delete it with `fan2go fan --id <id> reset`.
+- A state whose hand back is incomplete (e.g. the command of a removed `cmd` fan fails, or the file of a removed
+  `file` fan is gone: `cmd` and `file` fans are always "found") is kept, and the warning repeats on every start.
+  `fan2go fan --id <id> reset` (also for an id that is not configured anymore) hands the fan back once more like
+  here (`internal.ResetSavedFanState`) and then deletes the state, also if that didn't work. The warnings point to
+  that command. It creates the fan with `createFanFromSavedConfig` too, so from an untrusted database it doesn't run
+  the command of a `cmd` fan or write the file of a `file` fan; it still deletes the state (the user asked to clear
+  it). The daemon itself never drops a state because the database is untrusted.
 - Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.
 
 In `cmd/root.go` (step 2), it takes the process lock itself, and does nothing if another process holds it or the

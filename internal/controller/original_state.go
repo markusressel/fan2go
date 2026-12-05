@@ -228,10 +228,18 @@ func HandBackSavedFanState(p persistence.Persistence, fan fans.Fan, saved persis
 // WriteSavedOriginalFanState sets fan to the original state saved under its id, without controlling it, and without
 // deleting the saved state: a controller of this run uses it (see useSavedOriginalFanState) and takes over the fan
 // later. Until then, the fan is not left in the state an earlier run left behind (e.g. it was killed while it set a
-// low PWM). It is a plain restore (see restoreControlMode with controlMode.onExit restore), whatever the configured
-// onExit is: the original state is what the fan had before fan2go took it over. An unknown original PWM is written
-// as full speed (raw 255), like on a restore before the pwmMap is known.
-// A fan that is not slower than its original state is not touched (see notSlowerThanOriginal).
+// low PWM). It is a plain restore (see restoreControlMode with controlMode.onExit restore): the original state is what
+// the fan had before fan2go took it over. controlMode.onExit is only used where the original state doesn't say what
+// to write:
+//   - none: a fan whose original PWM is unknown, and that the restore wouldn't hand back to automatic control, is
+//     not touched, like on exit, instead of being set to full speed. A known original state is still written: the
+//     earlier run may have left the fan at a low PWM (e.g. 0 during an analysis), and it may take minutes until the
+//     controller takes over.
+//   - speed: an unknown original PWM is written as this speed (mapped like on exit, see restorePwmMapper), instead of
+//     full speed.
+//
+// Otherwise, an unknown original PWM is written as full speed (raw 255), like on a restore before the pwmMap is known.
+// A fan that is not slower than what would be written is not touched (see notSlowerThanOriginal).
 // fan must be the device the state was saved for (see SavedStateMismatch). Returns whether the restore was complete
 // (true if the fan wasn't touched).
 //
@@ -239,15 +247,43 @@ func HandBackSavedFanState(p persistence.Persistence, fan fans.Fan, saved persis
 // back before its controller ran (e.g. the daemon is stopped right after the start) uses the current onExit.
 func WriteSavedOriginalFanState(p persistence.Persistence, fan fans.Fan, saved persistence.FanOriginalState) (complete bool) {
 	saveWithCurrentFanConfig(p, fan, saved)
-	if pwm, ok := notSlowerThanOriginal(fan, saved); ok {
-		ui.Info("Fan %s: Leaving the fan at PWM %d until its controller takes over, its saved original state (%s) is not faster",
-			fan.GetId(), pwm, FormatFanOriginalState(saved))
+	var onExit *configuration.OnExitConfig
+	if cfg := fan.GetConfig().ControlMode; cfg != nil {
+		onExit = cfg.OnExit
+	}
+	if onExit != nil && onExit.None != nil && saved.Pwm == nil && !restoreHandsBackToAutomatic(fan, saved) {
+		ui.Info("Fan %s: Original PWM value is unknown, leaving the fan as it is until its controller takes over (controlMode.onExit: none) instead of setting it to full speed, its saved original state is: %s",
+			fan.GetId(), FormatFanOriginalState(saved))
 		return true
 	}
-	f := &DefaultFanController{fan: fan, clock: util.RealClock, ignoreOnExit: true}
-	f.useOriginalFanState(saved)
+	f := &DefaultFanController{persistence: p, fan: fan, clock: util.RealClock, ignoreOnExit: true}
+	toWrite := saved
+	if saved.Pwm == nil && onExit != nil && onExit.Speed != nil {
+		// written by restoreControlMode where it needs the original PWM; the saved state itself is not changed
+		f.loadSavedPwmMapsForRestore()
+		raw := f.restorePwmMapper()(*onExit.Speed)
+		ui.Info("Fan %s: Original PWM value is unknown, using controlMode.onExit.speed %d (PWM %d) for it until its controller takes over",
+			fan.GetId(), *onExit.Speed, raw)
+		toWrite.Pwm = &raw
+	}
+	if pwm, ok := notSlowerThanOriginal(fan, toWrite); ok {
+		ui.Info("Fan %s: Leaving the fan at PWM %d until its controller takes over, its saved original state (%s) is not faster",
+			fan.GetId(), pwm, FormatFanOriginalState(toWrite))
+		return true
+	}
+	f.useOriginalFanState(toWrite)
 	_, complete = f.restoreControlMode()
 	return complete
+}
+
+// restoreHandsBackToAutomatic returns true if a plain restore of the saved original state hands fan back to automatic
+// control without writing a PWM (see restoreControlMode and restoreUnknownControlMode): the original control mode is
+// automatic, or it is unknown and fan can write its control mode.
+func restoreHandsBackToAutomatic(fan fans.Fan, saved persistence.FanOriginalState) bool {
+	if saved.ControlMode != nil {
+		return fans.ControlMode(*saved.ControlMode) == fans.ControlModeAutomatic
+	}
+	return fan.Supports(fans.FeatureControlModeWrite)
 }
 
 // notSlowerThanOriginal returns true, and the current PWM, if the fan doesn't need to be set to its saved original

@@ -40,6 +40,19 @@ type FanOriginalState struct {
 	// version of fan2go). Fan is nil then, but the entry must not be deleted for that reason: the saved state
 	// itself is fine.
 	FanUnreadable bool `json:"-"`
+	// Trusted is true if the state was read from a database that passed the permission check (CheckDatabaseTrust,
+	// checked on the file that was read): only then may its saved fan config decide which command fan2go runs or
+	// which file it writes. Not saved. False for states that weren't read by LoadFanOriginalState(s), and if the
+	// check failed (UntrustedReason is the reason then).
+	Trusted bool `json:"-"`
+	// UntrustedReason is why the permission check of the database failed, nil if it passed or didn't run
+	UntrustedReason error `json:"-"`
+}
+
+// setTrust sets Trusted and UntrustedReason from the result of the permission check of the database.
+func (s *FanOriginalState) setTrust(trustErr error) {
+	s.Trusted = trustErr == nil
+	s.UntrustedReason = trustErr
 }
 
 // fanOriginalStateJSON is FanOriginalState with the saved fan config not decoded yet: an error in it must not make
@@ -81,14 +94,17 @@ func (p persistence) SaveFanOriginalState(fanId string, state FanOriginalState) 
 	})
 }
 
-// LoadFanOriginalState loads the saved original state of the given fan.
+// LoadFanOriginalState loads the saved original state of the given fan, with the result of the permission check of
+// the database file it was read from (FanOriginalState.Trusted).
 // Returns os.ErrNotExist if there is none, and ErrCorruptData (after deleting it) if it can't be read.
 func (p persistence) LoadFanOriginalState(fanId string) (FanOriginalState, error) {
-	db, err := p.openPersistenceWithTimeout(originalStateDbTimeout)
+	var file *os.File
+	db, err := p.openPersistenceFile(originalStateDbTimeout, &file)
 	if err != nil {
 		return FanOriginalState{}, err
 	}
 	defer func() { _ = db.Close() }()
+	trustErr := trustOfOpenedFile(p.dbPath, file)
 
 	var state FanOriginalState
 	err = db.View(func(tx *bolt.Tx) error {
@@ -111,17 +127,22 @@ func (p persistence) LoadFanOriginalState(fanId string) (FanOriginalState, error
 	if err != nil {
 		return FanOriginalState{}, err
 	}
+	state.setTrust(trustErr)
 	return state, nil
 }
 
-// LoadFanOriginalStates loads the saved original states of all fans, by fan id.
+// LoadFanOriginalStates loads the saved original states of all fans, by fan id, with the result of the permission
+// check of the database file they were read from (FanOriginalState.Trusted).
 // Corrupt entries are skipped, logged and deleted.
 func (p persistence) LoadFanOriginalStates() (map[string]FanOriginalState, error) {
-	db, err := p.openPersistenceWithTimeout(originalStateDbTimeout)
+	var file *os.File
+	db, err := p.openPersistenceFile(originalStateDbTimeout, &file)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = db.Close() }()
+	// the file that is read, not the path: it can't be swapped between the check and the read
+	trustErr := trustOfOpenedFile(p.dbPath, file)
 
 	result := map[string]FanOriginalState{}
 	var corrupt []string
@@ -133,6 +154,7 @@ func (p persistence) LoadFanOriginalStates() (map[string]FanOriginalState, error
 		return b.ForEach(func(k, v []byte) error {
 			state, err := decodeFanOriginalState(string(k), v)
 			if err == nil {
+				state.setTrust(trustErr)
 				result[string(k)] = state
 			} else {
 				corrupt = append(corrupt, string(k))

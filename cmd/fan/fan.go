@@ -15,6 +15,17 @@ import (
 
 var fanId string
 
+// errFanNotConfigured is returned by getFan if the config has no fan with the id.
+var errFanNotConfigured = errors.New("no fan with id found")
+
+// configLoadError is returned by getFan if the config can't be loaded or is invalid.
+type configLoadError struct {
+	err error
+}
+
+func (e *configLoadError) Error() string { return e.err.Error() }
+func (e *configLoadError) Unwrap() error { return e.err }
+
 var Command = &cobra.Command{
 	Use:              "fan",
 	Short:            "Fan related commands",
@@ -35,7 +46,7 @@ func init() {
 func getFan(id string) (fans.Fan, error) {
 	_, err := configuration.LoadAndValidateConfigFile()
 	if err != nil {
-		return nil, err
+		return nil, &configLoadError{err}
 	}
 
 	controllers := hwmon.GetChips()
@@ -60,7 +71,7 @@ func getFan(id string) (fans.Fan, error) {
 		}
 	}
 
-	return nil, fmt.Errorf("no fan with id found: %s, options: %s", id, availableFanIds)
+	return nil, fmt.Errorf("%w: %s, options: %s", errFanNotConfigured, id, availableFanIds)
 }
 
 // openPersistenceExclusively creates the database directory if needed and takes the process lock of the

@@ -340,7 +340,11 @@ hint is added to the error.
 
 On hwmon, `SetControlMode` reads `pwm_enable` back to verify it. Any value `>= 2` counts as automatic; the last
 automatic value seen (e.g. 5 on nct6775) is remembered and written when fan2go hands the fan back to automatic.
-Integer `active` values `>= 3` are written as is. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
+Integer `active` values `>= 3` are written as is. Config validation rejects negative integers (all fans) and
+integers `>= 3` on nvidia fans, in `active` and `onExit.mode`. hwmon fans reject a negative mode and nvidia fans a
+mode `>= 3` when it is set; on exit that meant full speed and an incomplete restore whose saved state warned on every
+start. On nvidia fans a negative mode meant automatic control (use `auto`), on `cmd` and `file` fans the mode has no
+effect. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
 accepted without verification. Many `it87` chips report manual mode at `pwm` 255 as `pwm_enable` 0; for them, the
 [`it87` known hardware quirks entry](hardware-quirks.md#it87-pwm_enable-0-at-full-duty) makes 0 with `pwm` 255 count
 as manual mode (also in the `fanModeChangedByThirdParty` sanity check).
@@ -497,7 +501,9 @@ controller (one more database access, skipped if the `pwmMap` is configured).
   without the controller (e.g. after an incomplete restore, when the daemon exits) uses the current `onExit`.
 - With the saved fan config, every start hands back the fans of entries that no controller of the run uses, before
   any controller runs, also when the config is invalid or the fan was removed from it, and all fans if the start
-  fails (see "Hand back the fans of an earlier run" in [daemon.md](daemon.md)).
+  fails (see "Hand back the fans of an earlier run" in [daemon.md](daemon.md)). The saved commands of `cmd` fans and
+  paths of `file` fans are only used if the database file and its directory are owned by root or the user fan2go runs
+  as, and not writable by group or others.
 - Corrupt entries (unparsable, PWM outside 0..255, control mode other than 0, 1, 2) are deleted and ignored.
 - `controlMode.onExit.controlMode` that can't be parsed counts as an incomplete restore. A fan that can't write
   its control mode counts as complete (nothing more can be done).
@@ -525,18 +531,23 @@ reboot are ignored (rejected: a warm reboot can keep manual mode, and the saved 
 fan2go touched the fan). An `ExecStopPost` helper that restores without a new start (not implemented). A state
 file at a fixed path (e.g. in the `StateDirectory` of the unit) instead of the database, so the hand back doesn't
 depend on the `dbPath` of the config: the default `dbPath` is in that directory already, the process lock is per
-database, and `fan2go fan init` uses the same entries; only a config file that can't be parsed and sets another
-`dbPath` is not covered.
+database, and `fan2go fan init` uses the same entries; only a config error with another `dbPath` in a config file that
+others can change is not covered (the hand back then uses the default `dbPath`).
 
 **Trade-offs**: A fan left behind by a killed run is only handed back when fan2go starts the next time, not right
 after the kill (systemd restarts it after 10 s). If the user changes the fan state between the kill and the next
 start, the saved state still wins. A configured fan whose controller uses its entry is only set to its saved state at
-the start (ignoring `onExit`), not handed back like on exit, until its controller takes over. The hand back at
+the start, not handed back like on exit, until its controller takes over. `onExit` only counts there where the saved
+state doesn't say what to write: with `none`, a fan whose original PWM is unknown and that isn't handed back to
+automatic control is left untouched instead of being set to full speed (the loud burst `none` is chosen to avoid); a
+known original state is still written. `speed` replaces an unknown original PWM, which is written as full speed
+otherwise. The hand back at
 the start maps `onExit.speed` like a stop before the `pwmMap` was computed (configured, else saved, else full speed);
 a `pwmMap` that would only be measured is not known there.
 Without a working database, the behaviour is the old one. A fan whose restore always fails (e.g. a driver that
 rejects automatic mode) keeps its entry, so every start logs the "didn't hand the fan back completely" warning; the
-saved state is still its true original. `fan2go fan init` refuses to run while the daemon uses the same database
+saved state is still its true original. `fan2go fan --id <id> reset` hands such a fan back once more and deletes the
+entry (also for a fan that is not configured anymore). `fan2go fan init` refuses to run while the daemon uses the same database
 (see [fan-analysis.md](fan-analysis.md)), so it can't use and delete the daemon's entry.
 
 ### Panics, signals and hanging commands must not skip the restore
@@ -993,7 +1004,7 @@ fan2go's own state).
 | `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
 | `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. |
 | `fans[].pwmMap`, `setPwmToGetPwmMap` | autodetect | See [fan-analysis.md](fan-analysis.md). |
-| `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer. |
+| `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer >= 0 (0..2 on nvidia fans; validation rejects other integers, also in `onExit.mode`). |
 | `fans[].controlMode.onExit` | `restore` | `restore`, `none`, or `mode` and/or `speed` (0..255, through the `pwmMap`). |
 | `fans[].onSensorFailure` | `max` | `max` or `restore`. |
 | `fans[].sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | Report PWM values that fan2go didn't set (it restores its value either way). |
