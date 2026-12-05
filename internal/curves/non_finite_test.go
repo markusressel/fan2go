@@ -84,7 +84,8 @@ func TestCurves_NonFiniteResult_IsStoredAsError(t *testing.T) {
 // rejects) fails on every evaluation and starts its loop over: with a new reading each time, and also if it is
 // evaluated more often than the sensor is read (the same reading again). Before, the second evaluation with the
 // same reading returned the previous value (0 at first) without an error.
-// An infinite gain is not tested here: the pid loop clamps its output, so it saturates at 0 or 255 instead.
+// An infinite gain is not tested here: it gives NaN only if the error (or its integral or derivative) is exactly 0
+// (Inf*0); otherwise the pid loop clamps the infinite output to 0 or 255.
 func TestPidCurve_NonFiniteLoopValue_IsAnError(t *testing.T) {
 	for name, gain := range map[string]float64{"NaN": math.NaN()} {
 		for _, newReadings := range []bool{true, false} {
