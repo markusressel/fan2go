@@ -38,12 +38,14 @@ func RunDaemon() (err error) {
 func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (err error) {
 	checkProcessOwner()
 
-	pers := persistence.NewPersistence(configuration.CurrentConfig.DbPath)
+	// a reload doesn't change the database: dbPath only takes effect on a restart
+	dbPath := configuration.CurrentConfig.DbPath
+	pers := persistence.NewPersistence(dbPath)
 	// only one process may control the fans of a database: refuse to run next to `fan2go fan init` or another daemon
 	if err := pers.Init(); err != nil {
 		return fmt.Errorf("unable to create the database directory: %w", err)
 	}
-	releaseLock, err := persistence.AcquireProcessLock(configuration.CurrentConfig.DbPath)
+	releaseLock, err := persistence.AcquireProcessLock(dbPath)
 	if err != nil {
 		return fmt.Errorf("unable to start: %w (e.g. 'fan2go fan init', a 'fan2go fan speed/mode' that is "+
 			"writing, or a second daemon); stop it first", err)
@@ -64,10 +66,10 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 			ui.Error("Panic in the daemon: %v\n%s", r, debug.Stack())
 			err = fmt.Errorf("panic in the daemon: %v", r)
 		}
-		handBackSavedFanStatesOnExit(pers, configured)
+		handBackSavedFanStatesOnExit(pers, dbPath, configured)
 	}()
 
-	reg, fanControllers, evaluator, err := startDaemon(pers, configured)
+	reg, fanControllers, evaluator, err := startDaemon(pers, dbPath, configured)
 	if err != nil {
 		return err
 	}
@@ -121,8 +123,8 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 // handBackSavedFanStatesOnExit hands back all fans with a saved original state when the daemon returns (see
 // handBackSavedFanStates). configured are the ids of the fans of the config the daemon was started with. The fans of
 // the current config (it may have been reloaded) count as configured too: their saved states are kept if their
-// device isn't found.
-func handBackSavedFanStatesOnExit(pers persistence.Persistence, configured map[string]bool) {
+// device isn't found. dbPath is the path of the database of pers.
+func handBackSavedFanStatesOnExit(pers persistence.Persistence, dbPath string, configured map[string]bool) {
 	ids := map[string]bool{}
 	for id := range configured {
 		ids[id] = true
@@ -130,13 +132,13 @@ func handBackSavedFanStatesOnExit(pers persistence.Persistence, configured map[s
 	for id := range configuredFanIds(configuration.CurrentConfig.Fans) {
 		ids[id] = true
 	}
-	handBackSavedFanStates(pers, ids, nil)
+	handBackSavedFanStates(pers, dbPath, ids, nil)
 }
 
 // startDaemon creates the objects of the current config and the fan controllers (it doesn't start them), and hands
 // back the fans an earlier run didn't hand back (see handBackSavedFanStates). configured are the ids of the
-// configured fans.
-func startDaemon(pers persistence.Persistence, configured map[string]bool) (reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, err error) {
+// configured fans, dbPath is the path of the database of pers.
+func startDaemon(pers persistence.Persistence, dbPath string, configured map[string]bool) (reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, err error) {
 	fanMap, reg, err := InitializeObjects()
 	if err != nil {
 		// all errors returned here are caused by the config, missing hardware is skipped
@@ -152,7 +154,7 @@ func startDaemon(pers persistence.Persistence, configured map[string]bool) (reg 
 
 	// hand back the fans an earlier run didn't hand back. A fan whose controller uses the saved state is only set to
 	// it: its controller keeps the true original state
-	handBackSavedFanStates(pers, configured, adoptedByControllerOf(fanMap))
+	handBackSavedFanStates(pers, dbPath, configured, adoptedByControllerOf(fanMap))
 	return reg, fanControllers, evaluator, nil
 }
 

@@ -211,13 +211,11 @@ func ReadInConfig() error {
 	return NewConfigError(viper.ReadInConfig())
 }
 
-// UnvalidatedDbPath returns the dbPath of the config file read by ReadInConfig, or the default if the file couldn't
-// be read or parsed or doesn't set a valid one. Unlike CurrentConfig.DbPath, it is available if the config can't
-// be loaded or is invalid.
-func UnvalidatedDbPath() string {
-	if path, ok := viper.Get("dbpath").(string); ok && path != "" {
-		return path
-	}
+// DefaultDbPath returns the default of dbPath. A start that fails because of a config error hands back the fans of
+// an earlier run from this database, not from the dbPath of the rejected config: a config that fails validation
+// (e.g. the permission check of a config with cmd fans) must not decide which database, and so which saved
+// commands of cmd fans, fan2go uses.
+func DefaultDbPath() string {
 	return defaultDbPath
 }
 

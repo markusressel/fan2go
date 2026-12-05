@@ -52,24 +52,25 @@ on your computer based on temperature sensors.`,
 		printHeader()
 
 		// on a config error, the daemon doesn't run (and systemd doesn't restart it): hand back the fans an
-		// earlier run didn't (e.g. it was killed) now, with the dbPath of the config if it can be read
+		// earlier run didn't (e.g. it was killed) now. Always from the database at the default dbPath: the
+		// rejected config must not decide which database (and so which saved commands) fan2go uses
 		configPath, err := configuration.DetectAndReadConfigFile()
 		if err != nil {
 			errorAndNotify("Config Loading Error", "%v", err)
-			handBackFans(configuration.UnvalidatedDbPath(), nil)
+			handBackFans(configuration.DefaultDbPath(), nil)
 			return loggedError{err}
 		}
 		ui.Info("Using configuration file at: %s", configPath)
 		configuration.CurrentConfig, err = configuration.LoadConfig()
 		if err != nil {
 			errorAndNotify("Config Loading Error", "%v", err)
-			handBackFans(configuration.UnvalidatedDbPath(), nil)
+			handBackFans(configuration.DefaultDbPath(), nil)
 			return loggedError{err}
 		}
 		err = configuration.ValidateConfig(&configuration.CurrentConfig, configPath)
 		if err != nil {
 			errorAndNotify("Config Validation Error", "%v", err)
-			handBackFans(configuration.UnvalidatedDbPath(), nil)
+			handBackFans(configuration.DefaultDbPath(), nil)
 			return loggedError{err}
 		}
 

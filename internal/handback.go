@@ -14,12 +14,14 @@ import (
 	"github.com/markusressel/fan2go/internal/hwmon"
 	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/markusressel/fan2go/internal/ui"
+	"github.com/markusressel/fan2go/internal/util"
 )
 
 // HandBackFansOfEarlierRun hands back the fans that an earlier run of fan2go didn't hand back (see
 // handBackSavedFanStates), for a start that fails before RunDaemon, e.g. because the config is invalid.
-// dbPath is the database to use (it may come from a config that failed validation). configured are the ids of the
-// configured fans, nil if they are unknown. It takes the process lock of the database while it works, and does
+// dbPath is the database to use: never one from a config that failed validation, which must not decide which
+// commands fan2go runs (see checkDbPermissions). configured are the ids of the configured fans, nil if they are
+// unknown. It takes the process lock of the database while it works, and does
 // nothing if another process holds it (that process controls the fans) or if there is no database.
 // Best effort: errors and panics are logged.
 func HandBackFansOfEarlierRun(dbPath string, configured map[string]bool) {
@@ -49,8 +51,15 @@ func HandBackFansOfEarlierRun(dbPath string, configured map[string]bool) {
 		return
 	}
 	defer release()
-	handBackSavedFanStates(persistence.NewPersistence(dbPath), configured, nil)
+	handBackSavedFanStates(persistence.NewPersistence(dbPath), dbPath, configured, nil)
 }
+
+// checkDbPermissions checks the permissions of the database file, before the hand back runs the commands of a cmd
+// fan or writes the file of a file fan that were saved in it, replaceable in tests. The rules are those of the
+// config file with cmd fans or sensors (see configuration.ValidateConfig): owned by root, not writable by group
+// (unless it is root) or others. Otherwise a user who can write the database could make fan2go run any command,
+// or write any file, as root.
+var checkDbPermissions = util.CheckFilePermissionsForExecution
 
 // recoverHandBackPanic logs a panic of the hand back (e.g. bbolt panics on a corrupt database page): it must not
 // change how fan2go exits, or keep the daemon from starting.
@@ -95,7 +104,7 @@ var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string
 // handBackSavedFanStates hands back the fans with a saved original state (see controller.FanStateSnapshot): an
 // earlier run of fan2go didn't hand them back completely (it was killed, crashed, or its restore failed), so they
 // may still be in manual mode at the last PWM value of that run. It runs at startup, before any fan controller runs.
-// The caller must hold the process lock of the database.
+// The caller must hold the process lock of the database. dbPath is the path of the database of pers.
 //
 // adoptedByController returns the fan of a state that a fan controller of this run uses (see
 // DefaultFanController.useSavedOriginalFanState), nil for other states. Such a fan is not handed back like on exit
@@ -116,8 +125,14 @@ var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string
 // without a fan config (saved by an older version) is left to the controller of a configured fan with the same id,
 // else it is logged and deleted. A state whose saved fan config can't be read (e.g. saved by a newer version) is
 // logged and kept.
+//
+// A cmd or file fan is only handed back from its saved fan config if the database file passes checkDbPermissions:
+// the saved config decides which command runs or which file is written. Otherwise the fan is skipped with a
+// warning and its saved state is kept (a controller of the fan still uses it). hwmon and nvidia fans are still
+// handed back: they are only resolved among the devices of the machine, so the database can't make fan2go touch
+// anything but a fan.
 // Best effort: errors and panics are logged.
-func handBackSavedFanStates(pers persistence.Persistence, configured map[string]bool, adoptedByController func(id string, state persistence.FanOriginalState) fans.Fan) {
+func handBackSavedFanStates(pers persistence.Persistence, dbPath string, configured map[string]bool, adoptedByController func(id string, state persistence.FanOriginalState) fans.Fan) {
 	defer recoverHandBackPanic()
 	states, err := pers.LoadFanOriginalStates()
 	if err != nil {
@@ -139,6 +154,16 @@ func handBackSavedFanStates(pers persistence.Persistence, configured map[string]
 		}
 		return chips
 	}
+	// checked once, on first use
+	var dbPermissionErr error
+	dbChecked := false
+	checkDb := func() error {
+		if !dbChecked {
+			_, dbPermissionErr = checkDbPermissions(dbPath)
+			dbChecked = true
+		}
+		return dbPermissionErr
+	}
 	for _, id := range ids {
 		state := states[id]
 		if adoptedByController != nil {
@@ -147,12 +172,12 @@ func handBackSavedFanStates(pers persistence.Persistence, configured map[string]
 				continue
 			}
 		}
-		handBackSavedFanState(pers, id, state, configured, getChips)
+		handBackSavedFanState(pers, id, state, configured, getChips, checkDb)
 	}
 }
 
 // handBackSavedFanState hands back a single fan, see handBackSavedFanStates.
-func handBackSavedFanState(pers persistence.Persistence, id string, state persistence.FanOriginalState, configured map[string]bool, getChips func() []*hwmon.HwMonController) {
+func handBackSavedFanState(pers persistence.Persistence, id string, state persistence.FanOriginalState, configured map[string]bool, getChips func() []*hwmon.HwMonController, checkDb func() error) {
 	isConfigured := configured == nil || configured[id]
 	forget := func(reason string) {
 		ui.Warning("Fan %s %s, but fan2go didn't hand it back completely the last time it ran (killed, crashed or incomplete restore?). Check the fan (%s), its original state was: %s. Deleting the saved state.",
@@ -176,6 +201,16 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 			forget("is not configured anymore")
 		}
 		return
+	}
+
+	if state.Fan.Cmd != nil || state.Fan.File != nil {
+		if err := checkDb(); err != nil {
+			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), but it is not handed back now: "+
+				"the commands and file paths of cmd and file fans saved in the database are only used if the database file is owned by root and not writable by group or others (%v). "+
+				"Check the fan (%s), its saved original state (%s) is kept.",
+				id, err, state.Hardware, controller.FormatFanOriginalState(state))
+			return
+		}
 	}
 
 	fan, err := createFanFromSavedConfig(id, state, getChips)

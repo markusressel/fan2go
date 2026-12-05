@@ -24,9 +24,10 @@ Details of the individual subsystems are in their own documents:
 2. **Load and validate** (`configuration.LoadConfig`, `configuration.ValidateConfig`). Errors are logged once, sent as
    a desktop notification and make the process exit with code 78 (`loggedError` in `cmd/root.go`, see "Exit codes").
    Before it exits, fan2go hands back the fans an earlier run didn't hand back (`HandBackFansOfEarlierRun`, see
-   "Hand back the fans of an earlier run" below), because systemd doesn't restart it after a config error. It uses
-   the `dbPath` of the config file if viper could read the file (also if the config is invalid); if the file is
-   missing or can't be parsed, it uses the default `dbPath` (`/var/lib/fan2go/fan2go.db`).
+   "Hand back the fans of an earlier run" below), because systemd doesn't restart it after a config error. It always
+   uses the database at the default `dbPath` (`/var/lib/fan2go/fan2go.db`), never the `dbPath` of the rejected config:
+   a config that fails validation (e.g. the permission check of a config with `cmd` fans or sensors) must not decide
+   which database, and so which saved commands, fan2go uses.
 3. **Check the process owner** (`checkProcessOwner`). Running as non-root only logs a hint. Then create the database
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
@@ -87,6 +88,14 @@ controller runs, whether or not the fan is still configured:
   (`hwmon.DevicePath`). So a platform regex that matches several chips doesn't resolve to another chip that appeared
   meanwhile. After the resolution, the identity is checked again; a device that doesn't match is not touched. One
   hwmon scan, only if needed.
+- The saved config of a `cmd` fan decides which commands run, the one of a `file` fan which file is written. They
+  are only used if the database file passes the permission check of a config with `cmd` fans
+  (`util.CheckFilePermissionsForExecution`: owned by root, not writable by group, unless the group is root, or
+  others; checked once per hand back, `checkDbPermissions`). Otherwise such a fan is skipped with a warning and its
+  saved state is kept (a controller of the fan still uses it): a user who can write the database could make fan2go
+  run any command, or overwrite any file, as root. The default database (created by the daemon as root with mode
+  `0600`) passes. `hwmon` and `nvidia` fans are handed back anyway: they are only resolved among the devices of the
+  machine, so the database can't make fan2go touch anything but a fan.
 - It is handed back like on exit (`controller.HandBackSavedFanState`, `restoreControlMode` with the saved `onExit`).
   `onExit.speed` and the full speed fallback go through the `pwmMap` like on a stop before the `pwmMap` was computed
   (`ResolveRestorePwmMap`, see "`onExit.speed` is a target value" in [fan-controller.md](fan-controller.md)): the
