@@ -129,6 +129,8 @@ func setupNonIdempotentPwmMapController(t *testing.T) (*mockFanRecordingRawPwm, 
 	assert.Equal(t, 3, controller.applyPwmMapToTarget(128))
 	assert.Equal(t, 0, controller.applyPwmMapToTarget(3))
 	assert.Equal(t, []int{0, 128, 255}, controller.targetValuesWithDistinctPWMValue)
+	// the verification of the curve top waits between its readings
+	controller.SetClock(util.NewAutoAdvancingFakeClock(time.Unix(1000, 0)))
 	return fan, controller
 }
 

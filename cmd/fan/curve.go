@@ -44,23 +44,11 @@ var curveCmd = &cobra.Command{
 			}
 
 			pwmData, fanCurveErr := persistence.LoadFanRpmData(fan)
-			// only analyzed fans (hwmon, nvidia) have a saved maxPwm rule; a missing or unreadable one means data of
-			// an older version
-			maxPwmRule := fans.MaxPwmRulePeakRatio
-			if config := fan.GetConfig(); config.HwMon != nil || config.Nvidia != nil {
-				info, _ := persistence.LoadFanAnalysisInfo(fan.GetId())
-				maxPwmRule = info.MaxPwmRule
-			}
+			var savedCurveData *map[int]float64
 			if fanCurveErr == nil {
-				_ = fan.AttachFanRpmCurveData(&pwmData)
-				fans.ApplyMaxPwmRule(fan, maxPwmRule)
+				savedCurveData = &pwmData
 			}
-
-			measuredStartPwm := "-"
-			measuredMaxPwm := "-"
-			if fanCurveErr == nil {
-				measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, pwmData, maxPwmRule)
-			}
+			rows := pwmSettingsRows(fan, savedCurveData, savedMaxPwmRule(persistence, fan))
 
 			if idx > 0 {
 				ui.Printfln("")
@@ -71,13 +59,7 @@ var curveCmd = &cobra.Command{
 			ui.Println(fan.GetId())
 			tab := table.Table{
 				Headers: []string{"", ""},
-				Rows: [][]string{
-					{"Min PWM", strconv.Itoa(fan.GetMinPwm())},
-					{"Start PWM", strconv.Itoa(fan.GetStartPwm())},
-					{"Max PWM", strconv.Itoa(fan.GetMaxPwm())},
-					{"Measured Start PWM", measuredStartPwm},
-					{"Measured Max PWM", measuredMaxPwm},
-				},
+				Rows:    rows,
 			}
 			var buf bytes.Buffer
 			tableErr := tab.WriteTable(&buf, &table.Config{
@@ -169,6 +151,39 @@ func analyzeCurveDataQuality(pwmData map[int]float64) []string {
 	}
 
 	return warnings
+}
+
+// savedMaxPwmRule returns the maxPwm rule saved by the analysis of the fan (see fans.MaxPwmRule), like the daemon
+// uses it: fans.MaxPwmRuleLegacy if none is saved (data of an older version), and fans.MaxPwmRuleFullRange if it
+// can't be loaded. Fans that aren't analyzed (file, cmd) use fans.MaxPwmRulePeakRatio.
+func savedMaxPwmRule(p persistence.Persistence, fan fans.Fan) fans.MaxPwmRule {
+	if config := fan.GetConfig(); config.HwMon == nil && config.Nvidia == nil {
+		return fans.MaxPwmRulePeakRatio
+	}
+	info, err := p.LoadFanAnalysisInfo(fan.GetId())
+	if err != nil && !persistence.IsMissingOrCorrupt(err) {
+		ui.Warning("Fan %s: unable to load the analysis info, using the full range as maxPwm: %v", fan.GetId(), err)
+		return fans.MaxPwmRuleFullRange
+	}
+	return info.MaxPwmRule
+}
+
+// pwmSettingsRows attaches the given saved curve data (nil if there is none) to the fan, applies the maxPwm rule,
+// and returns the rows of the PWM settings table of the fan.
+func pwmSettingsRows(fan fans.Fan, curveData *map[int]float64, maxPwmRule fans.MaxPwmRule) [][]string {
+	measuredStartPwm, measuredMaxPwm := "-", "-"
+	if curveData != nil {
+		_ = fan.AttachFanRpmCurveData(curveData)
+		fans.ApplyMaxPwmRule(fan, maxPwmRule)
+		measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, *curveData, maxPwmRule)
+	}
+	return [][]string{
+		{"Min PWM", strconv.Itoa(fan.GetMinPwm())},
+		{"Start PWM", strconv.Itoa(fan.GetStartPwm())},
+		{"Max PWM", strconv.Itoa(fan.GetMaxPwm())},
+		{"Measured Start PWM", measuredStartPwm},
+		{"Measured Max PWM", measuredMaxPwm},
+	}
 }
 
 // measuredPwmBoundaries returns the start and max PWM derived from the given curve data of the fan with the given

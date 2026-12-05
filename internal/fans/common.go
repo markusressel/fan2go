@@ -381,7 +381,8 @@ func DeriveMaxPwm(fan Fan, curveData map[int]float64, rule MaxPwmRule) int {
 	case MaxPwmRulePeakRatio:
 		return peakRatioMaxPwm
 	case MaxPwmRuleLegacy:
-		return max(peakRatioMaxPwm, LegacyMaxPwmFromCurveData(curveData))
+		// the curve keys can be above the highest value of the fan (nvidia: 100)
+		return min(max(peakRatioMaxPwm, LegacyMaxPwmFromCurveData(curveData)), FullRangeMaxPwm(fan))
 	default:
 		return FullRangeMaxPwm(fan)
 	}
