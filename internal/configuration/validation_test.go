@@ -1183,7 +1183,6 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "kickStart pwm with mode auto is allowed", fanExtra: "    kickStart:\n      pwm: 120"},
 		{name: "kickStart pwm with mode off is only a warning", fanExtra: "    kickStart:\n      mode: off\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm has no effect with kickStart.mode: off"},
 		{name: "kickStart pwm not above minPwm is only a warning", fanExtra: "    minPwm: 130\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above minPwm (130), so the fan is never kicked"},
-		{name: "kickStart pwm not above startPwm is only a warning", fanExtra: "    startPwm: 120\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm, so the fan is never kicked"},
 		{name: "kickStart duration below the minimum is only a warning", fanExtra: "    kickStart:\n      duration: 200ms", wantWarning: "fan fan: kickStart.duration (200ms) is shorter than 1s, a kick is held for 1s"},
 		{name: "kickStart duration negative", fanExtra: "    kickStart:\n      duration: -1s", wantErr: "fan fan: kickStart.duration must be >= 0, got -1s"},
 		{name: "kickStart duration too long", fanExtra: "    kickStart:\n      duration: 2m", wantErr: "fan fan: kickStart.duration must be <= 1m0s, got 2m0s"},
@@ -1221,6 +1220,41 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 			} else {
 				assert.NotContains(t, warnings.String(), "suspicious pwm config")
 				assert.NotContains(t, warnings.String(), "without neverStop")
+			}
+		})
+	}
+}
+
+// A configured startPwm without minPwm becomes the minPwm of hwmon fans (derived by the analysis), so a
+// kickStart.pwm not above it never kicks them. File and cmd fans don't derive minPwm: it is 0 without a configured
+// one, and the kick still happens.
+func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
+	tests := []struct {
+		name        string
+		fanConfig   FanConfig
+		wantWarning bool
+	}{
+		{name: "hwmon", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, wantWarning: true},
+		{name: "file", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
+		{name: "cmd", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var warnings bytes.Buffer
+			oldWarning := pterm.Warning
+			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
+			t.Cleanup(func() { pterm.Warning = oldWarning })
+
+			startPwm, kickPwm := 120, 120
+			tt.fanConfig.StartPwm = &startPwm
+			tt.fanConfig.KickStart = &KickStartConfig{Mode: KickStartFixed, Pwm: &kickPwm}
+
+			assert.NoError(t, validateKickStart(tt.fanConfig))
+			if tt.wantWarning {
+				assert.Contains(t, warnings.String(),
+					"fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm, so the fan is never kicked")
+			} else {
+				assert.NotContains(t, warnings.String(), "never kicked")
 			}
 		})
 	}

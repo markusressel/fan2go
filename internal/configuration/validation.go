@@ -940,10 +940,12 @@ func validateKickStart(fanConfig FanConfig) error {
 		if kick.Mode == KickStartOff {
 			ui.Warning("fan %s: kickStart.pwm has no effect with kickStart.mode: %s", fanConfig.ID, KickStartOff)
 		}
-		// the scaled target is at least minPwm (derived: startPwm), and only a kick above the target is sent
+		// the scaled target is at least minPwm (derived: startPwm; file and cmd fans don't derive it, their
+		// minPwm is 0 without a configured one), and only a kick above the target is sent
 		if floor := fanConfig.MinPwm; floor != nil && pwm <= *floor {
 			ui.Warning("fan %s: kickStart.pwm (%d) is not above minPwm (%d), so the fan is never kicked", fanConfig.ID, pwm, *floor)
-		} else if floor := fanConfig.StartPwm; fanConfig.MinPwm == nil && floor != nil && pwm <= *floor {
+		} else if floor := fanConfig.StartPwm; fanConfig.MinPwm == nil && fanConfig.File == nil && fanConfig.Cmd == nil &&
+			floor != nil && pwm <= *floor {
 			ui.Warning("fan %s: kickStart.pwm (%d) is not above startPwm (%d), which is also minPwm, so the fan is "+
 				"never kicked", fanConfig.ID, pwm, *floor)
 		}

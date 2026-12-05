@@ -860,42 +860,67 @@ func TestKickStart_NoRpmSensor_ModeAuto_NoKick(t *testing.T) {
 	assert.Equal(t, 1, countOccurrences(log, "kickStart.mode: auto can't kick this fan"))
 }
 
-// minPwmIgnoringFan reports minPwm 0 like file and cmd fans, which ignore a configured minPwm.
-type minPwmIgnoringFan struct{ *configuredFan }
+// configuredFileFan is a kickTestFan configured as a file fan: its minPwm and startPwm come from fans.FileFan, which uses
+// the configured values and derives none (cmd fans do the same).
+type configuredFileFan struct {
+	*kickTestFan
+	minPwm, startPwm *int
+}
 
-func (fan *minPwmIgnoringFan) GetMinPwm() int { return fans.MinPwmValue }
+func (fan *configuredFileFan) GetConfig() configuration.FanConfig {
+	config := fan.kickTestFan.GetConfig()
+	config.HwMon = nil
+	config.File = &configuration.FileFanConfig{Path: "/tmp/fan"}
+	config.MinPwm = fan.minPwm
+	config.StartPwm = fan.startPwm
+	return config
+}
 
-// The explicit kick of mode auto compares startPwm with the minPwm the target is scaled to, not with the configured
-// one. File and cmd fans scale to 0..maxPwm, so with minPwm 30 and startPwm 30 their target can be below startPwm,
-// and the kick at startPwm is the only write that reaches it. An hwmon fan with the same config scales to 30..maxPwm,
-// its target is at least startPwm and it isn't kicked.
-func TestKickStart_NoRpmSensor_StartPwmEqualToConfiguredMinPwm(t *testing.T) {
-	// file and cmd fans ignore a configured minPwm
-	config := configuration.FanConfig{MinPwm: intPtr(30), StartPwm: intPtr(30)}
-	assert.Equal(t, 0, (&fans.FileFan{Config: config}).GetMinPwm())
-	assert.Equal(t, 0, (&fans.CmdFan{Config: config}).GetMinPwm())
+func (fan *configuredFileFan) GetMinPwm() int {
+	return (&fans.FileFan{Config: fan.GetConfig()}).GetMinPwm()
+}
 
+func (fan *configuredFileFan) GetStartPwm() int {
+	return (&fans.FileFan{Config: fan.GetConfig()}).GetStartPwm()
+}
+
+// File and cmd fans scale the target to the configured minPwm..maxPwm like hwmon fans, and the explicit kick of mode
+// auto only happens for a configured startPwm above minPwm. With minPwm 30 and startPwm 30, the target of a low
+// curve value is already at startPwm, and the fan isn't kicked. Without a configured minPwm, the target is scaled
+// from 0 as before, and a configured startPwm kicks the fan.
+func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		ignoreMinPwm bool
-		expected     []int
+		name             string
+		hwmon            bool
+		minPwm, startPwm *int
+		unscaled         bool
+		expected         []int
 	}{
-		// target 30 + round(4/254 * (255-30)) = 34: no kick
-		{name: "hwmon", ignoreMinPwm: false, expected: []int{34}},
-		// target round(4/254 * 255) = 4: kicked at startPwm 30 first
-		{name: "file or cmd", ignoreMinPwm: true, expected: []int{30, 4}},
+		// 30 + round(4/254 * (255-30)) = 34: no kick
+		{name: "hwmon, minPwm 30, startPwm 30", hwmon: true, minPwm: intPtr(30), startPwm: intPtr(30), expected: []int{34}},
+		{name: "file, minPwm 30, startPwm 30", minPwm: intPtr(30), startPwm: intPtr(30), expected: []int{34}},
+		{name: "file, minPwm 30", minPwm: intPtr(30), expected: []int{34}},
+		// 20 + round(4/254 * (255-20)) = 24, kicked at startPwm 60 first
+		{name: "file, minPwm 20, startPwm 60", minPwm: intPtr(20), startPwm: intPtr(60), expected: []int{60, 24}},
+		// unchanged: round(4/254 * 255) = 4, kicked at startPwm 30 first
+		{name: "file, startPwm 30", startPwm: intPtr(30), expected: []int{30, 4}},
+		// unchanged: 4, no kick without an explicit value
+		{name: "file, not configured", expected: []int{4}},
+		// an unscaled value below minPwm keeps an hwmon fan stopped (nothing written), but raises a file fan to minPwm
+		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{}},
+		{name: "file, unscaled, minPwm 30", minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// GIVEN a fan without an RPM sensor with minPwm 30 and startPwm 30
+			// GIVEN a fan without an RPM sensor
 			fan := newKickTestFan(116, 32)
 			fan.noRpmSensor = true
-			fan.MinPWM = 30
+			fan.useUnscaledCurveValues = tc.unscaled
 			test := newKickTest(t, fan, nil)
-			configured := &configuredFan{kickTestFan: fan, minPwm: intPtr(30), startPwm: intPtr(30)}
-			if tc.ignoreMinPwm {
-				test.controller.fan = &minPwmIgnoringFan{configured}
+			if tc.hwmon {
+				fan.MinPWM = *tc.minPwm
+				test.controller.fan = &configuredFan{kickTestFan: fan, minPwm: tc.minPwm, startPwm: tc.startPwm}
 			} else {
-				test.controller.fan = configured
+				test.controller.fan = &configuredFileFan{kickTestFan: fan, minPwm: tc.minPwm, startPwm: tc.startPwm}
 			}
 
 			// WHEN it starts with a low curve value

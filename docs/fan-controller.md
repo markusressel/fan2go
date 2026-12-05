@@ -103,7 +103,7 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
    - otherwise output `[1..255]` is mapped linearly to `[minPwm..maxPwm]`
      (`minPwm + round((output-1)/254 * (maxPwm-minPwm))`). With `neverStop`, an output below 1 is treated like 1.
 3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` becomes 0, because
-   the fan would not spin at that value anyway.
+   the fan would not spin at that value anyway. File and cmd fans raise it to `minPwm` instead (see below).
 4. With `neverStop`, the target is raised to at least `minPwm + minPwmOffset` (see stall detection).
 5. If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
    (see [Kick start from standstill](#kick-start-from-standstill)).
@@ -121,8 +121,23 @@ derived `maxPwm` to the first output level that reaches 98% of the peak RPM
 (`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)). The derived `maxPwm` is only the
 top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
 `maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
-standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). File and cmd fans always report `minPwm` 0 and `maxPwm` 255; nvidia
-fans default to `maxPwm` 100, because NVML speeds are percent.
+standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
+to `maxPwm` 100, because NVML speeds are percent.
+
+File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
+
+- `minPwm`: the configured value, else 0. A configured `startPwm` doesn't become the `minPwm`, unlike for hwmon
+  fans: without `minPwm`, the target is scaled from 0 as before.
+- `startPwm`: the configured value, else `minPwm`, at least 1.
+- `maxPwm`: always 255, a configured `maxPwm` only limits the fail-safe paths and the kick (`fans.FailSafeMaxPwm`).
+- With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` instead of becoming 0
+  (step 3 above).
+
+**Why**: Up to 0.16, file and cmd fans ignored a configured `minPwm` and `startPwm` and always reported 0 and 1. A
+configured `minPwm` now applies like for hwmon fans, so the fan runs at least at it. Every change only raises the
+target of a fan with a configured `minPwm`: that is why unscaled values below `minPwm` are raised (they used to be
+written as is) instead of becoming 0, and why a configured `startPwm` alone doesn't raise `minPwm`. Fans without a
+configured `minPwm` behave as before.
 
 **Why**: Curves describe the cooling demand on a fixed `0..255` (or `0..100%`) scale, independent of the fan.
 The controller scales that to the range in which the fan actually changes speed, so 1 % means "slowest spinning
@@ -677,8 +692,8 @@ Fans whose RPM can't be checked (no RPM sensor, or one not seen working): fan2go
 it at every start from a stopping target and at the first update of a run. With an explicit kick value (`mode: fixed`,
 or `mode: auto` with `kickStart.pwm` or a configured `startPwm` above `minPwm`), the fan is kicked at it for
 `kickStart.duration` (default 3 s, at least 1 s). `startPwm` is compared with the `minPwm` that the target is scaled
-to. File and cmd fans ignore a configured `minPwm` and scale to `0..maxPwm`, so their target can be below a configured
-`startPwm` even if it equals `minPwm`: a configured `startPwm` above 0 kicks them. Without one, `mode: auto` doesn't kick it and logs that once at
+to. File and cmd fans don't derive `minPwm` from `startPwm`: without a configured `minPwm` their target is scaled from
+0, so a configured `startPwm` above 0 kicks them. Without one, `mode: auto` doesn't kick it and logs that once at
 INFO, pointing to `kickStart.pwm` and `mode: fixed`.
 
 Interaction with the other checks:

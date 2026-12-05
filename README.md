@@ -481,13 +481,16 @@ fans:
     #       minPwm or startPwm is above maxPwm (e.g. maxPwm: 100 and the fan only starts at 120),
     #       fan2go logs a warning: a configured maxPwm wins, the derived values are lowered to it.
     #       Otherwise the derived maxPwm is raised to minPwm/startPwm.
+    #       File and cmd fans aren't analyzed: they use a configured minPwm and startPwm,
+    #       else minPwm 0 and startPwm minPwm (at least 1); maxPwm is always 255 for the
+    #       scaling. A configured startPwm doesn't raise their minPwm.
     # (Optional) How fan2go starts this fan from standstill, see "Kick start from standstill".
     kickStart:
       # auto (default): watch every start from standstill; kick fans with a working RPM sensor at
       #                 pwm, startPwm (if configured) or the PWM value measured by the fan analysis,
       #                 until the fan spins. Raised if it doesn't. Fans without a working RPM sensor
       #                 are only kicked if pwm or startPwm (above minPwm) is configured.
-      #                 File and cmd fans ignore minPwm, so any startPwm above 0 kicks them.
+      #                 File and cmd fans without minPwm scale from 0, so any startPwm above 0 kicks them.
       # fixed:          kick at pwm (required) until the fan spins, or for duration without an RPM sensor
       # off:            no kick, the fan gets its target right away. Use this for pumps and other
       #                 devices that must never get a burst of a higher PWM value.
@@ -619,6 +622,7 @@ fans:
     # Note: If neverStop is also set to true, values smaller than MinPwm (including 0) are replaced with
     #   MinPwm, otherwise values smaller than MinPwm are replaced with 0 (the fan wouldn't turn anyway).
     #   But all values >= MinPwm are used as is if this option is set to true.
+    #   File and cmd fans replace values between 1 and MinPwm with MinPwm instead of 0.
     useUnscaledCurveValues: true
     # (Optional) Configuration options for sanity checks
     sanityCheck:

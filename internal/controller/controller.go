@@ -1298,9 +1298,15 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	if fan.GetConfig().UseUnscaledCurveValues {
 		speedTarget = int(math.Round(target))
 		if speedTarget > 0 && speedTarget < minPwm {
-			// the fan wouldn't spin with this PWM value anyway, so set 0 instead
-			// (might be better for the hardware and preserve energy)
-			speedTarget = 0
+			if config := fan.GetConfig(); config.File != nil || config.Cmd != nil {
+				// file and cmd fans used to ignore minPwm and got this value as is: raise it to minPwm instead
+				// of stopping them, so they never run slower than they did before minPwm was applied
+				speedTarget = minPwm
+			} else {
+				// the fan wouldn't spin with this PWM value anyway, so set 0 instead
+				// (might be better for the hardware and preserve energy)
+				speedTarget = 0
+			}
 		}
 	} else {
 		if target < 1.0 && !shouldNeverStop {
