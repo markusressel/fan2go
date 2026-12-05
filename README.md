@@ -589,7 +589,8 @@ fans:
     #   Accepts: "pwm" (default), "disabled", "auto", or an integer. If the mode can't be set,
     #   fan2go doesn't control the fan (there is no fallback to another mode).
     #   On hwmon fans, integers >= 3 are written to pwmX_enable as is (e.g. a driver specific mode like 5);
-    #   0, 1 and 2 mean disabled, pwm and auto. Nvidia fans don't support integers >= 3.
+    #   0, 1 and 2 mean disabled, pwm and auto. Negative integers, and integers >= 3 on nvidia fans,
+    #   are rejected when the config is validated. The same applies to onExit.mode.
     # onExit: what to do when fan2go exits.
     #   This also applies when a fan controller stops because of an error, and to onSensorFailure: restore.
     #   Further SIGINT/SIGTERM/SIGHUP

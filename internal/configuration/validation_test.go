@@ -905,6 +905,28 @@ func TestValidateControlMode_Active_Invalid(t *testing.T) {
 	assert.EqualError(t, err, `fan 'fan': invalid controlMode.active "bogus" (valid: auto, pwm, disabled, or integer)`)
 }
 
+func TestValidateControlMode_NegativeInteger_IsRejected(t *testing.T) {
+	v := ControlModeValue("-1")
+	for _, cm := range []*ControlModeConfig{{Active: &v}, {OnExit: &OnExitConfig{ControlMode: &v}}} {
+		cfg := minimalFanConfigWithControlMode(cm)
+		err := ValidateConfig(&cfg, "")
+		assert.ErrorContains(t, err, "-1: integer control modes must be >= 0")
+	}
+}
+
+func TestValidateControlModeValue_Nvidia(t *testing.T) {
+	nvidiaFan := FanConfig{ID: "gpu", Nvidia: &NvidiaFanConfig{Device: "nvidia-10DE2489-0800", Index: 1}}
+	hwmonFan := FanConfig{ID: "cpu", HwMon: &HwMonFanConfig{Platform: "nct6798", RpmChannel: 1}}
+	for _, s := range []string{"0", "1", "2", "auto", "pwm", "disabled"} {
+		assert.NoError(t, validateControlModeValue(nvidiaFan, "controlMode.active", s), s)
+	}
+	for _, s := range []string{"3", "5"} {
+		assert.EqualError(t, validateControlModeValue(nvidiaFan, "controlMode.onExit.mode", s),
+			"fan 'gpu': invalid controlMode.onExit.mode "+s+": nvidia fans support only auto (2), pwm (1) and disabled (0)")
+		assert.NoError(t, validateControlModeValue(hwmonFan, "controlMode.onExit.mode", s), "a driver specific mode of an hwmon fan")
+	}
+}
+
 func TestValidateControlMode_OnExit_Restore(t *testing.T) {
 	cfg := minimalFanConfigWithControlMode(&ControlModeConfig{
 		OnExit: &OnExitConfig{Restore: &OnExitRestoreConfig{}},
