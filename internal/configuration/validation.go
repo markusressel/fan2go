@@ -89,8 +89,8 @@ func validateGlobals(config *Configuration) error {
 		}
 	}
 
-	if config.SensorStaleTimeout != nil && *config.SensorStaleTimeout <= 0 {
-		return fmt.Errorf("sensorStaleTimeout must be > 0, got %s", *config.SensorStaleTimeout)
+	if err := validateSensorStaleTimeout(config); err != nil {
+		return err
 	}
 
 	if config.FanResponseDelay < 0 {
@@ -118,6 +118,34 @@ func validateGlobals(config *Configuration) error {
 
 	return nil
 }
+
+// validateSensorStaleTimeout checks a configured sensorStaleTimeout against tempSensorPollingRate. The sensor
+// monitors read every tempSensorPollingRate, so a value that is not longer than that makes every sensor stale
+// between two readings, and the fans would run at their onSensorFailure setting most of the time.
+// Must run after tempSensorPollingRate has been checked to be > 0.
+func validateSensorStaleTimeout(config *Configuration) error {
+	if config.SensorStaleTimeout == nil {
+		return nil
+	}
+	staleTimeout := config.SensorStaleTimeout.Duration()
+	if staleTimeout <= 0 {
+		return fmt.Errorf("sensorStaleTimeout must be > 0, got %s", staleTimeout)
+	}
+	pollingRate := config.TempSensorPollingRate
+	if staleTimeout <= pollingRate {
+		return fmt.Errorf("sensorStaleTimeout (%s) must be longer than tempSensorPollingRate (%s), "+
+			"otherwise sensor values are stale between two readings", staleTimeout, pollingRate)
+	}
+	if staleTimeout < minSensorStaleTimeoutPollingPeriods*pollingRate {
+		ui.Warning("sensorStaleTimeout (%s) is shorter than %d x tempSensorPollingRate (%s): a single late or "+
+			"failed reading makes the sensor values stale", staleTimeout, minSensorStaleTimeoutPollingPeriods, pollingRate)
+	}
+	return nil
+}
+
+// minSensorStaleTimeoutPollingPeriods is the number of tempSensorPollingRate periods below which a configured
+// sensorStaleTimeout is warned about
+const minSensorStaleTimeoutPollingPeriods = 2
 
 // validateLinearCurveRange checks how a linear curve is defined: by steps, or by a min/max temperature.
 func validateLinearCurveRange(curveID string, linear *LinearCurveConfig) error {

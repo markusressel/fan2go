@@ -165,9 +165,9 @@ const (
 
 const (
 	// MinKickStartDuration is the shortest time a kick is held: a shorter kickStart.duration is raised to it
-	MinKickStartDuration = SecondsOrDuration(time.Second)
+	MinKickStartDuration = UnitDuration(time.Second)
 	// MaxKickStartDuration is the longest kickStart.duration that is accepted
-	MaxKickStartDuration = SecondsOrDuration(60 * time.Second)
+	MaxKickStartDuration = UnitDuration(60 * time.Second)
 )
 
 // KickStartConfig configures the kick that starts a fan from standstill: when fan2go sets a PWM value that
@@ -181,8 +181,8 @@ type KickStartConfig struct {
 	Pwm *int `json:"pwm,omitempty"`
 	// Duration (0: derived) is, with a working RPM sensor, the time after which a kick that didn't start the fan
 	// counts as failed (at least the time derived from the measured timing of the fan, and at least 4s). Without
-	// one, the time a kick is held (default 3s, at least 1s). A plain number is seconds.
-	Duration SecondsOrDuration `json:"duration,omitempty"`
+	// one, the time a kick is held (default 3s, at least 1s). Requires a unit.
+	Duration UnitDuration `json:"duration,omitempty"`
 }
 
 // GetKickStart returns the kickStart config of the fan with the default mode filled in.
@@ -243,8 +243,8 @@ type DirectControlAlgorithmConfig struct {
 	// Deprecated: depends on fanController.adjustmentTickRate, use RampUp and RampDown instead.
 	MaxPwmChangePerCycle *int `json:"maxPwmChangePerCycle,omitempty"`
 	// TimeConstant is the time constant of a first-order low-pass filter on the output (0 = off).
-	// A plain number is seconds.
-	TimeConstant SecondsOrDuration `json:"timeConstant,omitempty"`
+	// Requires a unit.
+	TimeConstant UnitDuration `json:"timeConstant,omitempty"`
 	// RampUp is the maximum increase of the output per second, in curve units (0 = unlimited).
 	RampUp CurveUnits `json:"rampUp,omitempty"`
 	// RampDown is the maximum decrease of the output per second, in curve units (0 = unlimited).
@@ -256,7 +256,7 @@ type DirectControlAlgorithmConfig struct {
 
 const (
 	// DefaultDirectTimeConstant is the timeConstant of the default control algorithm
-	DefaultDirectTimeConstant = SecondsOrDuration(2 * time.Second)
+	DefaultDirectTimeConstant = UnitDuration(2 * time.Second)
 	// DefaultDirectDeadband is the deadband of the default control algorithm: 1%
 	DefaultDirectDeadband CurveUnits = 2.55
 )
@@ -365,8 +365,8 @@ type ExecConfig struct {
 	Exec string `json:"exec"`
 	// Args is a list of arguments to pass to the command
 	Args []string `json:"args"`
-	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout)
-	Timeout time.Duration `json:"timeout,omitempty"`
+	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
+	Timeout UnitDuration `json:"timeout,omitempty"`
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
