@@ -100,6 +100,42 @@ func TestFileFan_GetMinPwm(t *testing.T) {
 	assert.Equal(t, 0, result)
 }
 
+// File and cmd fans use a configured minPwm and startPwm. Without them, they keep the defaults (minPwm 0,
+// startPwm 1); a configured startPwm doesn't become the minPwm, and nothing is derived.
+func TestFileAndCmdFan_ConfiguredMinAndStartPwm(t *testing.T) {
+	tests := []struct {
+		name               string
+		minPwm, startPwm   *int
+		wantMin, wantStart int
+	}{
+		{name: "not configured", wantMin: 0, wantStart: 1},
+		{name: "minPwm only", minPwm: intPtr(30), wantMin: 30, wantStart: 30},
+		{name: "startPwm only", startPwm: intPtr(40), wantMin: 0, wantStart: 40},
+		{name: "minPwm and startPwm", minPwm: intPtr(30), startPwm: intPtr(40), wantMin: 30, wantStart: 40},
+		{name: "minPwm 0", minPwm: intPtr(0), wantMin: 0, wantStart: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, config := range []configuration.FanConfig{
+				{ID: "file", File: &configuration.FileFanConfig{Path: "../../test/file_fan_pwm"}},
+				{ID: "cmd", Cmd: &configuration.CmdFanConfig{}},
+			} {
+				config.MinPwm = tt.minPwm
+				config.StartPwm = tt.startPwm
+				fan, err := NewFan(config)
+				assert.NoError(t, err)
+
+				// values derived from an analysis are ignored
+				fan.SetMinPwm(100, false)
+				fan.SetStartPwm(100, false)
+
+				assert.Equal(t, tt.wantMin, fan.GetMinPwm(), "%s: minPwm", config.ID)
+				assert.Equal(t, tt.wantStart, fan.GetStartPwm(), "%s: startPwm", config.ID)
+			}
+		})
+	}
+}
+
 func TestFileFan_SetMinPwm(t *testing.T) {
 	// GIVEN
 	config := configuration.FanConfig{
