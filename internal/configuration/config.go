@@ -1,6 +1,7 @@
 package configuration
 
 import (
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -127,6 +128,19 @@ func bindEnvironmentVariables() {
 	}
 }
 
+// envLeafStructTypes are struct types that a decode hook reads from a single value, so they are one key, not a
+// nested section
+var envLeafStructTypes = map[reflect.Type]bool{
+	reflect.TypeFor[DefaultTrueBool](): true,
+}
+
+var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+
+// isEnvLeafType reports whether a field of type t is read from a single value although t is a struct
+func isEnvLeafType(t reflect.Type) bool {
+	return envLeafStructTypes[t] || t.Implements(textUnmarshalerType) || reflect.PointerTo(t).Implements(textUnmarshalerType)
+}
+
 // envKeys returns the viper keys of the fields of t that have a single value, recursing into nested structs.
 // Lists and maps are skipped.
 func envKeys(t reflect.Type, prefix string) []string {
@@ -139,6 +153,10 @@ func envKeys(t reflect.Type, prefix string) []string {
 		fieldType := field.Type
 		if fieldType.Kind() == reflect.Pointer {
 			fieldType = fieldType.Elem()
+		}
+		if isEnvLeafType(fieldType) {
+			keys = append(keys, key)
+			continue
 		}
 		switch fieldType.Kind() {
 		case reflect.Slice, reflect.Array, reflect.Map, reflect.Interface, reflect.Func, reflect.Chan:

@@ -289,6 +289,9 @@ silently mean 10 milliseconds.
 | `fans[].kickStart.duration`                                          | not allowed, a unit is required  |
 | `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
 
+A quoted number (`"10"`) and an environment variable (`FAN2GO_TEMPSENSORPOLLINGRATE=10`) mean the same as the plain
+number.
+
 ### Fans
 
 Under `fans:` you need to define a list of fan devices that you want to control using fan2go. To detect fans on your

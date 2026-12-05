@@ -205,7 +205,9 @@ func anyToInt(v interface{}) (int, error) {
 
 // durationMillisecondsHookFunc allows numeric duration values in configuration.
 // Integer and float values are interpreted as milliseconds for backwards compatibility
-// with configs that use plain numbers (e.g. 200 => 200ms).
+// with configs that use plain numbers (e.g. 200 => 200ms). A string that is a plain number
+// (e.g. "200" from an environment variable) is read the same way, so an environment variable
+// means the same as the number in the config file.
 func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 	durationType := reflect.TypeOf(time.Duration(0))
 
@@ -243,6 +245,16 @@ func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 			return time.Duration(float64(v) * float64(time.Millisecond)), nil
 		case float64:
 			return time.Duration(v * float64(time.Millisecond)), nil
+		case string:
+			number, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil {
+				// e.g. "200ms", left to StringToTimeDurationHookFunc
+				return data, nil
+			}
+			if math.IsNaN(number) || math.IsInf(number, 0) {
+				return nil, fmt.Errorf("%q is not a duration", v)
+			}
+			return time.Duration(number * float64(time.Millisecond)), nil
 		default:
 			return data, nil
 		}

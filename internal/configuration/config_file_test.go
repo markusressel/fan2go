@@ -3,6 +3,7 @@ package configuration
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/mitchellh/go-homedir"
@@ -92,4 +93,27 @@ func TestInitConfig_SearchPathOrder(t *testing.T) {
 
 func TestConfigSearchPathsDescription(t *testing.T) {
 	assert.Equal(t, "./, $HOME/ and /etc/fan2go/", ConfigSearchPathsDescription())
+}
+
+func TestInitConfig_SearchesConfigSearchPaths(t *testing.T) {
+	homedir.DisableCache = true
+	t.Cleanup(func() { homedir.DisableCache = false })
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	require.NoError(t, InitConfig(""))
+
+	// viper doesn't export its search paths
+	paths := reflect.ValueOf(viper.GetViper()).Elem().FieldByName("configPaths")
+	require.True(t, paths.IsValid(), "viper has no configPaths field anymore")
+	var actual []string
+	for i := range paths.Len() {
+		actual = append(actual, paths.Index(i).String())
+	}
+	assert.Equal(t, []string{cwd, home, "/etc/fan2go"}, actual)
+	assert.Equal(t, []string{".", "$HOME", "/etc/fan2go"}, ConfigSearchPaths)
 }

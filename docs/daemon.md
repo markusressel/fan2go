@@ -586,12 +586,16 @@ Environment variables override config keys (`bindEnvironmentVariables` in `inter
 name is `FAN2GO_` plus the key path in upper case, with `_` between the levels: `FAN2GO_DBPATH` for `dbPath`,
 `FAN2GO_API_PORT` for `api.port`. Every key with a single value can be set this way, also keys without a default
 (`FAN2GO_SENSORSTALETIMEOUT`); the lists (`fans`, `sensors`, `curves`) can't. The value is decoded and validated like
-a value from the config file. Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
+a value from the config file. An environment value is always a string, so the decode hooks read a string that is a
+plain number like that number: `FAN2GO_TEMPSENSORPOLLINGRATE=500` is 500 ms, as `tempSensorPollingRate: 500` in the
+file (`durationMillisecondsHookFunc`). Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
 prefix let any variable named like a top-level key (`DBPATH`, `API`, ...) override it, which an unrelated variable of
 the same name could do by accident.
 
 Only the environment of the process counts, so for the daemon only root can set them (in the unit, e.g. with a
-drop-in). They can't add `cmd` fans or sensors: commands only come from the config file, whose permissions are
+drop-in). An environment value takes the same path as a value from the config file: the same decoding, the same
+validation, and the same rules wherever the config is used, also where fan2go uses the config's values after a
+config error. They can't add `cmd` fans or sensors: commands only come from the config file, whose permissions are
 checked if it has any, and every executable is checked before it runs.
 
 ## Known limitations and open questions
