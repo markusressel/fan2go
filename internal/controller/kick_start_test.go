@@ -860,27 +860,39 @@ func TestKickStart_NoRpmSensor_ModeAuto_NoKick(t *testing.T) {
 	assert.Equal(t, 1, countOccurrences(log, "kickStart.mode: auto can't kick this fan"))
 }
 
-// configuredFileFan is a kickTestFan configured as a file fan: its minPwm and startPwm come from fans.FileFan, which uses
-// the configured values and derives none (cmd fans do the same).
+// configuredFileFan is a kickTestFan configured as a file fan (or a cmd fan, if cmd is set): its minPwm and startPwm
+// come from fans.FileFan (fans.CmdFan), which uses the configured values and derives none. All writes still go to the
+// kickTestFan, no command is run.
 type configuredFileFan struct {
 	*kickTestFan
 	minPwm, startPwm *int
+	cmd              bool
 }
 
 func (fan *configuredFileFan) GetConfig() configuration.FanConfig {
 	config := fan.kickTestFan.GetConfig()
 	config.HwMon = nil
-	config.File = &configuration.FileFanConfig{Path: "/tmp/fan"}
+	if fan.cmd {
+		config.Cmd = &configuration.CmdFanConfig{}
+	} else {
+		config.File = &configuration.FileFanConfig{Path: "/tmp/fan"}
+	}
 	config.MinPwm = fan.minPwm
 	config.StartPwm = fan.startPwm
 	return config
 }
 
 func (fan *configuredFileFan) GetMinPwm() int {
+	if fan.cmd {
+		return (&fans.CmdFan{Config: fan.GetConfig()}).GetMinPwm()
+	}
 	return (&fans.FileFan{Config: fan.GetConfig()}).GetMinPwm()
 }
 
 func (fan *configuredFileFan) GetStartPwm() int {
+	if fan.cmd {
+		return (&fans.CmdFan{Config: fan.GetConfig()}).GetStartPwm()
+	}
 	return (&fans.FileFan{Config: fan.GetConfig()}).GetStartPwm()
 }
 
@@ -891,7 +903,7 @@ func (fan *configuredFileFan) GetStartPwm() int {
 func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
-		hwmon            bool
+		hwmon, cmd       bool
 		minPwm, startPwm *int
 		unscaled         bool
 		expected         []int
@@ -909,6 +921,8 @@ func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 		// an unscaled value below minPwm keeps an hwmon fan stopped (nothing written), but raises a file fan to minPwm
 		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{}},
 		{name: "file, unscaled, minPwm 30", minPwm: intPtr(30), unscaled: true, expected: []int{30}},
+		{name: "cmd, unscaled, minPwm 30", cmd: true, minPwm: intPtr(30), unscaled: true, expected: []int{30}},
+		{name: "cmd, minPwm 30, startPwm 30", cmd: true, minPwm: intPtr(30), startPwm: intPtr(30), expected: []int{34}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// GIVEN a fan without an RPM sensor
@@ -920,7 +934,7 @@ func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 				fan.MinPWM = *tc.minPwm
 				test.controller.fan = &configuredFan{kickTestFan: fan, minPwm: tc.minPwm, startPwm: tc.startPwm}
 			} else {
-				test.controller.fan = &configuredFileFan{kickTestFan: fan, minPwm: tc.minPwm, startPwm: tc.startPwm}
+				test.controller.fan = &configuredFileFan{kickTestFan: fan, minPwm: tc.minPwm, startPwm: tc.startPwm, cmd: tc.cmd}
 			}
 
 			// WHEN it starts with a low curve value

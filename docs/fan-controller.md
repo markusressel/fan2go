@@ -124,21 +124,6 @@ top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverSt
 standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
 to `maxPwm` 100, because NVML speeds are percent.
 
-File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
-
-- `minPwm`: the configured value, else 0. A configured `startPwm` doesn't become the `minPwm`, unlike for hwmon
-  fans: without `minPwm`, the target is scaled from 0 as before.
-- `startPwm`: the configured value, else `minPwm`, at least 1.
-- `maxPwm`: always 255, a configured `maxPwm` only limits the fail-safe paths and the kick (`fans.FailSafeMaxPwm`).
-- With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` instead of becoming 0
-  (step 3 above).
-
-**Why**: Up to 0.16, file and cmd fans ignored a configured `minPwm` and `startPwm` and always reported 0 and 1. A
-configured `minPwm` now applies like for hwmon fans, so the fan runs at least at it. Every change only raises the
-target of a fan with a configured `minPwm`: that is why unscaled values below `minPwm` are raised (they used to be
-written as is) instead of becoming 0, and why a configured `startPwm` alone doesn't raise `minPwm`. Fans without a
-configured `minPwm` behave as before.
-
 **Why**: Curves describe the cooling demand on a fixed `0..255` (or `0..100%`) scale, independent of the fan.
 The controller scales that to the range in which the fan actually changes speed, so 1 % means "slowest spinning
 speed" and 100 % means "the fastest useful speed". The `pwmMap` then handles drivers that accept only some values
@@ -151,6 +136,21 @@ write exact PWM values from the curve.
 (`lastTarget`, `onExit.speed`) and the raw value (`lastSetPwm`, `FanStateSnapshot.PwmValue`). Mixing them up
 caused bugs before (#541, #543), and the code comments now mark the domain of each value. The `minPwm` the fan
 uses after an analysis is really its start PWM, which is higher than needed to keep a spinning fan turning.
+
+File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
+
+- `minPwm`: the configured value, else 0. A configured `startPwm` doesn't become the `minPwm`, unlike for hwmon
+  fans: without `minPwm`, the target is scaled from 0 as before.
+- `startPwm`: the configured value, else `minPwm`, at least 1.
+- `maxPwm`: always 255, a configured `maxPwm` only limits the fail-safe paths and the kick (`fans.FailSafeMaxPwm`).
+  Validation warns about a configured `maxPwm` on these fans (`validateFanPwmLimits`).
+- With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` instead of becoming 0
+  (step 3 above).
+
+**Why**: Up to 0.16, file and cmd fans ignored a configured `minPwm` and `startPwm` and always reported 0 and 1. A
+configured `minPwm` now applies like for hwmon fans, so the fan runs at least at it. Unscaled values below `minPwm`
+are raised to it instead of becoming 0, because these fans used to get them as is and must not run slower now. A
+configured `startPwm` alone doesn't raise `minPwm`, so fans without a configured `minPwm` keep their behaviour.
 
 ### Skip writes that would not change anything, and check what the fan reports
 

@@ -835,6 +835,11 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 		if fanConfig.StartPwm != nil && *fanConfig.StartPwm > maxPwm {
 			return fmt.Errorf("fan %s: startPwm (%d) must be <= maxPwm (%d)", fanConfig.ID, *fanConfig.StartPwm, maxPwm)
 		}
+		if fanConfig.File != nil || fanConfig.Cmd != nil {
+			// file and cmd fans always scale curve values to minPwm..255 (fans.FileFan/CmdFan GetMaxPwm)
+			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
+				"not the curve scaling", fanConfig.ID)
+		}
 	}
 
 	if fanConfig.MinPwm != nil && fanConfig.StartPwm != nil && *fanConfig.MinPwm > *fanConfig.StartPwm {

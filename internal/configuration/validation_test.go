@@ -1260,6 +1260,44 @@ func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 	}
 }
 
+// File and cmd fans always scale curve values to minPwm..255: a configured maxPwm only limits the fail-safe value
+// and the kick start, so fan2go warns about it. hwmon fans scale to the configured maxPwm and get no warning.
+func TestValidateFanPwmLimits_MaxPwmFileAndCmdFans(t *testing.T) {
+	tests := []struct {
+		name        string
+		fanConfig   FanConfig
+		maxPwm      bool
+		wantWarning bool
+	}{
+		{name: "hwmon with maxPwm", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, maxPwm: true},
+		{name: "file with maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, maxPwm: true, wantWarning: true},
+		{name: "cmd with maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, maxPwm: true, wantWarning: true},
+		{name: "file without maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
+		{name: "cmd without maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var warnings bytes.Buffer
+			oldWarning := pterm.Warning
+			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
+			t.Cleanup(func() { pterm.Warning = oldWarning })
+
+			if tt.maxPwm {
+				maxPwm := 200
+				tt.fanConfig.MaxPwm = &maxPwm
+			}
+
+			assert.NoError(t, validateFanPwmLimits(tt.fanConfig))
+			const warning = "fan fan: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, not the curve scaling"
+			if tt.wantWarning {
+				assert.Contains(t, warnings.String(), warning)
+			} else {
+				assert.NotContains(t, warnings.String(), "maxPwm only limits")
+			}
+		})
+	}
+}
+
 func TestValidateConfig_OnExitSpeedWarnings(t *testing.T) {
 	onExitSpeed := func(speed int) string {
 		return fmt.Sprintf("    controlMode:\n      onExit:\n        speed: %d", speed)

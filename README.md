@@ -483,7 +483,8 @@ fans:
     #       Otherwise the derived maxPwm is raised to minPwm/startPwm.
     #       File and cmd fans aren't analyzed: they use a configured minPwm and startPwm,
     #       else minPwm 0 and startPwm minPwm (at least 1); maxPwm is always 255 for the
-    #       scaling. A configured startPwm doesn't raise their minPwm.
+    #       scaling, a configured maxPwm only limits the fail-safe value and the kick start
+    #       (fan2go logs a warning). A configured startPwm doesn't raise their minPwm.
     # (Optional) How fan2go starts this fan from standstill, see "Kick start from standstill".
     kickStart:
       # auto (default): watch every start from standstill; kick fans with a working RPM sensor at
@@ -736,9 +737,11 @@ Under `curves:` you need to define a list of fan speed curves, which represent t
 temperature sensors.
 
 > **Speed values:** Curve values range from `0` to `255` (equivalently `0%` to `100%`).
-> By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range:
+> By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
+> File and cmd fans aren't analyzed: they use the configured `minPwm` (else 0) and always `255` as the top of the
+> range, a configured `maxPwm` doesn't change their scaling.
 > - `0` / `0%` → fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`)
-> - `1`..`255` / `1%`..`100%` → linearly mapped to `minPwm`..`maxPwm`
+> - `1`..`255` / `1%`..`100%` → linearly mapped to `minPwm`..`maxPwm` (file and cmd fans: `minPwm`..`255`)
 >
 > To use curve values as raw PWM values without scaling, set `useUnscaledCurveValues: true` in the fan config.
 
