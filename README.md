@@ -1414,9 +1414,9 @@ With `maxPwmRule: saturation`, `maxPwm` is the lowest PWM value at which the fan
 that is at full speed at PWM 150 uses the whole curve range up to 150. For fans with a few speed levels it is the
 first value of the level that reaches 98%. To make sure of it, the analysis of such a fan measures the values at the
 top of the curve again (roughly 1 minute for a fan that saturates early). If the analysis finds no saturation point it
-can rely on, the fan uses the full range and fan2go logs why. A fan analyzed by fan2go 0.16 or older, or without
-`maxPwmRule: saturation`, keeps the full range until you run `fan2go fan --id <id> init`; fan2go logs at every start
-whether that would change it. `fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its
+can rely on, the fan uses the full range and fan2go logs why. A fan analyzed by fan2go 0.16 or older, or one analyzed
+without `maxPwmRule: saturation` whose curve top wasn't verified, keeps the full range until you run
+`fan2go fan --id <id> init`; fan2go logs at every start whether that would change it. `fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its
 saturation point ("Measured Max PWM"). The fail-safe paths (`onSensorFailure: max`, a `neverStop` fan that doesn't
 spin) use a configured `maxPwm`, or full speed (255; nvidia: 100) without one.
 
@@ -1776,7 +1776,8 @@ Many fans reach their top speed well below PWM 255. By default, curve value `100
 100), like in fan2go 0.16, so such a fan runs at the same speed in the upper part of the curve. To use the whole
 curve range for speed changes, set `maxPwmRule: saturation` for the fan (and run `fan2go fan --id <id> init` if fan2go
 asks for it), or set `maxPwm` to the PWM value at which the fan reaches its top speed. `fan2go fan --id <id> curve`
-shows the saturation point that fan2go measured ("Measured Max PWM").
+shows the saturation point that fan2go measured ("Measured Max PWM"; marked "unverified" until an analysis with
+`maxPwmRule: saturation` has verified it).
 
 ## My components are overheating during initialization, what can I do about this?
 

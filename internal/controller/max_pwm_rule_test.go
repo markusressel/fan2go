@@ -63,7 +63,7 @@ func TestRpmCurveMeasurementCleanup_SingleSpike_DoesNotCapTheFan(t *testing.T) {
 
 			// THEN: like without the spike
 			assert.Equal(t, []int{64}, analyzer.rpmOutliers)
-			assert.Equal(t, fans.MaxPwmRulePeakRatio, analyzer.maxPwmRule)
+			assert.Equal(t, fans.SaturationRulePeakRatio, analyzer.saturationRule)
 			assert.GreaterOrEqual(t, maxPwm, 250)
 			assert.Equal(t, 2000.0, curve[255])
 			assert.Less(t, curve[64], 1000.0)
@@ -75,7 +75,7 @@ func TestRpmCurveMeasurementCleanup_CleanData_MaxPwmNearTheTop(t *testing.T) {
 	analyzer, _, maxPwm := cleanUpCurve(t, sampledLinearCurve())
 
 	assert.Empty(t, analyzer.rpmOutliers)
-	assert.Equal(t, fans.MaxPwmRulePeakRatio, analyzer.maxPwmRule)
+	assert.Equal(t, fans.SaturationRulePeakRatio, analyzer.saturationRule)
 	assert.InDelta(t, 253, maxPwm, 2)
 }
 
@@ -110,7 +110,7 @@ func TestRpmCurveMeasurementCleanup_SaturatingFan_CutsOffTheFlatTop(t *testing.T
 			analyzer, _, maxPwm := cleanUpCurve(t, data)
 
 			// THEN
-			assert.Equal(t, fans.MaxPwmRulePeakRatio, analyzer.maxPwmRule)
+			assert.Equal(t, fans.SaturationRulePeakRatio, analyzer.saturationRule)
 			assert.GreaterOrEqual(t, maxPwm, 140)
 			assert.LessOrEqual(t, maxPwm, 180)
 		})
@@ -137,21 +137,21 @@ func TestRemoveRpmOutliers_KeepsSamplesThatRise(t *testing.T) {
 	assert.Equal(t, sampledLinearCurve(), data)
 }
 
-func TestMaxPwmRuleOfCurve_PlateauOfASingleSample_UsesTheFullRange(t *testing.T) {
+func TestSaturationRuleOfCurve_PlateauOfASingleSample_UsesTheFullRange(t *testing.T) {
 	// GIVEN: a spike right below the top sample, too close to the top to be checked by removeRpmOutliers
 	samples := map[int]float64{32: 400, 128: 1090, 240: 1890, 254: 6000, 255: 2000}
 	curve, err := util.InterpolateLinearly(&map[int]float64{0: 0, 32: 400, 128: 1090, 240: 1890, 254: 6000, 255: 6000}, 0, 255)
 	require.NoError(t, err)
 
-	assert.Equal(t, fans.MaxPwmRuleFullRange, maxPwmRuleOfCurve(curve, samples))
+	assert.Equal(t, fans.SaturationRuleFullRange, saturationRuleOfCurve(curve, samples))
 }
 
-func TestMaxPwmRuleOfCurve_PlateauOfSeveralSamples_UsesThePeakRatio(t *testing.T) {
+func TestSaturationRuleOfCurve_PlateauOfSeveralSamples_UsesThePeakRatio(t *testing.T) {
 	samples := map[int]float64{50: 1000, 100: 1500, 150: 2000, 200: 2000, 255: 1950}
 	curve, err := util.InterpolateLinearly(&map[int]float64{0: 0, 50: 1000, 100: 1500, 150: 2000, 255: 2000}, 0, 255)
 	require.NoError(t, err)
 
-	assert.Equal(t, fans.MaxPwmRulePeakRatio, maxPwmRuleOfCurve(curve, samples))
+	assert.Equal(t, fans.SaturationRulePeakRatio, saturationRuleOfCurve(curve, samples))
 }
 
 // --- the full analysis ---
@@ -177,10 +177,10 @@ func TestRunInitialization_SpikeAtOnePwmValue_SavesACurveThatDoesNotCapTheFan(t 
 	require.NoError(t, err)
 	_, maxPwm := fans.ComputePwmBoundariesFromCurveData(curve, fans.MaxPwmValue)
 	assert.GreaterOrEqual(t, maxPwm, 245)
-	assert.Equal(t, fans.MaxPwmRulePeakRatio, p.analysisInfos["fan"].MaxPwmRule)
+	assert.Equal(t, fans.SaturationRulePeakRatio, p.analysisInfos["fan"].SaturationRule)
 }
 
-func TestRunInitialization_SavesTheMaxPwmRule(t *testing.T) {
+func TestRunInitialization_SavesTheSaturationRule(t *testing.T) {
 	setUpAnalysisTestConfig(t)
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
 	fan := newSaturationTestFan(clock)
@@ -191,7 +191,7 @@ func TestRunInitialization_SavesTheMaxPwmRule(t *testing.T) {
 	curve, err := controller.RunInitializationAndRestore(context.Background())
 
 	require.NoError(t, err)
-	assert.Equal(t, fans.MaxPwmRulePeakRatio, p.analysisInfos["fan"].MaxPwmRule)
+	assert.Equal(t, fans.SaturationRulePeakRatio, p.analysisInfos["fan"].SaturationRule)
 	_, maxPwm := fans.ComputePwmBoundariesFromCurveData(curve, fans.MaxPwmValue)
 	assert.Less(t, maxPwm, 200)
 }
@@ -239,7 +239,7 @@ func TestApplyMaxPwmRule_DataOfAnOlderVersion_KeepsTheOldMaxPwm(t *testing.T) {
 }
 
 func TestApplyMaxPwmRule_NewAnalysis_UsesTheLowestPwmWithTheRatio(t *testing.T) {
-	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{MaxPwmRule: fans.MaxPwmRulePeakRatio})
+	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{SaturationRule: fans.SaturationRulePeakRatio})
 
 	controller.applyMaxPwmRule()
 
@@ -247,9 +247,9 @@ func TestApplyMaxPwmRule_NewAnalysis_UsesTheLowestPwmWithTheRatio(t *testing.T) 
 }
 
 func TestApplyMaxPwmRule_FullRangeOrUnknownRule_UsesTheFullRange(t *testing.T) {
-	for _, rule := range []fans.MaxPwmRule{fans.MaxPwmRuleFullRange, "someFutureRule"} {
+	for _, rule := range []fans.SaturationRule{fans.SaturationRuleFullRange, "someFutureRule"} {
 		t.Run(string(rule), func(t *testing.T) {
-			controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{MaxPwmRule: rule})
+			controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{SaturationRule: rule})
 
 			controller.applyMaxPwmRule()
 
@@ -269,7 +269,7 @@ func TestApplyMaxPwmRule_ConfiguredMaxPwm_IsKept(t *testing.T) {
 }
 
 func TestApplyMaxPwmRule_AlignedMaxPwmIsNotLowered(t *testing.T) {
-	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{MaxPwmRule: fans.MaxPwmRulePeakRatio})
+	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{SaturationRule: fans.SaturationRulePeakRatio})
 	aligned := 160
 	fan.derivedMax = &aligned
 
@@ -286,10 +286,10 @@ func savedAnalysisInfos() map[string]*persistence.FanAnalysisInfo {
 	return map[string]*persistence.FanAnalysisInfo{
 		"no analysis info": nil,
 		"no rule":          {Quirk: "corsaircpro", QuirkVersion: 1},
-		"peakRatio":        {MaxPwmRule: fans.MaxPwmRulePeakRatio},
-		"fullRange":        {MaxPwmRule: fans.MaxPwmRuleFullRange},
-		"unverified":       {MaxPwmRule: fans.MaxPwmRuleUnverified},
-		"unknown":          {MaxPwmRule: "someFutureRule"},
+		"peakRatio":        {SaturationRule: fans.SaturationRulePeakRatio},
+		"fullRange":        {SaturationRule: fans.SaturationRuleFullRange},
+		"unverified":       {SaturationRule: fans.SaturationRuleUnverified},
+		"unknown":          {SaturationRule: "someFutureRule"},
 	}
 }
 
@@ -314,7 +314,7 @@ func TestApplyMaxPwmRule_DefaultRule_UsesTheFullRangeForEverySavedRule(t *testin
 }
 
 func TestApplyMaxPwmRule_Saturation_UnverifiedCurveTop_UsesTheFullRangeAndRecommendsInit(t *testing.T) {
-	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{MaxPwmRule: fans.MaxPwmRuleUnverified})
+	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{SaturationRule: fans.SaturationRuleUnverified})
 
 	log := captureLog(t, controller.applyMaxPwmRule)
 
@@ -332,7 +332,7 @@ func TestApplyMaxPwmRule_Saturation_DataOfAnOlderVersion_RecommendsInit(t *testi
 }
 
 func TestApplyMaxPwmRule_DefaultRule_ConfiguredMaxPwmWins(t *testing.T) {
-	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{MaxPwmRule: fans.MaxPwmRulePeakRatio})
+	controller, fan := newMaxPwmRuleTestController(t, &persistence.FanAnalysisInfo{SaturationRule: fans.SaturationRulePeakRatio})
 	fan.maxPwmRule = ""
 	configured := 120
 	fan.configMaxPwm = &configured
@@ -376,9 +376,9 @@ func TestRunInitialization_DefaultRule_DoesNotMeasureTheCurveTopAgain(t *testing
 	// THEN: the curve is saved, but its top isn't verified, so maxPwmRule: saturation needs a new analysis
 	require.NoError(t, err)
 	assert.NotContains(t, log, "Verifying the top of the RPM curve")
-	assert.Equal(t, fans.MaxPwmRuleUnverified, p.analysisInfos["fan"].MaxPwmRule)
+	assert.Equal(t, fans.SaturationRuleUnverified, p.analysisInfos["fan"].SaturationRule)
 	assert.Contains(t, log, "Analysis boundaries detected (before config overrides): Start 50, Max 255")
-	assert.NotContains(t, log, "Saturation point")
+	assert.Contains(t, log, "Saturation point (used as maxPwm with maxPwmRule: saturation): about 154, unverified")
 }
 
 func TestRunInitialization_DefaultRule_FanThatDoesntSaturate_SavesThePeakRatio(t *testing.T) {
@@ -396,7 +396,7 @@ func TestRunInitialization_DefaultRule_FanThatDoesntSaturate_SavesThePeakRatio(t
 
 	// THEN: maxPwmRule: saturation can use the data without a new analysis
 	require.NoError(t, err)
-	assert.Equal(t, fans.MaxPwmRulePeakRatio, p.analysisInfos["fan"].MaxPwmRule)
+	assert.Equal(t, fans.SaturationRulePeakRatio, p.analysisInfos["fan"].SaturationRule)
 	assert.Contains(t, log, "Analysis boundaries detected (before config overrides): Start 32, Max 255")
 	assert.Contains(t, log, "Saturation point (used as maxPwm with maxPwmRule: saturation)")
 }

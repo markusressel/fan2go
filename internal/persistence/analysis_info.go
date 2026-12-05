@@ -39,11 +39,11 @@ type FanAnalysisInfo struct {
 	// until its RPM readings showed it standing still, measured during the breakaway measurement. nil if it wasn't
 	// measured. Used to time the kick start.
 	CoastDownMillis *int64 `json:"coastDownMillis,omitempty"`
-	// MaxPwmRule is how the saturation point of the fan is derived from its RPM curve: its maxPwm with
-	// maxPwmRule: saturation in the fan config (see fans.EffectiveMaxPwmRule). Records
-	// written before it existed have no such field and load as fans.MaxPwmRuleLegacy. It doesn't invalidate the
+	// SaturationRule is how the saturation point of the fan is derived from its RPM curve: its maxPwm with
+	// maxPwmRule: saturation in the fan config (see fans.EffectiveSaturationRule). Records
+	// written before it existed have no such field and load as fans.SaturationRuleLegacy. It doesn't invalidate the
 	// analysis data when it changes.
-	MaxPwmRule fans.MaxPwmRule `json:"maxPwmRule,omitempty"`
+	SaturationRule fans.SaturationRule `json:"maxPwmRule,omitempty"`
 }
 
 // SaveFanAnalysisInfo saves the analysis info of the given fan, overwriting a saved one.

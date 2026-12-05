@@ -48,7 +48,7 @@ var curveCmd = &cobra.Command{
 			if fanCurveErr == nil {
 				savedCurveData = &pwmData
 			}
-			rows := pwmSettingsRows(fan, savedCurveData, savedMaxPwmRule(persistence, fan))
+			rows := pwmSettingsRows(fan, savedCurveData, savedSaturationRule(persistence, fan))
 
 			if idx > 0 {
 				ui.Printfln("")
@@ -153,45 +153,47 @@ func analyzeCurveDataQuality(pwmData map[int]float64) []string {
 	return warnings
 }
 
-// savedMaxPwmRule returns the maxPwm rule saved by the analysis of the fan (see fans.MaxPwmRule), like the daemon
-// uses it: fans.MaxPwmRuleLegacy if none is saved (data of an older version), and fans.MaxPwmRuleFullRange if it
-// can't be loaded. Fans that aren't analyzed (file, cmd) use fans.MaxPwmRulePeakRatio.
-func savedMaxPwmRule(p persistence.Persistence, fan fans.Fan) fans.MaxPwmRule {
+// savedSaturationRule returns the saturation rule saved by the analysis of the fan (see fans.SaturationRule), like the daemon
+// uses it: fans.SaturationRuleLegacy if none is saved (data of an older version), and fans.SaturationRuleFullRange if it
+// can't be loaded. Fans that aren't analyzed (file, cmd) use fans.SaturationRulePeakRatio.
+func savedSaturationRule(p persistence.Persistence, fan fans.Fan) fans.SaturationRule {
 	if config := fan.GetConfig(); config.HwMon == nil && config.Nvidia == nil {
-		return fans.MaxPwmRulePeakRatio
+		return fans.SaturationRulePeakRatio
 	}
 	info, err := p.LoadFanAnalysisInfo(fan.GetId())
 	if err != nil && !persistence.IsMissingOrCorrupt(err) {
 		ui.Warning("Fan %s: unable to load the analysis info, using the full range as maxPwm: %v", fan.GetId(), err)
-		return fans.MaxPwmRuleFullRange
+		return fans.SaturationRuleFullRange
 	}
-	return info.MaxPwmRule
+	return info.SaturationRule
 }
 
 // pwmSettingsRows attaches the given saved curve data (nil if there is none) to the fan, applies its maxPwm rule
-// (see fans.EffectiveMaxPwmRule) for the given rule saved by its analysis, and returns the rows of the PWM settings
-// table of the fan. "Measured Max PWM" is the saturation point (the maxPwm of maxPwmRule: saturation), also if the
-// fan doesn't use it.
-func pwmSettingsRows(fan fans.Fan, curveData *map[int]float64, savedRule fans.MaxPwmRule) [][]string {
+// (see fans.EffectiveSaturationRule) for the given saturation rule saved by its analysis, and returns the rows of the
+// PWM settings table of the fan. "Measured Max PWM" is the saturation point (the maxPwm of maxPwmRule: saturation),
+// also if the fan doesn't use it, marked "(unverified)" if the analysis didn't verify it.
+func pwmSettingsRows(fan fans.Fan, curveData *map[int]float64, savedRule fans.SaturationRule) [][]string {
 	measuredStartPwm, measuredMaxPwm := "-", "-"
 	if curveData != nil {
 		_ = fan.AttachFanRpmCurveData(curveData)
-		fans.ApplyMaxPwmRule(fan, fans.EffectiveMaxPwmRule(fan.GetConfig(), savedRule))
+		fans.ApplySaturationRule(fan, fans.EffectiveSaturationRule(fan.GetConfig(), savedRule))
 		measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, *curveData, savedRule)
 	}
 	return [][]string{
 		{"Min PWM", strconv.Itoa(fan.GetMinPwm())},
 		{"Start PWM", strconv.Itoa(fan.GetStartPwm())},
 		{"Max PWM", strconv.Itoa(fan.GetMaxPwm())},
-		{"Max PWM Rule", maxPwmRuleDescription(fan, curveData != nil, savedRule)},
+		{"Max PWM Rule", maxPwmRuleDescription(fan, curveData, savedRule)},
 		{"Measured Start PWM", measuredStartPwm},
 		{"Measured Max PWM", measuredMaxPwm},
 	}
 }
 
-// maxPwmRuleDescription says which rule gives the "Max PWM" of the fan (see fans.EffectiveMaxPwmRule), for the given
-// rule saved by its analysis and whether there is saved curve data.
-func maxPwmRuleDescription(fan fans.Fan, hasCurveData bool, savedRule fans.MaxPwmRule) string {
+// maxPwmRuleDescription says which rule gives the "Max PWM" of the fan (see fans.EffectiveSaturationRule), for the
+// given saved curve data (nil if there is none) and the saturation rule saved by its analysis. Like the daemon, it
+// recommends a new analysis for data of an older version only if that would lower maxPwm by more than
+// fans.LegacySaturationHintMinDifference.
+func maxPwmRuleDescription(fan fans.Fan, curveData *map[int]float64, savedRule fans.SaturationRule) string {
 	config := fan.GetConfig()
 	if config.MaxPwm != nil {
 		return "configured maxPwm"
@@ -201,33 +203,43 @@ func maxPwmRuleDescription(fan fans.Fan, hasCurveData bool, savedRule fans.MaxPw
 	}
 	saturation := string(configuration.MaxPwmSaturation)
 	initHint := fmt.Sprintf("run 'fan2go fan --id %s init' to use it", fan.GetId())
-	if !hasCurveData {
+	if curveData == nil || len(*curveData) == 0 {
 		return saturation + ": not analyzed yet, the full range"
 	}
 	switch savedRule {
-	case fans.MaxPwmRulePeakRatio:
+	case fans.SaturationRulePeakRatio:
 		return fmt.Sprintf("%s: the lowest PWM value with %.0f%% of the peak RPM", saturation, fans.MaxPwmRpmRatio*100)
-	case fans.MaxPwmRuleLegacy:
-		return fmt.Sprintf("%s: RPM curve of an older version, the highest PWM value with %.0f%% of the peak RPM (%s)",
-			saturation, fans.LegacyMaxPwmRpmRatio*100, initHint)
-	case fans.MaxPwmRuleUnverified:
+	case fans.SaturationRuleLegacy:
+		description := fmt.Sprintf("%s: RPM curve of an older version, the highest PWM value with %.0f%% of the peak RPM",
+			saturation, fans.LegacyMaxPwmRpmRatio*100)
+		if needed, _ := fans.LegacyDataNeedsNewAnalysis(fan, *curveData); needed {
+			description += " (" + initHint + ")"
+		}
+		return description
+	case fans.SaturationRuleUnverified:
 		return fmt.Sprintf("%s: top of the RPM curve not verified, the full range (%s)", saturation, initHint)
-	case fans.MaxPwmRuleFullRange:
+	case fans.SaturationRuleFullRange:
 		return saturation + ": no reliable saturation point found, the full range"
 	default:
-		return fmt.Sprintf("%s: unknown saved rule %q, the full range", saturation, savedRule)
+		return fmt.Sprintf("%s: unknown saved saturation rule %q, the full range", saturation, savedRule)
 	}
 }
 
 // measuredPwmBoundaries returns the start PWM and the saturation point derived from the given curve data of the fan
-// with the given maxPwm rule saved by its analysis, without config overrides ("-" if there is no data). The max PWM
-// of a flat curve is the full range (see fans.ComputeFanPwmBoundariesFromCurveData and fans.DeriveMaxPwm).
-func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64, rule fans.MaxPwmRule) (startPwm string, maxPwm string) {
+// with the given saturation rule saved by its analysis, without config overrides ("-" if there is no data). An
+// unverified saturation point is marked "(unverified)" (see fans.UnverifiedSaturationPoint). The max PWM of a flat
+// curve is the full range (see fans.ComputeFanPwmBoundariesFromCurveData and fans.DeriveMaxPwm).
+func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64, rule fans.SaturationRule) (startPwm string, maxPwm string) {
 	if len(pwmData) == 0 {
 		return "-", "-"
 	}
 	start, _ := fans.ComputeFanPwmBoundariesFromCurveData(fan, pwmData, fans.MaxPwmValue)
-	return strconv.Itoa(start), strconv.Itoa(fans.DeriveMaxPwm(fan, pwmData, rule))
+	saturationPoint, unverified := fans.UnverifiedSaturationPoint(fan, pwmData, rule)
+	maxPwm = strconv.Itoa(saturationPoint)
+	if unverified {
+		maxPwm += " (unverified)"
+	}
+	return strconv.Itoa(start), maxPwm
 }
 
 func init() {

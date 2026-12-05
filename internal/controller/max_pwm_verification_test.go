@@ -54,7 +54,7 @@ func (g garbageReadings) rpmFunc(clock util.Clock, rpm func(int) float64) func(i
 
 // analyzeMaxPwm runs the analysis of a fan with the RPM rpm and the given bad readings, and returns the maxPwm the
 // daemon derives from the saved data (the saved rule applied), and the rule.
-func analyzeMaxPwm(t *testing.T, rpm func(int) float64, garbage garbageReadings) (int, fans.MaxPwmRule) {
+func analyzeMaxPwm(t *testing.T, rpm func(int) float64, garbage garbageReadings) (int, fans.SaturationRule) {
 	t.Helper()
 	setUpAnalysisTestConfig(t)
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
@@ -66,7 +66,7 @@ func analyzeMaxPwm(t *testing.T, rpm func(int) float64, garbage garbageReadings)
 	curve, err := controller.RunInitializationAndRestore(context.Background())
 
 	require.NoError(t, err)
-	rule := p.analysisInfos["fan"].MaxPwmRule
+	rule := p.analysisInfos["fan"].SaturationRule
 	return fans.DeriveMaxPwm(fan, curve, rule), rule
 }
 
@@ -97,7 +97,7 @@ func TestRunInitialization_GarbageReadingNearThePeak_DoesNotLowerMaxPwm(t *testi
 			t.Logf("%s: maxPwm %d (%s)", name, maxPwm, rule)
 			assert.GreaterOrEqual(t, maxPwm, tt.clean)
 			// measuring again confirms the curve top, the fan keeps the benefit of the rule
-			assert.Equal(t, fans.MaxPwmRulePeakRatio, rule)
+			assert.Equal(t, fans.SaturationRulePeakRatio, rule)
 		})
 	}
 }
@@ -185,7 +185,7 @@ func TestRpmCurveMeasurementCleanup_PlateauOfASingleSample_UsesTheFullRange(t *t
 	analyzer, _, maxPwm := cleanUpCurve(t, data)
 	require.Less(t, maxPwm, 255)
 
-	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, fans.SaturationRuleFullRange, analyzer.saturationRule)
 }
 
 func TestIsTopSampleSuspect(t *testing.T) {
@@ -206,8 +206,8 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		analyzer, curve, maxPwm := cleanUpCurve(t, maps.Clone(data))
 		require.Equal(t, 154, maxPwm)
 
-		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
-		assert.Equal(t, []int{146, 178}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers,
+		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.saturationRule, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{146, 178}, curveTopValuesToVerify(data, curve, analyzer.saturationRule, analyzer.rpmOutliers,
 			map[int]bool{210: true, 242: true, 252: true, 253: true, 254: true, 255: true}))
 	})
 	t.Run("from a lower sample close to the RPM at maxPwm", func(t *testing.T) {
@@ -217,7 +217,7 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		analyzer, curve, maxPwm := cleanUpCurve(t, maps.Clone(data))
 		require.Less(t, maxPwm, 100)
 
-		assert.Equal(t, []int{82, 114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{82, 114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.saturationRule, analyzer.rpmOutliers, map[int]bool{}))
 	})
 	t.Run("from a lower sample close to the RPM at maxPwm, below the measured value at or below maxPwm", func(t *testing.T) {
 		// GIVEN: a bad reading at PWM 114 of 97% of the top speed: the monotonic step lifts the curve from 114 on
@@ -230,7 +230,7 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		require.Less(t, maxPwm, 154)
 
 		// THEN: measured again, so the fixed reading lets maxPwm rise to the clean value
-		assert.Equal(t, []int{114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.saturationRule, analyzer.rpmOutliers, map[int]bool{}))
 	})
 	t.Run("not the outliers the filter removed", func(t *testing.T) {
 		data := sampleGrid(saturatingRpm)
@@ -238,13 +238,13 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		analyzer, curve, _ := cleanUpCurve(t, maps.Clone(data))
 		require.Equal(t, []int{82}, analyzer.rpmOutliers)
 
-		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.saturationRule, analyzer.rpmOutliers, map[int]bool{}))
 	})
 	t.Run("the top sample if it is suspect", func(t *testing.T) {
 		data := map[int]float64{0: 0, 50: 1000, 150: 2000, 200: 2000, 250: 2000, 255: 10}
 		analyzer, curve, _ := cleanUpCurve(t, maps.Clone(data))
 
-		result := curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{})
+		result := curveTopValuesToVerify(data, curve, analyzer.saturationRule, analyzer.rpmOutliers, map[int]bool{})
 		assert.Contains(t, result, 255)
 	})
 }
@@ -315,7 +315,7 @@ func verifyCurveTopOf(t *testing.T, rpm func(int) float64, samples map[int]float
 	log := captureLog(t, func() { curve, err = analyzer.cleanUpAndVerifyCurveTop(context.Background(), fan, samples) })
 
 	require.NoError(t, err)
-	return analyzer, log, fans.DeriveMaxPwm(fan, curve, analyzer.maxPwmRule)
+	return analyzer, log, fans.DeriveMaxPwm(fan, curve, analyzer.saturationRule)
 }
 
 func TestCleanUpAndVerifyCurveTop_ValueCantBeMeasuredAgain_UsesTheFullRange(t *testing.T) {
@@ -324,7 +324,7 @@ func TestCleanUpAndVerifyCurveTop_ValueCantBeMeasuredAgain_UsesTheFullRange(t *t
 		fan.mismatchAt = map[int]bool{255: true}
 	})
 
-	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, fans.SaturationRuleFullRange, analyzer.saturationRule)
 	assert.Equal(t, 255, maxPwm)
 }
 
@@ -341,7 +341,7 @@ func TestCleanUpAndVerifyCurveTop_FanStillStoppedAtTheTop_UsesTheFullRange(t *te
 	analyzer, log, maxPwm := verifyCurveTopOf(t, rpm, samples, nil)
 
 	assert.Contains(t, log, "measuring PWM [255] again")
-	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, fans.SaturationRuleFullRange, analyzer.saturationRule)
 	assert.Equal(t, 255, maxPwm)
 }
 
@@ -352,7 +352,7 @@ func TestCleanUpAndVerifyCurveTop_SlowTopSampleMeasuredAgain_UsesTheNewValue(t *
 
 	analyzer, _, maxPwm := verifyCurveTopOf(t, linear50Rpm, samples, nil)
 
-	assert.Equal(t, fans.MaxPwmRulePeakRatio, analyzer.maxPwmRule)
+	assert.Equal(t, fans.SaturationRulePeakRatio, analyzer.saturationRule)
 	assert.Equal(t, 254, maxPwm)
 }
 
@@ -370,7 +370,7 @@ func TestCleanUpAndVerifyCurveTop_StillInconsistentAfterTheLastRound_UsesTheFull
 	analyzer, log, maxPwm := verifyCurveTopOf(t, rpm, samples, nil)
 
 	assert.Contains(t, log, "still inconsistent after measuring it again 4 times")
-	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, fans.SaturationRuleFullRange, analyzer.saturationRule)
 	assert.Equal(t, 255, maxPwm)
 }
 
@@ -398,7 +398,7 @@ func TestRunInitialization_FanSlowsDownAtHighPwm_UsesTheFullRangeAndSaysWhy(t *t
 	log := captureLog(t, func() { _, err = controller.RunInitializationAndRestore(context.Background()) })
 
 	require.NoError(t, err)
-	assert.Equal(t, fans.MaxPwmRuleFullRange, p.analysisInfos["fan"].MaxPwmRule)
+	assert.Equal(t, fans.SaturationRuleFullRange, p.analysisInfos["fan"].SaturationRule)
 	assert.Contains(t, log, "The fan slows down at high PWM values, using the full range as maxPwm. Set maxPwm in the fan config to limit it")
 	// a new analysis gives the same result
 	assert.NotContains(t, log, "init' again")
@@ -467,7 +467,7 @@ func TestRunInitialization_NoisySaturatingFan_DoesntSlowDown(t *testing.T) {
 		log := captureLog(t, func() { _, err = controller.RunInitializationAndRestore(context.Background()) })
 
 		require.NoError(t, err)
-		if p.analysisInfos["fan"].MaxPwmRule == fans.MaxPwmRuleFullRange {
+		if p.analysisInfos["fan"].SaturationRule == fans.SaturationRuleFullRange {
 			fullRange++
 		}
 		require.NotContains(t, log, "slows down", "run %d", i)

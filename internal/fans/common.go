@@ -205,8 +205,8 @@ func ComputePwmBoundaries(fan Fan) (startPwm int, maxPwm int) {
 // applyPwmBoundariesFromCurveData sets the startPwm, maxPwm and minPwm of the fan that aren't configured
 // from the given PWM -> RPM curve data, then resolves conflicts between derived and configured values
 // (see clampDerivedPwmBoundaries). maxPwm is the full range (see FullRangeMaxPwm), unless the fan uses its
-// saturation point (maxPwmRule: saturation): then it is derived with MaxPwmRulePeakRatio, and the controller
-// applies the rule saved by the analysis afterwards (see ApplyMaxPwmRule).
+// saturation point (maxPwmRule: saturation): then it is derived with SaturationRulePeakRatio, and the controller
+// applies the rule saved by the analysis afterwards (see ApplySaturationRule).
 func applyPwmBoundariesFromCurveData(fan Fan, curveData map[int]float64) {
 	startPwm, maxPwm := ComputeFanPwmBoundariesFromCurveData(fan, curveData, configuredStartPwm(fan))
 	if !fan.GetConfig().UsesSaturationMaxPwm() {
@@ -361,42 +361,65 @@ func ComputePwmBoundariesFromCurveData(pwmRpmMap map[int]float64, userStartPwm i
 	return startPwm, maxPwm
 }
 
-// LegacyMaxPwmRpmRatio is the ratio of MaxPwmRuleLegacy: maxPwm is the highest PWM value whose RPM is at least
+// LegacyMaxPwmRpmRatio is the ratio of SaturationRuleLegacy: maxPwm is the highest PWM value whose RPM is at least
 // this fraction of the peak RPM.
 const LegacyMaxPwmRpmRatio = 0.95
 
-// MaxPwmRule says how the saturation point of a fan (its maxPwm with maxPwmRule: saturation, see
+// SaturationRule says how the saturation point of a fan (its maxPwm with maxPwmRule: saturation, see
 // configuration.MaxPwmSaturation) is derived from its RPM curve. The analysis saves it in the analysis info of the
 // fan (see persistence.FanAnalysisInfo). Fans with the default maxPwmRule use the full range, whatever is saved
-// (see EffectiveMaxPwmRule).
-type MaxPwmRule string
+// (see EffectiveSaturationRule).
+type SaturationRule string
 
 const (
-	// MaxPwmRuleLegacy is the rule of analysis data saved before the rule was saved (fan2go 0.16 and older):
+	// SaturationRuleLegacy is the rule of analysis data saved before the rule was saved (fan2go 0.16 and older):
 	// maxPwm is the highest PWM value with at least LegacyMaxPwmRpmRatio of the peak RPM, like these versions
 	// derived it (see LegacyMaxPwmFromCurveData). Their saved curves are monotonic and have the peak at PWM 255,
 	// so it is the full range.
-	MaxPwmRuleLegacy MaxPwmRule = ""
-	// MaxPwmRulePeakRatio derives maxPwm with ComputePwmBoundariesFromCurveData: the lowest PWM value with at
+	SaturationRuleLegacy SaturationRule = ""
+	// SaturationRulePeakRatio derives maxPwm with ComputePwmBoundariesFromCurveData: the lowest PWM value with at
 	// least MaxPwmRpmRatio of the peak RPM.
-	MaxPwmRulePeakRatio MaxPwmRule = "peakRatio"
-	// MaxPwmRuleFullRange uses the full range (see FullRangeMaxPwm): the analysis found the top of the RPM curve
+	SaturationRulePeakRatio SaturationRule = "peakRatio"
+	// SaturationRuleFullRange uses the full range (see FullRangeMaxPwm): the analysis found the top of the RPM curve
 	// implausible (e.g. a plateau backed by a single sample).
-	MaxPwmRuleFullRange MaxPwmRule = "fullRange"
-	// MaxPwmRuleUnverified uses the full range: the analysis didn't measure the top of the RPM curve again, which
-	// MaxPwmRulePeakRatio needs here, because the fan didn't use its saturation point then. A new analysis with
+	SaturationRuleFullRange SaturationRule = "fullRange"
+	// SaturationRuleUnverified uses the full range: the analysis didn't measure the top of the RPM curve again, which
+	// SaturationRulePeakRatio needs here, because the fan didn't use its saturation point then. A new analysis with
 	// maxPwmRule: saturation verifies it.
-	MaxPwmRuleUnverified MaxPwmRule = "unverified"
+	SaturationRuleUnverified SaturationRule = "unverified"
 )
 
-// EffectiveMaxPwmRule returns the rule that derives the maxPwm of a fan with the given config from its RPM curve,
+// LegacySaturationHintMinDifference is the difference between the maxPwm of SaturationRuleLegacy and the saturation
+// point (SaturationRulePeakRatio) above which fan2go suggests a new analysis to a fan with maxPwmRule: saturation.
+// Fans that don't saturate differ by a few values only and don't get the hint.
+const LegacySaturationHintMinDifference = 8
+
+// LegacyDataNeedsNewAnalysis returns whether a new analysis would lower the maxPwm of a fan with maxPwmRule:
+// saturation and the given curve data of an older version (SaturationRuleLegacy) by more than
+// LegacySaturationHintMinDifference, and the saturation point of the data.
+func LegacyDataNeedsNewAnalysis(fan Fan, curveData map[int]float64) (bool, int) {
+	saturationPoint := DeriveMaxPwm(fan, curveData, SaturationRulePeakRatio)
+	return DeriveMaxPwm(fan, curveData, SaturationRuleLegacy)-saturationPoint > LegacySaturationHintMinDifference, saturationPoint
+}
+
+// UnverifiedSaturationPoint returns the saturation point of curve data saved with the given rule, and whether it is
+// unverified (SaturationRuleUnverified: the analysis didn't measure the curve top again, so the fan doesn't use it).
+// Other rules give their maxPwm (see DeriveMaxPwm).
+func UnverifiedSaturationPoint(fan Fan, curveData map[int]float64, rule SaturationRule) (int, bool) {
+	if rule == SaturationRuleUnverified {
+		return DeriveMaxPwm(fan, curveData, SaturationRulePeakRatio), true
+	}
+	return DeriveMaxPwm(fan, curveData, rule), false
+}
+
+// EffectiveSaturationRule returns the rule that derives the maxPwm of a fan with the given config from its RPM curve,
 // for the given rule saved by its analysis: the saved rule if the fan uses its saturation point (see
-// configuration.FanConfig.UsesSaturationMaxPwm), else MaxPwmRuleFullRange. A configured maxPwm wins over both.
-func EffectiveMaxPwmRule(config configuration.FanConfig, saved MaxPwmRule) MaxPwmRule {
+// configuration.FanConfig.UsesSaturationMaxPwm), else SaturationRuleFullRange. A configured maxPwm wins over both.
+func EffectiveSaturationRule(config configuration.FanConfig, saved SaturationRule) SaturationRule {
 	if config.UsesSaturationMaxPwm() {
 		return saved
 	}
-	return MaxPwmRuleFullRange
+	return SaturationRuleFullRange
 }
 
 // LegacyMaxPwmFromCurveData returns the maxPwm fan2go 0.16 and older derived from the given curve data: the
@@ -418,15 +441,15 @@ func LegacyMaxPwmFromCurveData(pwmRpmMap map[int]float64) int {
 	return maxPwm
 }
 
-// DeriveMaxPwm returns the maxPwm of the fan for the given curve data and rule (see MaxPwmRule), ignoring a
-// configured maxPwm. The legacy rule never gives less than the peak ratio rule; MaxPwmRuleUnverified and an unknown
+// DeriveMaxPwm returns the maxPwm of the fan for the given curve data and rule (see SaturationRule), ignoring a
+// configured maxPwm. The legacy rule never gives less than the peak ratio rule; SaturationRuleUnverified and an unknown
 // rule (e.g. data saved by a newer version) give the full range.
-func DeriveMaxPwm(fan Fan, curveData map[int]float64, rule MaxPwmRule) int {
+func DeriveMaxPwm(fan Fan, curveData map[int]float64, rule SaturationRule) int {
 	_, peakRatioMaxPwm := ComputeFanPwmBoundariesFromCurveData(fan, curveData, MaxPwmValue)
 	switch rule {
-	case MaxPwmRulePeakRatio:
+	case SaturationRulePeakRatio:
 		return peakRatioMaxPwm
-	case MaxPwmRuleLegacy:
+	case SaturationRuleLegacy:
 		// the curve keys can be above the highest value of the fan (nvidia: 100)
 		return min(max(peakRatioMaxPwm, LegacyMaxPwmFromCurveData(curveData)), FullRangeMaxPwm(fan))
 	default:
@@ -434,10 +457,11 @@ func DeriveMaxPwm(fan Fan, curveData map[int]float64, rule MaxPwmRule) int {
 	}
 }
 
-// ApplyMaxPwmRule raises the derived maxPwm of the fan to the one of the given rule (see DeriveMaxPwm and
-// EffectiveMaxPwmRule), and returns whether it changed it. The curve data attached to the fan derives maxPwm with
-// MaxPwmRulePeakRatio or the full range (see applyPwmBoundariesFromCurveData), so the other rules can only raise it. A configured maxPwm and fans without curve data are not changed.
-func ApplyMaxPwmRule(fan Fan, rule MaxPwmRule) bool {
+// ApplySaturationRule raises the derived maxPwm of the fan to the one of the given rule (see DeriveMaxPwm and
+// EffectiveSaturationRule), and returns whether it changed it. The curve data attached to the fan derives maxPwm with
+// SaturationRulePeakRatio or the full range (see applyPwmBoundariesFromCurveData), so the other rules can only raise
+// it. A configured maxPwm and fans without curve data are not changed.
+func ApplySaturationRule(fan Fan, rule SaturationRule) bool {
 	curveData := fan.GetFanRpmCurveData()
 	if fan.GetConfig().MaxPwm != nil || curveData == nil || len(*curveData) == 0 {
 		return false

@@ -115,8 +115,8 @@ func TestDeriveMaxPwm_NvidiaFan_AtMost100(t *testing.T) {
 	curve := saturatingCurve()
 
 	// WHEN / THEN
-	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, MaxPwmRuleLegacy))
-	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, MaxPwmRuleFullRange))
+	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, SaturationRuleLegacy))
+	assert.Equal(t, 100, DeriveMaxPwm(fan, curve, SaturationRuleFullRange))
 }
 
 func TestNvidiaFan_AttachFanRpmCurveData_DefaultMaxPwmRule_UsesTheFullRange(t *testing.T) {
