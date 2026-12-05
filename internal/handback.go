@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime/debug"
 	"sort"
 
 	"github.com/markusressel/fan2go/internal/configuration"
@@ -20,8 +21,9 @@ import (
 // dbPath is the database to use (it may come from a config that failed validation). configured are the ids of the
 // configured fans, nil if they are unknown. It takes the process lock of the database while it works, and does
 // nothing if another process holds it (that process controls the fans) or if there is no database.
-// Best effort: errors are logged.
+// Best effort: errors and panics are logged.
 func HandBackFansOfEarlierRun(dbPath string, configured map[string]bool) {
+	defer recoverHandBackPanic()
 	if dbPath == "" {
 		return
 	}
@@ -47,7 +49,15 @@ func HandBackFansOfEarlierRun(dbPath string, configured map[string]bool) {
 		return
 	}
 	defer release()
-	handBackSavedFanStates(persistence.NewPersistence(dbPath), configured)
+	handBackSavedFanStates(persistence.NewPersistence(dbPath), configured, nil)
+}
+
+// recoverHandBackPanic logs a panic of the hand back (e.g. bbolt panics on a corrupt database page): it must not
+// change how fan2go exits, or keep the daemon from starting.
+func recoverHandBackPanic() {
+	if r := recover(); r != nil {
+		ui.Error("Panic while handing back the fans of an earlier run of fan2go: %v\n%s", r, debug.Stack())
+	}
 }
 
 // configuredFanIds returns the ids of the given fan configs.
@@ -59,37 +69,52 @@ func configuredFanIds(fanConfigs []configuration.FanConfig) map[string]bool {
 	return ids
 }
 
-// createFanForHandBack creates the fan of a saved original state from the config it was saved with,
-// replaceable in tests. getChips scans the hwmon chips (once, on first use).
-var createFanForHandBack = func(cfg configuration.FanConfig, getChips func() []*hwmon.HwMonController) (fans.Fan, error) {
+// getHwmonChips scans the hwmon chips, replaceable in tests
+var getHwmonChips = hwmon.GetChips
+
+// createFanForHandBack creates the fan of a saved original state (with the given id) from the fan config it was
+// saved with, replaceable in tests. getChips scans the hwmon chips (once, on first use). An hwmon fan is only
+// resolved among the hwmon devices with the saved identity (name, modalias, device path), so a platform regex that
+// matches several chips doesn't resolve to another device.
+var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string, getChips func() []*hwmon.HwMonController) (fans.Fan, error) {
+	cfg := saved.FanConfig(id)
 	if cfg.HwMon != nil {
-		hwMonConfig := *cfg.HwMon
-		cfg.HwMon = &hwMonConfig
-		if err := hwmon.UpdateFanConfigFromHwMonControllers(getChips(), &cfg); err != nil {
+		var chips []*hwmon.HwMonController
+		for _, chip := range getChips() {
+			if saved.HwMon.IdentityMismatch(chip.HwmonName, chip.Modalias, hwmon.DevicePath(chip.Path)) == nil {
+				chips = append(chips, chip)
+			}
+		}
+		if err := hwmon.UpdateFanConfigFromHwMonControllers(chips, &cfg); err != nil {
 			return nil, err
 		}
 	}
 	return fans.NewFan(cfg)
 }
 
-// handBackSavedFanStates hands back every fan with a saved original state (see controller.FanStateSnapshot):
-// an earlier run of fan2go didn't hand it back completely (it was killed, crashed, or its restore failed), so it
-// may still be in manual mode at the last PWM value of that run. This runs at startup, before any fan controller
-// and before the objects of the config are created, so a fan is handed back even if the start fails later, and
-// whether or not the fan is still configured. The caller must hold the process lock of the database.
+// handBackSavedFanStates hands back the fans with a saved original state (see controller.FanStateSnapshot): an
+// earlier run of fan2go didn't hand them back completely (it was killed, crashed, or its restore failed), so they
+// may still be in manual mode at the last PWM value of that run. It runs at startup, before any fan controller runs.
+// The caller must hold the process lock of the database.
 //
-// The fan is found again with the config saved with the state (FanOriginalState.Fan), and handed back like on exit
-// (controller.HandBackSavedFanState). Its saved state is deleted if that was complete. Otherwise it is kept:
+// adoptedByController returns true for a state that a fan controller of this run uses (see
+// DefaultFanController.useSavedOriginalFanState); such a fan is not handed back here, so its controller keeps the
+// true original state and takes over the fan right away. nil hands back all fans (e.g. when the start fails).
+//
+// The fan is found again with the config saved with the state (FanOriginalState.Fan), and only touched if it is the
+// device the state was saved for (controller.SavedStateMismatch). It is handed back like on exit
+// (controller.HandBackSavedFanState), and its saved state is deleted if that was complete. Otherwise it is kept:
 //   - the device can't be found (e.g. its driver isn't loaded yet), but the fan is configured (or configured is nil,
-//     the config is unknown): the next start tries again, and a controller of the fan uses it (see
-//     DefaultFanController.useSavedOriginalFanState).
+//     the config is unknown): the next start tries again, and a controller of the fan uses it.
 //   - the restore was incomplete (e.g. a write failed).
 //
 // The state of a fan that is not configured anymore and whose device can't be found is logged and deleted. A state
-// saved by a version of fan2go that didn't save the fan config is handled as before: it is left to the controller
-// of a configured fan with the same id, else it is logged and deleted.
-// Best effort: errors are logged.
-func handBackSavedFanStates(pers persistence.Persistence, configured map[string]bool) {
+// without a fan config (saved by an older version) is left to the controller of a configured fan with the same id,
+// else it is logged and deleted. A state whose saved fan config can't be read (e.g. saved by a newer version) is
+// logged and kept.
+// Best effort: errors and panics are logged.
+func handBackSavedFanStates(pers persistence.Persistence, configured map[string]bool, adoptedByController func(id string, state persistence.FanOriginalState) bool) {
+	defer recoverHandBackPanic()
 	states, err := pers.LoadFanOriginalStates()
 	if err != nil {
 		ui.Warning("Cannot check for fans that an earlier run of fan2go didn't hand back: %v", err)
@@ -105,13 +130,17 @@ func handBackSavedFanStates(pers persistence.Persistence, configured map[string]
 	scanned := false
 	getChips := func() []*hwmon.HwMonController {
 		if !scanned {
-			chips = hwmon.GetChips()
+			chips = getHwmonChips()
 			scanned = true
 		}
 		return chips
 	}
 	for _, id := range ids {
-		handBackSavedFanState(pers, id, states[id], configured, getChips)
+		state := states[id]
+		if adoptedByController != nil && adoptedByController(id, state) {
+			continue
+		}
+		handBackSavedFanState(pers, id, state, configured, getChips)
 	}
 }
 
@@ -127,14 +156,18 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 	}
 
 	if state.Fan == nil {
-		// saved by an older version
-		if !isConfigured {
+		switch {
+		case state.FanUnreadable:
+			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and the saved fan config can't be read. Check the fan (%s), its original state is: %s.",
+				id, state.Hardware, controller.FormatFanOriginalState(state))
+		case !isConfigured:
+			// saved by an older version
 			forget("is not configured anymore")
 		}
 		return
 	}
 
-	fan, err := createFanFromSavedConfig(state.Fan.FanConfig(id), state.Hardware, getChips)
+	fan, err := createFanFromSavedConfig(id, state, getChips)
 	if err != nil {
 		if isConfigured {
 			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and it can't be handed back now: %v. Its saved original state (%s) is kept, it is used once the fan is found.",
@@ -154,18 +187,31 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 
 // createFanFromSavedConfig creates the fan of a saved original state, and checks that it is the device the state
 // was saved for.
-func createFanFromSavedConfig(cfg configuration.FanConfig, hardware string, getChips func() []*hwmon.HwMonController) (fan fans.Fan, err error) {
+func createFanFromSavedConfig(id string, state persistence.FanOriginalState, getChips func() []*hwmon.HwMonController) (fan fans.Fan, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic: %v", r)
 		}
 	}()
-	fan, err = createFanForHandBack(cfg, getChips)
+	fan, err = createFanForHandBack(*state.Fan, id, getChips)
 	if err != nil {
 		return nil, err
 	}
-	if key := controller.OriginalStateHardwareKey(fan.GetConfig()); key != hardware {
-		return nil, fmt.Errorf("found %s instead of %s", key, hardware)
+	if err := controller.SavedStateMismatch(state, fan.GetConfig()); err != nil {
+		return nil, fmt.Errorf("found other hardware: %w", err)
 	}
 	return fan, nil
+}
+
+// adoptedByControllerOf returns a function for handBackSavedFanStates that returns true for the saved state of a
+// fan of fanMap, if it belongs to the device of that fan: its controller uses it.
+func adoptedByControllerOf(fanMap map[configuration.FanConfig]fans.Fan) func(id string, state persistence.FanOriginalState) bool {
+	return func(id string, state persistence.FanOriginalState) bool {
+		for _, fan := range fanMap {
+			if fan.GetId() == id {
+				return controller.SavedStateMismatch(state, fan.GetConfig()) == nil
+			}
+		}
+		return false
+	}
 }

@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/ui"
 	bolt "go.etcd.io/bbolt"
 )
@@ -37,59 +36,17 @@ type FanOriginalState struct {
 	// config, e.g. if the fan was removed from it or the config is invalid. nil in states saved by fan2go
 	// versions that didn't save it.
 	Fan *FanOriginalStateFan `json:"fan,omitempty"`
+	// FanUnreadable is true if the entry has a saved fan config that can't be read (e.g. it was saved by a newer
+	// version of fan2go). Fan is nil then, but the entry must not be deleted for that reason: the saved state
+	// itself is fine.
+	FanUnreadable bool `json:"-"`
 }
 
-// FanOriginalStateFan is the part of a fan config that is saved with its original state (see FanOriginalState.Fan):
-// the device, and controlMode.onExit. Only config types whose JSON encoding can be decoded again are used (an
-// entry that can't be decoded is deleted as corrupt): onExit has its own type, configuration.OnExitConfig can't be
-// decoded from JSON.
-type FanOriginalStateFan struct {
-	HwMon  *configuration.HwMonFanConfig  `json:"hwMon,omitempty"`
-	Nvidia *configuration.NvidiaFanConfig `json:"nvidia,omitempty"`
-	File   *configuration.FileFanConfig   `json:"file,omitempty"`
-	Cmd    *configuration.CmdFanConfig    `json:"cmd,omitempty"`
-	// OnExit is controlMode.onExit, nil if it is unset or restore
-	OnExit *FanOriginalStateOnExit `json:"onExit,omitempty"`
-}
-
-// FanOriginalStateOnExit is a controlMode.onExit other than restore (see configuration.OnExitConfig).
-type FanOriginalStateOnExit struct {
-	None  bool    `json:"none,omitempty"`
-	Mode  *string `json:"mode,omitempty"`
-	Speed *int    `json:"speed,omitempty"`
-}
-
-// NewFanOriginalStateFan returns the part of cfg that is saved with the original state of the fan. The paths of
-// hwmon fans that are resolved at runtime are left out: they may change between boots, and are resolved again
-// from platform, index and channels.
-func NewFanOriginalStateFan(cfg configuration.FanConfig) *FanOriginalStateFan {
-	saved := &FanOriginalStateFan{Nvidia: cfg.Nvidia, File: cfg.File, Cmd: cfg.Cmd}
-	if cfg.HwMon != nil {
-		saved.HwMon = &configuration.HwMonFanConfig{
-			Platform:   cfg.HwMon.Platform,
-			Index:      cfg.HwMon.Index,
-			RpmChannel: cfg.HwMon.RpmChannel,
-			PwmChannel: cfg.HwMon.PwmChannel,
-		}
-	}
-	if cfg.ControlMode != nil && cfg.ControlMode.OnExit != nil && cfg.ControlMode.OnExit.Restore == nil {
-		onExit := cfg.ControlMode.OnExit
-		saved.OnExit = &FanOriginalStateOnExit{None: onExit.None != nil, Mode: (*string)(onExit.ControlMode), Speed: onExit.Speed}
-	}
-	return saved
-}
-
-// FanConfig returns a fan config with the given id and the saved parts.
-func (f FanOriginalStateFan) FanConfig(id string) configuration.FanConfig {
-	cfg := configuration.FanConfig{ID: id, HwMon: f.HwMon, Nvidia: f.Nvidia, File: f.File, Cmd: f.Cmd}
-	if f.OnExit != nil {
-		onExit := &configuration.OnExitConfig{ControlMode: (*configuration.ControlModeValue)(f.OnExit.Mode), Speed: f.OnExit.Speed}
-		if f.OnExit.None {
-			onExit.None = &configuration.OnExitNoneConfig{}
-		}
-		cfg.ControlMode = &configuration.ControlModeConfig{OnExit: onExit}
-	}
-	return cfg
+// fanOriginalStateJSON is FanOriginalState with the saved fan config not decoded yet: an error in it must not make
+// the whole entry unreadable (see decodeFanOriginalState).
+type fanOriginalStateJSON struct {
+	FanOriginalState
+	Fan json.RawMessage `json:"fan,omitempty"`
 }
 
 func (s FanOriginalState) validate() error {
@@ -210,14 +167,25 @@ func (p persistence) DeleteFanOriginalState(fanId string) error {
 }
 
 func decodeFanOriginalState(fanId string, v []byte) (FanOriginalState, error) {
-	var state FanOriginalState
-	err := json.Unmarshal(v, &state)
+	var stored fanOriginalStateJSON
+	err := json.Unmarshal(v, &stored)
 	if err == nil {
-		err = state.validate()
+		err = stored.validate()
 	}
 	if err != nil {
 		ui.Warning("Unable to read saved original state of fan %s: %v", fanId, err)
 		return FanOriginalState{}, fmt.Errorf("%w: original state of %s: %v", ErrCorruptData, fanId, err)
+	}
+	state := stored.FanOriginalState
+	if len(stored.Fan) > 0 && string(stored.Fan) != "null" {
+		fan, err := decodeFanOriginalStateFan(stored.Fan)
+		if err != nil {
+			// keep the state, it just can't be handed back without the config of the fan
+			ui.Warning("Unable to read the saved fan config of the original state of fan %s, using the state without it: %v", fanId, err)
+			state.FanUnreadable = true
+		} else {
+			state.Fan = fan
+		}
 	}
 	return state, nil
 }

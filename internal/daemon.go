@@ -30,7 +30,7 @@ import (
 
 // RunDaemon runs the daemon until it is stopped by SIGINT/SIGTERM (nil) or fails (an error).
 // Errors caused by the config are configuration.ConfigErrors.
-func RunDaemon() error {
+func RunDaemon() (err error) {
 	checkProcessOwner()
 
 	pers := persistence.NewPersistence(configuration.CurrentConfig.DbPath)
@@ -45,8 +45,19 @@ func RunDaemon() error {
 	}
 	defer releaseLock()
 
-	// before anything else can fail: hand back the fans an earlier run didn't (e.g. it was killed)
-	handBackSavedFanStates(pers, configuredFanIds(configuration.CurrentConfig.Fans))
+	configured := configuredFanIds(configuration.CurrentConfig.Fans)
+	// runs before the lock is released: if the daemon fails (or the startup panics), hand back all fans an earlier
+	// run didn't hand back (e.g. it was killed). After the fan controllers ran, only those whose restore was
+	// incomplete are left.
+	defer func() {
+		if r := recover(); r != nil {
+			ui.Error("Panic in the daemon: %v\n%s", r, debug.Stack())
+			err = fmt.Errorf("panic in the daemon: %v", r)
+		}
+		if err != nil {
+			handBackSavedFanStates(pers, configured, nil)
+		}
+	}()
 
 	fanMap, reg, err := InitializeObjects()
 	if err != nil {
@@ -60,6 +71,10 @@ func RunDaemon() error {
 		// statistics collectors can't be registered) are not
 		return fmt.Errorf("error initializing fan controllers: %w", err)
 	}
+
+	// hand back the fans an earlier run didn't hand back, except those whose controller uses the saved state: it
+	// keeps the true original state, and takes over the fan right away
+	handBackSavedFanStates(pers, configured, adoptedByControllerOf(fanMap))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -20,7 +20,7 @@ import (
 )
 
 func InitializeObjects() (fanMap map[configuration.FanConfig]fans.Fan, reg *registry.Registry, err error) {
-	controllers := hwmon.GetChips()
+	controllers := getHwmonChips()
 	reg = registry.NewRegistry()
 
 	config := configuration.CurrentConfig

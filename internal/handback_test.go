@@ -1,7 +1,6 @@
 package internal
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,22 +15,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fileFanState returns a file fan config whose PWM file contains pwm, and the saved original state of that fan
-// with the original PWM originalPwm, like a run that was killed while it controlled the fan saves it.
+// fileFanState returns the path of the PWM file of a file fan, which contains pwm, and the saved original state of
+// that fan with the original PWM originalPwm, as a run that was killed while it controlled the fan saved it.
 func fileFanState(t *testing.T, id string, pwm int, originalPwm int) (string, persistence.FanOriginalState) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), id+"_pwm")
-	writePwmFile(t, path, pwm)
-	saved := persistence.FanOriginalStateFan{File: &configuration.FileFanConfig{Path: path}}
-	return path, persistence.FanOriginalState{Hardware: "file:" + path, Pwm: &originalPwm, Fan: &saved}
+	writeFile(t, path, strconv.Itoa(pwm))
+	cfg := configuration.FanConfig{ID: id, File: &configuration.FileFanConfig{Path: path}}
+	return path, persistence.FanOriginalState{Hardware: "file:" + path, Pwm: &originalPwm,
+		Fan: persistence.NewFanOriginalStateFan(cfg, "")}
 }
 
-func writePwmFile(t *testing.T, path string, pwm int) {
+func writeFile(t *testing.T, path string, content string) {
 	t.Helper()
-	require.NoError(t, os.WriteFile(path, []byte(strconv.Itoa(pwm)), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }
 
-func readPwmFile(t *testing.T, path string) string {
+func readFile(t *testing.T, path string) string {
 	t.Helper()
 	content, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -57,18 +57,6 @@ func savedStates(t *testing.T, pers persistence.Persistence) map[string]persiste
 	return states
 }
 
-// noHwmonFans makes the hand back find no hwmon device, instead of scanning the hwmon chips of the machine.
-func noHwmonFans(t *testing.T) {
-	previous := createFanForHandBack
-	createFanForHandBack = func(cfg configuration.FanConfig, getChips func() []*hwmon.HwMonController) (fans.Fan, error) {
-		if cfg.HwMon != nil {
-			return nil, errors.New("no hwmon fan matched")
-		}
-		return previous(cfg, getChips)
-	}
-	t.Cleanup(func() { createFanForHandBack = previous })
-}
-
 // A run is killed while it controls a fan, and the next start fails because the config is invalid: the fan is
 // handed back anyway (the config is unknown, the saved state has the fan config).
 func TestHandBackFansOfEarlierRun_CrashThenInvalidConfig_RestoresTheFan(t *testing.T) {
@@ -80,7 +68,7 @@ func TestHandBackFansOfEarlierRun_CrashThenInvalidConfig_RestoresTheFan(t *testi
 	HandBackFansOfEarlierRun(dbPath, nil)
 
 	// THEN: the fan is back at its original PWM, and the saved state is deleted
-	assert.Equal(t, "120", readPwmFile(t, path))
+	assert.Equal(t, "120", readFile(t, path))
 	assert.Empty(t, savedStates(t, pers))
 }
 
@@ -96,7 +84,7 @@ func TestHandBackFansOfEarlierRun_UnknownOriginalPwm_SetsFullSpeed(t *testing.T)
 	HandBackFansOfEarlierRun(dbPath, nil)
 
 	// THEN
-	assert.Equal(t, "255", readPwmFile(t, path))
+	assert.Equal(t, "255", readFile(t, path))
 	assert.Empty(t, savedStates(t, pers))
 }
 
@@ -111,7 +99,7 @@ func TestHandBackFansOfEarlierRun_OnExitOfTheSavedConfigApplies(t *testing.T) {
 	HandBackFansOfEarlierRun(dbPath, nil)
 
 	// THEN: like on exit (without the pwmMap, which isn't known here)
-	assert.Equal(t, "200", readPwmFile(t, path))
+	assert.Equal(t, "200", readFile(t, path))
 	assert.Empty(t, savedStates(t, pers))
 }
 
@@ -128,7 +116,7 @@ func TestHandBackFansOfEarlierRun_LockedByAnotherProcess_DoesNothing(t *testing.
 	HandBackFansOfEarlierRun(dbPath, nil)
 
 	// THEN
-	assert.Equal(t, "30", readPwmFile(t, path))
+	assert.Equal(t, "30", readFile(t, path))
 	assert.Len(t, savedStates(t, pers), 1)
 }
 
@@ -146,6 +134,31 @@ func TestHandBackFansOfEarlierRun_NoDatabase_CreatesNothing(t *testing.T) {
 	assert.Empty(t, entries)
 }
 
+// A panic (e.g. bbolt on a corrupt page) is logged, it doesn't change how fan2go exits.
+func TestHandBackFansOfEarlierRun_Panic_IsRecovered(t *testing.T) {
+	// GIVEN
+	_, state := fileFanState(t, "fan", 30, 120)
+	dbPath, _ := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	previous := createFanForHandBack
+	createFanForHandBack = func(persistence.FanOriginalStateFan, string, func() []*hwmon.HwMonController) (fans.Fan, error) {
+		panic("test panic")
+	}
+	t.Cleanup(func() { createFanForHandBack = previous })
+
+	// WHEN / THEN
+	assert.NotPanics(t, func() { HandBackFansOfEarlierRun(dbPath, nil) })
+	assert.NotPanics(t, func() { handBackSavedFanStates(panickingPersistence{}, nil, nil) })
+}
+
+// panickingPersistence panics when the saved original states are loaded.
+type panickingPersistence struct {
+	persistence.Persistence
+}
+
+func (panickingPersistence) LoadFanOriginalStates() (map[string]persistence.FanOriginalState, error) {
+	panic("corrupt page")
+}
+
 // A run is killed while it controls a fan, and the fan is removed from the config (or renamed) before the next
 // start: the fan is handed back before its saved state is deleted.
 func TestHandBackSavedFanStates_CrashThenFanRemovedFromConfig_RestoresTheFan(t *testing.T) {
@@ -154,35 +167,49 @@ func TestHandBackSavedFanStates_CrashThenFanRemovedFromConfig_RestoresTheFan(t *
 	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"removed": state})
 
 	// WHEN: started with a config without the fan (e.g. it was renamed to "renamed")
-	handBackSavedFanStates(pers, map[string]bool{"renamed": true})
+	handBackSavedFanStates(pers, map[string]bool{"renamed": true}, nil)
 
 	// THEN
-	assert.Equal(t, "120", readPwmFile(t, path))
+	assert.Equal(t, "120", readFile(t, path))
 	assert.Empty(t, savedStates(t, pers))
 }
 
-func TestHandBackSavedFanStates_ConfiguredFan_IsRestoredBeforeItsControllerStarts(t *testing.T) {
-	// GIVEN
+// The startup hands back a configured fan only if its controller doesn't use the saved state: then the controller
+// keeps the true original state (also with an onExit other than restore), and takes over the fan right away.
+func TestHandBackSavedFanStates_FanAdoptedByItsController_IsNotHandedBack(t *testing.T) {
+	// GIVEN: two configured fans with saved states. "moved" now has another PWM file in the config.
 	path, state := fileFanState(t, "fan", 30, 120)
-	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	movedPath, movedState := fileFanState(t, "moved", 40, 150)
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state, "moved": movedState})
+	fanMap := map[configuration.FanConfig]fans.Fan{}
+	for _, cfg := range []configuration.FanConfig{
+		{ID: "fan", File: &configuration.FileFanConfig{Path: path}},
+		{ID: "moved", File: &configuration.FileFanConfig{Path: filepath.Join(t.TempDir(), "new_pwm")}},
+	} {
+		fan, err := fans.NewFan(cfg)
+		require.NoError(t, err)
+		fanMap[cfg] = fan
+	}
 
 	// WHEN
-	handBackSavedFanStates(pers, map[string]bool{"fan": true})
+	handBackSavedFanStates(pers, map[string]bool{"fan": true, "moved": true}, adoptedByControllerOf(fanMap))
 
-	// THEN: the controller then takes the restored state as the original one
-	assert.Equal(t, "120", readPwmFile(t, path))
-	assert.Empty(t, savedStates(t, pers))
+	// THEN: "fan" is left to its controller, the old device of "moved" is handed back
+	assert.Equal(t, "30", readFile(t, path))
+	assert.Equal(t, "150", readFile(t, movedPath))
+	states := savedStates(t, pers)
+	assert.Contains(t, states, "fan")
+	assert.NotContains(t, states, "moved")
 }
 
 func TestHandBackSavedFanStates_DeviceNotFound(t *testing.T) {
-	noHwmonFans(t)
 	hwmonState := func(platform string) persistence.FanOriginalState {
 		pwm := 120
 		return persistence.FanOriginalState{
 			Hardware: "hwmon:" + platform + "/1/pwm1",
 			Pwm:      &pwm,
-			Fan: &persistence.FanOriginalStateFan{HwMon: &configuration.HwMonFanConfig{
-				Platform: platform, Index: 1, RpmChannel: 1, PwmChannel: 1}},
+			Fan: &persistence.FanOriginalStateFan{Version: persistence.FanOriginalStateFanVersion,
+				HwMon: &persistence.FanOriginalStateHwMon{Platform: platform, Index: 1, RpmChannel: 1, PwmChannel: 1}},
 		}
 	}
 	// GIVEN: the hwmon chips of the fans weren't found (e.g. the driver isn't loaded yet)
@@ -192,47 +219,105 @@ func TestHandBackSavedFanStates_DeviceNotFound(t *testing.T) {
 	})
 
 	// WHEN: "late" is configured, "gone" isn't
-	handBackSavedFanStates(pers, map[string]bool{"late": true})
+	handBackSavedFanStates(pers, map[string]bool{"late": true}, nil)
 
 	// THEN: the state of the configured fan is kept for the next start or its controller,
 	// the one of the fan that is neither configured nor found is deleted
 	states := savedStates(t, pers)
 	assert.Contains(t, states, "late")
 	assert.NotContains(t, states, "gone")
-}
 
-func TestHandBackSavedFanStates_DeviceNotFound_ConfigUnknown_KeepsTheState(t *testing.T) {
-	noHwmonFans(t)
-	pwm := 120
-	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
-		"fan": {Hardware: "hwmon:nct6798/1/pwm1", Pwm: &pwm, Fan: &persistence.FanOriginalStateFan{
-			HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", Index: 1, PwmChannel: 1}}},
-	})
-
-	// WHEN
-	handBackSavedFanStates(pers, nil)
+	// WHEN: the config is unknown
+	handBackSavedFanStates(pers, nil, nil)
 
 	// THEN
-	assert.Contains(t, savedStates(t, pers), "fan")
+	assert.Contains(t, savedStates(t, pers), "late")
 }
 
-// The fan found with the saved config is not the device the state was saved for: it is not touched.
-func TestHandBackSavedFanStates_OtherHardware_IsNotTouched(t *testing.T) {
-	// GIVEN
-	path, state := fileFanState(t, "fan", 30, 120)
-	state.Hardware = "file:/somewhere/else"
-	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+// fakeHwmonChip is an hwmon chip in a temp dir with one fan (pwm1, pwm1_enable in manual mode), whose device link
+// points to device.
+type fakeHwmonChip struct {
+	controller *hwmon.HwMonController
+	pwmEnable  string
+}
+
+func newFakeHwmonChip(t *testing.T, platform string, name string, device string) fakeHwmonChip {
+	t.Helper()
+	dir := t.TempDir()
+	sysfsPath := filepath.Join(dir, "hwmon")
+	require.NoError(t, os.MkdirAll(sysfsPath, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, device), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(dir, device), filepath.Join(sysfsPath, "device")))
+	writeFile(t, filepath.Join(sysfsPath, "pwm1"), "30")
+	writeFile(t, filepath.Join(sysfsPath, "pwm1_enable"), "1")
+	fan := &fans.HwMonFan{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{
+		Platform: platform, Index: 1, RpmChannel: 1, PwmChannel: 1, SysfsPath: sysfsPath, HwmonName: name}}}
+	return fakeHwmonChip{
+		controller: &hwmon.HwMonController{Platform: platform, HwmonName: name, Path: sysfsPath, Fans: []*fans.HwMonFan{fan}},
+		pwmEnable:  filepath.Join(sysfsPath, "pwm1_enable"),
+	}
+}
+
+// savedHwmonState returns the state a run saves for the fan of chip (in automatic mode before).
+func savedHwmonState(chip fakeHwmonChip, platform string) persistence.FanOriginalState {
+	cfg := chip.controller.Fans[0].Config
+	cfg.HwMon.Platform = platform
+	auto := int(fans.ControlModeAutomatic)
+	return persistence.FanOriginalState{
+		Hardware:    "hwmon:" + platform + "/1/pwm1",
+		ControlMode: &auto,
+		Fan:         persistence.NewFanOriginalStateFan(cfg, hwmon.DevicePath(cfg.HwMon.SysfsPath)),
+	}
+}
+
+func useHwmonChips(t *testing.T, chips ...fakeHwmonChip) {
+	previous := getHwmonChips
+	getHwmonChips = func() []*hwmon.HwMonController {
+		var controllers []*hwmon.HwMonController
+		for _, chip := range chips {
+			controllers = append(controllers, chip.controller)
+		}
+		return controllers
+	}
+	t.Cleanup(func() { getHwmonChips = previous })
+}
+
+// A platform regex matches several chips: a new chip that appears before the saved one doesn't get the state.
+func TestHandBackSavedFanStates_PlatformMatchesSeveralChips_HandsBackTheSavedDevice(t *testing.T) {
+	// GIVEN: the state was saved for chip "b", a new chip "a" with the same name appeared before it
+	a := newFakeHwmonChip(t, "nct6798-isa-0290", "nct6798", "platform/nct6775.656")
+	b := newFakeHwmonChip(t, "nct6798-isa-02a0", "nct6798", "platform/nct6775.672")
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": savedHwmonState(b, "nct6798-isa-.*")})
+	useHwmonChips(t, a, b)
 
 	// WHEN
-	handBackSavedFanStates(pers, map[string]bool{"fan": true})
+	handBackSavedFanStates(pers, map[string]bool{}, nil)
 
 	// THEN
-	assert.Equal(t, "30", readPwmFile(t, path))
+	assert.Equal(t, "1", readFile(t, a.pwmEnable), "the other chip must not be touched")
+	assert.Equal(t, "2", readFile(t, b.pwmEnable))
+	assert.Empty(t, savedStates(t, pers))
+}
+
+// The saved device is gone, and the platform of the saved config now matches another device: it is not touched.
+func TestHandBackSavedFanStates_OtherDevice_IsNotTouched(t *testing.T) {
+	// GIVEN: the state was saved for chip "b", only "a" exists now
+	a := newFakeHwmonChip(t, "nct6798-isa-0290", "nct6798", "platform/nct6775.656")
+	b := newFakeHwmonChip(t, "nct6798-isa-02a0", "nct6798", "platform/nct6775.672")
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": savedHwmonState(b, "nct6798-isa-.*")})
+	useHwmonChips(t, a)
+
+	// WHEN: the fan is configured
+	handBackSavedFanStates(pers, map[string]bool{"fan": true}, nil)
+
+	// THEN
+	assert.Equal(t, "1", readFile(t, a.pwmEnable))
 	assert.Contains(t, savedStates(t, pers), "fan")
 }
 
 // States saved by older versions don't contain the fan config: they are left to the controller of a configured
-// fan, the ones of other fans are deleted (with a warning) like before.
+// fan, the ones of other fans are deleted (with a warning) like before. A state whose saved fan config can't be
+// read is kept.
 func TestHandBackSavedFanStates_StatesWithoutFanConfig(t *testing.T) {
 	// GIVEN
 	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
@@ -241,8 +326,38 @@ func TestHandBackSavedFanStates_StatesWithoutFanConfig(t *testing.T) {
 	})
 
 	// WHEN
-	handBackSavedFanStates(pers, map[string]bool{"cpu": true})
+	handBackSavedFanStates(pers, map[string]bool{"cpu": true}, nil)
 
 	// THEN
 	assert.Equal(t, map[string]persistence.FanOriginalState{"cpu": {Hardware: "file:/cpu"}}, savedStates(t, pers))
+
+	// WHEN: an unconfigured fan whose saved fan config can't be read
+	require.NoError(t, pers.SaveFanOriginalState("newer", persistence.FanOriginalState{Hardware: "file:/newer"}))
+	handBackSavedFanState(pers, "newer", persistence.FanOriginalState{Hardware: "file:/newer", FanUnreadable: true}, map[string]bool{}, nil)
+
+	// THEN: it is kept
+	assert.Contains(t, savedStates(t, pers), "newer")
+}
+
+// RunDaemon fails after it took the lock (here: a curve that can't be created): the fans of an earlier run are
+// handed back before it returns.
+func TestRunDaemon_StartFails_HandsBackTheFansOfAnEarlierRun(t *testing.T) {
+	keepCurrentConfig(t)
+	// GIVEN
+	path, state := fileFanState(t, "fan", 30, 120)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	configuration.CurrentConfig = configuration.Configuration{
+		DbPath: dbPath,
+		Fans:   []configuration.FanConfig{{ID: "fan", File: &configuration.FileFanConfig{Path: path}, Curve: "curve"}},
+		Curves: []configuration.CurveConfig{{ID: "curve"}},
+	}
+
+	// WHEN
+	err := RunDaemon()
+
+	// THEN
+	require.Error(t, err)
+	assert.True(t, configuration.IsConfigError(err), "%v", err)
+	assert.Equal(t, "120", readFile(t, path))
+	assert.Empty(t, savedStates(t, pers))
 }
