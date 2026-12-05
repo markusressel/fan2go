@@ -1520,10 +1520,10 @@ func TestFanController_AlwaysSetPwmMode(t *testing.T) {
 	_ = controller.fan.SetControlMode(fans.ControlModeAutomatic)
 	assertControlMode(t, fans.ControlModeAutomatic, controller.fan)
 
-	// UpdateFanSpeed() should reset the control mode to manual/ControlModePWM
-	// because sanityCheckFanModeChangedByThirdPartyEnabled is true, once a second read confirms the change
+	// UpdateFanSpeed() should reset the control mode to manual/ControlModePWM at once
+	// because sanityCheckFanModeChangedByThirdPartyEnabled is true (only the report waits for a second read)
 	tryUpdateFanSpeed(t, &controller)
-	assertControlMode(t, fans.ControlModeAutomatic, controller.fan)
+	assertControlMode(t, fans.ControlModePWM, controller.fan)
 	clock.Advance(minThirdPartyConfirmationDelay)
 	tryUpdateFanSpeed(t, &controller)
 	assertControlMode(t, fans.ControlModePWM, controller.fan)

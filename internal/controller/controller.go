@@ -50,10 +50,10 @@ var initializationLockWaitHook func(fanId string)
 type FanControllerStatistics struct {
 	UnexpectedPwmValueCount int
 	// PwmReadGlitchCount is the number of PWM mismatches of the pwmValueChangedByThirdParty check that a second
-	// read didn't confirm (see pendingConfirmation)
+	// read didn't confirm, without a write of fan2go in between (see pendingConfirmation)
 	PwmReadGlitchCount int
 	// ControlModeReadGlitchCount is the number of control mode mismatches of the fanModeChangedByThirdParty check
-	// that a second read didn't confirm
+	// that a second read didn't confirm, without a restore of fan2go in between
 	ControlModeReadGlitchCount int
 	IncreasedMinPwmCount       int
 	MinPwmOffset               int
@@ -2021,10 +2021,11 @@ func (f *DefaultFanController) getPwmSetDelay() time.Duration {
 // value PWM set by fan2go. If that is the case, it is assumed that a third party has changed the PWM value
 // of the fan, which can lead to unexpected behavior.
 //
-// A mismatch is only reported once a second read confirms it (see pendingConfirmation): the first one is
-// remembered, and a later update reads the value again after thirdPartyConfirmationDelay. If that read shows the
-// expected value, the first one was a read glitch (or, if fan2go wrote a PWM value in between, it can't tell).
-// While a mismatch is pending, setTargetPwm doesn't write just because of what the fan reports.
+// A mismatch is only reported once a later read confirms it (see pendingConfirmation): the first one is
+// remembered, and the value is read again on every update. A read after thirdPartyConfirmationDelay that shows the
+// expected value resolves it as a read glitch (or, if fan2go wrote a PWM value in between, it can't tell).
+// A value lower than expected is restored by setTargetPwm on the same update, only its report waits for the
+// confirmation. While a higher value is pending, setTargetPwm doesn't write just because of what the fan reports.
 func (f *DefaultFanController) ensureNoThirdPartyIsMessingWithUs() {
 	fanConfig := f.fan.GetConfig()
 	sanityCheckConfig := fanConfig.SanityCheck
@@ -2047,7 +2048,7 @@ func (f *DefaultFanController) ensureNoThirdPartyIsMessingWithUs() {
 	}
 
 	now := f.getClock().Now()
-	if f.lastTarget == nil || f.pendingPwmMismatch.waiting(now) {
+	if f.lastTarget == nil {
 		return
 	}
 	pwmMappedValue := f.applyPwmMapToTarget(*f.lastTarget)
@@ -2056,12 +2057,21 @@ func (f *DefaultFanController) ensureNoThirdPartyIsMessingWithUs() {
 	if err != nil {
 		return
 	}
-	switch f.pendingPwmMismatch.observe(now, f.thirdPartyConfirmationDelay(), currentPwm == expectedReportedPwm) {
+	// a lower value may slow the fan down: setTargetPwm restores it at once, before the mismatch is confirmed
+	lower := currentPwm < expectedReportedPwm
+	switch f.pendingPwmMismatch.observe(now, f.thirdPartyConfirmationDelay(), currentPwm == expectedReportedPwm, lower) {
 	case confirmationStarted:
 		// a third party may have stopped the fan: don't report a stall before the mismatch is resolved
 		f.restartStallReactionPeriod()
-		ui.Debug("PWM of %s reads '%d' instead of the expected '%d', reading it again in %s before reacting",
-			f.fan.GetId(), currentPwm, expectedReportedPwm, f.thirdPartyConfirmationDelay())
+		if lower {
+			ui.Debug("PWM of %s reads '%d' instead of the expected '%d', restoring it now and reading it again in %s before reporting it",
+				f.fan.GetId(), currentPwm, expectedReportedPwm, f.thirdPartyConfirmationDelay())
+		} else {
+			ui.Debug("PWM of %s reads '%d' instead of the expected '%d', reading it again in %s before reacting",
+				f.fan.GetId(), currentPwm, expectedReportedPwm, f.thirdPartyConfirmationDelay())
+		}
+	case confirmationWaiting:
+		// the mismatch is still pending; a lower value is restored by setTargetPwm
 	case confirmationGlitch:
 		f.statsMutex.Lock()
 		f.stats.PwmReadGlitchCount += 1
@@ -2120,9 +2130,10 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 			// the readback may still show an older value (e.g. A, B, A within the delay would read A and skip the
 			// second A, so B would stay): compare with the value written last instead
 			alreadySet = f.lastPwmWriteValue == pwmMappedValue
-		} else if f.pendingPwmMismatch.pending() && f.lastTarget != nil {
-			// the fan reported an unexpected value that isn't confirmed yet (see ensureNoThirdPartyIsMessingWithUs):
-			// don't write just because of that read, which may have been a glitch. A new target is written as usual.
+		} else if f.pendingPwmMismatch.holdsWrites() && f.lastTarget != nil {
+			// the fan reported a higher value than expected that isn't confirmed yet (see
+			// ensureNoThirdPartyIsMessingWithUs): don't write just because of that read, which may have been a glitch.
+			// A new target is written as usual. A lower value is restored at once, by the read below.
 			alreadySet = f.applyPwmMapToTarget(*f.lastTarget) == pwmMappedValue
 		} else {
 			current, err := f.getPwm()
@@ -2259,8 +2270,10 @@ func (f *DefaultFanController) probeReadbackDelay(ctx context.Context) (time.Dur
 }
 
 // ensureFanModeIsSetToExpectedMode makes sure that the fan control mode is set to the expected mode (manual PWM control),
-// by checking periodically. Like ensureNoThirdPartyIsMessingWithUs, it only reacts to a mode that a second read
-// confirms after thirdPartyConfirmationDelay (see pendingConfirmation); that read ignores the throttle.
+// by checking periodically. Like ensureNoThirdPartyIsMessingWithUs, it waits for a later read to confirm an
+// unexpected mode (see pendingConfirmation); while a mismatch is pending, it reads the mode on every call, whatever
+// the throttle says. An unexpected mode other than disabled (full speed) may make the fan run slower than fan2go
+// wants, so it is restored at once, before it is confirmed.
 func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 	sanityCheckConfig := f.fan.GetConfig().SanityCheck.FanModeChangedByThirdParty
 
@@ -2276,12 +2289,7 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 	}
 
 	now := f.getClock().Now()
-	if f.pendingModeMismatch.pending() {
-		// the confirmation of an unexpected mode is due after its delay, whatever the throttle says
-		if f.pendingModeMismatch.waiting(now) {
-			return
-		}
-	} else if f.lastFanModeCheckTime.Add(sanityCheckConfig.ThrottleDuration).After(now) {
+	if !f.pendingModeMismatch.pending() && f.lastFanModeCheckTime.Add(sanityCheckConfig.ThrottleDuration).After(now) {
 		// make sure we don't check this too often
 		return
 	}
@@ -2292,18 +2300,33 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 		ui.Warning("Cannot read control mode of fan %s: %v", f.fan.GetId(), e)
 		return
 	}
-	switch f.pendingModeMismatch.observe(now, f.thirdPartyConfirmationDelay(), cm == fans.ControlModePWM) {
+	// disabled means full speed, any other mode may slow the fan down: restore it at once
+	urgent := cm != fans.ControlModeDisabled
+	switch f.pendingModeMismatch.observe(now, f.thirdPartyConfirmationDelay(), cm == fans.ControlModePWM, urgent) {
 	case confirmationStarted:
 		// the fan may run in another mode: don't report a stall before the mismatch is resolved
 		f.restartStallReactionPeriod()
-		ui.Debug("Fan mode of fan %s reads %v (expected PWM), reading it again in %s before reacting",
-			f.fan.GetId(), cm, f.thirdPartyConfirmationDelay())
-	case confirmationGlitch, confirmationOverwritten:
-		// PWM writes don't change the mode: both mean that the unexpected mode was a read glitch
+		if urgent {
+			ui.Debug("Fan mode of fan %s reads %v (expected PWM), restoring it now and reading it again in %s",
+				f.fan.GetId(), cm, f.thirdPartyConfirmationDelay())
+			f.restoreModeBeforeConfirmation(cm)
+		} else {
+			ui.Debug("Fan mode of fan %s reads %v (expected PWM), reading it again in %s before reacting",
+				f.fan.GetId(), cm, f.thirdPartyConfirmationDelay())
+		}
+	case confirmationWaiting:
+		if f.pendingModeMismatch.restoresNow() {
+			f.restoreModeBeforeConfirmation(cm)
+		}
+	case confirmationGlitch:
+		// PWM writes don't change the mode, and fan2go didn't restore it: the unexpected mode was a read glitch
 		f.statsMutex.Lock()
 		f.stats.ControlModeReadGlitchCount += 1
 		f.statsMutex.Unlock()
 		ui.Debug("Fan mode of fan %s reads PWM again, the unexpected mode before was a read glitch", f.fan.GetId())
+	case confirmationOverwritten:
+		ui.Debug("Fan mode of fan %s reads PWM again after fan2go restored it, ignoring the unexpected mode before",
+			f.fan.GetId())
 	case confirmationConfirmed:
 		// the fan may have been stopped in the other mode, give it time to start again
 		f.restartStallReactionPeriod()
@@ -2315,6 +2338,17 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 			ui.Debug("Fan mode of fan %s was %v, silently restored to PWM mode", f.fan.GetId(), cm)
 		}
 	}
+}
+
+// restoreModeBeforeConfirmation switches the fan back to manual PWM control after a read showed the unexpected mode
+// cm, before the mismatch is confirmed (see ensureFanModeIsSetToExpectedMode). After a read glitch, this writes the
+// mode the fan is already in. A failure is only reported once the mismatch is confirmed.
+func (f *DefaultFanController) restoreModeBeforeConfirmation(cm fans.ControlMode) {
+	if err := trySetManualPwm(f.fan); err != nil {
+		ui.Debug("Fan mode of fan %s reads %v (expected PWM), could not restore it yet: %v", f.fan.GetId(), cm, err)
+		return
+	}
+	f.pendingModeMismatch.noteWrite()
 }
 
 // computeSetPwmToGetPwmMap computes a mapping between "set pwm value" -> "actual pwm value"

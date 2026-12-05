@@ -15,6 +15,8 @@ const (
 	confirmationMatch confirmationResult = iota
 	// confirmationStarted: the read shows an unexpected value for the first time, it is confirmed later
 	confirmationStarted
+	// confirmationWaiting: a mismatch is pending, and the read doesn't resolve it yet
+	confirmationWaiting
 	// confirmationGlitch: a pending mismatch didn't persist, and fan2go didn't write in between: a read glitch
 	confirmationGlitch
 	// confirmationOverwritten: a pending mismatch didn't persist, but fan2go wrote a PWM value in between, so it
@@ -25,17 +27,30 @@ const (
 )
 
 // pendingConfirmation is the state of a third party sanity check that confirms a mismatch with a second read
-// before it reacts to it (confirm before reacting): a single garbage read (e.g. a BIOS and the kernel driver
-// racing on the index/data registers of a Super I/O chip) must neither be reported nor "restored" with a write.
-// The second read happens on a later update (see due), so the update loop never waits for it.
+// before it reports it: a single garbage read (e.g. a BIOS and the kernel driver racing on the index/data
+// registers of a Super I/O chip) must not be reported as a third party change.
+// The confirming read happens on a later update (see due), so the update loop never waits for it.
+//
+// A mismatch that may make the fan run slower than fan2go wants (urgent) is restored at once, only its report
+// waits for the confirmation: writing the expected value again after a read glitch is harmless, waiting is not.
+// Any other mismatch is neither reported nor restored before it is confirmed.
+//
+// A mismatch is confirmed by a read at or after due that still shows an unexpected value, or earlier by an urgent
+// unexpected value that follows a read of the expected value: the value changed again after it was restored
+// (e.g. a third party that writes its value every second), which a value cached by the driver can't do.
 // Only used by the update loop.
 type pendingConfirmation struct {
 	// since is the time of the read that found the mismatch, zero if no mismatch is pending
 	since time.Time
-	// due is the time from which the next check reads the value again to confirm the mismatch
+	// due is the time from which a read that still shows an unexpected value confirms the mismatch
 	due time.Time
-	// written is true if fan2go wrote a PWM value since the mismatch was found (see noteWrite)
+	// written is true if fan2go wrote a value since the mismatch was found (see noteWrite)
 	written bool
+	// sawExpected is true if a read showed the expected value again since the mismatch was found
+	sawExpected bool
+	// urgent is true if the last read showed an unexpected value that may make the fan run slower than fan2go
+	// wants: it is restored before the mismatch is confirmed
+	urgent bool
 }
 
 // pending returns true while a mismatch waits for its confirmation.
@@ -43,13 +58,17 @@ func (p *pendingConfirmation) pending() bool {
 	return !p.since.IsZero()
 }
 
-// waiting returns true while a mismatch is pending and its confirmation is not due yet at now: the check must not
-// read the value then (a caching driver would return the same value again).
-func (p *pendingConfirmation) waiting(now time.Time) bool {
-	return p.pending() && now.Before(p.due)
+// holdsWrites returns true while a mismatch is pending that is not restored before it is confirmed (see urgent).
+func (p *pendingConfirmation) holdsWrites() bool {
+	return p.pending() && !p.urgent
 }
 
-// noteWrite records that fan2go wrote a PWM value, if a mismatch is pending.
+// restoresNow returns true while a mismatch is pending whose last read must be restored at once (see urgent).
+func (p *pendingConfirmation) restoresNow() bool {
+	return p.pending() && p.urgent
+}
+
+// noteWrite records that fan2go wrote a value, if a mismatch is pending.
 func (p *pendingConfirmation) noteWrite() {
 	if p.pending() {
 		p.written = true
@@ -61,15 +80,29 @@ func (p *pendingConfirmation) clear() {
 	*p = pendingConfirmation{}
 }
 
-// observe evaluates a read of the check at now: matches is true if it shows the expected value. A first mismatch
-// becomes pending for delay; a read after that resolves it. Must not be called while waiting returns true.
-func (p *pendingConfirmation) observe(now time.Time, delay time.Duration, matches bool) confirmationResult {
+// observe evaluates a read of the check at now: matches is true if it shows the expected value, urgent is true if
+// it shows an unexpected value that may make the fan run slower than fan2go wants. A first mismatch becomes pending
+// for delay. A read before that only resolves it if it confirms it (see pendingConfirmation), a read after that
+// always does.
+func (p *pendingConfirmation) observe(now time.Time, delay time.Duration, matches bool, urgent bool) confirmationResult {
 	if !p.pending() {
 		if matches {
 			return confirmationMatch
 		}
-		*p = pendingConfirmation{since: now, due: now.Add(delay)}
+		*p = pendingConfirmation{since: now, due: now.Add(delay), urgent: urgent}
 		return confirmationStarted
+	}
+	if now.Before(p.due) {
+		p.urgent = !matches && urgent
+		switch {
+		case matches:
+			p.sawExpected = true
+		case p.sawExpected && urgent:
+			// the value changed again after a read showed the expected value (e.g. after the restore)
+			p.clear()
+			return confirmationConfirmed
+		}
+		return confirmationWaiting
 	}
 	written := p.written
 	p.clear()
