@@ -150,7 +150,7 @@ func setUpRunTestConfig(rpmPollingRate time.Duration) func() {
 	configuration.CurrentConfig.RpmRollingWindowSize = 10
 	// a short sensorFailureRecoveryHold (10ms), so a fan that was handed back because of a sensor failure
 	// is taken over again after a few updates
-	staleTimeout := 5 * time.Millisecond
+	staleTimeout := configuration.UnitDuration(5 * time.Millisecond)
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 	return func() {
 		configuration.CurrentConfig = originalConfig

@@ -218,7 +218,7 @@ func TestCmdFan_GetRpm_Timeout(t *testing.T) {
 			GetRpm: &configuration.ExecConfig{
 				Exec:    "/usr/bin/sleep",
 				Args:    []string{"5"},
-				Timeout: 50 * time.Millisecond,
+				Timeout: configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
@@ -241,7 +241,7 @@ func TestCmdFan_GetPwm_Timeout(t *testing.T) {
 			GetPwm: &configuration.ExecConfig{
 				Exec:    "/usr/bin/sleep",
 				Args:    []string{"5"},
-				Timeout: 50 * time.Millisecond,
+				Timeout: configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
@@ -361,7 +361,7 @@ func TestCmdFan_SetPwm_Timeout(t *testing.T) {
 			SetPwm: &configuration.ExecConfig{
 				Exec:    "/usr/bin/sleep",
 				Args:    []string{"5"},
-				Timeout: 50 * time.Millisecond,
+				Timeout: configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}

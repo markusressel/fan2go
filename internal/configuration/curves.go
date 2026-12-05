@@ -51,8 +51,9 @@ type StaircaseCurveConfig struct {
 }
 
 type HysteresisConfig struct {
-	// Temperature drop threshold in degrees before reducing fan speed
-	Down int `json:"down,omitempty"`
+	// Down is the temperature drop in degrees (Celsius) below the temperature of the current step
+	// before the curve steps down (0 = off). Must be >= 0.
+	Down float64 `json:"down,omitempty"`
 }
 
 type PidCurveConfig struct {

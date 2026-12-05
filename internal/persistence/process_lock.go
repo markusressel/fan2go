@@ -44,9 +44,18 @@ func ProcessLockPath(dbPath string) string {
 // before lock a file that no longer exists.
 func AcquireProcessLock(dbPath string) (release func(), err error) {
 	path := ProcessLockPath(dbPath)
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0644)
+	// O_NOFOLLOW, and only a regular file: the file is truncated, and a symlink another user put there (e.g. to
+	// /etc/shadow) must not make fan2go truncate its target as root
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0644)
 	if err != nil {
 		return nil, fmt.Errorf("unable to open lock file %s: %w", path, err)
+	}
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		if err == nil {
+			err = errors.New("not a regular file")
+		}
+		return nil, fmt.Errorf("unable to use lock file %s: %w", path, err)
 	}
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		pid := readLockPid(file)

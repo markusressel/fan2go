@@ -51,7 +51,7 @@ func newFailureKindsTest(t *testing.T, unread bool, fanCurve string, configs ...
 // controls (fan, or a wrapper of it).
 func newFailureKindsTestFor(t *testing.T, fan *panickingFan, controlled fans.Fan, unread bool, fanCurve string, configs ...configuration.CurveConfig) *failureKindsTest {
 	t.Cleanup(setUpRunTestConfig(time.Hour))
-	staleTimeout := failureKindsStaleTimeout
+	staleTimeout := configuration.UnitDuration(failureKindsStaleTimeout)
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 
 	test := &failureKindsTest{t: t, clock: util.NewFakeClock(time.Unix(1000, 0)), reg: registry.NewRegistry()}

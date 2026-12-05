@@ -2,6 +2,8 @@ package statistics
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -232,14 +234,14 @@ func TestControllerCollector_DescribesAllMetrics(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"fan2go_controller_unexpected_pwm_value_count",
-		"fan2go_controller_pwm_read_glitch_count",
-		"fan2go_controller_pwm_restored_before_confirmation_count",
-		"fan2go_controller_control_mode_read_glitch_count",
+		"fan2go_controller_pwm_read_glitches_total",
+		"fan2go_controller_lower_pwm_restores_total",
+		"fan2go_controller_control_mode_read_glitches_total",
 		"fan2go_controller_increased_minPwm_count",
 		"fan2go_controller_minPwm_offset",
-		"fan2go_controller_stall_count",
-		"fan2go_controller_kick_start_count",
-		"fan2go_controller_failed_kick_start_count",
+		"fan2go_controller_stalls_total",
+		"fan2go_controller_kick_starts_total",
+		"fan2go_controller_failed_kick_starts_total",
 		"fan2go_controller_kick_start_pwm",
 		"fan2go_controller_state",
 	}, names)
@@ -268,5 +270,109 @@ func TestCollectors_PassPedanticRegistry(t *testing.T) {
 			_, err := registry.Gather()
 			assert.NoError(t, err)
 		})
+	}
+}
+
+// compatibilityMetricNames are the metric names of fan2go 0.16 that don't follow the naming conventions. They are
+// kept, since renaming them breaks existing dashboards and alerts.
+var compatibilityMetricNames = []string{
+	"fan2go_controller_unexpected_pwm_value_count",
+	"fan2go_controller_increased_minPwm_count",
+	"fan2go_controller_minPwm_offset",
+}
+
+// metricInfo is the name, type and label names of a metric
+type metricInfo struct {
+	name   string
+	typ    string
+	labels []string
+}
+
+// gatherAllMetrics gathers the metrics of all collectors, with objects that export every metric.
+func gatherAllMetrics(t *testing.T) []metricInfo {
+	t.Helper()
+	pwm := 120
+	rpmAvg := 1000.0
+	registry := prometheus.NewPedanticRegistry()
+	require.NoError(t, registry.Register(NewFanCollector(map[fans.Fan]controller.FanController{
+		&fakeFan{id: "fan", supportsRpm: true}: &fakeFanController{lastSetPwm: &pwm, rpmAvg: &rpmAvg},
+	})))
+	require.NoError(t, registry.Register(NewSensorCollector([]sensors.Sensor{&fakeSensor{id: "sensor", status: sensors.ReadingStatus{
+		LastReading: sensors.Reading{Time: time.Now()}, HasReading: true,
+	}}})))
+	require.NoError(t, registry.Register(NewCurveCollector([]curves.SpeedCurve{
+		&fakeCurve{id: "curve", result: curves.CurveResult{Value: 1}},
+	})))
+	require.NoError(t, registry.Register(NewControllerCollector([]controller.FanController{
+		controller.NewFanController(nil, &fakeFan{id: "fan"}, nil, nil, 0, false),
+	})))
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	var result []metricInfo
+	for _, family := range families {
+		info := metricInfo{name: family.GetName(), typ: family.GetType().String()}
+		for _, label := range family.GetMetric()[0].GetLabel() {
+			info.labels = append(info.labels, label.GetName())
+		}
+		result = append(result, info)
+	}
+	return result
+}
+
+// The names, types and labels of all metrics are part of the public interface (see RELEASING.md): changing one
+// breaks dashboards and alerts. Update this list only together with upgrade notes.
+func TestCollectors_MetricNamesTypesAndLabels(t *testing.T) {
+	// WHEN
+	metrics := gatherAllMetrics(t)
+
+	// THEN
+	var actual []string
+	for _, metric := range metrics {
+		actual = append(actual, fmt.Sprintf("%s %s {%s}", metric.name, metric.typ, strings.Join(metric.labels, ",")))
+	}
+	assert.ElementsMatch(t, []string{
+		// since 0.16
+		"fan2go_fan_pwm GAUGE {id}",
+		"fan2go_fan_rpm GAUGE {id}",
+		"fan2go_sensor_value GAUGE {id}",
+		"fan2go_curve_value GAUGE {id}",
+		"fan2go_controller_unexpected_pwm_value_count COUNTER {id}",
+		"fan2go_controller_increased_minPwm_count COUNTER {id}",
+		"fan2go_controller_minPwm_offset GAUGE {id}",
+		// since 1.0
+		"fan2go_sensor_stale GAUGE {id}",
+		"fan2go_sensor_last_reading_timestamp_seconds GAUGE {id}",
+		"fan2go_sensor_read_failures_total COUNTER {id}",
+		"fan2go_curve_error GAUGE {id}",
+		"fan2go_controller_pwm_read_glitches_total COUNTER {id}",
+		"fan2go_controller_lower_pwm_restores_total COUNTER {id}",
+		"fan2go_controller_control_mode_read_glitches_total COUNTER {id}",
+		"fan2go_controller_stalls_total COUNTER {id}",
+		"fan2go_controller_kick_starts_total COUNTER {id}",
+		"fan2go_controller_failed_kick_starts_total COUNTER {id}",
+		"fan2go_controller_kick_start_pwm GAUGE {id}",
+		"fan2go_controller_state GAUGE {id,state}",
+	}, actual)
+}
+
+// Every metric name is snake_case, and every counter ends in _total (the Prometheus convention), except the names
+// kept from fan2go 0.16.
+func TestCollectors_MetricNamesFollowConventions(t *testing.T) {
+	// WHEN
+	metrics := gatherAllMetrics(t)
+
+	// THEN
+	snakeCase := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	for _, metric := range metrics {
+		name := metric.name
+		if slices.Contains(compatibilityMetricNames, name) {
+			continue
+		}
+		assert.Regexp(t, snakeCase, name)
+		if metric.typ == "COUNTER" {
+			assert.True(t, strings.HasSuffix(name, "_total"), "counter %s doesn't end in _total", name)
+		} else {
+			assert.False(t, strings.HasSuffix(name, "_total"), "%s ends in _total, but isn't a counter", name)
+		}
 	}
 }

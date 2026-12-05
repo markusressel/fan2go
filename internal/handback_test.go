@@ -2,10 +2,13 @@ package internal
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/hwmon"
 	"github.com/markusressel/fan2go/internal/persistence"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -378,7 +382,7 @@ func TestHandBackSavedFanStates_StatesWithoutFanConfig(t *testing.T) {
 	handBackSavedFanStates(pers, map[string]bool{"cpu": true}, nil)
 
 	// THEN
-	assert.Equal(t, map[string]persistence.FanOriginalState{"cpu": {Hardware: "file:/cpu"}}, savedStates(t, pers))
+	assert.Equal(t, map[string]persistence.FanOriginalState{"cpu": {Hardware: "file:/cpu", Trusted: true}}, savedStates(t, pers))
 
 	// WHEN: an unconfigured fan whose saved fan config can't be read
 	require.NoError(t, pers.SaveFanOriginalState("newer", persistence.FanOriginalState{Hardware: "file:/newer"}))
@@ -516,4 +520,266 @@ func TestHandBackSavedFanStates_AdoptedFanFasterThanItsOriginalState_IsNotLowere
 	// THEN
 	assert.Equal(t, "230", readFile(t, path))
 	assert.Contains(t, savedStates(t, pers), "fan")
+}
+
+// recordCreatedHandBackFans records the ids of the fans the hand back creates from their saved fan config. With
+// unrestricted, cmd fans are created too (see TestMain): their commands run.
+func recordCreatedHandBackFans(t *testing.T, unrestricted bool) *[]string {
+	t.Helper()
+	var created []string
+	previous := createFanForHandBack
+	create := previous
+	if unrestricted {
+		create = unrestrictedCreateFanForHandBack
+	}
+	createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string, getChips func() []*hwmon.HwMonController) (fans.Fan, error) {
+		created = append(created, id)
+		return create(saved, id, getChips)
+	}
+	t.Cleanup(func() { createFanForHandBack = previous })
+	return &created
+}
+
+// markerCmdFanState returns the saved original state of a cmd fan whose setPwm command creates the file marker, so
+// a test can see whether it ran. The command runs /bin/sh, which must pass the permission check of executables
+// (owned by root), else the test is skipped.
+func markerCmdFanState(t *testing.T, marker string) persistence.FanOriginalState {
+	t.Helper()
+	if ok, err := util.CheckFilePermissionsForExecution("/bin/sh"); !ok {
+		t.Skipf("/bin/sh can't be used for the test: %v", err)
+	}
+	pwm := 120
+	cfg := configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{
+		SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", "touch " + marker}},
+	}}
+	return persistence.FanOriginalState{Hardware: "cmd:/bin/sh -c touch " + marker, Pwm: &pwm, Fan: persistence.NewFanOriginalStateFan(cfg, "")}
+}
+
+// The saved configs of cmd and file fans in a database that others can write are never used: such a database could
+// make fan2go run any command, or write any file, as root. Their saved states are kept. hwmon fans are still handed
+// back: the database can only make fan2go touch a fan.
+func TestHandBackFansOfEarlierRun_DbWritableByOthers_SkipsCmdAndFileFans(t *testing.T) {
+	// GIVEN: the saved states of a cmd, a file and an hwmon fan. The cmd fan would run its command if it was created.
+	created := recordCreatedHandBackFans(t, true)
+	marker := filepath.Join(t.TempDir(), "ran")
+	filePath, fileState := fileFanState(t, "file", 30, 120)
+	chip := newFakeHwmonChip(t, "it87", "it87", "devices/platform/it87")
+	useHwmonChips(t, chip)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
+		"cmd": markerCmdFanState(t, marker), "file": fileState, "hwmon": savedHwmonState(chip, "it87"),
+	})
+	require.NoError(t, os.Chmod(dbPath, 0o666))
+
+	// WHEN
+	HandBackFansOfEarlierRun(dbPath, nil)
+
+	// THEN: only the hwmon fan is created and handed back, the states of the others are kept
+	assert.Equal(t, []string{"hwmon"}, *created)
+	assert.NoFileExists(t, marker)
+	assert.Equal(t, "30", readFile(t, filePath))
+	assert.Equal(t, "2", readFile(t, chip.pwmEnable))
+	states := savedStates(t, pers)
+	assert.Contains(t, states, "cmd")
+	assert.Contains(t, states, "file")
+	assert.NotContains(t, states, "hwmon")
+}
+
+// Others can write the directory of the database: they could replace the database file. Its saved configs of cmd and
+// file fans are not used.
+func TestHandBackFansOfEarlierRun_DbDirectoryWritableByOthers_SkipsCmdAndFileFans(t *testing.T) {
+	// GIVEN
+	created := recordCreatedHandBackFans(t, true)
+	marker := filepath.Join(t.TempDir(), "ran")
+	filePath, fileState := fileFanState(t, "file", 30, 120)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
+		"cmd": markerCmdFanState(t, marker), "file": fileState,
+	})
+	require.NoError(t, os.Chmod(filepath.Dir(dbPath), 0o777))
+
+	// WHEN
+	HandBackFansOfEarlierRun(dbPath, nil)
+
+	// THEN
+	assert.Empty(t, *created)
+	assert.NoFileExists(t, marker)
+	assert.Equal(t, "30", readFile(t, filePath))
+	assert.Len(t, savedStates(t, pers), 2)
+}
+
+// A database of the user fan2go runs as (here: not root), not writable by others, passes the check: the cmd and file
+// fans are handed back, the command runs.
+func TestHandBackFansOfEarlierRun_DbOfTheUserFan2goRunsAs_HandsBackCmdAndFileFans(t *testing.T) {
+	// GIVEN
+	created := recordCreatedHandBackFans(t, true)
+	marker := filepath.Join(t.TempDir(), "ran")
+	filePath, fileState := fileFanState(t, "file", 30, 120)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
+		"cmd": markerCmdFanState(t, marker), "file": fileState,
+	})
+
+	// WHEN
+	HandBackFansOfEarlierRun(dbPath, nil)
+
+	// THEN
+	assert.Equal(t, []string{"cmd", "file"}, *created)
+	assert.FileExists(t, marker)
+	assert.Equal(t, "120", readFile(t, filePath))
+	assert.Empty(t, savedStates(t, pers))
+}
+
+// Every hand back creates its fan with createFanFromSavedConfig, which checks the result of the permission check of
+// the database. Only hwmon and nvidia fans are created from a saved config that wasn't read from a trusted database.
+func TestCreateFanFromSavedConfig_OnlyHwmonAndNvidiaFromAnUntrustedDatabase(t *testing.T) {
+	created := recordCreatedHandBackFans(t, false)
+	_, fileState := fileFanState(t, "file", 30, 120)
+	chip := newFakeHwmonChip(t, "it87", "it87", "devices/platform/it87")
+	getChips := func() []*hwmon.HwMonController { return []*hwmon.HwMonController{chip.controller} }
+
+	// a state that wasn't read by the persistence (Trusted unset), and one that failed the check
+	untrustedFile := fileState
+	untrustedFile.UntrustedReason = errors.New("others have write permission")
+	for name, state := range map[string]persistence.FanOriginalState{"unchecked": fileState, "check failed": untrustedFile} {
+		_, err := createFanFromSavedConfig("file", state, getChips)
+		assert.ErrorIs(t, err, persistence.ErrUntrustedDatabase, name)
+	}
+	// a file fan config that also names an hwmon device is no hwmon fan
+	mixed := fileState
+	mixed.Fan = &persistence.FanOriginalStateFan{Version: fileState.Fan.Version, File: fileState.Fan.File,
+		HwMon: savedHwmonState(chip, "it87").Fan.HwMon}
+	_, err := createFanFromSavedConfig("file", mixed, getChips)
+	assert.ErrorIs(t, err, persistence.ErrUntrustedDatabase)
+	assert.Empty(t, *created)
+
+	// hwmon: created
+	_, err = createFanFromSavedConfig("hwmon", savedHwmonState(chip, "it87"), getChips)
+	assert.NoError(t, err)
+	// trusted file fan: created
+	fileState.Trusted = true
+	_, err = createFanFromSavedConfig("file", fileState, getChips)
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"hwmon", "file"}, *created)
+}
+
+// The startup with a database that fails the check: a configured fan whose controller uses its saved state is still
+// set to it (the fan of the config is used, not the saved config), a fan that is not configured anymore is not
+// handed back from the saved config.
+func TestStartDaemon_UntrustedDb_AdoptsConfiguredFansAndSkipsOthers(t *testing.T) {
+	// GIVEN
+	fanPath, state := fileFanState(t, "fan", 0, 120)
+	removedPath, removedState := fileFanState(t, "removed", 0, 150)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state, "removed": removedState})
+	require.NoError(t, os.Chmod(dbPath, 0o666))
+	useValidDaemonConfig(t, dbPath, fanPath)
+
+	// WHEN
+	_, _, _, err := startDaemon(pers, configuredFanIds(configuration.CurrentConfig.Fans))
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "120", readFile(t, fanPath), "adopted: set to its original state")
+	assert.Equal(t, "0", readFile(t, removedPath), "not handed back from the untrusted database")
+	states := savedStates(t, pers)
+	assert.Contains(t, states, "fan")
+	assert.Contains(t, states, "removed")
+}
+
+// The hand back on exit with a database that fails the check doesn't use the saved config of a file fan either.
+func TestHandBackSavedFanStatesOnExit_UntrustedDb_SkipsFileFans(t *testing.T) {
+	keepCurrentConfig(t)
+	// GIVEN
+	path, state := fileFanState(t, "fan", 0, 120)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	require.NoError(t, os.Chmod(dbPath, 0o666))
+	configuration.CurrentConfig = configuration.Configuration{}
+
+	// WHEN
+	handBackSavedFanStatesOnExit(pers, map[string]bool{"fan": true})
+
+	// THEN
+	assert.Equal(t, "0", readFile(t, path))
+	assert.Contains(t, savedStates(t, pers), "fan")
+}
+
+// Another process holds the lock of the database: the daemon doesn't start and asks to stop the other process. A
+// restart may help (the other process may finish), so it is not a config error.
+func TestRunDaemon_DatabaseLockedByAnotherProcess(t *testing.T) {
+	// GIVEN
+	fanPath := filepath.Join(t.TempDir(), "fan_pwm")
+	writeFile(t, fanPath, "80")
+	dbPath := filepath.Join(t.TempDir(), "fan2go.db")
+	useValidDaemonConfig(t, dbPath, fanPath)
+	release, err := persistence.AcquireProcessLock(dbPath)
+	require.NoError(t, err)
+	defer release()
+
+	// WHEN
+	err = runDaemon(context.Background(), fakeSignals())
+
+	// THEN
+	require.Error(t, err)
+	var locked *persistence.ProcessLockedError
+	assert.ErrorAs(t, err, &locked)
+	assert.Contains(t, err.Error(), "stop it first")
+	assert.False(t, configuration.IsConfigError(err), "%v", err)
+	assert.Equal(t, "80", readFile(t, fanPath))
+}
+
+// The directory of dbPath isn't writable (or can't be created): the daemon doesn't start, with a config error that
+// names the directory instead of asking to stop another process.
+func TestRunDaemon_DatabaseDirectoryNotWritable_IsAConfigError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to read-only directories")
+	}
+	tests := []struct {
+		name   string
+		dbPath func(readOnlyDir string) string
+	}{
+		{"existing directory", func(dir string) string { return filepath.Join(dir, "fan2go.db") }},
+		{"directory to create", func(dir string) string { return filepath.Join(dir, "sub", "fan2go.db") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN
+			fanPath := filepath.Join(t.TempDir(), "fan_pwm")
+			writeFile(t, fanPath, "80")
+			readOnlyDir := t.TempDir()
+			require.NoError(t, os.Chmod(readOnlyDir, 0o555))
+			t.Cleanup(func() { _ = os.Chmod(readOnlyDir, 0o755) })
+			dbPath := tt.dbPath(readOnlyDir)
+			useValidDaemonConfig(t, dbPath, fanPath)
+
+			// WHEN
+			err := runDaemon(context.Background(), fakeSignals())
+
+			// THEN
+			require.Error(t, err)
+			assert.True(t, configuration.IsConfigError(err), "%v", err)
+			assert.ErrorIs(t, err, os.ErrPermission)
+			assert.NotContains(t, err.Error(), "stop it first")
+			assert.Contains(t, err.Error(), filepath.Dir(dbPath))
+			assert.Contains(t, err.Error(), "ReadWritePaths="+filepath.Dir(dbPath))
+			// systemd can't set up ReadWritePaths= for a directory that doesn't exist
+			assert.Contains(t, err.Error(), "sudo mkdir -p "+filepath.Dir(dbPath))
+			assert.Equal(t, "80", readFile(t, fanPath))
+		})
+	}
+}
+
+// A read-only file system (e.g. ProtectSystem=strict of the systemd unit) and permission errors are config errors,
+// other errors (e.g. a full disk) are not, since a restart may help.
+func TestDatabaseAccessError(t *testing.T) {
+	keepCurrentConfig(t)
+	configuration.CurrentConfig = configuration.Configuration{DbPath: "/srv/fan2go/fan2go.db"}
+
+	for _, errno := range []syscall.Errno{syscall.EROFS, syscall.EACCES, syscall.EPERM} {
+		err := databaseAccessError(fmt.Errorf("unable to start: %w", &os.PathError{Op: "open", Path: "/srv/fan2go/fan2go.db.lock", Err: errno}))
+		assert.True(t, configuration.IsConfigError(err), "%v", errno)
+		assert.ErrorIs(t, err, errno)
+		assert.Contains(t, err.Error(), "(/srv/fan2go)")
+		assert.Contains(t, err.Error(), "ReadWritePaths=")
+	}
+
+	err := databaseAccessError(fmt.Errorf("unable to start: %w", &os.PathError{Op: "open", Path: "/srv/fan2go/fan2go.db.lock", Err: syscall.ENOSPC}))
+	assert.False(t, configuration.IsConfigError(err))
+	assert.NotContains(t, err.Error(), "ReadWritePaths=")
 }
