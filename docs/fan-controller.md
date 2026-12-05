@@ -380,8 +380,11 @@ controller (one more database access, skipped if the `pwmMap` is configured).
   if the key matches and, for hwmon fans, the saved identity of the hwmon device (`name`, `device/modalias`, the
   resolved path of the `device` link) matches the device the fan was resolved to (`SavedStateMismatch`). Otherwise the
   read state is used, and the entry is moved out of the way to the key `<id> (<hardware key>)`
-  (`keepSavedStateOfOtherHardware`) instead of being overwritten: the next start hands that device back, or forgets it
-  if it isn't found. If the move fails, the entry is treated like one that can't be loaded (neither overwritten nor
+  (`keepSavedStateOfOtherHardware`) instead of being overwritten: the exit of the daemon or the next start hands that
+  device back, or forgets it if it isn't found. If that key holds the entry of another device already, the next free
+  key `<id> (<hardware key>) #2`, `#3`, ... is used. If it holds an entry of the same device (e.g. its hand back was
+  incomplete), that one is kept, since it is the earlier and so the more original state, and the entry of the fan id
+  is deleted. If the move fails, the entry is treated like one that can't be loaded (neither overwritten nor
   deleted).
 - `FanOriginalState.Fan` has its own JSON types (`internal/persistence/original_state_fan.go`, with a `version`),
   not the config types, whose decoding is made for the config file: the device config without resolved sysfs paths
@@ -423,8 +426,8 @@ database, and `fan2go fan init` uses the same entries; only a config file that c
 
 **Trade-offs**: A fan left behind by a killed run is only handed back when fan2go starts the next time, not right
 after the kill (systemd restarts it after 10 s). If the user changes the fan state between the kill and the next
-start, the saved state still wins. A configured fan whose controller uses its entry is not handed back at the start,
-it stays in the state the killed run left behind until its controller takes over (a few seconds). The hand back at
+start, the saved state still wins. A configured fan whose controller uses its entry is only set to its saved state at
+the start (ignoring `onExit`), not handed back like on exit, until its controller takes over. The hand back at
 the start maps `onExit.speed` like a stop before the `pwmMap` was computed (configured, else saved, else full speed);
 a `pwmMap` that would only be measured is not known there.
 Without a working database, the behaviour is the old one. A fan whose restore always fails (e.g. a driver that

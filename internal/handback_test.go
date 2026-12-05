@@ -1,11 +1,13 @@
 package internal
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/fans"
@@ -213,16 +215,19 @@ func TestHandBackSavedFanStates_CrashThenFanRemovedFromConfig_RestoresTheFan(t *
 	assert.Empty(t, savedStates(t, pers))
 }
 
-// The startup hands back a configured fan only if its controller doesn't use the saved state: then the controller
-// keeps the true original state (also with an onExit other than restore), and takes over the fan right away.
-func TestHandBackSavedFanStates_FanAdoptedByItsController_IsNotHandedBack(t *testing.T) {
+// The startup doesn't hand back a configured fan whose controller uses the saved state like on exit: it only sets the
+// fan to its saved original state (also with an onExit other than restore), and keeps the saved state, so the
+// controller keeps the true original state. Until the controller takes over, the fan isn't left at the last PWM of
+// the earlier run.
+func TestHandBackSavedFanStates_FanAdoptedByItsController_IsSetToItsOriginalStateAndTheStateIsKept(t *testing.T) {
 	// GIVEN: two configured fans with saved states. "moved" now has another PWM file in the config.
-	path, state := fileFanState(t, "fan", 30, 120)
+	path, state := fileFanState(t, "fan", 0, 120)
 	movedPath, movedState := fileFanState(t, "moved", 40, 150)
 	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state, "moved": movedState})
 	fanMap := map[configuration.FanConfig]fans.Fan{}
+	none := configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{None: &configuration.OnExitNoneConfig{}}}
 	for _, cfg := range []configuration.FanConfig{
-		{ID: "fan", File: &configuration.FileFanConfig{Path: path}},
+		{ID: "fan", File: &configuration.FileFanConfig{Path: path}, ControlMode: &none},
 		{ID: "moved", File: &configuration.FileFanConfig{Path: filepath.Join(t.TempDir(), "new_pwm")}},
 	} {
 		fan, err := fans.NewFan(cfg)
@@ -233,11 +238,12 @@ func TestHandBackSavedFanStates_FanAdoptedByItsController_IsNotHandedBack(t *tes
 	// WHEN
 	handBackSavedFanStates(pers, map[string]bool{"fan": true, "moved": true}, adoptedByControllerOf(fanMap))
 
-	// THEN: "fan" is left to its controller, the old device of "moved" is handed back
-	assert.Equal(t, "30", readFile(t, path))
+	// THEN: "fan" is set to its original state (not left at 0, although its onExit is none), its saved state is kept
+	// for its controller. The old device of "moved" is handed back.
+	assert.Equal(t, "120", readFile(t, path))
 	assert.Equal(t, "150", readFile(t, movedPath))
 	states := savedStates(t, pers)
-	assert.Contains(t, states, "fan")
+	assert.Equal(t, state, states["fan"])
 	assert.NotContains(t, states, "moved")
 }
 
@@ -378,6 +384,11 @@ func TestHandBackSavedFanStates_StatesWithoutFanConfig(t *testing.T) {
 	assert.Contains(t, savedStates(t, pers), "newer")
 }
 
+// fakeSignals returns a subscribe function for runDaemon that subscribes to no signals.
+func fakeSignals() func() <-chan os.Signal {
+	return func() <-chan os.Signal { return make(chan os.Signal, 1) }
+}
+
 // RunDaemon fails after it took the lock (here: a curve that can't be created): the fans of an earlier run are
 // handed back before it returns.
 func TestRunDaemon_StartFails_HandsBackTheFansOfAnEarlierRun(t *testing.T) {
@@ -392,11 +403,70 @@ func TestRunDaemon_StartFails_HandsBackTheFansOfAnEarlierRun(t *testing.T) {
 	}
 
 	// WHEN
-	err := RunDaemon()
+	err := runDaemon(context.Background(), fakeSignals())
 
 	// THEN
 	require.Error(t, err)
 	assert.True(t, configuration.IsConfigError(err), "%v", err)
 	assert.Equal(t, "120", readFile(t, path))
+	assert.Empty(t, savedStates(t, pers))
+}
+
+// useValidDaemonConfig makes a valid config with the configured file fan "fan" (PWM file fanPath) the current config.
+func useValidDaemonConfig(t *testing.T, dbPath string, fanPath string) {
+	t.Helper()
+	keepCurrentConfig(t)
+	sensorPath := filepath.Join(t.TempDir(), "sensor")
+	writeFile(t, sensorPath, "50000")
+	configuration.CurrentConfig = configuration.Configuration{
+		DbPath:                dbPath,
+		TempSensorPollingRate: time.Hour,
+		FanController:         configuration.FanControllerConfig{AdjustmentTickRate: time.Hour},
+		Sensors:               []configuration.SensorConfig{{ID: "sensor", File: &configuration.FileSensorConfig{Path: sensorPath}}},
+		Curves: []configuration.CurveConfig{{ID: "curve", Linear: &configuration.LinearCurveConfig{Sensor: "sensor",
+			Steps: map[int]float64{40: 0, 80: 255}}}},
+		Fans: []configuration.FanConfig{{ID: "fan", Curve: "curve", File: &configuration.FileFanConfig{Path: fanPath}}},
+	}
+}
+
+// The startup hands back the fans of an earlier run that no controller of this run uses (here: a fan that is not
+// configured anymore) before it returns, so before any fan controller runs.
+func TestStartDaemon_HandsBackTheFansOfAnEarlierRunBeforeTheControllersRun(t *testing.T) {
+	// GIVEN: a valid config, and the saved state of a fan that is not configured anymore
+	removedPath, removedState := fileFanState(t, "removed", 0, 120)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"removed": removedState})
+	fanPath := filepath.Join(t.TempDir(), "fan_pwm")
+	writeFile(t, fanPath, "80")
+	useValidDaemonConfig(t, dbPath, fanPath)
+
+	// WHEN
+	_, fanControllers, _, err := startDaemon(pers, configuredFanIds(configuration.CurrentConfig.Fans))
+
+	// THEN: no controller has run yet, the removed fan is handed back already
+	require.NoError(t, err)
+	require.Len(t, fanControllers, 1)
+	assert.Equal(t, "120", readFile(t, removedPath))
+	assert.Empty(t, savedStates(t, pers))
+	assert.Equal(t, "80", readFile(t, fanPath))
+}
+
+// The daemon stops before the orchestrator started a fan controller (here: its context is done already): the fan
+// whose controller would have used the saved state is handed back before the daemon returns.
+func TestRunDaemon_StoppedBeforeTheControllersRan_HandsBackTheFans(t *testing.T) {
+	// GIVEN: a configured fan with a saved state
+	fanPath, state := fileFanState(t, "fan", 0, 120)
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	useValidDaemonConfig(t, dbPath, fanPath)
+	// the config file watcher can't watch a config file (there is none): don't send a desktop notification
+	captureNotifications(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// WHEN
+	err := runDaemon(ctx, fakeSignals())
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "120", readFile(t, fanPath))
 	assert.Empty(t, savedStates(t, pers))
 }

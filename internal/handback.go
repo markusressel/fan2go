@@ -97,9 +97,12 @@ var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string
 // may still be in manual mode at the last PWM value of that run. It runs at startup, before any fan controller runs.
 // The caller must hold the process lock of the database.
 //
-// adoptedByController returns true for a state that a fan controller of this run uses (see
-// DefaultFanController.useSavedOriginalFanState); such a fan is not handed back here, so its controller keeps the
-// true original state and takes over the fan right away. nil hands back all fans (e.g. when the start fails).
+// adoptedByController returns the fan of a state that a fan controller of this run uses (see
+// DefaultFanController.useSavedOriginalFanState), nil for other states. Such a fan is not handed back like on exit
+// here: it is set to its saved original state (controller.WriteSavedOriginalFanState, a plain restore that ignores
+// controlMode.onExit), and the saved state is kept, so its controller still uses the true original state. Until the
+// controller takes over the fan (after the sensor warmup, or the analysis), it is not left at the last PWM of the
+// earlier run, which may be low or 0. nil hands back all fans (e.g. when the start fails).
 //
 // The fan is found again with the config saved with the state (FanOriginalState.Fan), and only touched if it is the
 // device the state was saved for (controller.SavedStateMismatch). It is handed back like on exit
@@ -113,7 +116,7 @@ var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string
 // else it is logged and deleted. A state whose saved fan config can't be read (e.g. saved by a newer version) is
 // logged and kept.
 // Best effort: errors and panics are logged.
-func handBackSavedFanStates(pers persistence.Persistence, configured map[string]bool, adoptedByController func(id string, state persistence.FanOriginalState) bool) {
+func handBackSavedFanStates(pers persistence.Persistence, configured map[string]bool, adoptedByController func(id string, state persistence.FanOriginalState) fans.Fan) {
 	defer recoverHandBackPanic()
 	states, err := pers.LoadFanOriginalStates()
 	if err != nil {
@@ -137,8 +140,11 @@ func handBackSavedFanStates(pers persistence.Persistence, configured map[string]
 	}
 	for _, id := range ids {
 		state := states[id]
-		if adoptedByController != nil && adoptedByController(id, state) {
-			continue
+		if adoptedByController != nil {
+			if fan := adoptedByController(id, state); fan != nil {
+				writeSavedStateOfAdoptedFan(fan, state)
+				continue
+			}
 		}
 		handBackSavedFanState(pers, id, state, configured, getChips)
 	}
@@ -158,8 +164,12 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 	if state.Fan == nil {
 		switch {
 		case state.FanUnreadable:
-			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and the saved fan config can't be read. Check the fan (%s), its original state is: %s.",
-				id, state.Hardware, controller.FormatFanOriginalState(state))
+			// kept: it may belong to a fan that is still in the state the earlier run left behind, and only the
+			// version that saved it knows how to find that fan
+			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and the saved fan config can't be read (saved by another version of fan2go?). Check the fan (%s), its original state is: %s. "+
+				"The saved state is kept, and this warning repeats on every start until it is cleared: start the version of fan2go that saved it once (it hands the fan back), "+
+				"or configure a fan with the id %q for this device and start fan2go once (it uses the state and deletes it when it hands the fan back on exit).",
+				id, state.Hardware, controller.FormatFanOriginalState(state), id)
 		case !isConfigured:
 			// saved by an older version
 			forget("is not configured anymore")
@@ -203,15 +213,33 @@ func createFanFromSavedConfig(id string, state persistence.FanOriginalState, get
 	return fan, nil
 }
 
-// adoptedByControllerOf returns a function for handBackSavedFanStates that returns true for the saved state of a
-// fan of fanMap, if it belongs to the device of that fan: its controller uses it.
-func adoptedByControllerOf(fanMap map[configuration.FanConfig]fans.Fan) func(id string, state persistence.FanOriginalState) bool {
-	return func(id string, state persistence.FanOriginalState) bool {
+// writeSavedStateOfAdoptedFan sets a fan whose controller uses its saved original state to that state, see
+// handBackSavedFanStates. The saved state is kept for the controller.
+func writeSavedStateOfAdoptedFan(fan fans.Fan, state persistence.FanOriginalState) {
+	defer func() {
+		if r := recover(); r != nil {
+			ui.Error("Fan %s: Panic while setting the fan to its saved original state: %v\n%s", fan.GetId(), r, debug.Stack())
+		}
+	}()
+	ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?). Setting it to its saved original state (%s) until its controller takes over.",
+		fan.GetId(), controller.FormatFanOriginalState(state))
+	if !controller.WriteSavedOriginalFanState(fan, state) {
+		ui.Warning("Fan %s: Could not set the fan to its saved original state completely.", fan.GetId())
+	}
+}
+
+// adoptedByControllerOf returns a function for handBackSavedFanStates that returns the fan of fanMap a saved state
+// belongs to (same id, and the device of that fan): its controller uses it. It returns nil for other states.
+func adoptedByControllerOf(fanMap map[configuration.FanConfig]fans.Fan) func(id string, state persistence.FanOriginalState) fans.Fan {
+	return func(id string, state persistence.FanOriginalState) fans.Fan {
 		for _, fan := range fanMap {
 			if fan.GetId() == id {
-				return controller.SavedStateMismatch(state, fan.GetConfig()) == nil
+				if controller.SavedStateMismatch(state, fan.GetConfig()) == nil {
+					return fan
+				}
+				return nil
 			}
 		}
-		return false
+		return nil
 	}
 }

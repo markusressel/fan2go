@@ -30,9 +30,11 @@ Details of the individual subsystems are in their own documents:
 3. **Check the process owner** (`checkProcessOwner`). Running as non-root only logs a hint. Then create the database
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
-   and names its PID. From here on, if the daemon fails or its startup panics (a panic in `RunDaemon` itself is
-   returned as an error, exit code 1), it hands back all fans an earlier run didn't hand back before it releases the
-   lock (`handBackSavedFanStates`, see "Hand back the fans of an earlier run").
+   and names its PID. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
+   From here on, `SIGINT`/`SIGTERM` never kill the process with their default action. Whenever the daemon returns
+   from here on (it fails, its startup panics, or it stops), it hands back all fans an earlier run didn't hand back,
+   whose saved state is still there, before it releases the lock (`handBackSavedFanStates`, see "Hand back the fans
+   of an earlier run"). A panic in `RunDaemon` itself is returned as an error, exit code 1.
 4. **Create the objects** (`InitializeObjects`):
    - `hwmon.GetChips()` scans the hwmon chips once.
    - Sensors: hwmon sensors are resolved against the scanned chips. A sensor that can't be resolved or created is
@@ -46,13 +48,11 @@ Details of the individual subsystems are in their own documents:
    are added to the registry (for the REST API), and only then the Prometheus collectors of all new objects replace
    the previous ones (`statistics.ReplaceAll`). A curve evaluator error (e.g. a curve dependency cycle) exits with
    code 78, a collector registration error with code 1.
-6. **Hand back the fans of an earlier run** that no fan controller of this run uses (`handBackSavedFanStates` with
-   `adoptedByControllerOf`, see below).
-7. **Subscribe to the signals** (`subscribeSignals`), before any fan controller starts. From here on, `SIGINT`/`SIGTERM`
-   never kill the process with their default action.
-8. **Start the actors** (`RunDaemon`, an `oklog/run` group): the orchestrator, the signal handler, the config file
+6. **Hand back the fans of an earlier run** (`handBackSavedFanStates` with `adoptedByControllerOf`, see below). Steps 4
+   to 6 are `startDaemon`.
+7. **Start the actors** (`RunDaemon`, an `oklog/run` group): the orchestrator, the signal handler, the config file
    watcher and, if enabled, the profiling webserver.
-9. If no fan is left after step 4, the orchestrator returns an error and fan2go exits with code 1 ("no valid fan
+8. If no fan is left after step 4, the orchestrator returns an error and fan2go exits with code 1 ("no valid fan
    configurations, exiting"). This is not a config error: the fans may have been skipped because their hardware isn't
    available yet, so systemd restarts fan2go.
 
@@ -63,13 +63,19 @@ completely: it was killed (`SIGKILL`, OOM kill, the stop timeout of systemd), cr
 may still be in manual mode at the last PWM of that run. `handBackSavedFanStates` hands such fans back before any fan
 controller runs, whether or not the fan is still configured:
 
-- When the daemon starts normally (step 6), a fan whose controller uses the saved state is skipped: a created fan
-  with the same id, whose device is the one the state was saved for (`controller.SavedStateMismatch`). Its controller
-  restores the fan to the saved state when it stops (see [fan-controller.md](fan-controller.md)), so the true original
-  state is kept also with an `onExit` other than `restore`, and the fan is taken over without being handed back
-  first. All other fans are handed back: fans that are not configured anymore, renamed fans, fans whose device in the
-  config changed, and configured fans that couldn't be created.
-- When the start fails (step 2, or any error or panic of `RunDaemon` after step 3), all fans are handed back.
+- When the daemon starts normally (step 6), a fan whose controller uses the saved state (a created fan with the same
+  id, whose device is the one the state was saved for, `controller.SavedStateMismatch`) is not handed back like on
+  exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
+  saved control mode and PWM, whatever `onExit` is; an unknown PWM is written as full speed), and the saved state is
+  kept. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
+  the analysis, and its controller still uses the true original state: it restores the fan to it when it stops (see
+  [fan-controller.md](fan-controller.md)), also with an `onExit` other than `restore`. All other fans are handed back:
+  fans that are not configured anymore, renamed fans, fans whose device in the config changed, and configured fans
+  that couldn't be created.
+- When the start fails (step 2), and whenever `RunDaemon` returns after step 3, all fans with a saved state are
+  handed back. After the fan controllers ran, only the fans whose restore was incomplete are left, and those whose
+  controller never ran (e.g. the daemon was stopped right after the start), or that a controller moved out of the
+  way. The configured fans are those of the config the daemon was started with and of the current config.
 - The fan is found with the part of the fan config that was saved with the state (`FanOriginalState.Fan`: the device,
   `controlMode.onExit`, the configured `pwmMap` and `quirks.enabled`), not with the current config. An hwmon fan is
   resolved again from platform, index and channels, but only among the hwmon devices with the saved identity: the
@@ -88,7 +94,11 @@ controller runs, whether or not the fan is still configured:
   fan) and deleted.
 - States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
   with the same id (which saves them again with the fan config); those of other fans are logged and deleted, like
-  before. A state whose saved fan config can't be read (e.g. saved by a newer version) is logged and kept.
+  before. A state whose saved fan config can't be read (e.g. saved by a newer version) is logged and kept: the fan
+  may still be in the state the earlier run left behind. If no controller uses it, the warning repeats on every start.
+  To clear it, start the version of fan2go that saved it once (it hands the fan back), or configure a fan with the id
+  of the state for that device and start fan2go once (its controller uses the state, and deletes it when it hands
+  the fan back on exit).
 - Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.
 
 In `cmd/root.go` (step 2), it takes the process lock itself, and does nothing if another process holds it or the
@@ -283,8 +293,9 @@ not done: the analysis ends on its own, and the extra path adds little.
 
 ### Signals: restore before exit, ignore repeated signals
 
-**Decision:** `RunDaemon` subscribes to `SIGINT`, `SIGTERM` and `SIGHUP` (`subscribeSignals`) before the actors start,
-so a signal that arrives while the fan controllers start is queued for the signal handler. The subscription is never
+**Decision:** `RunDaemon` subscribes to `SIGINT`, `SIGTERM` and `SIGHUP` (`subscribeSignals`) right after it took the
+process lock, before the startup touches a fan, so a signal that arrives during the startup or while the fan
+controllers start is queued for the signal handler. The subscription is never
 stopped and the channel never closed. After the first `SIGINT`/`SIGTERM`, further signals are logged ("waiting for the fan settings to be restored
 (send SIGKILL to force exit)") and ignored until the process exits. A `SIGHUP` while a reload is pending is dropped
 (the reload channel has a buffer of one).

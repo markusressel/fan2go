@@ -244,6 +244,9 @@ type DefaultFanController struct {
 	// originalFanStateSaveFailed is true if saving the original fan state failed in the current Run,
 	// so it isn't tried (and logged) again until the next Run.
 	originalFanStateSaveFailed bool
+	// ignoreOnExit makes restoreControlMode restore the original state whatever controlMode.onExit is
+	// (see WriteSavedOriginalFanState).
+	ignoreOnExit bool
 
 	// don't get and set PWMs in computeSetPwmToGetPwmMapAutomatically(), assume 1:1 mapping instead
 	// (enabled by `fan2go fan --id <id> init --assume-pwm-map-identity`)
@@ -1975,7 +1978,7 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 	ui.Info("Trying to restore fan settings for %s...", f.fan.GetId())
 
 	var onExit *configuration.OnExitConfig
-	if cfg := f.fan.GetConfig().ControlMode; cfg != nil {
+	if cfg := f.fan.GetConfig().ControlMode; cfg != nil && !f.ignoreOnExit {
 		onExit = cfg.OnExit
 	}
 

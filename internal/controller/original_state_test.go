@@ -202,7 +202,7 @@ func TestFanController_Run_SavedOriginalStateOfOtherHardware_IsKept(t *testing.T
 	test := startOriginalStateRun(t, fan, p, "")
 
 	// THEN: the state of the other hardware is kept under another key, the fan saves its own
-	moved, ok := p.originalState(otherHardwareStateKey("fan", "file:/other"))
+	moved, ok := p.originalState(otherHardwareStateKeys("fan", "file:/other")[0])
 	require.True(t, ok)
 	assert.Equal(t, other, moved)
 	saved, ok := p.originalState("fan")
@@ -213,17 +213,68 @@ func TestFanController_Run_SavedOriginalStateOfOtherHardware_IsKept(t *testing.T
 	test.stop()
 
 	// THEN
-	_, ok = p.originalState(otherHardwareStateKey("fan", "file:/other"))
+	_, ok = p.originalState(otherHardwareStateKeys("fan", "file:/other")[0])
 	assert.True(t, ok, "the state of the other hardware is not deleted by this fan")
 }
 
+// The moved state of the other hardware exists already (e.g. its hand back was incomplete), for the same device: it
+// is kept (it is the earlier, more original state), and the fan saves its own state.
+func TestFanController_Run_SavedOriginalStateOfOtherHardware_MovedStateOfSameDeviceExists_KeepsTheEarlierOne(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	p := newFakePersistence()
+	p.originalStates["fan"] = persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(30)}
+	movedKey := otherHardwareStateKeys("fan", "file:/other")[0]
+	earlier := persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(120)}
+	p.originalStates[movedKey] = earlier
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+
+	// THEN
+	assert.Equal(t, earlier, p.originalStates[movedKey])
+	saved, ok := p.originalState("fan")
+	require.True(t, ok)
+	assert.Equal(t, originalStateHardwareKey(fan.GetConfig()), saved.Hardware)
+	test.stop()
+	assert.Len(t, p.originalStates, 1, "%v", p.originalStates)
+}
+
+// The key of the moved state holds the state of another device with the same hardware key (another hwmon device):
+// the state is moved to the next free key.
+func TestFanController_Run_SavedOriginalStateOfOtherHardware_MovedStateOfOtherDeviceExists_UsesTheNextKey(t *testing.T) {
+	// GIVEN
+	fan := newPanickingFan()
+	p := newFakePersistence()
+	hwmonState := func(devicePath string, pwm int) persistence.FanOriginalState {
+		return persistence.FanOriginalState{Hardware: "hwmon:it87/0/pwm1", Pwm: intPointer(pwm),
+			Fan: &persistence.FanOriginalStateFan{Version: persistence.FanOriginalStateFanVersion,
+				HwMon: &persistence.FanOriginalStateHwMon{Platform: "it87", PwmChannel: 1, HwmonName: "it87", DevicePath: devicePath}}}
+	}
+	other := hwmonState("/sys/devices/platform/it87.2", 30)
+	existing := hwmonState("/sys/devices/platform/it87.1", 120)
+	keys := otherHardwareStateKeys("fan", other.Hardware)
+	p.originalStates["fan"] = other
+	p.originalStates[keys[0]] = existing
+
+	// WHEN
+	test := startOriginalStateRun(t, fan, p, "")
+	test.stop()
+
+	// THEN
+	assert.Equal(t, existing, p.originalStates[keys[0]])
+	assert.Equal(t, other, p.originalStates[keys[1]])
+	assert.Equal(t, "fan (hwmon:it87/0/pwm1) #2", keys[1])
+}
+
 func TestFanController_Run_SavedOriginalStateOfOtherHardware_CannotBeMoved_IsNotOverwritten(t *testing.T) {
-	// GIVEN: a state of other hardware, and a moved state for the same key exists already
+	// GIVEN: a state of other hardware, and the key it is moved to can't be loaded (in both attempts of the Run)
 	fan := newPanickingFan()
 	p := newFakePersistence()
 	other := persistence.FanOriginalState{Hardware: "file:/other", Pwm: intPointer(30)}
 	p.originalStates["fan"] = other
-	p.originalStates[otherHardwareStateKey("fan", "file:/other")] = persistence.FanOriginalState{Hardware: "file:/other"}
+	locked := errors.New("database is locked")
+	p.loadOriginalStateErrors = []error{nil, locked, nil, locked}
 
 	// WHEN
 	test := startOriginalStateRun(t, fan, p, "")
@@ -233,6 +284,7 @@ func TestFanController_Run_SavedOriginalStateOfOtherHardware_CannotBeMoved_IsNot
 	saved, ok := p.originalState("fan")
 	require.True(t, ok)
 	assert.Equal(t, other, saved)
+	assert.Len(t, p.originalStates, 1)
 }
 
 func TestFanController_Run_SavedOriginalState_RestoredAlsoWhenStoppedBeforeTakingControl(t *testing.T) {
