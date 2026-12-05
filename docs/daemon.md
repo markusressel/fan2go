@@ -343,7 +343,9 @@ process; the next start hands back the fans (see "Hand back the fans of an earli
 
 ### systemd: hardened unit, restart on any exit
 
-**Decision:** `fan2go.service` runs as root with `Restart=always`, `RestartSec=10` and `RestartPreventExitStatus=78`
+**Decision:** `fan2go.service` starts after the units that load the hwmon modules (`lm-sensors.service` on
+Debian/Ubuntu, `lm_sensors.service` on Arch, Fedora and openSUSE, `systemd-modules-load.service`), runs as root with
+`Restart=always`, `RestartSec=10` and `RestartPreventExitStatus=78`
 (no restart after a config error, see "Exit codes"), passes the config with `-c`
 and `--no-style`, and restricts the process: `ProtectSystem=strict` with write access to `/sys/class/hwmon`,
 `/sys/class/thermal`, `/sys/devices` and the state directory `/var/lib/fan2go`, device access for hwmon, i2c and
