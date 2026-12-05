@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -71,7 +72,6 @@ func (c *Configuration) GetSensorStaleTimeout() time.Duration {
 	return max(minDefaultSensorStaleTimeout, defaultSensorStaleTimeoutPollingPeriods*c.TempSensorPollingRate)
 }
 
-// InitConfig reads in config file and ENV variables if set.
 // InitConfig sets up viper to find the config file. The returned error is a ConfigError.
 func InitConfig(cfgFile string) error {
 	viper.SetConfigName("fan2go")
@@ -91,10 +91,51 @@ func InitConfig(cfgFile string) error {
 		viper.AddConfigPath("/etc/fan2go/")
 	}
 
-	viper.AutomaticEnv() // read in environment variables that match
-
+	bindEnvironmentVariables()
 	setDefaultValues()
 	return nil
+}
+
+// EnvPrefix is the prefix of the environment variables that override config keys, see bindEnvironmentVariables
+const EnvPrefix = "FAN2GO"
+
+// bindEnvironmentVariables makes every config key with a single value (not a list or map) overridable by an
+// environment variable: FAN2GO_ followed by the key path in upper case, with "_" between the levels, e.g.
+// FAN2GO_DBPATH for dbPath and FAN2GO_API_PORT for api.port. The value is decoded and validated like a value
+// from the config file. The lists (fans, sensors, curves) can't be set this way. Environment variables without
+// the prefix are ignored.
+func bindEnvironmentVariables() {
+	viper.SetEnvPrefix(EnvPrefix)
+	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	for _, key := range envKeys(reflect.TypeFor[Configuration](), "") {
+		// BindEnv only fails without a key
+		_ = viper.BindEnv(key)
+	}
+}
+
+// envKeys returns the viper keys of the fields of t that have a single value, recursing into nested structs.
+// Lists and maps are skipped.
+func envKeys(t reflect.Type, prefix string) []string {
+	var keys []string
+	for field := range t.Fields() {
+		if !field.IsExported() {
+			continue
+		}
+		key := prefix + strings.ToLower(field.Name)
+		fieldType := field.Type
+		if fieldType.Kind() == reflect.Pointer {
+			fieldType = fieldType.Elem()
+		}
+		switch fieldType.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Map, reflect.Interface, reflect.Func, reflect.Chan:
+			continue
+		case reflect.Struct:
+			keys = append(keys, envKeys(fieldType, key+".")...)
+		default:
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // defaultDbPath is the default of dbPath

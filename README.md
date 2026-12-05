@@ -236,6 +236,11 @@ with an error that names the expected location.
 
 The most important configuration options you need to define are the `fans:`, `sensors:` and `curves:` sections.
 
+Environment variables override single-value configuration keys. The name is `FAN2GO_` plus the key path in upper
+case, with `_` between the levels, e.g. `FAN2GO_DBPATH` for `dbPath` or `FAN2GO_API_PORT` for `api.port`. The
+`fans`, `sensors` and `curves` lists can't be set this way. Variables without the `FAN2GO_` prefix are ignored
+(up to 0.16 they were used: write `FAN2GO_DBPATH` instead of `DBPATH`).
+
 fan2go warns about unknown configuration keys, except for top-level keys starting with `x-` or `.`. Use such a key
 to hold YAML anchors that you reuse elsewhere in the file:
 
