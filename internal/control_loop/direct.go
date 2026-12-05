@@ -69,7 +69,11 @@ func NewDirectControlLoopWithOptions(options DirectControlLoopOptions) *DirectCo
 }
 
 // Cycle applies the target (clamped to [0..255]) through the configured stages.
+// A target that is NaN or infinite returns 255 (see failSafe).
 func (l *DirectControlLoop) Cycle(now time.Time, target float64) float64 {
+	if !util.IsFinite(target) {
+		return l.failSafe()
+	}
 	target = util.Coerce(target, 0, 255)
 
 	if math.IsNaN(l.lastOutput) {
@@ -79,10 +83,19 @@ func (l *DirectControlLoop) Cycle(now time.Time, target float64) float64 {
 		return l.lastOutput
 	}
 
+	if !util.IsFinite(l.lastOutput) || !util.IsFinite(l.filtered) {
+		// unreachable with finite targets, but a broken state would freeze the output (a NaN step counts
+		// as within the deadband)
+		return l.failSafe()
+	}
+
 	dt := l.elapsed(now)
 	l.lastCycleTime = now
 
 	l.filtered = l.lowPass(target, dt)
+	if !util.IsFinite(l.filtered) {
+		return l.failSafe()
+	}
 
 	step := l.filtered - l.lastOutput
 	if step == 0 || l.isWithinDeadband(step) {
@@ -98,6 +111,16 @@ func (l *DirectControlLoop) Cycle(now time.Time, target float64) float64 {
 		// exactly the filtered value (lastOutput + step may differ in the last bits)
 		l.lastOutput = l.filtered
 	}
+	if !util.IsFinite(l.lastOutput) {
+		return l.failSafe()
+	}
+	return l.lastOutput
+}
+
+// failSafe sets the output and the filter to 255 (full speed) and returns 255. It is used if the target or the
+// state is NaN or infinite. Like after Preset, the next cycle continues from 255.
+func (l *DirectControlLoop) failSafe() float64 {
+	l.Preset(255)
 	return l.lastOutput
 }
 
@@ -162,8 +185,11 @@ func (l *DirectControlLoop) limitRate(step float64, dt time.Duration) float64 {
 	return step
 }
 
-// seed sets the output and the filter to value (clamped to [0..255]).
+// seed sets the output and the filter to value (clamped to [0..255]), or to 255 if value is NaN or infinite.
 func (l *DirectControlLoop) seed(value float64) {
+	if !util.IsFinite(value) {
+		value = 255
+	}
 	l.lastOutput = util.Coerce(value, 0, 255)
 	l.filtered = l.lastOutput
 }
@@ -175,7 +201,7 @@ func (l *DirectControlLoop) Reset() {
 
 // Preset makes the next cycle continue from value. That cycle counts as no time, so the low-pass filter and
 // the ramps return value and smooth from there on; maxPwmChangePerCycle (if set) limits the change from value.
-// Without smoothing, the next cycle applies its target.
+// Without smoothing, the next cycle applies its target. A value that is NaN or infinite counts as 255.
 func (l *DirectControlLoop) Preset(value float64) {
 	l.seed(value)
 	l.lastCycleTime = time.Time{}

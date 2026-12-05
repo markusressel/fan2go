@@ -44,6 +44,8 @@ type Persistence interface {
 
 	// the returned slice has exactly 256 elements (unless there was an error and it's nil)
 	LoadFanPwmMap(fanId string) ([]int, error)
+	// LoadFanSavedPwmMaps loads the saved pwmMap and setPwmToGetPwmMap of a fan at once, see SavedPwmMaps
+	LoadFanSavedPwmMaps(fanId string) (SavedPwmMaps, error)
 	// pwmMapping must have exactly 256 elements (it's an array mapping PWM i to pwmMapping[i] for PWMs 0-255)
 	SaveFanPwmMap(fanId string, pwmMapping []int) (err error)
 	DeleteFanPwmMap(fanId string) (err error)
@@ -377,11 +379,15 @@ func (p persistence) LoadFanPwmMap(fanId string) ([]int, error) {
 	defer func(db *bolt.DB) {
 		_ = db.Close()
 	}(db)
+	return p.loadFanPwmMap(db, fanId)
+}
 
+// loadFanPwmMap loads the pwmMap of the given fan from the open database
+func (p persistence) loadFanPwmMap(db *bolt.DB, fanId string) ([]int, error) {
 	key := fanId
 
 	var pwmMapping []int
-	err = db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bolt.Tx) error {
 		b := tx.Bucket([]byte(BucketFanPwmMap))
 		if b == nil {
 			return os.ErrNotExist
