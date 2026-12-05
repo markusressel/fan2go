@@ -150,6 +150,8 @@ fans:
     #   onExit:
     #     mode: auto     # set control mode on exit (accepts same values as active)
     #     speed: 128     # set fixed speed on exit (0..255), mapped through the pwmMap
+    #                    # (minPwm, startPwm and neverStop are not applied; full speed if fan2go
+    #                    # stops before the pwmMap is known, e.g. during the first analysis)
     # (Optional) What to do with this fan while its curve can't be evaluated, e.g. because a
     # sensor can't be read or its value is stale (see sensorStaleTimeout).
     # fan2go keeps trying and resumes normal control once the curve can be evaluated again.

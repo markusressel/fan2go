@@ -221,15 +221,22 @@ evaluates the curve or how many fans use it.
 ### Failure propagation: sensor stale -> curve error -> onSensorFailure
 
 **Decision**: a curve fails when its sensor is stale (no successful reading within `sensorStaleTimeout`, or none at
-all), when the sensor or a sub-curve doesn't exist, or when the evaluation panics. The error wraps
-`sensors.ErrSensorStale` where that applies. A `function` curve fails if **any** of its sub-curves failed in this
+all), when the sensor or a sub-curve doesn't exist, when the evaluation panics, or when its sensor value or its
+result is NaN or infinite. The error wraps `sensors.ErrSensorStale` or `util.ErrNotFinite` where that applies. The
+non-finite checks are a safety net: the sensor monitor never records such a value (see [sensors.md](sensors.md)).
+`getSensorReading` checks the last reading and the moving average, and every curve type stores a non-finite result
+as an error (`checkFiniteResult` in `storeResult`). A PID curve whose loop returns a non-finite value also resets
+its loop and forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more
+often than sensors are read) steps the loop again and fails again, instead of returning the previous value. The
+config validation rejects non-finite `pid.setPoint`, `pid.p`, `pid.i` and `pid.d`. A `function` curve fails if **any** of its sub-curves failed in this
 cycle, for every function type, including `minimum`. On error, the curve keeps its last successful value, but stores
 the error. The fan controller doesn't use the value then. It applies the fan's `onSensorFailure` action (`max` by
 default) and tries again on the next cycle.
 
 **Why**: before #551 the behaviour depended on the sensor and curve type, and none of it was fail-safe: linear and
 staircase curves used the last average forever, a file sensor error counted as 0 °C, a PID curve stopped its
-controller. Failing the whole function curve is deliberate: a `maximum` over two sensors must not silently ignore the
+controller. A NaN sensor value made the linear and PID curves return NaN without an error, and the staircase curve
+the value of no step (0). Failing the whole function curve is deliberate: a `maximum` over two sensors must not silently ignore the
 one that can't be read (comment in `FunctionSpeedCurve.evaluate`).
 
 **Who benefits**: safety. A broken or vanished sensor never makes a fan slow down. Users who prefer the BIOS to take
@@ -359,7 +366,7 @@ Curve definitions (under `curves:`):
 | `staircase.hysteresis.down`      | `0`     | Degrees.                                                               |
 | `pid.sensor`                     | -       | Required.                                                              |
 | `pid.setPoint`                   | `0`     | Degrees, must be finite.                                               |
-| `pid.p`, `pid.i`, `pid.d`        | `0`     | Not all three may be `0`. Negative gains cool; all positive: warning.  |
+| `pid.p`, `pid.i`, `pid.d`        | `0`     | Must be finite, not all three `0`. Negative gains cool; all positive: warning. |
 | `function.type`                  | -       | `minimum`, `maximum`, `average`, `delta`, `sum`, `difference`.         |
 | `function.curves`                | -       | At least 2 curve ids, no self-reference, no cycles.                    |
 

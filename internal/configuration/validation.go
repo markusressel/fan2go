@@ -459,6 +459,14 @@ func validateCurves(config *Configuration) error {
 			if math.IsNaN(pidConfig.SetPoint) || math.IsInf(pidConfig.SetPoint, 0) {
 				return fmt.Errorf("curve %s: setPoint must be a finite number, got %v", curveConfig.ID, pidConfig.SetPoint)
 			}
+			for _, gain := range []struct {
+				name  string
+				value float64
+			}{{"p", pidConfig.P}, {"i", pidConfig.I}, {"d", pidConfig.D}} {
+				if math.IsNaN(gain.value) || math.IsInf(gain.value, 0) {
+					return fmt.Errorf("curve %s: pid.%s must be a finite number, got %v", curveConfig.ID, gain.name, gain.value)
+				}
+			}
 			if pidConfig.P == 0 && pidConfig.I == 0 && pidConfig.D == 0 {
 				return fmt.Errorf("curve %s: all PID constants are zero", curveConfig.ID)
 			}
@@ -764,6 +772,7 @@ func validateFans(config *Configuration) error {
 					if speed < 0 || speed > 255 {
 						return fmt.Errorf("fan '%s': controlMode.onExit.speed must be in [0..255], got %d", fanConfig.ID, speed)
 					}
+					warnAboutOnExitSpeed(fanConfig, cm.OnExit, speed)
 				}
 			}
 		}
@@ -841,6 +850,71 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	}
 
 	return nil
+}
+
+// warnAboutOnExitSpeed warns if controlMode.onExit.speed (a valid target value) may leave the fan stopped
+// after fan2go exits: if it is mapped to 0 (by the configured pwmMap; with the autodetected pwmMap, if it is 0),
+// or if it is below minPwm or startPwm. On exit, the speed is only mapped through the pwmMap: minPwm, startPwm
+// and neverStop are not applied to it.
+func warnAboutOnExitSpeed(fanConfig FanConfig, onExit *OnExitConfig, speed int) {
+	// in another control mode than manual PWM (e.g. auto), the fan may not use the speed
+	stops := "stops"
+	if onExit.ControlMode != nil && !isManualControlModeValue(*onExit.ControlMode) {
+		stops = fmt.Sprintf("may stop (unless it ignores the speed in controlMode.onExit.mode %s)", *onExit.ControlMode)
+	}
+	if pwmMap := configuredPwmMapValues(fanConfig.PwmMap); pwmMap != nil {
+		if pwmMap[speed] == 0 {
+			if speed == 0 {
+				ui.Warning("fan %s: controlMode.onExit.speed is 0, so the fan %s when fan2go exits", fanConfig.ID, stops)
+			} else {
+				ui.Warning("fan %s: controlMode.onExit.speed (%d) is mapped to 0 by the pwmMap, so the fan %s when "+
+					"fan2go exits. Set onExit.speed to a value that the pwmMap maps to a higher value", fanConfig.ID, speed, stops)
+			}
+			return
+		}
+	} else if speed == 0 {
+		// the autodetected pwmMap maps 0 to the lowest value the driver accepts, usually 0
+		ui.Warning("fan %s: controlMode.onExit.speed is 0, so the fan may stop when fan2go exits", fanConfig.ID)
+		return
+	}
+	if fanConfig.MinPwm != nil && speed < *fanConfig.MinPwm {
+		ui.Warning("fan %s: controlMode.onExit.speed (%d) is below minPwm (%d), so the fan may stop when fan2go "+
+			"exits: on exit, minPwm and neverStop are not applied to it", fanConfig.ID, speed, *fanConfig.MinPwm)
+	} else if fanConfig.StartPwm != nil && speed < *fanConfig.StartPwm {
+		ui.Warning("fan %s: controlMode.onExit.speed (%d) is below startPwm (%d), so a fan that is stopped when "+
+			"fan2go exits may not start again: on exit, startPwm and neverStop are not applied to it",
+			fanConfig.ID, speed, *fanConfig.StartPwm)
+	}
+}
+
+// isManualControlModeValue returns true if value is the manual PWM control mode ("pwm", "manual" or 1).
+func isManualControlModeValue(value ControlModeValue) bool {
+	s := strings.ToLower(strings.TrimSpace(string(value)))
+	return s == "pwm" || s == "manual" || s == "1"
+}
+
+// configuredPwmMapValues returns the configured pwmMap (identity, values or linear) expanded to the keys
+// [0..255], or nil if it is autodetected (it is only known once the fan has been analyzed).
+func configuredPwmMapValues(pwmMap *PwmMapConfig) map[int]int {
+	if pwmMap == nil {
+		return nil
+	}
+	var expanded map[int]int
+	var err error
+	switch {
+	case pwmMap.Identity != nil:
+		expanded, err = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
+	case pwmMap.Values != nil:
+		pts := map[int]int(*pwmMap.Values)
+		expanded, err = util.InterpolateStepInt(&pts, 0, 255)
+	case pwmMap.Linear != nil:
+		pts := map[int]int(*pwmMap.Linear)
+		expanded, err = util.InterpolateLinearlyInt(&pts, 0, 255)
+	}
+	if err != nil {
+		return nil
+	}
+	return expanded
 }
 
 // validateKickStart checks the kickStart config of a fan.
