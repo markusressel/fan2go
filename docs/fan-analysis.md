@@ -160,11 +160,16 @@ The analysis saves `fullRange` if:
 - the fan still doesn't spin at the highest measured target value after it was measured again, although it spins
   below.
 
-If the verified sample at the highest measured target value is more than 2% slower than the fastest verified sample
-(`isSlowingDownAtTop`), the fan gets slower at high PWM values. The monotonic step lifts the top of the curve to the
-fastest sample, so the curve rests on a single sample and gets `fullRange`. The analysis then says that the fan slows
-down at high PWM values and that `maxPwm` in the fan config limits it, instead of suggesting a new analysis, which
-would give the same result.
+A fan can get slower at high PWM values. The monotonic step lifts the top of the curve to the fastest sample, so
+the curve can rest on a single sample and get `fullRange`. If the median of the verified samples at the three highest
+verified target values is more than 5% slower than the median of the three fastest verified samples
+(`isSlowingDownAtTop`; the sample at the highest measured value has to be verified), the analysis says that the fan
+slows down at high PWM values and that `maxPwm` in the fan config limits it, instead of suggesting a new analysis,
+which would give the same result. The medians and the 5% keep tach noise from triggering the message: a fan that
+saturates early can get `fullRange` from a single fast sample of its noisy flat top. In a simulation with 3% noise
+on every reading (1000 analyses of a fan saturating at PWM 150, 75 of them `fullRange`), 3 runs got the message
+(with a single top sample compared to the fastest one and 2%: 17 of 200). A fan that slows down by less than about 5%
+gets the general message, which also suggests `maxPwm`.
 
 `fan2go fan curve` applies the saved rule too. If the analysis info can't be loaded (other than missing or corrupt),
 both the daemon and `fan2go fan curve` use the full range.
@@ -731,7 +736,9 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
 - Data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed) until `fan init`.
 - The verification of the curve top makes the analysis of a fan that saturates early longer (roughly 1 minute).
   Its constants (3 readings, 2 s apart, 4 rounds, the threshold of 8 values) are hard-coded.
-- A fan that gets slower at high PWM values uses the full range until `maxPwm` is set in the fan config.
+- A fan that gets slower at high PWM values uses the full range until `maxPwm` is set in the fan config. The
+  analysis only says why if the fan slows down by more than 5%; with heavy tach noise, it rarely says so for a fan
+  that doesn't.
 - A running daemon doesn't pick up data written by `fan init` until restart or reload; it has to be stopped for
   `fan init` anyway.
 - A shutdown cancels a running analysis. The fan is handed back and no RPM curve is saved, so the next start measures

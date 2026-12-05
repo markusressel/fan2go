@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"maps"
+	"math/rand"
 	"strings"
 	"testing"
 	"time"
@@ -218,6 +219,19 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 
 		assert.Equal(t, []int{82, 114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
 	})
+	t.Run("from a lower sample close to the RPM at maxPwm, below the measured value at or below maxPwm", func(t *testing.T) {
+		// GIVEN: a bad reading at PWM 114 of 97% of the top speed: the monotonic step lifts the curve from 114 on
+		// close to the top speed, so it decides maxPwm, which is above the next measured value (127)
+		data := sampleGrid(saturatingRpm)
+		data[114] = 1940
+		analyzer, curve, maxPwm := cleanUpCurve(t, maps.Clone(data))
+		require.Empty(t, analyzer.rpmOutliers)
+		require.Greater(t, maxPwm, 127)
+		require.Less(t, maxPwm, 154)
+
+		// THEN: measured again, so the fixed reading lets maxPwm rise to the clean value
+		assert.Equal(t, []int{114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
+	})
 	t.Run("not the outliers the filter removed", func(t *testing.T) {
 		data := sampleGrid(saturatingRpm)
 		data[82] = 6000
@@ -360,7 +374,7 @@ func TestCleanUpAndVerifyCurveTop_StillInconsistentAfterTheLastRound_UsesTheFull
 	assert.Equal(t, 255, maxPwm)
 }
 
-// fallingRpm rises from 1000 RPM at PWM 50 to 2000 RPM at PWM 180, and falls to 1850 RPM at PWM 255
+// fallingRpm rises from 1000 RPM at PWM 50 to 2000 RPM at PWM 180, and falls to 1820 RPM at PWM 255
 func fallingRpm(pwm int) float64 {
 	switch {
 	case pwm < 50:
@@ -368,7 +382,7 @@ func fallingRpm(pwm int) float64 {
 	case pwm <= 180:
 		return 1000 + 1000*float64(pwm-50)/130
 	default:
-		return 2000 - 150*float64(pwm-180)/75
+		return 2000 - 180*float64(pwm-180)/75
 	}
 }
 
@@ -388,6 +402,78 @@ func TestRunInitialization_FanSlowsDownAtHighPwm_UsesTheFullRangeAndSaysWhy(t *t
 	assert.Contains(t, log, "The fan slows down at high PWM values, using the full range as maxPwm. Set maxPwm in the fan config to limit it")
 	// a new analysis gives the same result
 	assert.NotContains(t, log, "init' again")
+}
+
+func TestIsSlowingDownAtTop(t *testing.T) {
+	flatTop := func() (map[int]float64, map[int]bool) {
+		samples := sampleGrid(saturatingRpm)
+		verified := map[int]bool{}
+		for _, pwm := range []int{146, 178, 210, 242, 252, 253, 254, 255} {
+			verified[pwm] = true
+		}
+		return samples, verified
+	}
+
+	t.Run("a fan that slows down", func(t *testing.T) {
+		samples, verified := flatTop()
+		for pwm := range verified {
+			samples[pwm] = fallingRpm(pwm)
+		}
+		assert.True(t, isSlowingDownAtTop(samples, verified))
+	})
+	t.Run("tach noise on the flat top of a saturating fan", func(t *testing.T) {
+		// GIVEN: one fast sample, and the top sample a few percent slower than it
+		samples, verified := flatTop()
+		samples[146] = 1950
+		samples[178] = 2060
+		samples[210] = 2010
+		samples[242] = 1990
+		samples[255] = 1950
+		assert.False(t, isSlowingDownAtTop(samples, verified))
+	})
+	t.Run("only verified samples count", func(t *testing.T) {
+		// GIVEN: fast bad readings below the verified range, which the verification didn't measure again
+		samples, verified := flatTop()
+		samples[82] = 2300
+		samples[114] = 2300
+		samples[127] = 2300
+		assert.False(t, isSlowingDownAtTop(samples, verified))
+	})
+	t.Run("the top sample has to be verified", func(t *testing.T) {
+		samples, verified := flatTop()
+		samples[255] = 1500
+		delete(verified, 255)
+		assert.False(t, isSlowingDownAtTop(samples, verified))
+	})
+}
+
+// With tach noise, the curve top of a fan that saturates early can rest on a single fast sample (fullRange): the
+// analysis must not say that the fan slows down.
+func TestRunInitialization_NoisySaturatingFan_DoesntSlowDown(t *testing.T) {
+	rng := rand.New(rand.NewSource(42))
+	fullRange := 0
+	for i := 0; i < 200; i++ {
+		setUpAnalysisTestConfig(t)
+		clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
+		fan := newAnalysisTestFan(clock)
+		// 3% noise on every reading
+		fan.rpm = func(pwm int) float64 {
+			return saturatingRpm(pwm) * (1 + 0.03*rng.NormFloat64())
+		}
+		p := newFakePersistence()
+		controller := newAnalysisTestController(p, fan, clock)
+
+		var err error
+		log := captureLog(t, func() { _, err = controller.RunInitializationAndRestore(context.Background()) })
+
+		require.NoError(t, err)
+		if p.analysisInfos["fan"].MaxPwmRule == fans.MaxPwmRuleFullRange {
+			fullRange++
+		}
+		require.NotContains(t, log, "slows down", "run %d", i)
+	}
+	// the runs cover the case
+	assert.Positive(t, fullRange)
 }
 
 func TestRunInitialization_FanThatDoesntSaturate_IsNotMeasuredAgain(t *testing.T) {

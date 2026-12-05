@@ -564,21 +564,26 @@ func isTopSampleSuspect(samples map[int]float64) bool {
 	return samples[top] < curveTopTolerance*util.MedianFloat64(below)
 }
 
-// isSlowingDownAtTop returns whether the verified sample at the highest measured PWM value is slower than
-// curveTopTolerance times the fastest verified sample: the fan gets slower at high PWM values. Only verified
-// samples count, so a single bad reading can't make it true.
+// isSlowingDownAtTop returns whether the fan gets slower at high PWM values: the median of the verified samples at
+// the (up to) slowingDownSamples highest verified PWM values is slower than slowingDownRatio times the median of the
+// (up to) slowingDownSamples fastest verified samples. The sample at the highest measured PWM value has to be
+// verified. Only verified samples count, so a bad reading the verification didn't measure again can't make it true.
+// The medians and the ratio allow for tach noise on the flat top of a saturating fan.
 func isSlowingDownAtTop(samples map[int]float64, verified map[int]bool) bool {
 	pwms := util.SortedKeys(samples)
 	if len(pwms) == 0 || !verified[pwms[len(pwms)-1]] {
 		return false
 	}
-	fastest := 0.0
-	for pwm, rpm := range samples {
+	var byPwm []float64
+	for _, pwm := range pwms {
 		if verified[pwm] {
-			fastest = math.Max(fastest, rpm)
+			byPwm = append(byPwm, samples[pwm])
 		}
 	}
-	return samples[pwms[len(pwms)-1]] < curveTopTolerance*fastest
+	top := byPwm[max(0, len(byPwm)-slowingDownSamples):]
+	byRpm := slices.Sorted(slices.Values(byPwm))
+	fastest := byRpm[max(0, len(byRpm)-slowingDownSamples):]
+	return util.MedianFloat64(top) < slowingDownRatio*util.MedianFloat64(fastest)
 }
 
 // isTopSampleStopped returns whether the sample at the highest measured PWM value doesn't spin, although a lower one
@@ -690,6 +695,11 @@ const (
 	// treats as a contradiction, and that makes a sample decide the derived maxPwm (see curveTopValuesToVerify,
 	// isTopSampleSuspect).
 	curveTopTolerance = 0.98
+	// slowingDownRatio and slowingDownSamples decide when isSlowingDownAtTop reports a fan that gets slower at high
+	// PWM values (see there). The ratio is above the tach noise, which can make the top samples of a saturating fan
+	// a few percent slower than the fastest ones.
+	slowingDownRatio   = 0.95
+	slowingDownSamples = 3
 	// rpmOutlierLocalSamples is the number of the next higher samples of the local reference of removeRpmOutliers
 	rpmOutlierLocalSamples = 3
 )
