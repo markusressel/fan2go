@@ -628,8 +628,12 @@ fans:
     #   is killed (SIGKILL, OOM, crash), the fan is handed back like on exit (to that saved state): by the
     #   fan's controller when it stops the next time, or right at the next start if that start fails (e.g.
     #   an invalid config) or the fan was removed from the config.
-    #   If the config file is missing or can't be parsed, only the database at the default dbPath
+    #   If the start fails because of a config error, the database at the dbPath of that config is
+    #   only used if the config file is owned by root and not writable by group or others; otherwise
+    #   (and if the file is missing or can't be parsed) the database at the default dbPath
     #   (/var/lib/fan2go/fan2go.db) is checked.
+    #   cmd and file fans are only handed back from the saved config if the database file and its
+    #   directory are owned by root or the user fan2go runs as, and not writable by group or others.
     #   String shorthand:
     #     onExit: restore   # restore original control mode and PWM value (default).
     #                       # A control mode fan2go could not read when it started is not restored.

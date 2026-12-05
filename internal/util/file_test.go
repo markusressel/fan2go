@@ -1,9 +1,12 @@
 package util
 
 import (
-	"github.com/stretchr/testify/assert"
 	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFileHasPermissionsUserIsRoot(t *testing.T) {
@@ -202,4 +205,28 @@ func TestWriteIntToFile_InvalidPath(t *testing.T) {
 
 	// THEN
 	assert.Error(t, err)
+}
+
+// fakeFileInfo is a FileInfo without a syscall.Stat_t
+type fakeFileInfo struct{ os.FileInfo }
+
+func (fakeFileInfo) Sys() any { return nil }
+
+func TestCheckOwnerAndMode_UnknownOwner_ReturnsAnError(t *testing.T) {
+	assert.NotPanics(t, func() {
+		assert.Error(t, CheckOwnerAndMode(fakeFileInfo{}, 0))
+	})
+}
+
+func TestCheckOwnerAndMode_Owners(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	uid := uint32(os.Geteuid())
+
+	assert.NoError(t, CheckOwnerAndMode(info, 0, uid))
+	if uid != 0 {
+		assert.Error(t, CheckOwnerAndMode(info, 0))
+	}
 }

@@ -504,7 +504,9 @@ controller (one more database access, skipped if the `pwmMap` is configured).
   without the controller (e.g. after an incomplete restore, when the daemon exits) uses the current `onExit`.
 - With the saved fan config, every start hands back the fans of entries that no controller of the run uses, before
   any controller runs, also when the config is invalid or the fan was removed from it, and all fans if the start
-  fails (see "Hand back the fans of an earlier run" in [daemon.md](daemon.md)).
+  fails (see "Hand back the fans of an earlier run" in [daemon.md](daemon.md)). The saved commands of `cmd` fans and
+  paths of `file` fans are only used if the database file and its directory are owned by root or the user fan2go runs
+  as, and not writable by group or others.
 - Corrupt entries (unparsable, PWM outside 0..255, control mode other than 0, 1, 2) are deleted and ignored.
 - `controlMode.onExit.controlMode` that can't be parsed counts as an incomplete restore. A fan that can't write
   its control mode counts as complete (nothing more can be done).
@@ -532,8 +534,8 @@ reboot are ignored (rejected: a warm reboot can keep manual mode, and the saved 
 fan2go touched the fan). An `ExecStopPost` helper that restores without a new start (not implemented). A state
 file at a fixed path (e.g. in the `StateDirectory` of the unit) instead of the database, so the hand back doesn't
 depend on the `dbPath` of the config: the default `dbPath` is in that directory already, the process lock is per
-database, and `fan2go fan init` uses the same entries; only a config file that can't be parsed and sets another
-`dbPath` is not covered.
+database, and `fan2go fan init` uses the same entries; only a config error with another `dbPath` in a config file that
+others can change is not covered (the hand back then uses the default `dbPath`).
 
 **Trade-offs**: A fan left behind by a killed run is only handed back when fan2go starts the next time, not right
 after the kill (systemd restarts it after 10 s). If the user changes the fan state between the kill and the next
