@@ -41,8 +41,12 @@ type FanCurveAnalyzer struct {
 	fanController *DefaultFanController
 	// settleSampleInterval is the time between two RPM readings in waitForFanToSettle
 	settleSampleInterval time.Duration
-	// maxPwmRule is how maxPwm is derived from the measured RPM curve (set by rpmCurveMeasurementCleanup)
-	maxPwmRule fans.MaxPwmRule
+	// maxPwmRule is how the saturation point is derived from the measured RPM curve (set by
+	// rpmCurveMeasurementCleanup and cleanUpAndVerifyCurveTop)
+	saturationRule fans.SaturationRule
+	// verifyCurveTop is whether cleanUpAndVerifyCurveTop measures the top of the RPM curve again: only the
+	// saturation point (maxPwmRule: saturation) needs it
+	verifyCurveTop bool
 	// rpmOutliers are the PWM values of the samples rpmCurveMeasurementCleanup ignored (see removeRpmOutliers)
 	rpmOutliers []int
 	// slowsDownAtTop is whether the verified samples at the top of the curve show a fan that gets slower at high
@@ -56,7 +60,8 @@ func NewFanCurveAnalyzer(
 	return &FanCurveAnalyzer{
 		fanController:        fanController,
 		settleSampleInterval: defaultSettleSampleInterval,
-		maxPwmRule:           fans.MaxPwmRulePeakRatio,
+		saturationRule:       fans.SaturationRulePeakRatio,
+		verifyCurveTop:       fanController.fan.GetConfig().UsesSaturationMaxPwm(),
 	}
 }
 
@@ -134,7 +139,10 @@ func (f *FanCurveAnalyzer) RunInitializationSequence(ctx context.Context) (rpmCu
 		ui.Warning("Fan %s: Ignoring the RPM samples at PWM %v: they are faster than the fan at higher PWM values",
 			fan.GetId(), f.rpmOutliers)
 	}
-	if f.maxPwmRule == fans.MaxPwmRuleFullRange {
+	if f.saturationRule == fans.SaturationRuleFullRange && !f.verifyCurveTop {
+		// the fan uses the full range anyway
+		ui.Debug("Fan %s: The top of the RPM curve is implausible, the saturation point is the full range", fan.GetId())
+	} else if f.saturationRule == fans.SaturationRuleFullRange {
 		if f.slowsDownAtTop {
 			// a new analysis gives the same result
 			ui.Warning("Fan %s: The fan slows down at high PWM values, using the full range as maxPwm. "+
@@ -426,7 +434,7 @@ const (
 	curveTopVerificationSampleDelay = 2 * time.Second
 	// curveTopVerificationMinPwmDifference is how far the derived maxPwm has to be below the highest measured PWM
 	// value for cleanUpAndVerifyCurveTop to measure the samples again: a bad reading that lowers maxPwm by at most
-	// this many values isn't worth the time (the same threshold as legacyMaxPwmHintMinDifference).
+	// this many values isn't worth the time (the same threshold as fans.LegacySaturationHintMinDifference).
 	curveTopVerificationMinPwmDifference = 8
 )
 
@@ -435,7 +443,10 @@ const (
 // from a driver cache, and cleans up again, until the derived maxPwm rests on verified samples only. The new
 // measurement always replaces the sample; rpmContradicts only decides whether the change is logged. Each value is
 // measured again at most once.
-// The fan uses the full range (fans.MaxPwmRuleFullRange) if that takes more than maxCurveTopVerificationRounds
+// Only fans that use their saturation point (verifyCurveTop) are measured again: for the others, the rule is
+// fans.SaturationRuleUnverified if a value would have to be measured again, so the analysis isn't longer than the full
+// range needs.
+// The fan uses the full range (fans.SaturationRuleFullRange) if that takes more than maxCurveTopVerificationRounds
 // rounds, if a value can't be measured again (the fan doesn't report the PWM value), or if the fan still doesn't spin
 // at the highest measured PWM value after it was measured again (see isTopSampleSuspect, isTopSampleStopped).
 // It also sets slowsDownAtTop (see isSlowingDownAtTop).
@@ -448,19 +459,25 @@ func (f *FanCurveAnalyzer) cleanUpAndVerifyCurveTop(ctx context.Context, fan fan
 		if err != nil {
 			return nil, err
 		}
-		toVerify := curveTopValuesToVerify(samples, curveData, f.maxPwmRule, f.rpmOutliers, verified)
+		toVerify := curveTopValuesToVerify(samples, curveData, f.saturationRule, f.rpmOutliers, verified)
 		if len(toVerify) == 0 {
 			f.slowsDownAtTop = isSlowingDownAtTop(samples, verified)
 			// a suspect top sample has been measured again here: only a stopped fan is still implausible
 			if unverifiable || isTopSampleStopped(samples) {
 				ui.Warning("Fan %s: Unable to verify the top of the RPM curve: the fan doesn't report the PWM value, or doesn't spin at the highest one", fan.GetId())
-				f.maxPwmRule = fans.MaxPwmRuleFullRange
+				f.saturationRule = fans.SaturationRuleFullRange
 			}
+			return curveData, nil
+		}
+		if !f.verifyCurveTop {
+			ui.Debug("Fan %s: Not measuring PWM %v again, the fan doesn't use its saturation point as maxPwm",
+				fan.GetId(), toVerify)
+			f.saturationRule = fans.SaturationRuleUnverified
 			return curveData, nil
 		}
 		if round >= maxCurveTopVerificationRounds {
 			ui.Warning("Fan %s: The top of the RPM curve is still inconsistent after measuring it again %d times", fan.GetId(), round)
-			f.maxPwmRule = fans.MaxPwmRuleFullRange
+			f.saturationRule = fans.SaturationRuleFullRange
 			return curveData, nil
 		}
 
@@ -492,12 +509,12 @@ func (f *FanCurveAnalyzer) cleanUpAndVerifyCurveTop(ctx context.Context, fan fan
 // curveTopValuesToVerify returns the measured PWM values (ascending) that cleanUpAndVerifyCurveTop has to measure
 // again and hasn't yet: if the derived maxPwm of the cleaned-up curve is more than
 // curveTopVerificationMinPwmDifference below the highest measured PWM value (or below it at all, if the cleanup gave
-// the given rule fans.MaxPwmRuleFullRange), every
+// the given rule fans.SaturationRuleFullRange), every
 // measured value from the highest one at or below maxPwm up to the highest one, starting lower if a sample below it
 // (except the outliers removeRpmOutliers removed) is close to the RPM at maxPwm: making the curve monotonic lifts
 // the values above it, so it can decide maxPwm. And the highest one if its sample is suspect (see
 // isTopSampleSuspect).
-func curveTopValuesToVerify(samples map[int]float64, curveData map[int]float64, rule fans.MaxPwmRule, outliers []int,
+func curveTopValuesToVerify(samples map[int]float64, curveData map[int]float64, rule fans.SaturationRule, outliers []int,
 	verified map[int]bool) []int {
 	pwms := util.SortedKeys(samples)
 	if len(pwms) == 0 {
@@ -507,7 +524,7 @@ func curveTopValuesToVerify(samples map[int]float64, curveData map[int]float64, 
 	_, maxPwm := fans.ComputePwmBoundariesFromCurveData(curveData, fans.MaxPwmValue)
 
 	minPwmDifference := curveTopVerificationMinPwmDifference
-	if rule == fans.MaxPwmRuleFullRange {
+	if rule == fans.SaturationRuleFullRange {
 		// measuring again may give a plateau the full range isn't needed for
 		minPwmDifference = 0
 	}
@@ -678,7 +695,7 @@ func (f *FanCurveAnalyzer) rpmCurveMeasurementCleanup(curveData map[int]float64)
 		interpolatedCurveData = util.SmoothMapValuesKalman(interpolatedCurveData, interiorStart, interiorStop, util.DefaultKalmanConfig)
 	}
 
-	f.maxPwmRule = maxPwmRuleOfCurve(interpolatedCurveData, samples)
+	f.saturationRule = saturationRuleOfCurve(interpolatedCurveData, samples)
 	return interpolatedCurveData, nil
 }
 
@@ -748,14 +765,14 @@ func rpmOutlierReference(higherRpms []float64) float64 {
 	return math.Min(util.MedianFloat64(higherRpms), util.MedianFloat64(local))
 }
 
-// maxPwmRuleOfCurve returns how maxPwm is derived from the cleaned-up curve: fans.MaxPwmRuleFullRange if the top of
+// saturationRuleOfCurve returns how maxPwm is derived from the cleaned-up curve: fans.SaturationRuleFullRange if the top of
 // the curve (the RPM values with at least fans.MaxPwmRpmRatio of the peak) is backed by a single spinning sample
-// below the highest sampled PWM value, else fans.MaxPwmRulePeakRatio. It backs up removeRpmOutliers and
+// below the highest sampled PWM value, else fans.SaturationRulePeakRatio. It backs up removeRpmOutliers and
 // cleanUpAndVerifyCurveTop.
 // samples are the spinning samples the curve was made from (without outliers).
-func maxPwmRuleOfCurve(curveData map[int]float64, samples map[int]float64) fans.MaxPwmRule {
+func saturationRuleOfCurve(curveData map[int]float64, samples map[int]float64) fans.SaturationRule {
 	if _, maxPwm := fans.ComputePwmBoundariesFromCurveData(curveData, fans.MaxPwmValue); maxPwm >= fans.MaxPwmValue {
-		return fans.MaxPwmRulePeakRatio
+		return fans.SaturationRulePeakRatio
 	}
 	peakRpm := 0.0
 	for _, rpm := range curveData {
@@ -773,14 +790,14 @@ func maxPwmRuleOfCurve(curveData map[int]float64, samples map[int]float64) fans.
 		}
 		if pwm == topPwm {
 			// the top sample reaches it: the curve rises up to the highest sampled value
-			return fans.MaxPwmRulePeakRatio
+			return fans.SaturationRulePeakRatio
 		}
 		backing++
 	}
 	if backing >= 2 {
-		return fans.MaxPwmRulePeakRatio
+		return fans.SaturationRulePeakRatio
 	}
-	return fans.MaxPwmRuleFullRange
+	return fans.SaturationRuleFullRange
 }
 
 // measureAtPwm sets the fan to the given target PWM value, optionally waits for it to settle,

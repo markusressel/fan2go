@@ -302,7 +302,9 @@ func TestHwMonFan_AttachFanCurveData(t *testing.T) {
 
 	fan := HwMonFan{
 		Config: configuration.FanConfig{
-			NeverStop: true,
+			NeverStop:  true,
+			HwMon:      &configuration.HwMonFanConfig{},
+			MaxPwmRule: configuration.MaxPwmSaturation,
 		},
 	}
 
