@@ -42,7 +42,7 @@ func TestCmdSensor_GetValue_Timeout(t *testing.T) {
 			Cmd: &configuration.CmdSensorConfig{
 				Exec:    "/usr/bin/sleep",
 				Args:    []string{"5"},
-				Timeout: 50 * time.Millisecond,
+				Timeout: configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
