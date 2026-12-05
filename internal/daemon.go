@@ -30,7 +30,12 @@ import (
 
 // RunDaemon runs the daemon until it is stopped by SIGINT/SIGTERM (nil) or fails (an error).
 // Errors caused by the config are configuration.ConfigErrors.
-func RunDaemon() error {
+func RunDaemon() (err error) {
+	return runDaemon(context.Background(), subscribeSignals)
+}
+
+// runDaemon is RunDaemon. The daemon also stops when ctx is done. subscribe subscribes to the signals.
+func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (err error) {
 	checkProcessOwner()
 
 	pers := persistence.NewPersistence(configuration.CurrentConfig.DbPath)
@@ -45,29 +50,32 @@ func RunDaemon() error {
 	}
 	defer releaseLock()
 
-	fanMap, reg, err := InitializeObjects()
+	// subscribe to the signals before any fan is touched (the startup hands back fans of an earlier run), so a
+	// SIGTERM never kills the process with its default action after a fan has been changed
+	sig := subscribe()
+
+	configured := configuredFanIds(configuration.CurrentConfig.Fans)
+	// runs before the lock is released, on every return (also if the startup panics): hand back all fans an earlier
+	// run didn't hand back (e.g. it was killed), whose saved state is still there. After the fan controllers ran, only
+	// those whose restore was incomplete are left, and those whose controller never ran (e.g. the daemon was stopped
+	// right after the start).
+	defer func() {
+		if r := recover(); r != nil {
+			ui.Error("Panic in the daemon: %v\n%s", r, debug.Stack())
+			err = fmt.Errorf("panic in the daemon: %v", r)
+		}
+		handBackSavedFanStatesOnExit(pers, configured)
+	}()
+
+	reg, fanControllers, evaluator, err := startDaemon(pers, configured)
 	if err != nil {
-		// all errors returned here are caused by the config, missing hardware is skipped
-		return configuration.NewConfigError(fmt.Errorf("error initializing objects: %w", err))
+		return err
 	}
 
-	fanControllers, evaluator, err := initializeFanControllers(pers, fanMap, reg)
-	if err != nil {
-		// errors caused by the config (the curve evaluator) are ConfigErrors already, others (e.g. the
-		// statistics collectors can't be registered) are not
-		return fmt.Errorf("error initializing fan controllers: %w", err)
-	}
-
-	forgetOriginalStatesOfUnconfiguredFans(pers, configuration.CurrentConfig.Fans)
-
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
 
 	reloadChan := make(chan struct{}, 1)
-
-	// subscribe to the signals before any fan controller is started, so a SIGTERM never kills
-	// the process with its default action after a fan has been taken over
-	sig := subscribeSignals()
 
 	var g run.Group
 
@@ -75,26 +83,27 @@ func RunDaemon() error {
 		profilingConfig := configuration.CurrentConfig.Profiling
 		profilingAddress := webserverAddress(profilingConfig.Host, profilingConfig.Port)
 		g.Add(
-			func() error { return runProfilingWebserver(ctx, profilingAddress) },
+			recoverActorPanic("profiling webserver", func() error { return runProfilingWebserver(ctx, profilingAddress) }),
 			func(err error) { /* handled by context cancellation */ },
 		)
 	}
 
 	// === ACTOR 1: Orchestrator ===
 	g.Add(
+		// recovers its panics itself
 		func() error { return runOrchestrator(ctx, reloadChan, pers, reg, fanControllers, evaluator) },
 		func(err error) { cancel() },
 	)
 
 	// === ACTOR 2: Signal Handler ===
 	g.Add(
-		func() error { return handleSignals(ctx, sig, reloadChan) },
+		recoverActorPanic("signal handler", func() error { return handleSignals(ctx, sig, reloadChan) }),
 		func(err error) { cancel() },
 	)
 
 	// === ACTOR 3: Config File Watcher ===
 	g.Add(
-		func() error { return runFileWatcher(ctx, configuration.GetFilePath(), reloadChan) },
+		recoverActorPanic("config file watcher", func() error { return runFileWatcher(ctx, configuration.GetFilePath(), reloadChan) }),
 		func(err error) { /* handled by context cancellation */ },
 	)
 
@@ -109,35 +118,42 @@ func RunDaemon() error {
 	return nil
 }
 
-// forgetOriginalStatesOfUnconfiguredFans deletes the saved original states (see controller.FanStateSnapshot)
-// of fans that are not in the config anymore (fans that are configured, but couldn't be created, keep theirs).
-// Such a state means that fan2go didn't hand the fan back completely the last time it ran (e.g. it was killed),
-// so it is logged as a warning, once. Controllers delete the state of their own fan
-// when they hand it back, so this is only needed at startup. Best effort: errors are logged.
-func forgetOriginalStatesOfUnconfiguredFans(pers persistence.Persistence, fanConfigs []configuration.FanConfig) {
-	if err := pers.Init(); err != nil {
-		ui.Warning("Cannot check the saved original fan states: %v", err)
-		return
+// handBackSavedFanStatesOnExit hands back all fans with a saved original state when the daemon returns (see
+// handBackSavedFanStates). configured are the ids of the fans of the config the daemon was started with. The fans of
+// the current config (it may have been reloaded) count as configured too: their saved states are kept if their
+// device isn't found.
+func handBackSavedFanStatesOnExit(pers persistence.Persistence, configured map[string]bool) {
+	ids := map[string]bool{}
+	for id := range configured {
+		ids[id] = true
 	}
-	states, err := pers.LoadFanOriginalStates()
+	for id := range configuredFanIds(configuration.CurrentConfig.Fans) {
+		ids[id] = true
+	}
+	handBackSavedFanStates(pers, ids, nil)
+}
+
+// startDaemon creates the objects of the current config and the fan controllers (it doesn't start them), and hands
+// back the fans an earlier run didn't hand back (see handBackSavedFanStates). configured are the ids of the
+// configured fans.
+func startDaemon(pers persistence.Persistence, configured map[string]bool) (reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, err error) {
+	fanMap, reg, err := InitializeObjects()
 	if err != nil {
-		ui.Warning("Cannot check the saved original fan states: %v", err)
-		return
+		// all errors returned here are caused by the config, missing hardware is skipped
+		return nil, nil, nil, configuration.NewConfigError(fmt.Errorf("error initializing objects: %w", err))
 	}
-	configured := map[string]bool{}
-	for _, fanConfig := range fanConfigs {
-		configured[fanConfig.ID] = true
+
+	fanControllers, evaluator, err = initializeFanControllers(pers, fanMap, reg)
+	if err != nil {
+		// errors caused by the config (the curve evaluator) are ConfigErrors already, others (e.g. the
+		// statistics collectors can't be registered) are not
+		return nil, nil, nil, fmt.Errorf("error initializing fan controllers: %w", err)
 	}
-	for id, state := range states {
-		if configured[id] {
-			continue
-		}
-		ui.Warning("Fan %s is not configured anymore, but fan2go didn't hand it back completely the last time it ran (killed, crashed or incomplete restore?). Check the fan (%s), its original state was: %s. Deleting the saved state.",
-			id, state.Hardware, controller.FormatFanOriginalState(state))
-		if err := pers.DeleteFanOriginalState(id); err != nil {
-			ui.Warning("Cannot delete the saved original state of fan %s: %v", id, err)
-		}
-	}
+
+	// hand back the fans an earlier run didn't hand back. A fan whose controller uses the saved state is only set to
+	// it: its controller keeps the true original state
+	handBackSavedFanStates(pers, configured, adoptedByControllerOf(fanMap))
+	return reg, fanControllers, evaluator, nil
 }
 
 // configWatchDebounce is the time the config file watcher waits after the last change of the config file
@@ -337,6 +353,20 @@ func (w *configFileWatch) updateTarget() {
 	}
 }
 
+// recoverActorPanic returns run, which returns a panic of run as an error instead of crashing the process. The
+// run.Group then stops the other actors: the orchestrator stops the fan controllers, which hand back their fans.
+func recoverActorPanic(name string, run func() error) func() error {
+	return func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				ui.Error("Panic in %s: %v\n%s", name, r, debug.Stack())
+				err = fmt.Errorf("panic in %s: %v", name, r)
+			}
+		}()
+		return run()
+	}
+}
+
 func checkProcessOwner() {
 	owner, err := getProcessOwner()
 	if err != nil {
@@ -346,7 +376,16 @@ func checkProcessOwner() {
 	}
 }
 
-func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persistence.Persistence, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) error {
+// runOrchestrator runs the cycles of the fan controllers, sensor monitors and webservers until ctx is done, and
+// applies config reloads. A panic in it (e.g. while a reload creates the new objects) is returned as an error, after
+// the fan controllers of the current cycle have stopped and handed back their fans (see runOrchestratorCycle).
+func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persistence.Persistence, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			ui.Error("Panic in orchestrator, exiting: %v\n%s", r, debug.Stack())
+			err = fmt.Errorf("panic in orchestrator: %v", r)
+		}
+	}()
 	if len(reg.SnapshotFans()) == 0 {
 		// not a config error: the fans may have been skipped because their hardware is missing (yet)
 		return errors.New("no valid fan configurations, exiting")
@@ -395,6 +434,7 @@ func runOrchestratorCycle(ctx context.Context, reloadChan <-chan struct{}, reg *
 	evaluatorCtx, cancelEvaluator := context.WithCancel(context.WithoutCancel(ctx))
 	var evaluatorWg sync.WaitGroup
 
+	// also on a panic of the orchestrator: the fan controllers hand back their fans before it returns
 	defer func() {
 		cancelOrchestrator()
 		orchestratorWg.Wait()

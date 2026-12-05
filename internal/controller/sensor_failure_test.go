@@ -354,8 +354,8 @@ func TestRestoreControlMode_ReportsWhetherItHandedTheFanOver(t *testing.T) {
 	unknownFan := &restoreTestFan{MockFan: MockFan{ID: "fan", PWM: 180}, features: map[fans.FeatureFlag]bool{}}
 	controller = &DefaultFanController{fan: unknownFan}
 	require.NoError(t, controller.storeCurrentFanState())
-	assertRestoreResult(t, controller, false, true, "nothing known, nothing written")
-	assert.Empty(t, unknownFan.pwmWrites)
+	assertRestoreResult(t, controller, false, true, "PWM unknown, set to full speed")
+	assert.Equal(t, []int{255}, unknownFan.pwmWrites)
 }
 
 // A fan whose original control mode is manual PWM would only get a fixed PWM value back, so it is set

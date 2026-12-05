@@ -91,7 +91,7 @@ func newPwmMappedController(t *testing.T, fan *restoreTestFan, pwmMap map[int]in
 	return controller
 }
 
-func TestRestoreControlMode_NoPwmReadbackAndNoControlModeRead_WritesNothing(t *testing.T) {
+func TestRestoreControlMode_NoPwmReadbackAndNoControlModeRead_SetsFullSpeed(t *testing.T) {
 	// GIVEN: a fan without PWM readback and without control mode support (e.g. a cmd fan without getPwm),
 	// running at PWM 180 before fan2go started
 	fan := &restoreTestFan{
@@ -104,14 +104,33 @@ func TestRestoreControlMode_NoPwmReadbackAndNoControlModeRead_WritesNothing(t *t
 	require.NoError(t, controller.storeCurrentFanState())
 	controller.restoreControlMode()
 
-	// THEN: neither the PWM value nor the control mode is known, so nothing is written
+	// THEN: neither the PWM value nor the control mode is known. Nobody controls the fan after fan2go, so it is
+	// set to full speed instead of staying at the last speed fan2go set
 	assert.Nil(t, controller.originalFanState.PwmValue)
 	assert.Nil(t, controller.originalFanState.ControlMode)
-	assert.Empty(t, fan.pwmWrites, "an unknown original PWM must not be restored")
+	assert.Equal(t, []int{fans.MaxPwmValue}, fan.pwmWrites)
 	assert.Empty(t, fan.controlModeWrites, "an unknown control mode must not be restored")
 }
 
-func TestRestoreControlMode_PwmReadFailsDuringSnapshot_DoesNotRestorePwm(t *testing.T) {
+func TestRestoreControlMode_NoPwmReadback_OnExitSpeedWins(t *testing.T) {
+	// GIVEN
+	speed := 120
+	fan := &restoreTestFan{
+		MockFan:  MockFan{ID: "fan", PWM: 180},
+		features: map[fans.FeatureFlag]bool{},
+	}
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}}
+	controller := DefaultFanController{fan: fan}
+
+	// WHEN
+	require.NoError(t, controller.storeCurrentFanState())
+	controller.restoreControlMode()
+
+	// THEN
+	assert.Equal(t, []int{120}, fan.pwmWrites)
+}
+
+func TestRestoreControlMode_PwmReadFailsDuringSnapshot_SetsFullSpeed(t *testing.T) {
 	// GIVEN: a fan in manual mode whose PWM read fails when the snapshot is taken
 	fan := &restoreTestFan{
 		MockFan:    MockFan{ID: "fan", PWM: 180, ControlMode: fans.ControlModePWM},
@@ -124,10 +143,11 @@ func TestRestoreControlMode_PwmReadFailsDuringSnapshot_DoesNotRestorePwm(t *test
 	require.NoError(t, controller.storeCurrentFanState())
 	controller.restoreControlMode()
 
-	// THEN: the known control mode is restored, the value returned with the error is not
+	// THEN: the known control mode is restored, the value returned with the error is not: the fan stays in manual
+	// mode, at full speed
 	assert.Nil(t, controller.originalFanState.PwmValue)
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, fan.controlModeWrites)
-	assert.Empty(t, fan.pwmWrites)
+	assert.Equal(t, []int{fans.MaxPwmValue}, fan.pwmWrites)
 }
 
 // newUnknownControlModeController returns a controller for a fan that can write its control mode,
@@ -171,7 +191,7 @@ func TestRestoreControlMode_UnknownControlMode_AutomaticFails_RestoresOriginalPw
 	assert.Equal(t, []int{180}, fan.pwmWrites)
 }
 
-func TestRestoreControlMode_UnknownControlMode_AutomaticFailsAndPwmUnknown_WritesNothingElse(t *testing.T) {
+func TestRestoreControlMode_UnknownControlMode_AutomaticFailsAndPwmUnknown_SetsFullSpeed(t *testing.T) {
 	// GIVEN
 	fan := &restoreTestFan{
 		MockFan:             MockFan{ID: "fan", PWM: 180},
@@ -181,11 +201,13 @@ func TestRestoreControlMode_UnknownControlMode_AutomaticFailsAndPwmUnknown_Write
 	controller := newUnknownControlModeController(t, fan)
 
 	// WHEN
-	controller.restoreControlMode()
+	handedOver, complete := controller.restoreControlMode()
 
-	// THEN: only the attempt to switch to automatic control, no made-up PWM value
+	// THEN: the attempt to switch to automatic control, then full speed, like when a known mode can't be written
 	assert.Equal(t, []fans.ControlMode{fans.ControlModeAutomatic}, fan.controlModeWrites)
-	assert.Empty(t, fan.pwmWrites)
+	assert.Equal(t, []int{fans.MaxPwmValue}, fan.pwmWrites)
+	assert.True(t, handedOver)
+	assert.False(t, complete)
 }
 
 func TestRestoreControlMode_UnknownControlMode_OnExitSettingsTakePrecedence(t *testing.T) {
@@ -315,15 +337,16 @@ func TestGetPwm_NoPwmSensorAndNoTarget_ReturnsError(t *testing.T) {
 	assert.Equal(t, 100, pwm)
 }
 
-func TestFanController_Run_FanWithoutPwmReadback_KeepsLastSpeedOnExit(t *testing.T) {
-	// GIVEN: a fan without PWM readback and without control mode support (e.g. a cmd fan without getPwm)
+func TestFanController_Run_FanWithoutPwmReadback_CurveAtZero_SetsFullSpeedOnExit(t *testing.T) {
+	// GIVEN: a fan without PWM readback and without control mode support (e.g. a cmd fan without getPwm),
+	// and a curve that stops the fan
 	originalConfig := configuration.CurrentConfig
 	defer func() {
 		configuration.CurrentConfig = originalConfig
 	}()
 	configuration.CurrentConfig.TempSensorPollingRate = 0
 
-	curveValue := 255.0
+	curveValue := 0.0
 	clock := util.NewFakeClock(time.Unix(1000, 0))
 	fan := &restoreTestFan{
 		MockFan:  MockFan{ID: "fan", PWM: 180},
@@ -356,14 +379,15 @@ func TestFanController_Run_FanWithoutPwmReadback_KeepsLastSpeedOnExit(t *testing
 	// WHEN
 	cancel()
 
-	// THEN: only the first update wrote to the fan, the restore on exit didn't
+	// THEN: the first update stopped the fan, the restore on exit doesn't leave it stopped with nobody
+	// controlling it: the original PWM is unknown, so it is set to full speed
 	select {
 	case err := <-done:
 		assert.NoError(t, err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run() did not return after its context was cancelled")
 	}
-	assert.Equal(t, []int{255}, fan.pwmWrites)
+	assert.Equal(t, []int{0, fans.MaxPwmValue}, fan.pwmWrites)
 	assert.Empty(t, fan.controlModeWrites)
 }
 

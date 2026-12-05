@@ -248,6 +248,9 @@ type DefaultFanController struct {
 	// originalFanStateSaveFailed is true if saving the original fan state failed in the current Run,
 	// so it isn't tried (and logged) again until the next Run.
 	originalFanStateSaveFailed bool
+	// ignoreOnExit makes restoreControlMode restore the original state whatever controlMode.onExit is
+	// (see WriteSavedOriginalFanState).
+	ignoreOnExit bool
 
 	// don't get and set PWMs in computeSetPwmToGetPwmMapAutomatically(), assume 1:1 mapping instead
 	// (enabled by `fan2go fan --id <id> init --assume-pwm-map-identity`)
@@ -2039,9 +2042,10 @@ func (f *DefaultFanController) panicToError(where string, r any) error {
 //   - restore (default): restore the original control mode and PWM value.
 //   - mode and/or speed: set the given control mode and/or speed (pre-pwmMap).
 //
-// Only values that are actually known are written: if the original control mode or PWM value
-// could not be read when the controller started, it is not written, and the fan stays at
-// the last speed fan2go set.
+// Only values that are actually known are written: if the original control mode could not be read when the
+// controller started, it is not written. If the original PWM value is unknown, but would be needed (the fan isn't
+// handed to automatic control, and controlMode.onExit sets no speed), the fan is set to full speed instead of
+// staying at the last speed fan2go set, which may be low or 0, with nobody controlling the fan anymore.
 // Exception: if the original control mode is unknown on restore (default), but the fan supports
 // writing it, the fan is handed back to automatic control (see restoreUnknownControlMode).
 //
@@ -2061,7 +2065,7 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 	ui.Info("Trying to restore fan settings for %s...", f.fan.GetId())
 
 	var onExit *configuration.OnExitConfig
-	if cfg := f.fan.GetConfig().ControlMode; cfg != nil {
+	if cfg := f.fan.GetConfig().ControlMode; cfg != nil && !f.ignoreOnExit {
 		onExit = cfg.OnExit
 	}
 
@@ -2120,7 +2124,10 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 			if originalPwmValue != nil {
 				pwmToSet = originalPwmValue
 			} else {
-				ui.Info("Original PWM value of fan %s is unknown, leaving it at the last speed set by fan2go", f.fan.GetId())
+				// nobody controls the fan after fan2go: the last speed fan2go set may be low or even 0
+				ui.Warning("Original PWM value of fan %s is unknown, setting it to full speed (set controlMode.onExit.speed to choose another speed)", f.fan.GetId())
+				raw := mapTarget(fans.MaxPwmValue)
+				pwmToSet = &raw
 			}
 		}
 	}
@@ -2153,7 +2160,8 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 
 // restoreUnknownControlMode restores a fan that supports writing its control mode, but whose
 // original control mode is unknown: it hands the fan back to automatic control. Only if that fails,
-// it falls back to manual control at the original PWM value, if that is known.
+// it falls back to manual control at the original PWM value, if that is known, or else to full speed
+// (like a failed write of a known control mode).
 // Returns true (handedOver and complete) if the fan was handed back to automatic control.
 // The fallback to manual control doesn't count as complete.
 func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) (handedOver bool, complete bool) {
@@ -2166,8 +2174,13 @@ func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) 
 	ui.Warning("Fan %s: Original control mode is unknown and automatic control could not be set: %v", f.fan.GetId(), err)
 
 	if originalPwmValue == nil {
-		ui.Warning("Original PWM value of fan %s is unknown, leaving it at the last speed set by fan2go", f.fan.GetId())
-		return false, false
+		// like a failed write of a known control mode: full speed instead of the last speed fan2go set
+		ui.Warning("Original PWM value of fan %s is unknown, setting it to full speed", f.fan.GetId())
+		if err := f.writePwm(f.restorePwmMapper()(fans.MaxPwmValue)); err != nil {
+			ui.Warning("Unable to restore fan %s, make sure it is running!", f.fan.GetId())
+			return false, false
+		}
+		return true, false
 	}
 	if err := f.fan.SetControlMode(fans.ControlModePWM); err != nil {
 		ui.Warning("Fan %s: Error setting manual control mode: %v", f.fan.GetId(), err)

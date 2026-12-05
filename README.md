@@ -411,8 +411,8 @@ fans:
         # Use a unit: like for other durations, a plain number means milliseconds.
         timeout: 2s
       # (optional) Command to retrieve the current PWM value (0..255).
-      # Without it, fan2go can't read the original PWM value, and leaves the fan
-      # at the last speed it set when it exits (see controlMode.onExit to change that).
+      # Without it, fan2go can't read the original PWM value, and sets the fan
+      # to full speed when it exits (see controlMode.onExit to change that).
       getPwm:
         exec: /usr/bin/nvidia-settings
         args: [ "-a", "someargument" ]
@@ -593,11 +593,18 @@ fans:
     #   Further SIGINT/SIGTERM/SIGHUP
     #   signals during shutdown are ignored until all fans are handled; use SIGKILL to force an exit.
     #   The original state is also saved in the database (dbPath) while fan2go controls the fan. If fan2go
-    #   is killed (SIGKILL, OOM, crash), the next run restores the fan to that saved state when it stops.
+    #   is killed (SIGKILL, OOM, crash), the fan is handed back like on exit (to that saved state): by the
+    #   fan's controller when it stops the next time, or right at the next start if that start fails (e.g.
+    #   an invalid config) or the fan was removed from the config.
+    #   If the config file is missing or can't be parsed, only the database at the default dbPath
+    #   (/var/lib/fan2go/fan2go.db) is checked.
     #   String shorthand:
     #     onExit: restore   # restore original control mode and PWM value (default).
-    #                       # Values fan2go could not read when it started (e.g. a cmd fan without
-    #                       # getPwm) are not restored: the fan stays at the last speed set by fan2go.
+    #                       # A control mode fan2go could not read when it started is not restored.
+    #                       # If the original PWM value is unknown (e.g. a cmd fan without getPwm),
+    #                       # the fan is set to full speed (255, through the pwmMap) instead, unless
+    #                       # it is handed back to automatic control. Set speed (below) to choose
+    #                       # another speed.
     #                       # If the original control mode is unknown, but fan2go can set it, the
     #                       # fan is switched to automatic control instead. Only if that fails, it
     #                       # is set back to its original PWM value (if known) in manual mode.

@@ -31,6 +31,22 @@ type FanOriginalState struct {
 	AutomaticControlMode *int `json:"automaticControlMode,omitempty"`
 	// Pwm is the raw pwm value (no pwmMap applied), nil if unknown
 	Pwm *int `json:"pwm"`
+	// Fan is the part of the fan config that is needed to find the device and hand it back (the device and
+	// controlMode), as it was when the state was saved. With it, the state can be applied without the current
+	// config, e.g. if the fan was removed from it or the config is invalid. nil in states saved by fan2go
+	// versions that didn't save it.
+	Fan *FanOriginalStateFan `json:"fan,omitempty"`
+	// FanUnreadable is true if the entry has a saved fan config that can't be read (e.g. it was saved by a newer
+	// version of fan2go). Fan is nil then, but the entry must not be deleted for that reason: the saved state
+	// itself is fine.
+	FanUnreadable bool `json:"-"`
+}
+
+// fanOriginalStateJSON is FanOriginalState with the saved fan config not decoded yet: an error in it must not make
+// the whole entry unreadable (see decodeFanOriginalState).
+type fanOriginalStateJSON struct {
+	FanOriginalState
+	Fan json.RawMessage `json:"fan,omitempty"`
 }
 
 func (s FanOriginalState) validate() error {
@@ -151,14 +167,25 @@ func (p persistence) DeleteFanOriginalState(fanId string) error {
 }
 
 func decodeFanOriginalState(fanId string, v []byte) (FanOriginalState, error) {
-	var state FanOriginalState
-	err := json.Unmarshal(v, &state)
+	var stored fanOriginalStateJSON
+	err := json.Unmarshal(v, &stored)
 	if err == nil {
-		err = state.validate()
+		err = stored.validate()
 	}
 	if err != nil {
 		ui.Warning("Unable to read saved original state of fan %s: %v", fanId, err)
 		return FanOriginalState{}, fmt.Errorf("%w: original state of %s: %v", ErrCorruptData, fanId, err)
+	}
+	state := stored.FanOriginalState
+	if len(stored.Fan) > 0 && string(stored.Fan) != "null" {
+		fan, err := decodeFanOriginalStateFan(stored.Fan)
+		if err != nil {
+			// keep the state, it just can't be handed back without the config of the fan
+			ui.Warning("Unable to read the saved fan config of the original state of fan %s, using the state without it: %v", fanId, err)
+			state.FanUnreadable = true
+		} else {
+			state.Fan = fan
+		}
 	}
 	return state, nil
 }
