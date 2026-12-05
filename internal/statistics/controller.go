@@ -16,7 +16,7 @@ type ControllerCollector struct {
 	// read glitches: mismatches of the third party sanity checks that a second read didn't confirm
 	pwmReadGlitchCount         *prometheus.Desc
 	controlModeReadGlitchCount *prometheus.Desc
-	// lower PWM values that fan2go restored before a second read confirmed them as a third party change
+	// PWM values (lower or higher) that fan2go restored before a second read confirmed them as a third party change
 	pwmRestores *prometheus.Desc
 
 	// unexpectedPwmValueCount, increasedMinPwmCount and minPwmOffset keep their names from fan2go 0.16 for

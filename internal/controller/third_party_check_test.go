@@ -52,6 +52,9 @@ type glitchTestFan struct {
 
 	// values returned by the next control mode reads instead of the real one
 	modeGlitches []fans.ControlMode
+	// modeReadErr is returned by every control mode read, modeWriteErr by every control mode write, if set
+	modeReadErr  error
+	modeWriteErr error
 	// modeWriteSetsPwm is the PWM value a control mode write sets too, if set (like nvidia sets its startPwm)
 	modeWriteSetsPwm *int
 
@@ -132,6 +135,9 @@ func (fan *glitchTestFan) SetPwm(pwm int) error {
 }
 
 func (fan *glitchTestFan) GetControlMode() (fans.ControlMode, error) {
+	if fan.modeReadErr != nil {
+		return 0, fan.modeReadErr
+	}
 	if len(fan.modeGlitches) > 0 {
 		mode := fan.modeGlitches[0]
 		fan.modeGlitches = fan.modeGlitches[1:]
@@ -142,6 +148,9 @@ func (fan *glitchTestFan) GetControlMode() (fans.ControlMode, error) {
 
 func (fan *glitchTestFan) SetControlMode(value fans.ControlMode) error {
 	fan.modeWrites = append(fan.modeWrites, value)
+	if fan.modeWriteErr != nil {
+		return fan.modeWriteErr
+	}
 	if fan.modeWriteSetsPwm != nil {
 		fan.setThirdPartyPwm(*fan.modeWriteSetsPwm)
 	}
@@ -1096,4 +1105,122 @@ func TestThirdPartyModeCheck_AutomaticModeRejectsPwmWrites_Recovers(t *testing.T
 	log.WriteString(g.updateEvery(t, tick, 100))
 	assert.Equal(t, 100, g.fan.PWM)
 	assert.Equal(t, 0, g.controller.pwmWriteFailures.count)
+}
+
+// A readback that lags behind after a target change (no measured readback delay, e.g. fans analyzed by an older
+// version) is restored, but it is no third party change: target changes must not add up to a repeated-restore
+// warning.
+func TestThirdPartyPwmCheck_LaggingReadbackAfterTargetChanges_DoesntWarn(t *testing.T) {
+	// GIVEN a readback that lags one read behind, without a measured readback delay, updates every 200ms
+	g := newGlitchTest(t)
+	g.fan.lagReads = true
+	g.fan.lagged = 100
+
+	// WHEN the target changes 5 times within 75s
+	var log strings.Builder
+	for _, target := range []float64{110, 120, 110, 130, 120} {
+		*g.curveValue = target
+		log.WriteString(g.updateEvery(t, 200*time.Millisecond, 75))
+	}
+
+	// THEN nothing is reported
+	assert.NotContains(t, log.String(), thirdPartyWarning)
+	assert.Equal(t, 0, g.controller.GetStatistics().UnexpectedPwmValueCount)
+	assert.Equal(t, 120, g.fan.PWM)
+}
+
+// Like TestThirdPartyPwmCheck_LaggingReadbackAfterTargetChanges_DoesntWarn, for a readback that settles slowly
+// towards the written value (like a ramping controller).
+func TestThirdPartyPwmCheck_SlowlySettlingReadbackAfterTargetChanges_DoesntWarn(t *testing.T) {
+	for _, readbackDelay := range []time.Duration{0, 300 * time.Millisecond} {
+		for _, step := range []float64{50, 100} {
+			t.Run(fmt.Sprintf("%s/%v", readbackDelay, step), func(t *testing.T) {
+				// GIVEN a readback that moves towards the written value at 40/s, updates every 200ms
+				g := newGlitchTest(t)
+				g.fan.settleRate = 40
+				g.fan.settled = 100
+				g.fan.settledAt = g.clock.Now()
+				g.controller.readbackDelay = readbackDelay
+
+				// WHEN the target changes by step every 15s, 6 times
+				var log strings.Builder
+				for i := 0; i < 6; i++ {
+					*g.curveValue = 100 + float64((i+1)%2)*step
+					log.WriteString(g.updateEvery(t, 200*time.Millisecond, 75))
+				}
+
+				// THEN nothing is reported
+				assert.NotContains(t, log.String(), thirdPartyWarning)
+				assert.Equal(t, 0, g.controller.GetStatistics().UnexpectedPwmValueCount)
+			})
+		}
+	}
+}
+
+// A confirmed third party change is reported on its own: the restores before it don't count towards a report of
+// repeated restores.
+func TestThirdPartyPwmCheck_ConfirmedChange_ResetsTheRepeatedRestores(t *testing.T) {
+	// GIVEN two one-off third party changes that fan2go restored, updates every 200ms
+	g := newGlitchTest(t)
+	tick := 200 * time.Millisecond
+	oneOff := func() string {
+		g.fan.setThirdPartyPwm(30)
+		return g.updateEvery(t, tick, 25)
+	}
+	log := oneOff() + oneOff()
+	require.Len(t, g.controller.pwmRestoreEpisodes, 2)
+
+	// WHEN a third party change is confirmed, and another one-off change follows
+	for i := 0; i < 15; i++ {
+		g.fan.setThirdPartyPwm(30)
+		log += g.updateEvery(t, tick, 1)
+	}
+	log += g.updateEvery(t, tick, 10)
+	log += oneOff()
+
+	// THEN only the confirmed change is reported
+	assert.Equal(t, 1, strings.Count(log, thirdPartyWarning), log)
+	assert.Contains(t, log, "but was '30'")
+	assert.NotContains(t, log, "had to restore")
+	assert.Equal(t, 1, g.controller.GetStatistics().UnexpectedPwmValueCount)
+}
+
+// When the device is gone, every failed PWM write reads the control mode, which fails as well: that is logged
+// rate-limited, not on every update.
+func TestThirdPartyModeCheck_DeviceGone_ModeReadFailuresAreRateLimited(t *testing.T) {
+	// GIVEN a fan whose PWM writes and control mode reads fail, with a new target on every update
+	g := newGlitchTest(t)
+	g.fan.modeCheckThrottle = 10 * time.Second
+	g.fan.modeReadErr = errors.New("no such device")
+	setPwmFails(&g.fan.MockFan, true)
+
+	// WHEN the controller updates every 200ms until it gives up
+	log := captureLog(t, func() {
+		for i := 0; i < 60; i++ {
+			g.clock.Advance(200 * time.Millisecond)
+			*g.curveValue = float64(101 + i%2)
+			_ = g.controller.UpdateFanSpeed()
+		}
+	})
+
+	// THEN the failed reads are logged rate-limited: the first and every 25th of 60
+	assert.Equal(t, 3, strings.Count(log, "Cannot read control mode"), log)
+	assert.Contains(t, log, "failed reads in a row: 1;")
+}
+
+// A control mode that fan2go can't restore is warned about rate-limited, not on every confirmation.
+func TestThirdPartyModeCheck_RestoreFailures_AreRateLimited(t *testing.T) {
+	// GIVEN a fan that a third party switched to full speed, whose control mode can't be written
+	g := newGlitchTest(t)
+	g.fan.modeWriteErr = errors.New("permission denied")
+	require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeDisabled))
+
+	// WHEN the controller updates every 500ms for 150s
+	log := g.updateEvery(t, 500*time.Millisecond, 300)
+
+	// THEN the failed restores are logged rate-limited
+	assert.Greater(t, len(g.fan.modeWrites), 50)
+	assert.Equal(t, 3, strings.Count(log, "could not restore"), log)
+	assert.Contains(t, log, "failed restores in a row: 1;")
+	assert.Contains(t, log, "failed restores in a row: 25;")
 }

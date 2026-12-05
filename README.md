@@ -682,7 +682,8 @@ fans:
     # (Optional) Configuration options for sanity checks
     sanityCheck:
       # (Optional) Control the behavior of the "pwmValueChangedByThirdParty" sanity check
-      # fan2go always writes its PWM value again on the next update if the fan reports another one, whether this
+      # fan2go writes its PWM value again on the next update if the fan reports another one (right after a write
+      # of fan2go, higher values wait until the driver's measured readback delay has passed), whether this
       # check is enabled or not. The check only reports it: it logs a warning if the value is still wrong about
       # 2 seconds later, or if fan2go had to restore it 3 times within 60 seconds. That usually means that an
       # external program (or the BIOS) is trying to control the fan at the same time as fan2go.
@@ -1902,10 +1903,12 @@ of the fan, competing with fan2go. Since fan2go cannot figure out what other sof
 this yourself.
 
 fan2go writes its own value again on the next update whenever the fan reports another one, whether this check is
-enabled or not. It only warns once the change is confirmed: the PWM value still doesn't match about 2 seconds later,
+enabled or not (right after a write of fan2go, a higher value waits until the measured readback delay of the driver,
+at most 2 seconds, has passed). It only warns once the change is confirmed: the PWM value still doesn't match about 2 seconds later,
 it changed again after fan2go restored it, or fan2go had to restore it 3 times within 60 seconds. A single wrong
 reading (e.g. when the BIOS and the kernel driver access the same chip at the same time) is restored too, but not
-reported. Every restore is counted in the `fan2go_controller_pwm_restores_total` metric: if a fan
+reported, and neither is a reported value that is still on its way from the previous value of fan2go to the new
+one. Every restore is counted in the `fan2go_controller_pwm_restores_total` metric: if a fan
 runs slower or faster than expected now and then without a warning, check it.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are

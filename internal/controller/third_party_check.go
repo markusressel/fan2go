@@ -26,6 +26,11 @@ const (
 	repeatedRestoreWindow = 60 * time.Second
 )
 
+// readbackSettleWindow is the time after a write of a new PWM value in which a reported value between the value
+// written before and the new one is taken as a readback that is still settling, not as a third party change (see
+// readbackMaySettle). Readbacks that ramp towards the written value take a few seconds.
+const readbackSettleWindow = 10 * time.Second
+
 // confirmationResult is the outcome of a read of a third party sanity check (see pendingConfirmation.observe).
 type confirmationResult int
 

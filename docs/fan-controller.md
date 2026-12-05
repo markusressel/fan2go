@@ -239,7 +239,7 @@ A pending mismatch is resolved like this:
 - **Restored**: a read after the delay shows the expected value after fan2go restored it. That was a read glitch or
   a third party change that the restore undid; fan2go can't tell. It is logged at debug level. Every restore is
   counted in `PwmRestoredBeforeConfirmationCount` (metric `fan2go_controller_pwm_restores_total`,
-  at most once per readback window).
+  at most once per readback window), whether the pending mismatch also saw a new target or not.
 - **Repeated restores**: 3 restored mismatches within 60 s (`repeatedRestoreCount`, `repeatedRestoreWindow`) are
   reported as a third party change: one count in `UnexpectedPwmValueCount` and the warning "PWM of `<fan>` was
   changed by third party! fan2go had to restore its PWM value ... 3 times within 1m0s" (rate-limited per series:
@@ -249,7 +249,12 @@ A pending mismatch is resolved like this:
   `PwmReadGlitchCount` / `ControlModeReadGlitchCount` (metrics `fan2go_controller_pwm_read_glitches_total`,
   `fan2go_controller_control_mode_read_glitches_total`). Since every PWM mismatch is restored at once, this only
   happens for the PWM when the restore write failed.
-- **Overwritten**: fan2go wrote a new target in between: ignored.
+- **Overwritten**: fan2go wrote a new target in between, and no restore: ignored.
+- **Readback still settling**: a mismatch whose first read lies between the value fan2go wrote before and the new
+  one, within 10 s after that new value (`readbackSettleWindow`, `readbackMaySettle`), is most likely a readback that
+  lags behind or ramps towards the new value (no measured readback delay, e.g. for fans analyzed by an older version,
+  or a readback that settles more slowly than the measured delay). Its restore doesn't count towards repeated
+  restores, and a read that confirms it is only logged at debug level as long as it is still in that range.
 
 A PWM value that can't be read drops a pending mismatch.
 
@@ -289,7 +294,8 @@ read between them, are reported as a third party change. A third party change th
 target before the confirmation is not reported. With a target that changes on most updates and a measured readback
 delay, the check rarely runs (see [fan-analysis.md](fan-analysis.md)). Without a measured readback delay, a stale
 readback right after a write can be restored and counted as a restore. PWM reads that fail now and then drop a
-pending mismatch each time. A garbage mode read that a driver caches for longer than `modeRecheckDelay` still writes
+pending mismatch each time. A third party that sets a value between fan2go's previous and new value within 10 s
+after a target change is not reported for that change. A garbage mode read that a driver caches for longer than `modeRecheckDelay` still writes
 the mode once. A fan switched to automatic mode by a third party stays in it for `modeRecheckDelay` plus one update
 after the check reads it.
 
@@ -320,7 +326,8 @@ config while the RPM monitor read it (#544).
 **Who benefits**: Users whose BIOS or vendor tools take back fan control; `cmd`/`file` fan users (no mode read).
 
 **Trade-offs**: A config reload creates new fan objects, so the override and its warning come back after each
-reload. While PWM writes keep failing for another reason, every failed write reads the mode once more. With
+reload. While PWM writes keep failing for another reason, every failed write reads the mode once more; failed mode
+reads and failed restores are logged rate-limited (the first, every 25th and the recovery). With
 `fanModeChangedByThirdParty` disabled, a fan that a third party switches to a mode that rejects PWM writes stops
 the controller after 10 s.
 
