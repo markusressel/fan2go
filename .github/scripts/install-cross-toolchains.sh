@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs everything the GoReleaser build needs on an amd64 Ubuntu 24.04 (noble) machine:
-# the native and cross C toolchains (cgo), binutils (readelf, for the binary checks), qemu-user-static and libsensors5
+# Installs everything the GoReleaser build needs on an amd64 Ubuntu machine (CI: the release workflow's runner):
+# the native and cross C toolchains (cgo), binutils (readelf, for the binary checks), qemu-user (static) and libsensors5
 # for every target architecture (to smoke test the binaries, which load libsensors at runtime), and rpm (to check the
 # versions of the .rpm packages).
 #
@@ -12,10 +12,12 @@ set -euo pipefail
 # The script replaces the apt sources, so only run it where that is intended
 # shellcheck source=/dev/null
 . /etc/os-release
-if [ "${ID:-}" != "ubuntu" ] || [ "${VERSION_CODENAME:-}" != "noble" ]; then
-  echo "install-cross-toolchains.sh: needs Ubuntu 24.04 (noble), e.g. a container (this is ${PRETTY_NAME:-unknown})" >&2
+if [ "${ID:-}" != "ubuntu" ] || [ -z "${VERSION_CODENAME:-}" ]; then
+  echo "install-cross-toolchains.sh: needs Ubuntu, e.g. a container (this is ${PRETTY_NAME:-unknown})" >&2
   exit 1
 fi
+# apt suites of this Ubuntu release (e.g. resolute for 26.04)
+release="${VERSION_CODENAME}"
 
 UBUNTU_MIRROR="${UBUNTU_MIRROR:-http://azure.archive.ubuntu.com/ubuntu}"
 PORTS_MIRROR="${PORTS_MIRROR:-http://ports.ubuntu.com/ubuntu-ports}"
@@ -34,31 +36,36 @@ rm -f /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list
 cat > /etc/apt/sources.list.d/ubuntu.sources << SOURCES
 Types: deb
 URIs: ${UBUNTU_MIRROR}
-Suites: noble noble-updates noble-backports
+Suites: ${release} ${release}-updates ${release}-backports
 Components: main restricted universe multiverse
 Architectures: amd64
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 Types: deb
 URIs: http://security.ubuntu.com/ubuntu
-Suites: noble-security
+Suites: ${release}-security
 Components: main restricted universe multiverse
 Architectures: amd64
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 Types: deb
 URIs: ${PORTS_MIRROR}
-Suites: noble noble-updates noble-security
+Suites: ${release} ${release}-updates ${release}-security
 Components: main restricted universe multiverse
 Architectures: ${FOREIGN_ARCHES[*]}
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 SOURCES
 
-packages=(build-essential binutils file libsensors5 qemu-user-static rpm)
+apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30)
+apt-get "${apt_opts[@]}" update
+
+# qemu-user has static binaries since 1:9.1 (Ubuntu 25.04), before that they came with qemu-user-static
+qemu_pkg="qemu-user"
+dpkg --compare-versions "$(apt-cache show qemu-user 2>/dev/null | sed -n 's/^Version: //p' | head -n 1 || true)" ge 1:9.1 2>/dev/null ||
+  qemu_pkg="qemu-user-static"
+packages=(build-essential binutils file libsensors5 "${qemu_pkg}" rpm)
 for arch in "${FOREIGN_ARCHES[@]}"; do
   packages+=("crossbuild-essential-${arch}" "libsensors5:${arch}")
 done
 
-apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30)
-apt-get "${apt_opts[@]}" update
 DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends "${packages[@]}"

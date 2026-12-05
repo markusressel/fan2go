@@ -54,14 +54,18 @@ case "${variant}" in
     ;;
 esac
 
+# qemu user mode emulator of the target architecture (Debian/Ubuntu: qemu-user, before 1:9.1 qemu-user-static, whose
+# binaries had a -static suffix)
 case "${goarch}" in
-  amd64) qemu="qemu-x86_64-static" ;;
-  arm64) qemu="qemu-aarch64-static" ;;
-  ppc64le) qemu="qemu-ppc64le-static" ;;
-  s390x) qemu="qemu-s390x-static" ;;
-  riscv64) qemu="qemu-riscv64-static" ;;
+  amd64) qemu_arch="x86_64" ;;
+  arm64) qemu_arch="aarch64" ;;
+  ppc64le) qemu_arch="ppc64le" ;;
+  s390x) qemu_arch="s390x" ;;
+  riscv64) qemu_arch="riscv64" ;;
   *) fail "unknown architecture ${goarch}" ;;
 esac
+qemu="qemu-${qemu_arch}"
+command -v "${qemu}" > /dev/null || qemu="qemu-${qemu_arch}-static"
 
 runner=()
 if [ "${goarch}" != "$(go env GOHOSTARCH)" ]; then
