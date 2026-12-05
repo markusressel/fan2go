@@ -99,9 +99,10 @@ var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string
 //
 // adoptedByController returns the fan of a state that a fan controller of this run uses (see
 // DefaultFanController.useSavedOriginalFanState), nil for other states. Such a fan is not handed back like on exit
-// here: it is set to its saved original state (controller.WriteSavedOriginalFanState, a plain restore that ignores
-// controlMode.onExit, and doesn't lower a fan in manual control that is at least as fast as its manual original
-// state), and the saved state is kept (saved again with the current fan config), so its controller still uses the
+// here: it is set to its saved original state (controller.WriteSavedOriginalFanState, a plain restore that uses
+// controlMode.onExit only where the saved state doesn't say what to write: none leaves the fan untouched, a speed
+// replaces an unknown original PWM; it doesn't lower a fan in manual control that is at least as fast as what it would
+// write), and the saved state is kept (saved again with the current fan config), so its controller still uses the
 // true original state. Until the controller takes over the fan (after the sensor warmup, or the analysis), it is not
 // left at the last PWM of the earlier run, which may be low or 0. nil hands back all fans (e.g. when the start fails).
 //

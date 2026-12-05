@@ -66,9 +66,12 @@ controller runs, whether or not the fan is still configured:
 - When the daemon starts normally (step 6), a fan whose controller uses the saved state (a created fan with the same
   id, whose device is the one the state was saved for, `controller.SavedStateMismatch`) is not handed back like on
   exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
-  saved control mode and PWM, whatever `onExit` is; an unknown PWM is written as full speed), and the saved state is
-  kept, saved again with the current fan config (so a later hand back uses the current `onExit`). A fan whose
-  original state is manual control at a known PWM is not touched if it is in manual control at that PWM or above
+  saved control mode and PWM; an unknown PWM is written as full speed), and the saved state is kept, saved again with
+  the current fan config (so a later hand back uses the current `onExit`). The current `onExit` only counts where the
+  saved state doesn't say what to write: with `onExit: none` the fan is not touched at all (like on exit), and with
+  `onExit.speed` an unknown original PWM is written as that speed (through the `pwmMap`, like on exit before the
+  `pwmMap` was computed) instead of full speed. A fan whose original state is manual control at a known PWM (or at
+  the `onExit.speed` that replaces an unknown one) is not touched if it is in manual control at that PWM or above
   already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
   automatic or other original control mode is always written, and so is the original state if the current state
   can't be read. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
