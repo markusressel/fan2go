@@ -281,7 +281,7 @@ func TestRunInitializationAndRestore_PanicAfterPwmMapComputed_UsesSavedPwmMap(t 
 	assert.False(t, controller.freshAnalysis)
 }
 
-func TestRestoreControlMode_OnExitSpeed_KnownQuirksChanged_DoesNotUseDeletedMaps(t *testing.T) {
+func TestRestoreControlMode_OnExitSpeed_KnownQuirksChanged_KeptMapsAreUsed(t *testing.T) {
 	defer setUpInitTestConfig(true)()
 
 	// GIVEN: saved maps that were measured with a known hardware quirks entry that doesn't apply anymore
@@ -297,8 +297,37 @@ func TestRestoreControlMode_OnExitSpeed_KnownQuirksChanged_DoesNotUseDeletedMaps
 	controller.loadSavedPwmMapsForRestore()
 	require.NotNil(t, controller.savedPwmMaps.PwmMap)
 
+	// WHEN: the saved data is usable, so it is kept, and the controller stops before it computed the pwmMap
+	require.NoError(t, controller.checkKnownQuirksOfSavedAnalysisData())
+	require.Equal(t, halfPwmMap(), p.pwmMaps["fan"])
+	controller.originalFanState = &FanStateSnapshot{ControlMode: ptrTo(fans.ControlModePWM)}
+	controller.persistence = noAccessPersistence{}
+	controller.restoreControlMode()
+
+	// THEN: the kept pwmMap is used, like the next start will
+	pwm, _ := fan.GetPwm()
+	assert.Equal(t, 50, pwm)
+}
+
+func TestRestoreControlMode_OnExitSpeed_KnownQuirksChanged_DoesNotUseDeletedMaps(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+
+	// GIVEN: saved maps that were measured with a known hardware quirks entry that doesn't apply anymore, without a
+	// usable RPM curve (the fan has an RPM sensor now), so they are deleted and the fan is analyzed again
+	speed := 100
+	fan := &rpmSensorQuirkTestFan{newQuirkInitTestFan(&writeLog{}, nil)}
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}}
+	p := newFakePersistence()
+	p.rpmData["fan"] = map[int]float64{}
+	p.setPwmToGetPwmMaps["fan"] = fourLevelSetPwmToGetPwmMap()
+	p.pwmMaps["fan"] = halfPwmMap()
+	p.analysisInfos["fan"] = persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}
+	controller := newInitTestController(p, fan)
+	controller.loadSavedPwmMapsForRestore()
+	require.NotNil(t, controller.savedPwmMaps.PwmMap)
+
 	// WHEN: the saved maps are deleted, and the controller stops before it measured new ones
-	require.NoError(t, controller.deleteAnalysisDataIfKnownQuirksChanged())
+	require.NoError(t, controller.checkKnownQuirksOfSavedAnalysisData())
 	require.NotContains(t, p.pwmMaps, "fan")
 	controller.originalFanState = &FanStateSnapshot{ControlMode: ptrTo(fans.ControlModePWM)}
 	controller.persistence = noAccessPersistence{}
