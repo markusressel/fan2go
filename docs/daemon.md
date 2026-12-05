@@ -68,9 +68,12 @@ controller runs, whether or not the fan is still configured:
   exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
   saved control mode and PWM; an unknown PWM is written as full speed), and the saved state is kept, saved again with
   the current fan config (so a later hand back uses the current `onExit`). The current `onExit` only counts where the
-  saved state doesn't say what to write: with `onExit: none` the fan is not touched at all (like on exit), and with
-  `onExit.speed` an unknown original PWM is written as that speed (through the `pwmMap`, like on exit before the
-  `pwmMap` was computed) instead of full speed. A fan whose original state is manual control at a known PWM (or at
+  saved state doesn't say what to write: with `onExit: none`, a fan whose original PWM is unknown and that the restore
+  wouldn't hand back to automatic control is not touched (like on exit) instead of being set to full speed; a known
+  original state is still written, since the killed run may have left the fan at a low PWM (e.g. 0 during an analysis,
+  which can take minutes with `runFanInitializationInParallel: false`). With `onExit.speed`, an unknown original PWM
+  is written as that speed (through the `pwmMap`, like on exit before the `pwmMap` was computed) instead of full
+  speed. A fan whose original state is manual control at a known PWM (or at
   the `onExit.speed` that replaces an unknown one) is not touched if it is in manual control at that PWM or above
   already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
   automatic or other original control mode is always written, and so is the original state if the current state

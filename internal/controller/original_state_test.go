@@ -280,24 +280,29 @@ func TestWriteSavedOriginalFanState(t *testing.T) {
 	}
 }
 
-// controlMode.onExit decides what the startup writes where the saved state doesn't say it: with none, the fan is not
-// touched at all; with a speed, an unknown original PWM is written as that speed (mapped through the pwmMap) instead of
-// full speed. A fan that is faster than that already is not lowered.
+// controlMode.onExit decides what the startup writes where the saved state doesn't say it: with none, a fan with an
+// unknown original PWM that wouldn't be handed back to automatic control is not touched (instead of full speed), a known
+// original state is still written; with a speed, an unknown original PWM is written as that speed (mapped through the
+// pwmMap) instead of full speed. A fan that is faster than that already is not lowered.
 func TestWriteSavedOriginalFanState_OnExit(t *testing.T) {
-	manual := int(fans.ControlModePWM)
+	manual, automatic := int(fans.ControlModePWM), int(fans.ControlModeAutomatic)
 	speed := 100
 	none := &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{None: &configuration.OnExitNoneConfig{}}}
 	withSpeed := &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}}
 	tests := []struct {
-		name        string
-		onExit      *configuration.ControlModeConfig
-		pwm         int
-		originalPwm *int
-		savedPwmMap bool
-		wantPwm     int
+		name         string
+		onExit       *configuration.ControlModeConfig
+		originalMode *int
+		wantMode     fans.ControlMode
+		pwm          int
+		originalPwm  *int
+		savedPwmMap  bool
+		wantPwm      int
 	}{
 		{name: "none, unknown original PWM: not touched", onExit: none, pwm: 0, wantPwm: 0},
-		{name: "none, known original PWM: not touched", onExit: none, pwm: 0, originalPwm: intPointer(60), wantPwm: 0},
+		{name: "none, known original PWM: written", onExit: none, pwm: 0, originalPwm: intPointer(60), wantPwm: 60},
+		{name: "none, known original PWM, fan faster: not lowered", onExit: none, pwm: 230, originalPwm: intPointer(60), wantPwm: 230},
+		{name: "none, unknown original PWM, automatic original: handed back", onExit: none, pwm: 0, originalMode: &automatic, wantMode: fans.ControlModeAutomatic, wantPwm: 0},
 		{name: "speed, unknown original PWM: the speed mapped through the saved pwmMap", onExit: withSpeed, pwm: 0, savedPwmMap: true, wantPwm: 50},
 		{name: "speed, unknown original PWM, pwmMap unknown: full speed", onExit: withSpeed, pwm: 0, wantPwm: 255},
 		{name: "speed, unknown original PWM, fan faster: not lowered", onExit: withSpeed, pwm: 230, savedPwmMap: true, wantPwm: 230},
@@ -308,8 +313,12 @@ func TestWriteSavedOriginalFanState_OnExit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// GIVEN
 			fan := &MockFan{ID: "fan", ControlMode: fans.ControlModePWM, PWM: tt.pwm, MaxPWM: 255, ControlModeConfig: tt.onExit}
+			originalMode, wantMode := tt.originalMode, tt.wantMode
+			if originalMode == nil {
+				originalMode, wantMode = &manual, fans.ControlModePWM
+			}
 			saved := persistence.FanOriginalState{Hardware: originalStateHardwareKey(fan.GetConfig()),
-				ControlMode: &manual, Pwm: tt.originalPwm}
+				ControlMode: originalMode, Pwm: tt.originalPwm}
 			p := newFakePersistence()
 			p.originalStates["fan"] = saved
 			if tt.savedPwmMap {
@@ -325,7 +334,7 @@ func TestWriteSavedOriginalFanState_OnExit(t *testing.T) {
 
 			// THEN
 			assert.True(t, complete)
-			assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
+			assert.Equal(t, wantMode, fan.ControlMode)
 			assert.Equal(t, tt.wantPwm, fan.PWM)
 			stored, ok := p.originalState("fan")
 			require.True(t, ok, "the saved state is kept")

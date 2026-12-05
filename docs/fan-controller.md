@@ -538,9 +538,10 @@ database, and `fan2go fan init` uses the same entries; only a config file that c
 after the kill (systemd restarts it after 10 s). If the user changes the fan state between the kill and the next
 start, the saved state still wins. A configured fan whose controller uses its entry is only set to its saved state at
 the start, not handed back like on exit, until its controller takes over. `onExit` only counts there where the saved
-state doesn't say what to write: `none` leaves the fan untouched (so it stays at the last PWM of the killed run during
-the sensor warmup, which the user chose with `none`), and `speed` replaces an unknown original PWM, which is written as
-full speed otherwise. The hand back at
+state doesn't say what to write: with `none`, a fan whose original PWM is unknown and that isn't handed back to
+automatic control is left untouched instead of being set to full speed (the loud burst `none` is chosen to avoid); a
+known original state is still written. `speed` replaces an unknown original PWM, which is written as full speed
+otherwise. The hand back at
 the start maps `onExit.speed` like a stop before the `pwmMap` was computed (configured, else saved, else full speed);
 a `pwmMap` that would only be measured is not known there.
 Without a working database, the behaviour is the old one. A fan whose restore always fails (e.g. a driver that

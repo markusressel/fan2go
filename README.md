@@ -610,8 +610,8 @@ fans:
     #                       # another speed.
     #                       # After fan2go was killed, the next start sets a configured fan to its
     #                       # saved original state until its controller takes over (never lower than
-    #                       # it runs already). With onExit: none, the fan is not touched; with a
-    #                       # speed, that speed is used for an unknown original PWM.
+    #                       # it runs already). If its original PWM is unknown, onExit: none leaves
+    #                       # the fan as it is and onExit.speed is used, instead of full speed.
     #                       # If the original control mode is unknown, but fan2go can set it, the
     #                       # fan is switched to automatic control instead. Only if that fails, it
     #                       # is set back to its original PWM value (if known) in manual mode.
