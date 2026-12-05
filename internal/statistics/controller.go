@@ -36,7 +36,7 @@ func NewControllerCollector(controllers []controller.FanController) *ControllerC
 	return &ControllerCollector{
 		controllers: controllers,
 		unexpectedPwmValueCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "unexpected_pwm_value_count"),
-			"Counter for instances of a mismatch between expected PWM value and actual PWM value of for this controller",
+			"Counter for instances of a mismatch between expected PWM value and actual PWM value of this controller's fan",
 			[]string{"id"}, nil,
 		),
 		pwmReadGlitchCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_read_glitches_total"),

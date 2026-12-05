@@ -643,12 +643,14 @@ and after each raise, the fan gets 3 `rpmPollingRate` periods to react (`minPwmI
 `hadTimeToReactToPwmFloor`). The floor can rise above a derived `maxPwm`. If the fan is still stalled at the
 fail-safe speed (the configured `maxPwm`, else 255; nvidia: 100), `UpdateFanSpeed` returns
 `ErrFanStalledAtMaxPwm`, and the controller restores the fan and stops. The offset is in the statistics
-(`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. The first detection after the fan was last seen
-spinning (RPM average at least 50 RPM) counts one stall in `StallCount` (`neverStopStallCounted`,
-`countNeverStopStall`), whether it raises the offset or stops the controller at the fail-safe speed: further raises
-during the same stall don't count again. So `StallCount` counts the stalls of every fan with an RPM sensor, with
-and without `neverStop`. Without an RPM sensor, `neverStop` only sets
-the PWM floor, and fan2go logs a warning at startup. A fan that stands still when the controller starts is kicked
+(`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. The first detection of a run, or the first since
+the fan was last seen spinning (RPM average at least 50 RPM), counts one stall in `StallCount`
+(`neverStopStallCounted`, `countNeverStopStall`), whether it raises the offset or stops the controller at the
+fail-safe speed: further raises during the same stall don't count again. So `StallCount` counts the stalls of every
+fan with an RPM sensor, with and without `neverStop`. Unlike `checkStall`, this path counts regardless of
+`tachIsCredible`, `rpmReadFailing` and `sanityCheck.fanStalled.enabled`: it counts exactly when it raises the offset
+or stops the controller. Without an RPM sensor, `neverStop` only sets the PWM floor, and fan2go logs a warning at
+startup. A fan that stands still when the controller starts is kicked
 first (see [Kick start from standstill](#kick-start-from-standstill)); the detection is paused during the kick and
 gives the fan its reaction period after it, so the offset is only raised if the kicks didn't start the fan.
 
@@ -1025,6 +1027,9 @@ at the target.
   working RPM sensor is only kicked with an explicit value, blindly at every such start (including every start or
   reload of fan2go). A broken tach that reads 0 RPM makes `mode: auto` kick once up to full speed per run, then it
   stops kicking.
+- The `neverStop` stall detection only runs while the target doesn't change between two updates. A fan whose
+  target keeps changing (e.g. PID jitter, a ramp) can stand still without a `minPwm` raise, and without being counted
+  in `StallCount`.
 - The `fanModeChangedByThirdParty` check expects PWM mode even with another `controlMode.active`.
 - A stopped controller (`ErrPwmWriteFailed`, `ErrFanStalledAtMaxPwm`, panic) is not restarted, and the daemon keeps
   running even if no fan is controlled anymore.

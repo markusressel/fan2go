@@ -260,6 +260,26 @@ func TestFanController_NeverStop_StallIsCountedOncePerStall(t *testing.T) {
 	assert.Equal(t, 2, stats.StallCount)
 }
 
+// A new Run (e.g. after a reload) counts a lasting stall of a fan with neverStop again.
+func TestFanController_NeverStop_NewRunCountsALastingStallAgain(t *testing.T) {
+	// GIVEN a fan that doesn't spin, whose stall was counted
+	setupStallTestConfig(t)
+	s := newStallTestHwMonFan(t, 20, 255)
+	controller, clock := newStallTestController(t, s.fan)
+	pollAndUpdateN(t, controller, clock, 1+minPwmIncreaseRpmPollingPeriods)
+	require.Equal(t, 1, controller.GetStatistics().IncreasedMinPwmCount)
+	require.Equal(t, 1, controller.GetStatistics().StallCount)
+
+	// WHEN the controller runs again, and the fan still doesn't spin
+	controller.resetRuntimeState()
+	pollAndUpdateN(t, controller, clock, 1+minPwmIncreaseRpmPollingPeriods)
+
+	// THEN
+	stats := controller.GetStatistics()
+	require.Equal(t, 2, stats.IncreasedMinPwmCount)
+	assert.Equal(t, 2, stats.StallCount)
+}
+
 // A fan with neverStop that doesn't spin even at maxPwm counts as one stall.
 func TestFanController_NeverStop_StallAtMaxPwmIsCounted(t *testing.T) {
 	// GIVEN a fan that doesn't spin, with minPwm = maxPwm

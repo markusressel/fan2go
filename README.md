@@ -1546,6 +1546,8 @@ fan2go increases it (again). If the fan still doesn't spin at its configured `ma
 fan2go stops controlling it and restores
 the state it had before fan2go took control. A fan whose RPM sensor reports 0 RPM even though it spins (e.g. a missing
 or broken tach signal) therefore ends up uncontrolled: check the tach signal, or disable `neverStop` for such a fan.
+Each such stall is counted once in the `fan2go_controller_stalls_total` metric, however often the minimum PWM is
+increased during it (see [Statistics](#statistics)).
 
 For a fan without `neverStop` that has an RPM sensor, fan2go warns and sends a notification once when the fan doesn't
 spin (RPM average and last reading below 50 RPM), although fan2go has set a PWM value of at least the fan's `minPwm`
