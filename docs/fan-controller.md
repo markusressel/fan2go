@@ -103,7 +103,7 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
    - otherwise output `[1..255]` is mapped linearly to `[minPwm..maxPwm]`
      (`minPwm + round((output-1)/254 * (maxPwm-minPwm))`). With `neverStop`, an output below 1 is treated like 1.
 3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` becomes 0, because
-   the fan would not spin at that value anyway.
+   the fan would not spin at that value anyway. File and cmd fans raise it to `minPwm` instead (see below).
 4. With `neverStop`, the target is raised to at least `minPwm + minPwmOffset` (see stall detection).
 5. If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
    (see [Kick start from standstill](#kick-start-from-standstill)).
@@ -121,8 +121,8 @@ derived `maxPwm` to the first output level that reaches 98% of the peak RPM
 (`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)). The derived `maxPwm` is only the
 top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
 `maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
-standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). File and cmd fans always report `minPwm` 0 and `maxPwm` 255; nvidia
-fans default to `maxPwm` 100, because NVML speeds are percent.
+standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
+to `maxPwm` 100, because NVML speeds are percent.
 
 **Why**: Curves describe the cooling demand on a fixed `0..255` (or `0..100%`) scale, independent of the fan.
 The controller scales that to the range in which the fan actually changes speed, so 1 % means "slowest spinning
@@ -137,6 +137,21 @@ write exact PWM values from the curve.
 caused bugs before (#541, #543), and the code comments now mark the domain of each value. The `minPwm` the fan
 uses after an analysis is really its start PWM, which is higher than needed to keep a spinning fan turning.
 
+File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
+
+- `minPwm`: the configured value, else 0. A configured `startPwm` doesn't become the `minPwm`, unlike for hwmon
+  fans: without `minPwm`, the target is scaled from 0 as before.
+- `startPwm`: the configured value, else `minPwm`, at least 1.
+- `maxPwm`: always 255, a configured `maxPwm` only limits the fail-safe paths and the kick (`fans.FailSafeMaxPwm`).
+  Validation warns about a configured `maxPwm` on these fans (`validateFanPwmLimits`).
+- With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` instead of becoming 0
+  (step 3 above).
+
+**Why**: Up to 0.16, file and cmd fans ignored a configured `minPwm` and `startPwm` and always reported 0 and 1. A
+configured `minPwm` now applies like for hwmon fans, so the fan runs at least at it. Unscaled values below `minPwm`
+are raised to it instead of becoming 0, because these fans used to get them as is and must not run slower now. A
+configured `startPwm` alone doesn't raise `minPwm`, so fans without a configured `minPwm` keep their behaviour.
+
 ### Skip writes that would not change anything, and check what the fan reports
 
 **Decision**: If the fan can report its PWM (`FeaturePwmSensor`), `setTargetPwm` reads it first and skips the
@@ -149,31 +164,81 @@ for `lastTarget`. A mismatch counts in `UnexpectedPwmValueCount` (metric
 mismatch, every 25th in a row and the recovery. fan2go does not fight back here; it overwrites the value with
 its own target on the same update anyway.
 
-A mismatch is only reacted to once a second read confirms it (see below).
+A mismatch is only reported once a later read confirms it, and a lower PWM value is restored at once (see below).
 
-### Confirm third party changes before reacting
+### Confirm third party changes before reporting them, restore low values at once
 
 **Decision**: When `pwmValueChangedByThirdParty` or `fanModeChangedByThirdParty` reads an unexpected value, the
-controller neither warns nor writes. It remembers the mismatch (`pendingConfirmation`) and reads the value again on
-the first update after the confirmation delay, `max(readbackDelay, pwmSetDelay, 2 s)` (`readbackDelay` is the
-measured readback delay, see [fan-analysis.md](fan-analysis.md)). The update loop doesn't wait for it: updates
-continue meanwhile, and no read of the checked value happens before the delay has passed.
+controller doesn't warn or count it as a third party change yet. It remembers the mismatch (`pendingConfirmation`)
+and reads the value again on every update. The confirmation delay is `max(readbackDelay, pwmSetDelay, 2 s)`
+(`readbackDelay` is the measured readback delay, see [fan-analysis.md](fan-analysis.md)). The update loop doesn't
+wait for it.
 
-- The second read shows the expected value: the first one was a read glitch. It is logged at debug level and
-  counted in `PwmReadGlitchCount` / `ControlModeReadGlitchCount` (metrics `fan2go_controller_pwm_read_glitch_count`,
-  `fan2go_controller_control_mode_read_glitch_count`), not in `UnexpectedPwmValueCount`.
-- It still shows an unexpected value: a third party change. The controller reacts like before: the PWM check counts
-  it, warns (rate-limited, with the "changes in a row" count and the recovery INFO line) and `setTargetPwm`
-  writes the target again on the same update; the mode check sets manual mode again.
+Whether fan2go writes before the confirmation depends on what the read means for the fan:
 
-While a PWM mismatch is pending, `setTargetPwm` compares the target with `lastTarget` instead of the readback, so a
-glitched read doesn't cause a write. A new target is written as usual. If fan2go wrote a PWM value while the
-mismatch was pending, the second read is compared with the new value: a match is ignored (neither a glitch nor a
-third party change, the write may have undone the change), a mismatch is a third party change. The second read is
-skipped like every check while the readback may be stale after a write (`readbackMayBeStale`), and then happens on
-the first update after that. The mode check reads the mode for the confirmation on the first update after the delay,
-regardless of its `throttleDuration`. Handing the fan back (`onSensorFailure: restore`) and a new run drop a pending
-mismatch.
+- **A PWM value lower than expected** may slow the fan down: `setTargetPwm` reads the PWM and writes the target
+  again on the same update. Only the warning and `UnexpectedPwmValueCount` wait for the confirmation. The restore is
+  counted in `PwmRestoredBeforeConfirmationCount` (metric `fan2go_controller_pwm_restored_before_confirmation_count`,
+  at most once per readback window, see below).
+- **A control mode other than the active one and disabled** (e.g. automatic) may slow the fan down as well, but a
+  single read doesn't write the mode: on a racy bus, the `pwm_enable` write is a risk of its own, and a fan in
+  automatic mode is under firmware control, not stopped. The mode is read again on every update; once a read at
+  least `modeRecheckDelay` after the first one (the measured readback delay, but at least 1.5 s, the cache period
+  of `it87`; its PWM readback delay is short because the driver updates its cache on a write)
+  still shows an unexpected mode, `trySetManualPwm` writes `controlMode.active`, before the confirmation. A read
+  within that time may return the garbage the driver cached. The active mode is `controlMode.active` (default pwm);
+  a driver specific mode (>= 3) reads as automatic and matches.
+- **A higher PWM value, or the mode disabled** (full speed on most drivers): nothing is written before the
+  confirmation. `setTargetPwm` compares the target with `lastTarget` instead of the readback, so a glitched read
+  doesn't cause a write. A new target is written as usual. If the PWM can't be read, the mismatch is dropped: an
+  unreadable value never holds writes.
+
+After a write of the control mode, `setTargetPwm` writes the target without comparing it with the readback first:
+a mode write may set another PWM value (nvidia sets its `startPwm`). On other drivers, this is one write of the
+target after the rare mode restore.
+
+The mismatch is resolved like this:
+
+- A read after the confirmation delay shows the expected value, and fan2go didn't write in between: the first read
+  was a read glitch. It is logged at debug level and counted in `PwmReadGlitchCount` / `ControlModeReadGlitchCount`
+  (metrics `fan2go_controller_pwm_read_glitch_count`, `fan2go_controller_control_mode_read_glitch_count`), not in
+  `UnexpectedPwmValueCount`.
+- A read after the confirmation delay shows the expected value, but fan2go wrote in between (a restore or a new
+  target): it is ignored, neither a glitch nor a third party change, because the write may have undone the change.
+  A lower PWM value that was restored is only visible in `PwmRestoredBeforeConfirmationCount` then.
+- A read after the confirmation delay still shows an unexpected value, or a read before it shows a value that may
+  slow the fan down after one that showed the expected value, without a write of fan2go in between: a third party
+  change. A value that changes again after a read of the expected value can't be a value cached by the driver, so it
+  doesn't have to wait for the delay; this catches a third party that lowers the value again faster than the delay.
+  A write of fan2go starts over, because a readback that lags behind may show fan2go's previous value after it (e.g.
+  during a ramp). The controller reacts like before: the PWM check counts it, warns (rate-limited, with the "changes
+  in a row" count and the recovery INFO line) and `setTargetPwm` writes the target again on the same update; the mode
+  check sets the active mode again. Only a confirmed automatic mode replaces the automatic mode fan2go writes to hand
+  the fan back (hwmon: the last known `pwm_enable` value >= 2); a glitched read doesn't.
+
+**Readback window**: while the readback may still show a value from before the last write (`readbackMayBeStale`,
+`max(readbackDelay, pwmSetDelay)` after the write), the check doesn't read, and `setTargetPwm` compares the target
+with the value written last. To keep a third party from holding the fan low during that window, `setTargetPwm` still
+reads the PWM when the target doesn't change. A value lower than every value the readback may still show
+(`staleFloorPwm`) is most likely a third party, and the target is written again at once. That floor is the lower of
+the value written and the value read before the window (the readback may settle more slowly than the measured delay,
+which is the time until its first change, or still show the value that made fan2go write), lowered by the values
+written in the window, and raised by two reads in a row in it (so a single garbage read doesn't raise it): fan2go
+assumes that the readback moves towards the written value and doesn't go back. A read of the written value means that
+the readback caught up: the floor becomes the written value, and a lower read after it is a new change. Otherwise,
+it writes again only for a value other than the one that made it write last, so a readback that always reads lower
+than written (an outdated `setPwmToGetPwmMap`, firmware that caps the value) doesn't cause a write on every update;
+this limit applies in every window, not once. That write doesn't restart the window, and doesn't report anything:
+once the window has passed, the check reads again and confirms and reports a third party change as above. A readback
+that lags behind only shows a third party value after its own delay. The window is `max(readbackDelay,
+pwmSetDelay)`: the measured readback delay is capped (see [fan-analysis.md](fan-analysis.md)), but a `pwmSetDelay`
+set by the user can make it longer than 2 s.
+
+While a mode mismatch is pending, the mode check reads the mode on every update, regardless of its
+`throttleDuration`. The it87 quirk (`pwm_enable` reads 0 at PWM 255, see [hardware-quirks.md](hardware-quirks.md)) is
+resolved by the fan before the check sees the mode: manual mode at full duty reads as manual PWM, and 0 at any other
+PWM reads as disabled, which is not restored before the confirmation. Handing the fan back (`onSensorFailure:
+restore`) and a new run drop a pending mismatch.
 
 **Why**: On a board with an ITE IT8665 Super I/O whose BIOS also reads the chip (through ACPI/WMI, with the
 out-of-tree `it87` driver and `acpi_enforce_resources=lax`), single readings return garbage: both PWM channels of
@@ -184,14 +249,38 @@ doesn't work, because the write after the first mismatch fixes the value. A seco
 either: `it87` caches the register values for 1.5 s and would return the same garbage; after 2 s, the read comes
 from a fresh update of the driver.
 
-**Who benefits**: Users of Super I/O chips that firmware accesses as well: no false warnings, fewer writes.
+Restoring a low value at once: firmware, an embedded controller or another tool that writes a low PWM value every
+second or two would otherwise hold the fan at its value most of the time, because each change stays until it is
+confirmed. Writing the same PWM value again after a read glitch is harmless. A higher value or full speed is not
+urgent, so it waits for the confirmation: a single garbage read causes no write, and a one-off change is still
+reported. The control mode waits for a second read, because a `pwm_enable` write is a read-modify-write of a
+configuration register on most Super I/O chips, and automatic mode doesn't stop the fan.
 
-**Trade-offs**: A real third party change is reported and undone about 2 s (one confirmation delay) later than
-before. A third party change that fan2go overwrites with a new target before the confirmation is not reported. With
-a target that changes on most updates and a measured readback delay, the confirmation rarely runs (like the check
-itself, see [fan-analysis.md](fan-analysis.md)). Without a measured readback delay, a stale readback right after a
-write is counted as a glitch instead of a third party change. A glitch in the read of `setTargetPwm` while no
-mismatch is pending (a separate read on drivers without a cache) still causes a write of the same value.
+**Who benefits**: Users of Super I/O chips that firmware accesses as well: no false warnings, fewer writes. Users
+with firmware or tools that keep lowering the fan: the fan runs at the low value until the update after the readback
+shows it (one update, if the readback doesn't lag behind).
+
+**Trade-offs**: A higher third party value is reported and undone about 2 s (one confirmation delay) later than
+before. A lower value that a third party sets only once is restored at once, but not reported as a third party
+change (it can't be told apart from a read glitch once fan2go wrote the value again); it is counted in
+`PwmRestoredBeforeConfirmationCount`. The same holds for a third party that lowers the value less often than once per
+confirmation delay. A third party that lowers it more often is reported. A garbage read lower than expected causes one
+write of the same value on a driver that caches its readings (e.g. `it87`), and is then counted in
+`PwmRestoredBeforeConfirmationCount`, not as a glitch. Two garbage reads lower than expected within one confirmation
+delay, with a good read between them, are reported as a third party change. A garbage mode read that a driver
+caches for longer than `modeRecheckDelay` still writes the mode once. A fan switched to automatic mode by a third
+party stays in it for `modeRecheckDelay` (at least 1.5 s) plus one update. PWM reads that
+fail now and then drop a pending mismatch each time, so a third party may stay unreported while the reads keep
+failing (lower values it sets are still restored). A third party change that fan2go overwrites with a new target
+before the
+confirmation is not reported. With a target that changes on most updates and a measured readback delay, the
+confirmation rarely runs (like the check itself, see [fan-analysis.md](fan-analysis.md)). Without a measured readback
+delay, a stale readback right after a write is counted as a glitch instead of a third party change. A glitch in the
+read of `setTargetPwm` while no mismatch is pending (a separate read on drivers without a cache) still causes a write
+of the same value. A readback that alternates between the written value and a lower one in the readback window can't
+be told apart from a third party: it causes a write of the same value about every other update. A third party that
+sets the same low value twice within one readback window, without a read of the written value in between, holds the
+fan at it until the window has passed.
 
 **Why**: Another program, the BIOS or a driver with a "virtual" PWM can change the value behind fan2go's back
 (#64). Updating `lastTarget` only after a successful write keeps a failed write from being reported as a third
@@ -209,9 +298,11 @@ controller logs a warning once and calls `fan.DisableSanityCheck`, which sets a 
 config under the fan lock. The REST API shows the effective value, `"enabled": false`.
 
 `fanModeChangedByThirdParty` reads the control mode at most once per `throttleDuration` (default 10 s). If the
-mode is not manual PWM, and a second read after the confirmation delay confirms it (see "Confirm third party
-changes before reacting"), it calls `trySetManualPwm` again, which writes `controlMode.active`. This check also runs
-inside `setTargetPwm`, so it covers the max PWM writes during a sensor failure.
+mode is not the active one (`controlMode.active`, default pwm), it calls `trySetManualPwm` again, which writes
+`controlMode.active`: once a read after `modeRecheckDelay` shows an unexpected mode again, and for disabled (full
+speed on most drivers; on some, e.g. `oxp-sensors`, it hands the fan to the embedded controller) only after a
+confirming read (see "Confirm third party changes before reporting them, restore low values at once"). This check
+also runs inside `setTargetPwm`, so it covers the max PWM writes during a sensor failure.
 
 **Why**: Some BIOSes and tools switch `pwm_enable` back to automatic while fan2go runs. The throttle avoids a
 `pwm_enable` read and write every cycle. `DisableSanityCheck` replaced `fan.SetConfig(...)`, which swapped the whole
@@ -708,7 +799,9 @@ When a start fails:
 Fans whose RPM can't be checked (no RPM sensor, or one not seen working): fan2go can't see standstill, so it assumes
 it at every start from a stopping target and at the first update of a run. With an explicit kick value (`mode: fixed`,
 or `mode: auto` with `kickStart.pwm` or a configured `startPwm` above `minPwm`), the fan is kicked at it for
-`kickStart.duration` (default 3 s, at least 1 s). Without one, `mode: auto` doesn't kick it and logs that once at
+`kickStart.duration` (default 3 s, at least 1 s). `startPwm` is compared with the `minPwm` that the target is scaled
+to. File and cmd fans don't derive `minPwm` from `startPwm`: without a configured `minPwm` their target is scaled from
+0, so a configured `startPwm` above 0 kicks them. Without one, `mode: auto` doesn't kick it and logs that once at
 INFO, pointing to `kickStart.pwm` and `mode: fixed`.
 
 Interaction with the other checks:

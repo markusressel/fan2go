@@ -835,6 +835,11 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 		if fanConfig.StartPwm != nil && *fanConfig.StartPwm > maxPwm {
 			return fmt.Errorf("fan %s: startPwm (%d) must be <= maxPwm (%d)", fanConfig.ID, *fanConfig.StartPwm, maxPwm)
 		}
+		if fanConfig.File != nil || fanConfig.Cmd != nil {
+			// file and cmd fans always scale curve values to minPwm..255 (fans.FileFan/CmdFan GetMaxPwm)
+			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
+				"not the curve scaling", fanConfig.ID)
+		}
 	}
 
 	if fanConfig.MinPwm != nil && fanConfig.StartPwm != nil && *fanConfig.MinPwm > *fanConfig.StartPwm {
@@ -940,10 +945,12 @@ func validateKickStart(fanConfig FanConfig) error {
 		if kick.Mode == KickStartOff {
 			ui.Warning("fan %s: kickStart.pwm has no effect with kickStart.mode: %s", fanConfig.ID, KickStartOff)
 		}
-		// the scaled target is at least minPwm (derived: startPwm), and only a kick above the target is sent
+		// the scaled target is at least minPwm (derived: startPwm; file and cmd fans don't derive it, their
+		// minPwm is 0 without a configured one), and only a kick above the target is sent
 		if floor := fanConfig.MinPwm; floor != nil && pwm <= *floor {
 			ui.Warning("fan %s: kickStart.pwm (%d) is not above minPwm (%d), so the fan is never kicked", fanConfig.ID, pwm, *floor)
-		} else if floor := fanConfig.StartPwm; fanConfig.MinPwm == nil && floor != nil && pwm <= *floor {
+		} else if floor := fanConfig.StartPwm; fanConfig.MinPwm == nil && fanConfig.File == nil && fanConfig.Cmd == nil &&
+			floor != nil && pwm <= *floor {
 			ui.Warning("fan %s: kickStart.pwm (%d) is not above startPwm (%d), which is also minPwm, so the fan is "+
 				"never kicked", fanConfig.ID, pwm, *floor)
 		}

@@ -74,19 +74,22 @@ func (fan *FileFan) GetIndex() int {
 	return 1
 }
 
+// GetStartPwm returns the configured startPwm (see unanalyzedStartPwm).
 func (fan *FileFan) GetStartPwm() int {
-	return 1
+	return unanalyzedStartPwm(fan.GetConfig())
 }
 
 func (fan *FileFan) SetStartPwm(pwm int, force bool) {
+	// not supported: the fan isn't analyzed, only a configured startPwm is used
 }
 
+// GetMinPwm returns the configured minPwm (see unanalyzedMinPwm).
 func (fan *FileFan) GetMinPwm() int {
-	return MinPwmValue
+	return unanalyzedMinPwm(fan.GetConfig())
 }
 
 func (fan *FileFan) SetMinPwm(pwm int, force bool) {
-	// not supported
+	// not supported: the fan isn't analyzed, only a configured minPwm is used
 }
 
 func (fan *FileFan) GetMaxPwm() int {
