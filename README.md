@@ -145,7 +145,9 @@ sudo systemctl enable --now fan2go
 
 Minimal container images (e.g. the `ubuntu` Docker image) exclude `/usr/share/doc` from installed packages; there,
 download [fan2go.yaml](/fan2go.yaml) from the repository instead. Upgrades restart a running service, so it runs the
-new version. Removing the package stops and disables the service. Desktop notifications need `notify-send`
+new version. Before that, the upgrade checks the service's config with `fan2go config validate`. If the new version
+rejects it, the service is not restarted: the old version keeps running, and the upgrade prints a warning with the
+error. Fix the config, then run `sudo systemctl restart fan2go`. Removing the package stops and disables the service. Desktop notifications need `notify-send`
 (`libnotify-bin` on Debian/Ubuntu, `libnotify` on Fedora/openSUSE).
 
 ### Binary
