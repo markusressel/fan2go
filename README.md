@@ -251,6 +251,27 @@ fans:
     setPwmToGetPwmMap: *gpu-pwm-map
 ```
 
+### Durations
+
+Write durations with a unit, e.g. `500ms`, `10s`, `1m` or `1m30s` (Go duration syntax: `ns`, `us`, `ms`, `s`, `m`,
+`h`). For historical reasons, older keys also accept a plain number without a unit, and read it in different ways.
+Newer keys reject a plain number (other than `0`) with an error, so a value like `sensorStaleTimeout: 10` can't
+silently mean 10 milliseconds.
+
+| Key                                                                  | A plain number (e.g. `10`) means |
+|----------------------------------------------------------------------|----------------------------------|
+| `fanResponseDelay`                                                   | seconds                          |
+| `tempSensorPollingRate`, `rpmPollingRate`                            | milliseconds                     |
+| `fanController.adjustmentTickRate`, `fanController.pwmSetDelay`      | milliseconds                     |
+| `controllerAdjustmentTickRate` (deprecated)                          | milliseconds                     |
+| `analysis.sampleDelay`, `analysis.settleTimeout`                     | milliseconds                     |
+| `fans[].pwmSetDelay`                                                 | milliseconds                     |
+| `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration`     | milliseconds                     |
+| `sensorStaleTimeout`                                                 | not allowed, a unit is required  |
+| `sensors[].cmd.timeout`, `fans[].cmd.{setPwm,getPwm,getRpm}.timeout` | not allowed, a unit is required  |
+| `fans[].kickStart.duration`                                          | not allowed, a unit is required  |
+| `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
+
 ### Fans
 
 Under `fans:` you need to define a list of fan devices that you want to control using fan2go. To detect fans on your
@@ -408,7 +429,7 @@ fans:
         args: [ "--set", "%pwm%" ]
         # (optional) maximum time the command may run before it is killed and treated as failed,
         # default: 2s (available for setPwm, getPwm and getRpm).
-        # Use a unit: like for other durations, a plain number means milliseconds.
+        # A unit is required (see "Durations").
         timeout: 2s
       # (optional) Command to retrieve the current PWM value (0..255).
       # Without it, fan2go can't read the original PWM value, and sets the fan
@@ -504,7 +525,7 @@ fans:
       # (Optional) With an RPM sensor: the time after which a kick that didn't start the fan counts as
       # failed (at least the time derived from the fan's measured timing, and at least 4s).
       # Without one: the time a kick is held (default 3s, at least 1s).
-      # A plain number is seconds. Default: 0 (derived)
+      # A unit is required (see "Durations"). Default: 0 (derived)
       # duration: 3s
     # (Optional) Override the global fanController.pwmSetDelay for this specific fan.
     # Useful when a fan requires more or less time to respond to PWM changes than the global default.
@@ -737,7 +758,7 @@ sensors:
       # (optional) arguments to pass to the executable
       args: [ '/home/markus/myscript.sh' ]
       # (optional) maximum time the command may run before it is killed and treated as failed, default: 2s.
-      # Use a unit: like for other durations, a plain number means milliseconds.
+      # A unit is required (see "Durations").
       timeout: 2s
 ```
 
@@ -1415,8 +1436,7 @@ run `fan init` again.
 Some PWM controllers or fans may require more time to react to PWM changes. If fan2go is failing to characterize a fan,
 you can try increasing the fan response delay by passing `--fan-response-delay <delay>` to the `fan init` command or
 by setting `fanResponseDelay` in the config. The default value is 2 seconds. The value is either a plain number of
-seconds (e.g. `2` or `0.5`) or a duration (e.g. `500ms`, `3s`). Note that a plain number means seconds here, so
-existing configs keep working, while it means milliseconds for all other duration options.
+seconds (e.g. `2` or `0.5`) or a duration (e.g. `500ms`, `3s`); see [Durations](#durations).
 
 ## Monitoring
 
@@ -1515,13 +1535,15 @@ comes down gradually (with the default control algorithm, or any other one that 
 value, like on startup.
 
 ```yaml
-# (Optional) default: 10 x tempSensorPollingRate, but at least 10s
+# (Optional) default: 10 x tempSensorPollingRate, but at least 10s. A unit is required.
 sensorStaleTimeout: 10s
 ```
 
 fan2go rejects a config at startup (and keeps the current config on reload) if a polling rate
 (`tempSensorPollingRate`, `rpmPollingRate`), `sensorStaleTimeout` or `fanController.adjustmentTickRate` is not
-greater than 0, or if a rolling window size is smaller than 1.
+greater than 0, or if a rolling window size is smaller than 1. It also rejects a `sensorStaleTimeout` that is not
+longer than `tempSensorPollingRate`, because then every sensor value is stale between two readings, and warns if it is
+shorter than twice `tempSensorPollingRate`, because then a single late or failed reading makes a sensor stale.
 
 ## Fan Controllers
 
@@ -1599,7 +1621,7 @@ fans:
       direct:
         # Smooths the curve value with a first-order low-pass filter: after a change of the curve value, the fan
         # covers about 63% of the change within this time, and about 99% within 5 times this time.
-        # A number of seconds (2, 0.5) or a duration like "2s" or "500ms". Default: 0 (off)
+        # A duration like "2s" or "500ms", a unit is required (see "Durations"). Default: 0 (off)
         timeConstant: 2s
         # Maximum increase per second, as curve units (0..255) or as a percentage of the curve value range
         # ("10%" = 25.5 units). Default: 0 (no limit)

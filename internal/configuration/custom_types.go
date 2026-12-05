@@ -253,7 +253,7 @@ func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 // (e.g. `2`, `0.5`, or `"2"` from the command line) or as a Go duration string (e.g. `"500ms"`, `"2s"`).
 // Unlike plain time.Duration fields, where durationMillisecondsHookFunc reads a plain number as
 // milliseconds, a plain number means seconds here. This keeps fields that used to be an integer
-// number of seconds backwards compatible.
+// number of seconds (fanResponseDelay) backwards compatible. New keys use UnitDuration instead.
 type SecondsOrDuration time.Duration
 
 // Duration returns the value as a time.Duration.
@@ -307,6 +307,73 @@ func secondsOrDurationHookFunc() mapstructure.DecodeHookFuncType {
 			return data, nil
 		}
 	}
+}
+
+// UnitDuration is a duration that must be configured with a unit (e.g. `"10s"`, `"500ms"`). A plain number
+// other than 0 is rejected, because older keys read it differently: as milliseconds (time.Duration) or as
+// seconds (SecondsOrDuration). Use it for all new duration keys. Accepting plain numbers later is possible
+// without breaking configs, the other way around it isn't.
+type UnitDuration time.Duration
+
+// Duration returns the value as a time.Duration.
+func (d UnitDuration) Duration() time.Duration {
+	return time.Duration(d)
+}
+
+func (d UnitDuration) String() string {
+	return time.Duration(d).String()
+}
+
+// unitDurationHookFunc decodes Go duration strings into a UnitDuration and rejects plain numbers
+// (except 0, which needs no unit).
+func unitDurationHookFunc() mapstructure.DecodeHookFuncType {
+	targetType := reflect.TypeOf(UnitDuration(0))
+
+	return func(
+		f reflect.Type,
+		t reflect.Type,
+		data interface{},
+	) (interface{}, error) {
+		if t != targetType {
+			return data, nil
+		}
+
+		switch v := data.(type) {
+		case UnitDuration:
+			return v, nil
+		case time.Duration:
+			return UnitDuration(v), nil
+		case string:
+			if number, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+				return plainNumberToUnitDuration(number)
+			}
+			parsed, err := time.ParseDuration(strings.TrimSpace(v))
+			if err != nil {
+				return nil, fmt.Errorf("cannot parse %q as a duration, use a unit, e.g. 10s or 500ms: %w", v, err)
+			}
+			return UnitDuration(parsed), nil
+		}
+
+		value := reflect.ValueOf(data)
+		switch value.Kind() {
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			return plainNumberToUnitDuration(float64(value.Int()))
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			return plainNumberToUnitDuration(float64(value.Uint()))
+		case reflect.Float32, reflect.Float64:
+			return plainNumberToUnitDuration(value.Float())
+		default:
+			return data, nil
+		}
+	}
+}
+
+// plainNumberToUnitDuration accepts 0 and rejects every other plain number.
+func plainNumberToUnitDuration(number float64) (UnitDuration, error) {
+	if number == 0 {
+		return 0, nil
+	}
+	return 0, fmt.Errorf("plain number %v has no unit, use a unit, e.g. 10s or 500ms", number)
 }
 
 // maxSeconds is the largest number of seconds a time.Duration can hold.
