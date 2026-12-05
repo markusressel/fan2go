@@ -417,6 +417,8 @@ func TestFanController_Run_FanStalledAtMaxPwm_RestoresFanBeforeNotifying(t *test
 	fan.MaxPWM = 100
 	fan.RPM = 0
 	fan.shouldNeverStop = true
+	// the tach works: the fan spins slowly at first, then stops
+	fan.spinningRpmReads = 2
 	curveValue := 100.0
 	lastTarget := 100
 	clock := util.NewFakeClock(time.Unix(1000, 0))

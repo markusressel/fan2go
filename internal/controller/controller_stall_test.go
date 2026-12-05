@@ -42,9 +42,16 @@ func (s stallTestFan) pwm(t *testing.T) int {
 	return pwm
 }
 
+// newStallTestHwMonFan creates a file-backed, analyzed hwmon fan with neverStop: its RPM curve has a spinning point,
+// so its tach is credible (see tachIsCredible), even if it reads 0 RPM now. The kick start is off, so the stall
+// detection alone handles a fan at standstill.
 func newStallTestHwMonFan(t *testing.T, minPwm int, maxPwm int) stallTestFan {
 	t.Helper()
-	return newStallTestHwMonFanWithConfig(t, minPwm, maxPwm, nil)
+	s := newStallTestHwMonFanWithConfig(t, minPwm, maxPwm, func(config *configuration.FanConfig) {
+		config.KickStart = &configuration.KickStartConfig{Mode: configuration.KickStartOff}
+	})
+	require.NoError(t, s.fan.AttachFanRpmCurveData(&map[int]float64{0: 0, minPwm: 300, maxPwm: 1000}))
+	return s
 }
 
 // newStallTestHwMonFanWithConfig creates a file-backed hwmon fan with neverStop, whose config can be changed
@@ -319,6 +326,93 @@ func TestFanController_NeverStop_FanStoppedAtStartGetsTimeToSpinUp(t *testing.T)
 	// THEN
 	assert.Equal(t, 0, controller.GetStatistics().IncreasedMinPwmCount)
 	assert.Equal(t, 20, s.pwm(t))
+}
+
+// A fan with neverStop whose RPM input reads 0 and was never seen working (e.g. no tach connected) is checked once:
+// it gets the highest PWM value for a kick timeout. If it still reads 0, its minPwm isn't raised: no ramp to full
+// speed and no hand-back of the fan.
+func TestFanController_NeverStop_TachNeverSeenWorking_NoRaise(t *testing.T) {
+	// GIVEN a file fan with neverStop whose RPM input always reads 0
+	setupStallTestConfig(t)
+	s := newStallTestFileFan(t)
+	controller, clock := newStallTestController(t, s.fan)
+	pollAndUpdateN(t, controller, clock, minPwmIncreaseRpmPollingPeriods)
+	assert.Equal(t, fans.MinPwmValue, s.pwm(t))
+
+	// WHEN it had time to react to its floor
+	pollAndUpdateN(t, controller, clock, 1)
+
+	// THEN it gets full speed for a kick timeout, then its floor again
+	assert.Equal(t, 255, s.pwm(t))
+	pollAndUpdateN(t, controller, clock, int(controller.kickStartTimeout()/stallTestRpmPollingRate)-1)
+	assert.Equal(t, 255, s.pwm(t))
+	pollAndUpdateN(t, controller, clock, 1)
+	assert.Equal(t, fans.MinPwmValue, s.pwm(t))
+
+	// WHEN it runs on for long, still reading 0
+	for i := 0; i < 1000; i++ {
+		require.NoError(t, pollAndUpdate(t, controller, clock))
+	}
+
+	// THEN neither its minPwm is raised, nor is it checked again, nor counted as stalled
+	stats := controller.GetStatistics()
+	assert.Equal(t, 0, stats.IncreasedMinPwmCount)
+	assert.Equal(t, 0, stats.StallCount)
+	assert.Equal(t, fans.MinPwmValue, s.pwm(t))
+	assert.True(t, controller.neverStopNoTach)
+
+	// WHEN the controller restarts after an error
+	controller.resetRuntimeState()
+	pollAndUpdateN(t, controller, clock, 20)
+
+	// THEN it isn't checked at full speed again
+	assert.Equal(t, fans.MinPwmValue, s.pwm(t))
+}
+
+// A fan with neverStop that stands still and whose tach was never seen working, but works: the check at the highest
+// PWM value starts the fan, and it gets its floor again. Its minPwm isn't raised.
+func TestFanController_NeverStop_TachNeverSeenWorking_CheckStartsTheFan(t *testing.T) {
+	// GIVEN a file fan with neverStop that stands still at its floor
+	setupStallTestConfig(t)
+	s := newStallTestFileFan(t)
+	controller, clock := newStallTestController(t, s.fan)
+	pollAndUpdateN(t, controller, clock, 1+minPwmIncreaseRpmPollingPeriods)
+	require.Equal(t, 255, s.pwm(t))
+
+	// WHEN it starts at full speed
+	s.setRpm(t, "1500")
+	pollAndUpdateN(t, controller, clock, 1)
+
+	// THEN it gets its floor again
+	assert.Equal(t, fans.MinPwmValue, s.pwm(t))
+	assert.False(t, controller.neverStopNoTach)
+	assert.True(t, controller.tachIsCredible())
+
+	// WHEN it keeps spinning at its floor
+	s.setRpm(t, "600")
+	pollAndUpdateN(t, controller, clock, 50)
+
+	// THEN
+	assert.Equal(t, fans.MinPwmValue, s.pwm(t))
+	assert.Equal(t, 0, controller.GetStatistics().IncreasedMinPwmCount)
+}
+
+// With kickStart.mode: off, a fan with neverStop whose tach was never seen working gets no burst at the highest PWM
+// value, and its minPwm isn't raised.
+func TestFanController_NeverStop_TachNeverSeenWorking_KickStartOff_NoCheck(t *testing.T) {
+	setupStallTestConfig(t)
+	s := newStallTestFileFan(t)
+	config := s.fan.GetConfig()
+	config.KickStart = &configuration.KickStartConfig{Mode: configuration.KickStartOff}
+	s.fan.SetConfig(config)
+	controller, clock := newStallTestController(t, s.fan)
+
+	for i := 0; i < 500; i++ {
+		require.NoError(t, pollAndUpdate(t, controller, clock))
+		require.Equal(t, fans.MinPwmValue, s.pwm(t))
+	}
+	assert.Equal(t, 0, controller.GetStatistics().IncreasedMinPwmCount)
+	assert.True(t, controller.neverStopNoTach)
 }
 
 // A failed RPM reading isn't a 0 RPM reading.

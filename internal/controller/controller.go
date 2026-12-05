@@ -336,6 +336,11 @@ type DefaultFanController struct {
 	// neverStopStallCounted is true from a stall of a fan with neverStop that was counted in StallCount until
 	// the fan spins again (see countNeverStopStall), only used by the update loop
 	neverStopStallCounted bool
+	// neverStopProbeUntil is the end of the check whether a fan with neverStop or its RPM sensor stands still (zero:
+	// none running), and neverStopNoTach is true once the RPM sensor read 0 RPM also at the highest PWM value (see
+	// startNeverStopTachProbe). Only used by the update loop.
+	neverStopProbeUntil time.Time
+	neverStopNoTach     bool
 	// lastRpmReading is the last successful RPM reading of the RPM monitor, and rpmSpinSeen is set once a
 	// reading showed the fan spinning in this Run (written by the RPM monitor, read by the update loop)
 	lastRpmReading atomic.Int64
@@ -856,6 +861,8 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.stallCheckTarget = 0
 	f.stallReported = false
 	f.neverStopStallCounted = false
+	// like kick.disabled: no full-speed probe after every error restart of the controller
+	f.neverStopProbeUntil = time.Time{}
 	f.lastRpmReading.Store(0)
 	f.rpmSpinSeen.Store(false)
 	f.rpmSample.Store(nil)
@@ -1613,7 +1620,11 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 			// the fan may be at standstill before the first update, give it time to spin up
 			f.pwmFloorSetAt = f.getClock().Now()
 		}
-		if f.lastTarget != nil {
+		probing := false
+		if shouldNeverStop && !supervising {
+			speedTarget, probing = f.continueNeverStopTachProbe(speedTarget)
+		}
+		if f.lastTarget != nil && !probing {
 			lastTarget := *f.lastTarget
 			lastSetTargetEqualsNewTarget := lastTarget == speedTarget
 			// skip until the RPM monitor seeded the average, which is meaningless before that
@@ -1625,7 +1636,12 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 				avgRpm := fan.GetRpmAvg()
 				now := f.getClock().Now()
 				// give the fan time to react to its first PWM value or the last increase before reacting (again)
-				if !fans.IsRpmLikelySpinning(avgRpm) && f.hadTimeToReactToPwmFloor(now) {
+				stalled := !fans.IsRpmLikelySpinning(avgRpm) && f.hadTimeToReactToPwmFloor(now)
+				if stalled && !f.tachIsCredible() {
+					// a fan header without a tach signal always reads 0 RPM: raising the floor would ramp the fan to
+					// full speed and hand it back. Check once whether the fan or its RPM sensor stands still.
+					speedTarget = f.startNeverStopTachProbe(speedTarget, int(avgRpm))
+				} else if stalled {
 					f.countNeverStopStall()
 					// a fan that stalls at a derived maxPwm still gets the range up to full speed (see fans.FailSafeMaxPwm)
 					if speedTarget >= fans.FailSafeMaxPwm(fan) {
@@ -3152,6 +3168,62 @@ func (f *DefaultFanController) updateDistinctPwmValues() {
 	f.targetValuesWithDistinctPWMValue = targetValues
 
 	ui.Debug("Target values with distinct PWM value of fan %s: %v", f.fan.GetId(), targetValues)
+}
+
+// startNeverStopTachProbe handles a fan with neverStop that reads (almost) 0 RPM at its floor, although its RPM sensor
+// hasn't been seen working (see tachIsCredible): fan2go can't tell a stopped fan from a fan header without a tach
+// signal. Once per Run, it sets fans.FailSafeMaxPwm (the configured maxPwm, else full speed) for a kick timeout
+// (see continueNeverStopTachProbe), and returns that target: a stopped fan starts, and its RPM sensor is seen working.
+// It never raises the floor (minPwmOffset). It returns speedTarget if there is nothing to probe: the probe ran already,
+// kickStart.mode is off (no burst of a higher PWM value), or speedTarget is the highest value already.
+func (f *DefaultFanController) startNeverStopTachProbe(speedTarget int, avgRpm int) int {
+	fan := f.fan
+	if f.neverStopNoTach {
+		return speedTarget
+	}
+	level := fans.FailSafeMaxPwm(fan)
+	if fan.GetConfig().GetKickStart().Mode == configuration.KickStartOff || level <= speedTarget {
+		f.concludeNeverStopNoTach(speedTarget)
+		return speedTarget
+	}
+	timeout := f.kickStartTimeout()
+	ui.Info("Fan %s: its avg. RPM is %d at PWM %d, and its RPM sensor hasn't been seen working. Setting PWM %d for up "+
+		"to %s to check whether the fan or its RPM sensor stands still", fan.GetId(), avgRpm, speedTarget, level, timeout)
+	f.neverStopProbeUntil = f.getClock().Now().Add(timeout)
+	return level
+}
+
+// continueNeverStopTachProbe returns the target of a running probe (see startNeverStopTachProbe) and true, until the
+// RPM monitor saw the fan spinning or the probe timed out. When the probe ends, the fan gets speedTarget again, with its
+// reaction period: with a working RPM sensor, the stall detection takes over; without, it stays off for this fan.
+func (f *DefaultFanController) continueNeverStopTachProbe(speedTarget int) (int, bool) {
+	if f.neverStopProbeUntil.IsZero() {
+		return speedTarget, false
+	}
+	now := f.getClock().Now()
+	spinSeen := f.rpmSpinSeen.Load()
+	if !spinSeen && now.Before(f.neverStopProbeUntil) {
+		return max(speedTarget, fans.FailSafeMaxPwm(f.fan)), true
+	}
+	f.neverStopProbeUntil = time.Time{}
+	f.pwmFloorSetAt = now
+	if spinSeen {
+		ui.Info("Fan %s spins: its RPM sensor works, setting its target %d", f.fan.GetId(), speedTarget)
+	} else {
+		f.concludeNeverStopNoTach(fans.FailSafeMaxPwm(f.fan))
+	}
+	return speedTarget, false
+}
+
+// concludeNeverStopNoTach warns once that fan2go can't keep a fan with neverStop from stopping, because its RPM sensor
+// reads (almost) 0 RPM, also at the given PWM value, and turns the stall detection off for it until the sensor shows
+// the fan spinning (kept across an error restart of the controller, reset by a reload).
+func (f *DefaultFanController) concludeNeverStopNoTach(pwm int) {
+	f.neverStopNoTach = true
+	ui.Warning("Fan %s: its RPM sensor reads (almost) 0 RPM, also at PWM %d, and hasn't been seen working. fan2go "+
+		"can't detect whether this fan stops, so it doesn't raise its minimum PWM value (neverStop) until the sensor "+
+		"shows the fan spinning. Check the tach signal (wiring, sensor, RPM input of the fan config), or set a minPwm "+
+		"at which the fan reliably starts", f.fan.GetId(), pwm)
 }
 
 // countNeverStopStall counts a stall of a fan with neverStop in StallCount, once until the fan spins again: the

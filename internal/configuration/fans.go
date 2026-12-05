@@ -197,9 +197,10 @@ type KickStartConfig struct {
 	// Pwm is the PWM value (before the pwmMap) of the kick. Required for mode fixed. With mode auto, it is the first
 	// kick value (raised if it doesn't start the fan), and makes auto kick fans without a working RPM sensor.
 	Pwm *int `json:"pwm,omitempty"`
-	// Duration (0: derived) is, with a working RPM sensor, the time after which a kick that didn't start the fan
-	// counts as failed (at least the time derived from the measured timing of the fan, and at least 4s). Without
-	// one, the time a kick is held (default 3s, at least 1s). Requires a unit.
+	// Duration (0: default 3s, at least 1s) is the time a kick is held when fan2go can't read the RPM of the fan (no
+	// RPM sensor, or one that hasn't been seen working). With a working RPM sensor, a kick is held until the fan
+	// spins, and counts as failed after a time derived from the measured timing of the fan: Duration doesn't apply.
+	// Requires a unit.
 	Duration UnitDuration `json:"duration,omitempty"`
 }
 
