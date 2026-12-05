@@ -101,7 +101,8 @@ func TestFileFan_GetMinPwm(t *testing.T) {
 }
 
 // File and cmd fans use a configured minPwm and startPwm. Without them, they keep the defaults (minPwm 0,
-// startPwm 1); a configured startPwm doesn't become the minPwm, and nothing is derived.
+// startPwm 1). A configured startPwm without a configured minPwm also becomes the minPwm (like for hwmon fans), a
+// configured minPwm always wins. Nothing is derived from an analysis.
 func TestFileAndCmdFan_ConfiguredMinAndStartPwm(t *testing.T) {
 	tests := []struct {
 		name               string
@@ -110,8 +111,10 @@ func TestFileAndCmdFan_ConfiguredMinAndStartPwm(t *testing.T) {
 	}{
 		{name: "not configured", wantMin: 0, wantStart: 1},
 		{name: "minPwm only", minPwm: intPtr(30), wantMin: 30, wantStart: 30},
-		{name: "startPwm only", startPwm: intPtr(40), wantMin: 0, wantStart: 40},
+		{name: "startPwm only", startPwm: intPtr(40), wantMin: 40, wantStart: 40},
+		{name: "startPwm 0 only", startPwm: intPtr(0), wantMin: 0, wantStart: 0},
 		{name: "minPwm and startPwm", minPwm: intPtr(30), startPwm: intPtr(40), wantMin: 30, wantStart: 40},
+		{name: "minPwm above startPwm", minPwm: intPtr(50), startPwm: intPtr(40), wantMin: 50, wantStart: 40},
 		{name: "minPwm 0", minPwm: intPtr(0), wantMin: 0, wantStart: 1},
 	}
 	for _, tt := range tests {

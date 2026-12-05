@@ -898,8 +898,9 @@ func (fan *configuredFileFan) GetStartPwm() int {
 
 // File and cmd fans scale the target to the configured minPwm..maxPwm like hwmon fans, and the explicit kick of mode
 // auto only happens for a configured startPwm above minPwm. With minPwm 30 and startPwm 30, the target of a low
-// curve value is already at startPwm, and the fan isn't kicked. Without a configured minPwm, the target is scaled
-// from 0 as before, and a configured startPwm kicks the fan.
+// curve value is already at startPwm, and the fan isn't kicked. A configured startPwm without a configured minPwm is
+// also the minPwm: the fan gets a steady target of at least startPwm instead of a kick followed by a lower value it
+// may stall at (nothing would notice without an RPM sensor). Without either, the target is scaled from 0.
 func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
@@ -914,14 +915,20 @@ func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 		{name: "file, minPwm 30", minPwm: intPtr(30), expected: []int{34}},
 		// 20 + round(4/254 * (255-20)) = 24, kicked at startPwm 60 first
 		{name: "file, minPwm 20, startPwm 60", minPwm: intPtr(20), startPwm: intPtr(60), expected: []int{60, 24}},
-		// unchanged: round(4/254 * 255) = 4, kicked at startPwm 30 first
-		{name: "file, startPwm 30", startPwm: intPtr(30), expected: []int{30, 4}},
+		// startPwm 30 is also minPwm: 30 + round(4/254 * (255-30)) = 34, no kick
+		{name: "file, startPwm 30", startPwm: intPtr(30), expected: []int{34}},
+		{name: "cmd, startPwm 30", cmd: true, startPwm: intPtr(30), expected: []int{34}},
+		// a configured minPwm wins over startPwm
+		{name: "cmd, minPwm 20, startPwm 60", cmd: true, minPwm: intPtr(20), startPwm: intPtr(60), expected: []int{60, 24}},
 		// unchanged: 4, no kick without an explicit value
 		{name: "file, not configured", expected: []int{4}},
 		// an unscaled value below minPwm keeps an hwmon fan stopped (nothing written), but raises a file fan to minPwm
 		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{}},
 		{name: "file, unscaled, minPwm 30", minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		{name: "cmd, unscaled, minPwm 30", cmd: true, minPwm: intPtr(30), unscaled: true, expected: []int{30}},
+		// an unscaled value below a configured startPwm (without minPwm) is raised to it
+		{name: "file, unscaled, startPwm 30", startPwm: intPtr(30), unscaled: true, expected: []int{30}},
+		{name: "cmd, unscaled, startPwm 30", cmd: true, startPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		{name: "cmd, minPwm 30, startPwm 30", cmd: true, minPwm: intPtr(30), startPwm: intPtr(30), expected: []int{34}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -944,6 +951,36 @@ func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 			// THEN
 			assert.Equal(t, tc.expected, fan.pwmWrites())
 		})
+	}
+}
+
+// A file or cmd fan with only startPwm configured and no RPM sensor never gets a PWM value below startPwm while it
+// should spin, for any curve value: startPwm is its minPwm, and the scaling only maps upwards from there.
+func TestUpdateFanSpeed_FileAndCmdFan_StartPwmIsTheFloor(t *testing.T) {
+	for _, cmd := range []bool{false, true} {
+		for _, unscaled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("cmd=%v,unscaled=%v", cmd, unscaled), func(t *testing.T) {
+				// GIVEN a file (or cmd) fan without an RPM sensor and with startPwm 30, but no minPwm
+				fan := newKickTestFan(116, 32)
+				fan.noRpmSensor = true
+				fan.useUnscaledCurveValues = unscaled
+				test := newKickTest(t, fan, nil)
+				test.controller.fan = &configuredFileFan{kickTestFan: fan, startPwm: intPtr(30), cmd: cmd}
+
+				// WHEN the curve value goes through every value above 0
+				for value := 1; value <= 255; value++ {
+					*test.curveValue = float64(value)
+					test.updates(t, 1)
+				}
+
+				// THEN every PWM value written is at least startPwm
+				writes := fan.pwmWrites()
+				assert.NotEmpty(t, writes)
+				for _, pwm := range writes {
+					assert.GreaterOrEqual(t, pwm, 30)
+				}
+			})
+		}
 	}
 }
 

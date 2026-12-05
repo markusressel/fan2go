@@ -1225,18 +1225,21 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 	}
 }
 
-// A configured startPwm without minPwm becomes the minPwm of hwmon fans (derived by the analysis), so a
-// kickStart.pwm not above it never kicks them. File and cmd fans don't derive minPwm: it is 0 without a configured
-// one, and the kick still happens.
+// A configured startPwm without minPwm becomes the minPwm of every fan type (hwmon and nvidia fans derive it from
+// the analysis, file and cmd fans from the config), so a kickStart.pwm not above it never kicks them. A configured
+// minPwm below startPwm keeps the kick.
 func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 	tests := []struct {
 		name        string
 		fanConfig   FanConfig
+		minPwm      *int
 		wantWarning bool
 	}{
 		{name: "hwmon", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, wantWarning: true},
-		{name: "file", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
-		{name: "cmd", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+		{name: "file", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, wantWarning: true},
+		{name: "cmd", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, wantWarning: true},
+		{name: "file with minPwm below startPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, minPwm: new(50)},
+		{name: "cmd with minPwm below startPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, minPwm: new(50)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1247,6 +1250,7 @@ func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 
 			startPwm, kickPwm := 120, 120
 			tt.fanConfig.StartPwm = &startPwm
+			tt.fanConfig.MinPwm = tt.minPwm
 			tt.fanConfig.KickStart = &KickStartConfig{Mode: KickStartFixed, Pwm: &kickPwm}
 
 			assert.NoError(t, validateKickStart(tt.fanConfig))

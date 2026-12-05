@@ -141,8 +141,8 @@ uses after an analysis is really its start PWM, which is higher than needed to k
 
 File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
 
-- `minPwm`: the configured value, else 0. A configured `startPwm` doesn't become the `minPwm`, unlike for hwmon
-  fans: without `minPwm`, the target is scaled from 0 as before.
+- `minPwm`: the configured value, else the configured `startPwm` (like hwmon fans, whose `minPwm` is the
+  `startPwm` without a configured one), else 0. A configured `minPwm` always wins.
 - `startPwm`: the configured value, else `minPwm`, at least 1.
 - `maxPwm`: always 255, a configured `maxPwm` only limits the fail-safe paths and the kick (`fans.FailSafeMaxPwm`).
   Validation warns about a configured `maxPwm` on these fans (`validateFanPwmLimits`).
@@ -151,8 +151,17 @@ File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMi
 
 **Why**: Up to 0.16, file and cmd fans ignored a configured `minPwm` and `startPwm` and always reported 0 and 1. A
 configured `minPwm` now applies like for hwmon fans, so the fan runs at least at it. Unscaled values below `minPwm`
-are raised to it instead of becoming 0, because these fans used to get them as is and must not run slower now. A
-configured `startPwm` alone doesn't raise `minPwm`, so fans without a configured `minPwm` keep their behaviour.
+are raised to it instead of becoming 0, because these fans used to get them as is and must not run slower now.
+
+A configured `startPwm` without a configured `minPwm` also became the `minPwm`. Before, such a fan was scaled
+from 0: with `startPwm: 30` and a low curve value, it got a kick at 30 and then e.g. 4, where it may stall. Most of
+these fans have no RPM sensor, so nothing noticed. Now it gets a steady target of at least 30 (34 for that curve
+value), and no kick, because the target is already at `startPwm` (`explicitKickStartLevel`). This only raises
+targets: the scaled target grows with `minPwm`, unscaled values below it are raised, and the `neverStop` floor and
+the stall check (`max(minPwm, 1)`) only move up. Target 0 still stops the fan without `neverStop`.
+
+**Trade-offs**: A fan that ran fine below its `startPwm` now runs faster at low curve values. Setting `minPwm`
+explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan.
 
 ### Skip writes that would not change anything, and check what the fan reports
 
@@ -805,8 +814,8 @@ Fans whose RPM can't be checked (no RPM sensor, or one not seen working): fan2go
 it at every start from a stopping target and at the first update of a run. With an explicit kick value (`mode: fixed`,
 or `mode: auto` with `kickStart.pwm` or a configured `startPwm` above `minPwm`), the fan is kicked at it for
 `kickStart.duration` (default 3 s, at least 1 s). `startPwm` is compared with the `minPwm` that the target is scaled
-to. File and cmd fans don't derive `minPwm` from `startPwm`: without a configured `minPwm` their target is scaled from
-0, so a configured `startPwm` above 0 kicks them. Without one, `mode: auto` doesn't kick it and logs that once at
+to. Without a configured `minPwm`, a configured `startPwm` is also the `minPwm` for every fan type, so it doesn't kick
+the fan: the target is already at least `startPwm`. Without one, `mode: auto` doesn't kick it and logs that once at
 INFO, pointing to `kickStart.pwm` and `mode: fixed`.
 
 Interaction with the other checks:

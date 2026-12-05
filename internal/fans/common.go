@@ -265,11 +265,16 @@ func clampDerivedPwmBoundaries(fan Fan) {
 }
 
 // unanalyzedMinPwm returns the minPwm of a fan whose PWM boundaries aren't derived from an analysis (file and cmd
-// fans): the configured minPwm, else MinPwmValue. Unlike for hwmon fans, a configured startPwm doesn't become the
-// minPwm, so a fan with only startPwm configured keeps the full range down to MinPwmValue.
+// fans): the configured minPwm, else the configured startPwm (like hwmon fans, whose unconfigured minPwm is the
+// startPwm, see applyPwmBoundariesFromCurveData), else MinPwmValue. A configured minPwm always wins.
+// Using startPwm as the floor only raises targets: without an RPM sensor nothing would notice a fan that stalls
+// below the value it needs to start.
 func unanalyzedMinPwm(config configuration.FanConfig) int {
 	if config.MinPwm != nil {
 		return *config.MinPwm
+	}
+	if config.StartPwm != nil {
+		return *config.StartPwm
 	}
 	return MinPwmValue
 }
