@@ -67,7 +67,11 @@ controller runs, whether or not the fan is still configured:
   id, whose device is the one the state was saved for, `controller.SavedStateMismatch`) is not handed back like on
   exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
   saved control mode and PWM, whatever `onExit` is; an unknown PWM is written as full speed), and the saved state is
-  kept. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
+  kept, saved again with the current fan config (so a later hand back uses the current `onExit`). A fan whose
+  original state is manual control at a known PWM is not touched if it is in manual control at that PWM or above
+  already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
+  automatic or other original control mode is always written, and so is the original state if the current state
+  can't be read. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
   the analysis, and its controller still uses the true original state: it restores the fan to it when it stops (see
   [fan-controller.md](fan-controller.md)), also with an `onExit` other than `restore`. All other fans are handed back:
   fans that are not configured anymore, renamed fans, fans whose device in the config changed, and configured fans

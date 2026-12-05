@@ -64,12 +64,7 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 			ui.Error("Panic in the daemon: %v\n%s", r, debug.Stack())
 			err = fmt.Errorf("panic in the daemon: %v", r)
 		}
-		// also the fans of the current config (it may have been reloaded): their saved states are kept if their
-		// device isn't found
-		for id := range configuredFanIds(configuration.CurrentConfig.Fans) {
-			configured[id] = true
-		}
-		handBackSavedFanStates(pers, configured, nil)
+		handBackSavedFanStatesOnExit(pers, configured)
 	}()
 
 	reg, fanControllers, evaluator, err := startDaemon(pers, configured)
@@ -121,6 +116,21 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 
 	ui.Info("Done.")
 	return nil
+}
+
+// handBackSavedFanStatesOnExit hands back all fans with a saved original state when the daemon returns (see
+// handBackSavedFanStates). configured are the ids of the fans of the config the daemon was started with. The fans of
+// the current config (it may have been reloaded) count as configured too: their saved states are kept if their
+// device isn't found.
+func handBackSavedFanStatesOnExit(pers persistence.Persistence, configured map[string]bool) {
+	ids := map[string]bool{}
+	for id := range configured {
+		ids[id] = true
+	}
+	for id := range configuredFanIds(configuration.CurrentConfig.Fans) {
+		ids[id] = true
+	}
+	handBackSavedFanStates(pers, ids, nil)
 }
 
 // startDaemon creates the objects of the current config and the fan controllers (it doesn't start them), and hands

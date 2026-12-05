@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -75,16 +76,29 @@ func (f *DefaultFanController) useSavedOriginalFanState() {
 
 	ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?). Using the saved original state (%s) instead of the current state (%s)",
 		fan.GetId(), FormatFanOriginalState(saved), FormatFanOriginalState(toFanOriginalState(current, fan.GetConfig())))
-	if saved.Fan == nil {
-		// saved by an older version (or its fan config can't be read): save it with the fan config, so it can be
-		// handed back without the config of this fan
-		saved.Fan = newOriginalStateFan(fan.GetConfig())
-		saved.FanUnreadable = false
-		if err := f.persistence.SaveFanOriginalState(fan.GetId(), saved); err != nil {
-			ui.Warning("Fan %s: Cannot save the fan config with the saved original state: %v", fan.GetId(), err)
-		}
-	}
+	saved = saveWithCurrentFanConfig(f.persistence, fan, saved)
 	f.useOriginalFanState(saved)
+}
+
+// saveWithCurrentFanConfig saves the saved original state of fan again with the current config of the fan, if it was
+// saved without it: by an older version (or its fan config can't be read), or with the config of the earlier run
+// (e.g. another controlMode.onExit or pwmMap). So a hand back without a controller of the fan (e.g. after an
+// incomplete restore, see handBackSavedFanStates) does what the current config asks for. The original control mode
+// and PWM are kept. Returns the state with the current fan config (also if it can't be saved).
+func saveWithCurrentFanConfig(p persistence.Persistence, fan fans.Fan, saved persistence.FanOriginalState) persistence.FanOriginalState {
+	fanConfig := newOriginalStateFan(fan.GetConfig())
+	if saved.Fan != nil && reflect.DeepEqual(*saved.Fan, *fanConfig) {
+		return saved
+	}
+	saved.Fan = fanConfig
+	saved.FanUnreadable = false
+	if p == nil {
+		return saved
+	}
+	if err := p.SaveFanOriginalState(fan.GetId(), saved); err != nil {
+		ui.Warning("Fan %s: Cannot save the fan config with the saved original state: %v", fan.GetId(), err)
+	}
+	return saved
 }
 
 // keepSavedStateOfOtherHardware moves a saved original state that belongs to other hardware than the fan (e.g. its
@@ -114,6 +128,8 @@ func (f *DefaultFanController) moveSavedStateOfOtherHardware(id string, saved pe
 				continue
 			}
 			// keep the earlier state of the device
+			ui.Info("Fan %s: The saved original state of the other hardware (%s) is saved under %q already (%s), keeping that earlier one and dropping this one (%s)",
+				id, saved.Hardware, key, FormatFanOriginalState(existing), FormatFanOriginalState(saved))
 		case errors.Is(err, os.ErrNotExist), errors.Is(err, persistence.ErrCorruptData):
 			if err := f.persistence.SaveFanOriginalState(key, saved); err != nil {
 				return err
@@ -215,12 +231,55 @@ func HandBackSavedFanState(p persistence.Persistence, fan fans.Fan, saved persis
 // low PWM). It is a plain restore (see restoreControlMode with controlMode.onExit restore), whatever the configured
 // onExit is: the original state is what the fan had before fan2go took it over. An unknown original PWM is written
 // as full speed (raw 255), like on a restore before the pwmMap is known.
-// fan must be the device the state was saved for (see SavedStateMismatch). Returns whether the restore was complete.
-func WriteSavedOriginalFanState(fan fans.Fan, saved persistence.FanOriginalState) (complete bool) {
+// A fan that is not slower than its original state is not touched (see notSlowerThanOriginal).
+// fan must be the device the state was saved for (see SavedStateMismatch). Returns whether the restore was complete
+// (true if the fan wasn't touched).
+//
+// The saved state is saved again with the current config of the fan (see saveWithCurrentFanConfig) in p, so a hand
+// back before its controller ran (e.g. the daemon is stopped right after the start) uses the current onExit.
+func WriteSavedOriginalFanState(p persistence.Persistence, fan fans.Fan, saved persistence.FanOriginalState) (complete bool) {
+	saveWithCurrentFanConfig(p, fan, saved)
+	if pwm, ok := notSlowerThanOriginal(fan, saved); ok {
+		ui.Info("Fan %s: Leaving the fan at PWM %d until its controller takes over, its saved original state (%s) is not faster",
+			fan.GetId(), pwm, FormatFanOriginalState(saved))
+		return true
+	}
 	f := &DefaultFanController{fan: fan, clock: util.RealClock, ignoreOnExit: true}
 	f.useOriginalFanState(saved)
 	_, complete = f.restoreControlMode()
 	return complete
+}
+
+// notSlowerThanOriginal returns true, and the current PWM, if the fan doesn't need to be set to its saved original
+// state to run at least as fast as in it: the original state is manual control at a known PWM, and the fan is in
+// manual control at a PWM at or above it now (e.g. the earlier run was killed under load). An original automatic or
+// other control mode is always written, and so is the original state if the current state can't be read.
+func notSlowerThanOriginal(fan fans.Fan, saved persistence.FanOriginalState) (pwm int, ok bool) {
+	if saved.Pwm == nil || !fan.Supports(fans.FeaturePwmSensor) {
+		return 0, false
+	}
+	if saved.ControlMode != nil {
+		if fans.ControlMode(*saved.ControlMode) != fans.ControlModePWM {
+			return 0, false
+		}
+	} else if fan.Supports(fans.FeatureControlModeWrite) {
+		// the restore hands the fan back to automatic control (see restoreUnknownControlMode)
+		return 0, false
+	}
+	if fan.Supports(fans.FeatureControlModeRead) {
+		mode, err := fan.GetControlMode()
+		if err != nil || mode != fans.ControlModePWM {
+			return 0, false
+		}
+	} else if fan.Supports(fans.FeatureControlModeWrite) {
+		// the current control mode is unknown
+		return 0, false
+	}
+	pwm, err := fan.GetPwm()
+	if err != nil || pwm < *saved.Pwm {
+		return 0, false
+	}
+	return pwm, true
 }
 
 // markMayWriteToFan is called right before fan2go may write to the fan (it takes control of it):

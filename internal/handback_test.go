@@ -243,7 +243,11 @@ func TestHandBackSavedFanStates_FanAdoptedByItsController_IsSetToItsOriginalStat
 	assert.Equal(t, "120", readFile(t, path))
 	assert.Equal(t, "150", readFile(t, movedPath))
 	states := savedStates(t, pers)
-	assert.Equal(t, state, states["fan"])
+	require.Contains(t, states, "fan")
+	assert.Equal(t, state.Pwm, states["fan"].Pwm)
+	require.NotNil(t, states["fan"].Fan)
+	assert.Equal(t, &persistence.FanOriginalStateOnExit{None: true}, states["fan"].Fan.OnExit,
+		"saved again with the current fan config")
 	assert.NotContains(t, states, "moved")
 }
 
@@ -469,4 +473,47 @@ func TestRunDaemon_StoppedBeforeTheControllersRan_HandsBackTheFans(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, "120", readFile(t, fanPath))
 	assert.Empty(t, savedStates(t, pers))
+}
+
+// A fan that a config reload added counts as configured when the daemon exits: its saved state is kept if its
+// device can't be found (e.g. its driver was unloaded), so the next start or its controller can still use it.
+func TestHandBackSavedFanStatesOnExit_FanOfReloadedConfig_DeviceGone_KeepsTheState(t *testing.T) {
+	keepCurrentConfig(t)
+	// GIVEN: the daemon was started with "fan", a reload added "added", whose hwmon device is gone now (no chips)
+	chip := newFakeHwmonChip(t, "it87", "it87", "devices/platform/it87")
+	removedPath, removedState := fileFanState(t, "removed", 0, 120)
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
+		"added":   savedHwmonState(chip, "it87"),
+		"removed": removedState,
+	})
+	configuration.CurrentConfig = configuration.Configuration{Fans: []configuration.FanConfig{
+		{ID: "fan"}, {ID: "added", HwMon: &configuration.HwMonFanConfig{Platform: "it87", Index: 1, PwmChannel: 1}},
+	}}
+
+	// WHEN
+	handBackSavedFanStatesOnExit(pers, map[string]bool{"fan": true})
+
+	// THEN: the state of "added" is kept, the fan in neither config is handed back
+	states := savedStates(t, pers)
+	assert.Contains(t, states, "added")
+	assert.NotContains(t, states, "removed")
+	assert.Equal(t, "120", readFile(t, removedPath))
+}
+
+// A fan whose controller uses its saved state, and that runs faster than its manual original state already (here: a
+// file fan the killed run left at 230 under load), is not lowered while it waits for its controller.
+func TestHandBackSavedFanStates_AdoptedFanFasterThanItsOriginalState_IsNotLowered(t *testing.T) {
+	// GIVEN
+	path, state := fileFanState(t, "fan", 230, 120)
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	cfg := configuration.FanConfig{ID: "fan", File: &configuration.FileFanConfig{Path: path}}
+	fan, err := fans.NewFan(cfg)
+	require.NoError(t, err)
+
+	// WHEN
+	handBackSavedFanStates(pers, map[string]bool{"fan": true}, adoptedByControllerOf(map[configuration.FanConfig]fans.Fan{cfg: fan}))
+
+	// THEN
+	assert.Equal(t, "230", readFile(t, path))
+	assert.Contains(t, savedStates(t, pers), "fan")
 }

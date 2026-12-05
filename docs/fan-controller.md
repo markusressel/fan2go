@@ -481,7 +481,10 @@ controller (one more database access, skipped if the `pwmMap` is configured).
   not the config types, whose decoding is made for the config file: the device config without resolved sysfs paths
   plus the identity of an hwmon device, `controlMode.onExit`, the configured `pwmMap` and `quirks.enabled`. A fan
   config that can't be read (e.g. another version) doesn't make the entry corrupt: the entry is used without it
-  (`FanUnreadable`). An entry without it (saved by an older version) is saved again with it when a controller uses it.
+  (`FanUnreadable`). When a controller uses an entry (or the start sets the fan to it), the entry is saved again
+  with the current fan config if it differs (`saveWithCurrentFanConfig`): entries of older versions without it, and
+  entries with the `onExit` or `pwmMap` of the killed run. The original control mode and PWM are kept. So a hand back
+  without the controller (e.g. after an incomplete restore, when the daemon exits) uses the current `onExit`.
 - With the saved fan config, every start hands back the fans of entries that no controller of the run uses, before
   any controller runs, also when the config is invalid or the fan was removed from it, and all fans if the start
   fails (see "Hand back the fans of an earlier run" in [daemon.md](daemon.md)).
