@@ -364,8 +364,9 @@ failure (see "The PID algorithm doesn't integrate over a gap").
 
 **Who benefits**: Users with `onSensorFailure` whose sensors recover: no audible drop or jump of the fan.
 
-**Trade-offs**: With `restore`, if manual control can't be taken back yet, the loop is cycled anyway and its output
-isn't applied. It is reset again on every cycle until manual control is taken back, so this is harmless. If the
+**Trade-offs**: With `restore`, while fan2go waits for the hold time before it takes the fan over again (see
+[fan-controller.md](fan-controller.md)) or manual control can't be taken back yet, the loop is cycled anyway and its
+output isn't applied. It is reset again on every cycle until manual control is taken back, so this is harmless. If the
 max write failed during the failure, the loop still starts at max, which errs on the side of cooling.
 
 ### The PID algorithm doesn't integrate over a gap

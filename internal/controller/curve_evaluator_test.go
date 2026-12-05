@@ -362,6 +362,7 @@ func TestCurveEvaluator_SubCurveError_ReachesControllerFailureHandling(t *testin
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 	controller, fan := test.newController("a", "function")
 	fan.MaxPWM = 250
+	fan.onSensorFailure = configuration.OnSensorFailureMax
 	controller.pwmMapping = createOneToOnePwmMap()
 	controller.setPwmToGetPwmMap, _ = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
 	var notified []string
@@ -377,7 +378,7 @@ func TestCurveEvaluator_SubCurveError_ReachesControllerFailureHandling(t *testin
 	test.evaluator.RunCycle()
 	err := controller.UpdateFanSpeed()
 
-	// THEN: the controller applies onSensorFailure (default: max)
+	// THEN: the controller applies onSensorFailure (here: max)
 	assert.ErrorIs(t, err, ErrCurveEvaluation)
 	assert.ErrorIs(t, err, sensors.ErrSensorStale)
 	pwm, _ := fan.GetPwm()

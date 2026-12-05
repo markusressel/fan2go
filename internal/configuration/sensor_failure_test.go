@@ -45,8 +45,12 @@ func TestSensorStaleTimeout_Effective(t *testing.T) {
 
 func TestFanConfig_OnSensorFailure(t *testing.T) {
 	cfg := loadYaml(t, validationGapsYaml("", "", ""))
-	assert.Equal(t, OnSensorFailureMax, cfg.Fans[0].GetOnSensorFailure(), "defaults to max")
+	assert.Equal(t, OnSensorFailureRestore, cfg.Fans[0].GetOnSensorFailure(), "defaults to restore")
 
 	cfg = loadYaml(t, validationGapsYaml("", "    onSensorFailure: restore", ""))
 	assert.Equal(t, OnSensorFailureRestore, cfg.Fans[0].GetOnSensorFailure())
+
+	// an explicit max keeps working
+	cfg = loadYaml(t, validationGapsYaml("", "    onSensorFailure: max", ""))
+	assert.Equal(t, OnSensorFailureMax, cfg.Fans[0].GetOnSensorFailure())
 }

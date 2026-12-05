@@ -158,12 +158,14 @@ fans:
     # (Optional) What to do with this fan while its curve can't be evaluated, e.g. because a
     # sensor can't be read or its value is stale (see sensorStaleTimeout).
     # fan2go keeps trying and resumes normal control once the curve can be evaluated again.
-    #   max (default): set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if none is configured
-    #   restore:       hand the fan back like on exit (see controlMode.onExit), and take control
-    #                  again once the curve recovers. If that would leave the fan at a fixed
-    #                  PWM value (e.g. onExit: none, or its original mode was manual), the fan
-    #                  is set like with max instead.
-    # onSensorFailure: max
+    #   restore (default): hand the fan back like on exit (see controlMode.onExit), e.g. to the BIOS,
+    #                      and take control again once the curve has been evaluable for
+    #                      2 x sensorStaleTimeout. If that would leave the fan at a fixed PWM value
+    #                      (e.g. its original mode was manual, a file or cmd fan, or onExit: none),
+    #                      the fan is set like with max instead.
+    #   max:               set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if
+    #                      none is configured. Use this for full cooling whenever a sensor fails.
+    # onSensorFailure: restore
     # (Optional) Override the global fanController.pwmSetDelay for this specific fan.
     # pwmSetDelay: 10ms
     # (Optional) By default (useUnscaledCurveValues: false) speed values from the curve are scaled
