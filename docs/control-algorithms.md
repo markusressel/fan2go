@@ -282,8 +282,6 @@ users of fans without PWM readback (every output change is a write).
 
 - The deadband leaves a steady offset of less than `deadband` from the curve value (with the default 1 %, below
   what can be heard). Fan off (`0`), full speed (`255`), and starting or stopping a fan are never held back.
-  With `useUnscaledCurveValues`, the fan stops below its `minPwm` instead of below `1`, which the control
-  algorithm doesn't know: there, a start or stop can be delayed until the change reaches the deadband.
   CoolerControl also releases a held value after 30 s; fan2go doesn't, because the offset is bounded and the
   exceptions cover the cases where it matters.
 - The deadband compares the filtered value with the output, not the ramp step, so a ramp that moves less than the

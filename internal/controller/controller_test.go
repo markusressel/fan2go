@@ -1355,11 +1355,15 @@ func TestFanController_UseUnscaledCurveValues(t *testing.T) {
 
 	curveValue = 10
 	tryUpdateFanSpeed(t, &controller)
-	assertPwm(t, 0, fan) // 10 < MinPWM (20) so it's set to 0 by UpdateFanSpeed()
+	assertPwm(t, 20, fan) // 10 < MinPWM (20) so it's raised to MinPWM by UpdateFanSpeed()
 
 	curveValue = 12
 	tryUpdateFanSpeed(t, &controller)
-	assertPwm(t, 0, fan) // ... same for 12
+	assertPwm(t, 20, fan) // ... same for 12
+
+	curveValue = 0
+	tryUpdateFanSpeed(t, &controller)
+	assertPwm(t, 0, fan) // only 0 stops the fan
 
 	curveValue = 30
 	tryUpdateFanSpeed(t, &controller)

@@ -517,7 +517,12 @@ fans:
     # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
-    # Note: you can also use this to limit the max speed of a fan.
+    # Note: you can also use this to limit the max speed of a fan (every fan type).
+    #       maxPwm is a value before the pwmMap (like minPwm and startPwm): with a pwmMap
+    #       from 0..255 to a device range of 0..100, maxPwm: 100 limits the fan to the value
+    #       the pwmMap writes for 100 (39), not to 100. fan2go warns about a maxPwm that
+    #       looks like a raw value, about one the pwmMap changes on a file or cmd fan, and
+    #       about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
     #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
@@ -535,11 +540,12 @@ fans:
     #       minPwm or startPwm is above maxPwm (e.g. maxPwm: 100 and the fan only starts at 120),
     #       fan2go logs a warning: a configured maxPwm wins, the derived values are lowered to it.
     #       Otherwise the derived maxPwm is raised to minPwm/startPwm.
-    #       File and cmd fans aren't analyzed: they use a configured minPwm and startPwm.
-    #       Without minPwm, a configured startPwm is also their minPwm (like for other fans),
-    #       else minPwm is 0; startPwm defaults to minPwm (at least 1). maxPwm is always 255 for
-    #       the scaling, a configured maxPwm only limits the fail-safe value and the kick start
-    #       (fan2go logs a warning).
+    #       Without a configured minPwm, the (configured or derived) startPwm is also the minPwm,
+    #       for every fan type. File and cmd fans aren't analyzed, and hwmon/nvidia fans without an
+    #       RPM sensor have no fan curve: they use the configured values only. Their minPwm is the
+    #       configured minPwm, else the configured startPwm, else 0, and their maxPwm the
+    #       configured maxPwm, else full speed. File and cmd fans: startPwm defaults to minPwm
+    #       (at least 1).
     # (Optional) How fan2go starts this fan from standstill, see "Kick start from standstill".
     kickStart:
       # auto (default): watch every start from standstill; kick fans with a working RPM sensor at
@@ -690,11 +696,9 @@ fans:
     # actually set the speed in the fan's controlling device).
     # If useUnscaledCurveValues is set to true, the values from the curve for a specific temperature
     # are directly mapped with PwmMap, *without* scaling them first.
-    # Note: If neverStop is also set to true, values smaller than MinPwm (including 0) are replaced with
-    #   MinPwm, otherwise values smaller than MinPwm are replaced with 0 (the fan wouldn't turn anyway).
-    #   But all values >= MinPwm are used as is if this option is set to true.
-    #   File and cmd fans replace values between 1 and MinPwm with MinPwm instead of 0.
-    #   fan2go logs a warning the first time such a value stops the fan.
+    # Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if neverStop is
+    #   also set to true, 0 is replaced with MinPwm too). All values >= MinPwm are used as is,
+    #   a configured MaxPwm doesn't limit them.
     useUnscaledCurveValues: true
     # (Optional) Configuration options for sanity checks
     sanityCheck:
@@ -811,12 +815,19 @@ temperature sensors.
 > By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
 > Without a configured `maxPwm`, `100%` is full speed (PWM `255`; nvidia: `100`), unless the fan uses its
 > saturation point (`maxPwmRule: saturation`).
-> File and cmd fans aren't analyzed: they use the configured `minPwm` (else the configured `startPwm`, else 0) and
-> always `255` as the top of the range, a configured `maxPwm` doesn't change their scaling.
+> Fans without a measured fan curve (file and cmd fans, and fans without an RPM sensor) use the configured `minPwm`
+> (else the configured `startPwm`, else 0) and the configured `maxPwm` (else full speed).
 > - `0` / `0%` → fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`)
-> - `1`..`255` / `1%`..`100%` → linearly mapped to `minPwm`..`maxPwm` (file and cmd fans: `minPwm`..`255`)
+> - `1`..`255` / `1%`..`100%` → linearly mapped to `minPwm`..`maxPwm`
 >
 > To use curve values as raw PWM values without scaling, set `useUnscaledCurveValues: true` in the fan config.
+> Values between `1` and `minPwm` are then raised to `minPwm`, only `0` stops the fan.
+>
+> fan2go uses three kinds of values. Curve values (and `deadband`, `rampUp`, `rampDown`) are scaled as above.
+> `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed` and unscaled curve values are
+> target values: fan2go maps them through the `pwmMap` of the fan before it writes them. The values of the
+> `pwmMap`, `setPwmToGetPwmMap`, `fan2go fan speed <value>` and the metric `fan2go_fan_pwm` are raw values,
+> written to (or read from) the device as they are.
 
 #### Linear
 
@@ -1769,8 +1780,7 @@ fans:
         rampDown: 2%
         # Changes smaller than this are not applied, which avoids constant small speed changes (and writes) at a
         # steady temperature. Same units. Fan off (0), full speed (255), and starting or stopping the fan are
-        # always applied. With useUnscaledCurveValues, a start or stop is only detected when the value crosses 1,
-        # not minPwm, so it can be delayed by up to the deadband. Default: 0 (off)
+        # always applied. Default: 0 (off)
         deadband: 1%
 ```
 
