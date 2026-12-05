@@ -7,6 +7,10 @@ import "time"
 // register values for 1.5 s, so a read within that time returns the same (possibly garbage) value again.
 const minThirdPartyConfirmationDelay = 2 * time.Second
 
+// defaultModeRecheckDelay is the time after which a second read of an unexpected control mode is taken as a fresh
+// driver update, if no readback delay was measured: drivers like it87 cache the register values for 1.5 s.
+const defaultModeRecheckDelay = 1500 * time.Millisecond
+
 // confirmationResult is the outcome of a read of a third party sanity check (see pendingConfirmation.observe).
 type confirmationResult int
 
@@ -59,6 +63,14 @@ type pendingConfirmation struct {
 // pending returns true while a mismatch waits for its confirmation.
 func (p *pendingConfirmation) pending() bool {
 	return !p.since.IsZero()
+}
+
+// pendingFor returns the time since the read that found the pending mismatch, 0 if none is pending.
+func (p *pendingConfirmation) pendingFor(now time.Time) time.Duration {
+	if !p.pending() {
+		return 0
+	}
+	return now.Sub(p.since)
 }
 
 // holdsWrites returns true while a mismatch is pending that is not restored before it is confirmed (see urgent).

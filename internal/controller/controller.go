@@ -273,10 +273,17 @@ type DefaultFanController struct {
 	// value by the controller (zero time: none in this Run). See readbackMayBeStale.
 	lastPwmWriteValue int
 	lastPwmWriteAt    time.Time
-	// staleFloorPwm is the lowest raw value the readback may still report from before the last write while it may
-	// be stale (see readbackMayBeStale): the settled value before the window and the values written in it, except
-	// the last one (lastPwmWriteValue). See restoreLowerPwmInStaleWindow.
+	// staleFloorPwm is the lowest reported value the readback may still show from before the last write while it
+	// may be stale (see readbackMayBeStale): the value written and the value read before the window, the values
+	// written in it except the last one (lastPwmWriteValue), raised by the reads in it. See restoreLowerPwmInStaleWindow.
 	staleFloorPwm int
+	// lastReadPwm is the reported PWM value the controller read last, if lastReadPwmKnown (see notePwmRead)
+	lastReadPwm      int
+	lastReadPwmKnown bool
+	// staleRestoreDone is true if restoreLowerPwmInStaleWindow wrote in the current window, after it read
+	// staleRestoreRead (the value of its last read)
+	staleRestoreDone bool
+	staleRestoreRead int
 	// restoreCountedInWindow is true if a restore of a lower value was counted in the current readback window
 	// (see countPwmRestoredBeforeConfirmation)
 	restoreCountedInWindow bool
@@ -809,6 +816,7 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.originalFanStateSaveFailed = false
 	f.lastTarget = nil
 	f.lastPwmWriteAt = time.Time{}
+	f.lastReadPwmKnown = false
 	f.pwmFloorSetAt = time.Time{}
 	f.rpmAvgSeeded.Store(false)
 	f.stallCheckSince = time.Time{}
@@ -2089,6 +2097,7 @@ func (f *DefaultFanController) ensureNoThirdPartyIsMessingWithUs() {
 		f.pendingPwmMismatch.clear()
 		return
 	}
+	f.notePwmRead(currentPwm)
 	// a lower value may slow the fan down: setTargetPwm restores it at once, before the mismatch is confirmed
 	lower := currentPwm < expectedReportedPwm
 	switch f.pendingPwmMismatch.observe(now, f.thirdPartyConfirmationDelay(), currentPwm == expectedReportedPwm, lower) {
@@ -2174,6 +2183,9 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 			alreadySet = f.applyPwmMapToTarget(*f.lastTarget) == pwmMappedValue
 		} else {
 			current, err := f.getPwm()
+			if err == nil {
+				f.notePwmRead(current)
+			}
 			alreadySet = err == nil && expectedReportedPwmValue == current
 			// a lower value that isn't confirmed yet is restored now (see ensureNoThirdPartyIsMessingWithUs)
 			restoring = !alreadySet && err == nil && current < expectedReportedPwmValue &&
@@ -2201,16 +2213,30 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 
 // restoreLowerPwmInStaleWindow handles an update that keeps the value fan2go wrote last while the readback may still
 // show an older value (see readbackMayBeStale): it doesn't write, unless the fan reports a value lower than every
-// value it may still report from before (see staleFloorPwm). That can't be a lagging readback, but a third party
-// (or a read glitch): the value is written again at once, like after a lower read outside the window. That write
-// doesn't restart the window, and isn't reported; ensureNoThirdPartyIsMessingWithUs confirms and reports a third
-// party change once the window has passed.
+// value it may still report from before (see staleFloorPwm), assuming that the readback moves towards the written
+// value. Such a value is most likely a third party (or a read glitch): the value is written again at once, like
+// after a lower read outside the window. That write doesn't restart the window, and isn't reported;
+// ensureNoThirdPartyIsMessingWithUs confirms and reports a third party change once the window has passed.
+// It writes at most once per window, unless the readback changed since: a readback that always reads lower than
+// written (e.g. an outdated setPwmToGetPwmMap, or firmware that caps the value) must not cause a write on every update.
 func (f *DefaultFanController) restoreLowerPwmInStaleWindow(target int, raw int) error {
 	f.lastTarget = &target
 	f.recordLastSetPwm(raw)
 	current, err := f.fan.GetPwm()
-	floor := f.getReportedPwmAfterApplyingPwm(min(f.staleFloorPwm, f.lastPwmWriteValue))
-	if err != nil || current >= floor {
+	if err != nil {
+		return nil
+	}
+	f.notePwmRead(current)
+	written := f.getReportedPwmAfterApplyingPwm(f.lastPwmWriteValue)
+	floor := min(f.staleFloorPwm, written)
+	changed := !f.staleRestoreDone || current != f.staleRestoreRead
+	f.staleRestoreRead = current
+	if current >= floor {
+		// the readback moves towards the written value: it doesn't go back below this read
+		f.staleFloorPwm = max(f.staleFloorPwm, min(current, written))
+		return nil
+	}
+	if !changed {
 		return nil
 	}
 	ui.Debug("PWM of %s reads '%d' while its readback may lag behind, but every value it may still report is at least '%d': writing %d again",
@@ -2219,10 +2245,17 @@ func (f *DefaultFanController) restoreLowerPwmInStaleWindow(target int, raw int)
 	if err != nil {
 		return err
 	}
+	f.staleRestoreDone = true
 	f.pwmWriteCount++
 	f.pendingPwmMismatch.noteWrite()
 	f.countPwmRestoredBeforeConfirmation()
 	return nil
+}
+
+// notePwmRead remembers the reported PWM value read last (see staleFloorPwm).
+func (f *DefaultFanController) notePwmRead(reported int) {
+	f.lastReadPwm = reported
+	f.lastReadPwmKnown = true
 }
 
 // countPwmRestoredBeforeConfirmation counts a write that restored the target after the fan reported a lower value
@@ -2242,19 +2275,23 @@ func (f *DefaultFanController) writePwm(raw int) error {
 	err := f.fan.SetPwm(raw)
 	if err == nil {
 		now := f.getClock().Now()
+		previous := f.getReportedPwmAfterApplyingPwm(f.lastPwmWriteValue)
 		switch {
-		case f.lastPwmWriteAt.IsZero():
+		case f.lastPwmWriteAt.IsZero() || !f.lastReadPwmKnown:
 			// the value before the first write is unknown
 			f.staleFloorPwm = fans.MinPwmValue
 		case f.readbackMayBeStale(now):
 			// the readback may still show any value written since the last settled one
-			f.staleFloorPwm = min(f.staleFloorPwm, f.lastPwmWriteValue)
+			f.staleFloorPwm = min(f.staleFloorPwm, previous)
 		default:
-			f.staleFloorPwm = f.lastPwmWriteValue
+			// the readback may still settle (slower than the measured delay, which is the time until the first
+			// change), or still show the value that made fan2go write
+			f.staleFloorPwm = min(previous, f.lastReadPwm)
 		}
 		f.lastPwmWriteValue = raw
 		f.lastPwmWriteAt = now
 		f.restoreCountedInWindow = false
+		f.staleRestoreDone = false
 		f.pwmWriteCount++
 		f.pendingPwmMismatch.noteWrite()
 	}
@@ -2416,12 +2453,13 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() (written bool)
 		// the fan may run in another mode: don't report a stall before the mismatch is resolved
 		f.restartStallReactionPeriod()
 		// a single read doesn't write the mode, not even an urgent one: on a racy bus, the write itself is a risk.
-		// The next update reads it again.
+		// It is read again on every update, and restored once a read after modeRecheckDelay shows it, too.
 		ui.Debug("Fan mode of fan %s reads %v (expected %v), reading it again before reacting",
 			f.fan.GetId(), cm, expected)
 	case confirmationWaiting:
-		// two unexpected reads in a row: another mode than full speed is restored now, before it is confirmed
-		if f.pendingModeMismatch.restoresNow() {
+		// two unexpected reads in a row, the second one from a fresh driver update: another mode than full speed is
+		// restored now, before it is confirmed
+		if f.pendingModeMismatch.restoresNow() && f.pendingModeMismatch.pendingFor(now) >= f.modeRecheckDelay() {
 			written = f.restoreModeBeforeConfirmation(cm)
 		}
 	case confirmationGlitch:
@@ -2446,6 +2484,17 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() (written bool)
 		}
 	}
 	return written
+}
+
+// modeRecheckDelay returns the time after which a second read of an unexpected control mode comes from a fresh
+// driver update, so it can't return a cached garbage value again: the measured readback delay of the fan, or
+// defaultModeRecheckDelay if none was measured. It is at most the confirmation delay.
+func (f *DefaultFanController) modeRecheckDelay() time.Duration {
+	delay := defaultModeRecheckDelay
+	if f.readbackDelay > 0 {
+		delay = f.readbackDelay
+	}
+	return min(delay, f.thirdPartyConfirmationDelay())
 }
 
 // restoreModeBeforeConfirmation switches the fan back to its active control mode after reads showed the unexpected

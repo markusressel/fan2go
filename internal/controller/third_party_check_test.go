@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -37,6 +38,12 @@ type glitchTestFan struct {
 	lagged   int
 	// pwmReadErr is returned by every PWM read, if set
 	pwmReadErr error
+	// readOffset is added to every PWM read (e.g. -2: an outdated setPwmToGetPwmMap, or firmware that caps the value)
+	readOffset int
+	// settleRate makes the readback move towards the real value at this rate (per second), if > 0
+	settleRate float64
+	settled    float64
+	settledAt  time.Time
 
 	// values returned by the next control mode reads instead of the real one
 	modeGlitches []fans.ControlMode
@@ -55,6 +62,22 @@ func (fan *glitchTestFan) GetPwm() (int, error) {
 		value := fan.lagged
 		fan.lagged, _ = fan.MockFan.GetPwm()
 		return value, nil
+	}
+	if fan.settleRate > 0 {
+		now := fan.clock.Now()
+		real, _ := fan.MockFan.GetPwm()
+		step := fan.settleRate * now.Sub(fan.settledAt).Seconds()
+		if float64(real) > fan.settled {
+			fan.settled = math.Min(float64(real), fan.settled+step)
+		} else {
+			fan.settled = math.Max(float64(real), fan.settled-step)
+		}
+		fan.settledAt = now
+		return int(fan.settled), nil
+	}
+	if fan.readOffset != 0 {
+		real, _ := fan.MockFan.GetPwm()
+		return real + fan.readOffset, nil
 	}
 	now := fan.clock.Now()
 	if fan.noCache || !fan.cacheValid || now.Sub(fan.refreshedAt) >= glitchTestCacheFor {
@@ -420,7 +443,7 @@ func TestThirdPartyModeCheck_SingleAutomaticGlitch_NoWrite(t *testing.T) {
 	assert.False(t, g.controller.pendingModeMismatch.pending())
 }
 
-func TestThirdPartyModeCheck_AutomaticMode_IsRestoredOnTheNextUpdate(t *testing.T) {
+func TestThirdPartyModeCheck_AutomaticMode_IsRestoredAfterTheDriverCachePeriod(t *testing.T) {
 	// GIVEN
 	g := newGlitchTest(t)
 
@@ -428,18 +451,22 @@ func TestThirdPartyModeCheck_AutomaticMode_IsRestoredOnTheNextUpdate(t *testing.
 	require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeAutomatic))
 	g.updateEvery(t, 500*time.Millisecond, 1)
 
-	// THEN a single read doesn't write the mode
+	// THEN a single read doesn't write the mode, and neither do reads that may come from the driver's cache
+	assert.Empty(t, g.fan.modeWrites)
+	g.clock.Advance(defaultModeRecheckDelay - time.Millisecond)
+	g.update(t)
 	assert.Empty(t, g.fan.modeWrites)
 
-	// WHEN the next update reads it again
-	g.updateEvery(t, 500*time.Millisecond, 1)
+	// WHEN a read after the driver's cache period shows it again
+	g.clock.Advance(time.Millisecond)
+	g.update(t)
 
 	// THEN it is restored, before the confirmation delay
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
 	assert.Equal(t, fans.ControlModePWM, g.fan.ControlMode)
 
 	// WHEN the delay has passed
-	g.updateEvery(t, 500*time.Millisecond, 3)
+	g.updateEvery(t, 500*time.Millisecond, 2)
 
 	// THEN it is resolved, and not counted as a glitch
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
@@ -472,7 +499,7 @@ func TestThirdPartyModeCheck_ThirdPartySwitchesToAutomaticEverySecond(t *testing
 	tick := 200 * time.Millisecond
 
 	// WHEN a third party switches the fan to automatic mode every second, for 10 seconds
-	automaticBefore := false
+	inAutomatic := 0
 	for i := 0; i < 50; i++ {
 		g.clock.Advance(tick)
 		if i%5 == 0 {
@@ -480,12 +507,16 @@ func TestThirdPartyModeCheck_ThirdPartySwitchesToAutomaticEverySecond(t *testing
 		}
 		g.update(t)
 
-		// THEN the fan stays in automatic mode for at most one update: the next one restores manual mode
-		automatic := g.fan.ControlMode != fans.ControlModePWM
-		require.False(t, automatic && automaticBefore, "after update %d", i)
-		automaticBefore = automatic
+		// THEN the fan stays in automatic mode for at most the driver's cache period (plus one update):
+		// a read after that restores manual mode
+		if g.fan.ControlMode != fans.ControlModePWM {
+			inAutomatic++
+		} else {
+			inAutomatic = 0
+		}
+		require.LessOrEqual(t, time.Duration(inAutomatic)*tick, defaultModeRecheckDelay+tick, "after update %d", i)
 	}
-	assert.Len(t, g.fan.modeWrites, 10)
+	assert.NotEmpty(t, g.fan.modeWrites)
 }
 
 // pwm_enable 0 at pwm 255 is manual mode on it87 chips without fan on/off control: no mismatch to confirm.
@@ -753,7 +784,7 @@ func TestThirdPartyModeCheck_ModeWriteThatChangesThePwm_WritesTheTarget(t *testi
 
 	// WHEN a third party switches the fan to automatic mode, and fan2go restores it
 	require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeAutomatic))
-	log := g.updateEvery(t, 500*time.Millisecond, 2)
+	log := g.updateEvery(t, 500*time.Millisecond, 4)
 	require.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
 
 	// THEN the target is written on the same update
@@ -761,4 +792,56 @@ func TestThirdPartyModeCheck_ModeWriteThatChangesThePwm_WritesTheTarget(t *testi
 	log += g.updateEvery(t, 500*time.Millisecond, 8)
 	assert.NotContains(t, log, thirdPartyWarning)
 	assert.Equal(t, 0, g.controller.GetStatistics().UnexpectedPwmValueCount)
+}
+
+// A readback that always reads lower than written (e.g. an outdated setPwmToGetPwmMap, or firmware that caps the
+// value) must not cause a write on every update while the readback may be stale.
+func TestThirdPartyPwmCheck_ReadbackAlwaysLower_NoWriteOnEveryUpdate(t *testing.T) {
+	// GIVEN a readback that reads 2 lower than written, and a measured readback delay of 2s
+	g := newGlitchTest(t)
+	g.fan.noCache = true
+	g.fan.readOffset = -2
+	g.controller.readbackDelay = 2 * time.Second
+
+	// WHEN the controller keeps the target for 10s, updating every 200ms
+	g.updateEvery(t, 200*time.Millisecond, 50)
+
+	// THEN it writes at most about once per readback window (the check restores the lower value once the window
+	// has passed), not on every update
+	assert.LessOrEqual(t, len(g.fan.writes), 1+10/2+1, g.fan.writes)
+}
+
+// A readback that settles more slowly than the measured readback delay (which is the time until its first change)
+// is no reason to write in the readback window.
+func TestThirdPartyPwmCheck_SlowlySettlingReadback_NoWritesInTheReadbackWindow(t *testing.T) {
+	// GIVEN a readback that moves towards the written value at 40/s, with a measured readback delay of 300ms
+	g := newGlitchTest(t)
+	g.fan.settleRate = 40
+	g.fan.settled = 100
+	g.fan.settledAt = g.clock.Now()
+	g.controller.readbackDelay = 300 * time.Millisecond
+
+	// WHEN the target goes from 100 to 200, and stays there for 5s, updating every 100ms
+	*g.curveValue = 200
+	g.updateEvery(t, 100*time.Millisecond, 50)
+
+	// THEN fan2go only writes when the check reads a lower value after a window, never in a window
+	assert.Equal(t, 200, g.fan.PWM)
+	assert.LessOrEqual(t, len(g.fan.writes), 1+1+5000/300+1, g.fan.writes)
+	assert.LessOrEqual(t, g.controller.pwmWriteCount, uint64(len(g.fan.writes)))
+}
+
+// On drivers that cache their readings (it87: 1.5s), the next reads of a garbage control mode return the same
+// garbage: they don't count as a second read.
+func TestThirdPartyModeCheck_GlitchCachedByTheDriver_NoWrite(t *testing.T) {
+	// GIVEN
+	g := newGlitchTest(t)
+
+	// WHEN the control mode reads return automatic for the driver's cache period, with an update every 500ms
+	g.fan.modeGlitches = []fans.ControlMode{fans.ControlModeAutomatic, fans.ControlModeAutomatic, fans.ControlModeAutomatic}
+	g.updateEvery(t, 500*time.Millisecond, 8)
+
+	// THEN the mode isn't written, and the glitch is counted
+	assert.Empty(t, g.fan.modeWrites)
+	assert.Equal(t, 1, g.controller.GetStatistics().ControlModeReadGlitchCount)
 }
