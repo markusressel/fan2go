@@ -30,7 +30,11 @@ Details of the individual subsystems are in their own documents:
 3. **Check the process owner** (`checkProcessOwner`). Running as non-root only logs a hint. Then create the database
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
-   and names its PID. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
+   and names its PID. If the directory or the lock file can't be created because of missing permissions or a
+   read-only file system (e.g. a `dbPath` outside `/var/lib/fan2go` under the systemd unit), it exits with code 78
+   and names the directory (`databaseAccessError`). The daemon doesn't run without the lock and the database: the
+   lock keeps other fan2go processes away from the fans, and the database holds the original fan states needed for
+   the hand-back. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
    From here on, `SIGINT`/`SIGTERM` never kill the process with their default action. Whenever the daemon returns
    from here on (it fails, its startup panics, or it stops), it hands back all fans an earlier run didn't hand back,
    whose saved state is still there, before it releases the lock (`handBackSavedFanStates`, see "Hand back the fans
@@ -223,12 +227,14 @@ keys on `.`, so a `.templates` section shows up as an unused top-level key with 
 |---|---|
 | 0 | Stopped normally (`SIGINT`/`SIGTERM`), or the command succeeded |
 | 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands |
-| 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, or the daemon can't create its curves or the curve evaluator from it |
+| 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, or the directory of `dbPath` isn't writable (permission denied, read-only file system) |
 
 Errors caused by the config are marked as `configuration.ConfigError` (`InitConfig`, `ReadInConfig`, `LoadConfig`,
 `ValidateConfig`, and the curve and curve evaluator creation in `RunDaemon`; sensors and fans that can't be created
-are skipped there). An error registering the Prometheus collectors (`statistics.ReplaceAll` in
-`initializeFanControllers`) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
+are skipped there). A database directory or lock file that can't be created because of permissions or a read-only
+file system is one too (`databaseAccessError`): a restart can't fix it, the `dbPath`, the permissions or the unit have
+to be changed. Other database errors (e.g. a full disk) exit with 1. An error registering the Prometheus collectors
+(`statistics.ReplaceAll` in `initializeFanControllers`) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
 `fan2go fan curve`); an error there exits with 1. Every command returns its errors to cobra (`RunE`); `cmd.Execute` prints
 errors that weren't logged yet and maps them to the exit code (`exitCode`); `main` shuts NVML down and calls `os.Exit`.
 No other code calls `os.Exit` or a panicking log function. The codes are the same for all commands, e.g.
@@ -343,11 +349,13 @@ process; the next start hands back the fans (see "Hand back the fans of an earli
 
 ### systemd: hardened unit, restart on any exit
 
-**Decision:** `fan2go.service` runs as root with `Restart=always`, `RestartSec=10` and `RestartPreventExitStatus=78`
+**Decision:** `fan2go.service` starts after the units that load the hwmon modules (`lm-sensors.service` on
+Debian/Ubuntu, `lm_sensors.service` on Arch, Fedora and openSUSE, `systemd-modules-load.service`), runs as root with
+`Restart=always`, `RestartSec=10` and `RestartPreventExitStatus=78`
 (no restart after a config error, see "Exit codes"), passes the config with `-c`
 and `--no-style`, and restricts the process: `ProtectSystem=strict` with write access to `/sys/class/hwmon`,
 `/sys/class/thermal`, `/sys/devices` and the state directory `/var/lib/fan2go`, device access for hwmon, i2c and
-NVIDIA devices, network limited to localhost, a system call filter, `MemoryMax=256M`, `TasksMax=50`.
+NVIDIA devices, network limited to localhost, a system call filter, `MemoryMax=256M`, `TasksMax=512`.
 
 **Why:** fan2go needs root for sysfs writes, but nothing else of root's power. `Restart=always` brings fan control
 back after a crash. A config error can't be fixed by a restart, so it ends the restarts; `systemctl status` shows the
@@ -359,8 +367,18 @@ failed unit and the error.
 fan found) are still retried every 10 s forever. The unit's `IPAddressAllow=localhost` blocks remote Prometheus
 scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; users need a drop-in override with
 `IPAddressAllow=`. A `dbPath` outside `/var/lib/fan2go` is read-only under `ProtectSystem=strict` and needs
-`ReadWritePaths=`. Both are documented in the README ("As a Service"). NVIDIA access needed manual overrides in the past
-(#472, #510).
+`ReadWritePaths=` (and the directory must exist); without it, fan2go doesn't start (exit code 78). Both are documented
+in the README ("As a Service").
+
+NVIDIA access needed manual overrides in the past (#472, #510). The unit allows the NVIDIA device groups
+(`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`, `char-nvidia-uvm`, `char-nvidia-caps`), which cover every
+GPU and device nodes created after the start, plus the device paths of the first four GPUs. systemd resolves both when
+the unit starts: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it is restarted. The
+unit is ordered after `nvidia-persistenced.service`, which loads the driver; this only helps if that unit is enabled.
+
+`TasksMax=` counts fan2go's threads and the processes of `cmd` fans and sensors. The Go runtime aborts the process
+when it can't create a thread, so the limit (512) is far above what fan2go needs: about one thread per CPU core under
+load, plus one thread and one process per running command. A limit of 50 can be reached on machines with many cores.
 
 ### Concurrency: leaf locks, one writer per fan, `-race` in CI
 
@@ -421,12 +439,24 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_fan_pwm{id}` | Raw PWM value (after the `pwmMap`) the controller last set; missing until it set one |
 | `fan2go_fan_rpm{id}` | RPM moving average; missing until the RPM monitor seeded it |
 | `fan2go_controller_unexpected_pwm_value_count{id}` | Third party changes of the fan's PWM: mismatches confirmed by a second read, and series of 3 restores within 60 s that no read confirmed |
-| `fan2go_controller_pwm_read_glitch_count{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; fan2go restores every unexpected value at once, so most glitches are counted in the next metric) |
-| `fan2go_controller_pwm_restored_before_confirmation_count{id}` | Writes that restored the target after the fan reported another PWM value (lower or higher) that wasn't confirmed as a third party change (yet): read glitches, or a third party; at most one per readback window |
-| `fan2go_controller_control_mode_read_glitch_count{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
-| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because the fan stalled |
+| `fan2go_controller_pwm_read_glitches_total{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; fan2go restores every unexpected value at once, so most glitches are counted in the next metric) |
+| `fan2go_controller_pwm_restores_total{id}` | Writes that restored the target after the fan reported another PWM value (lower or higher) that wasn't confirmed as a third party change (yet): read glitches, or a third party; at most one per readback window |
+| `fan2go_controller_control_mode_read_glitches_total{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
+| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because a `neverStop` fan stalled |
 | `fan2go_controller_minPwm_offset{id}` | Current offset added to the fan's minPwm because of stalls |
+| `fan2go_controller_stalls_total{id}` | Stalls of the fan, with and without `neverStop`, once per stall until the fan spins again (see [fan-controller.md](fan-controller.md#neverstop-stall-detection)) |
+| `fan2go_controller_kick_starts_total{id}` | Kicks that should start the fan from standstill (each attempt counts) |
+| `fan2go_controller_failed_kick_starts_total{id}` | Kicks after which the RPM sensor didn't show the fan spinning |
+| `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (unlike `fan2go_fan_pwm`), 0 if there was none in this run |
 | `fan2go_controller_state{id,state}` | 1 for the controller's current state, 0 for the others (see [fan-controller.md](fan-controller.md#controller-state)) |
+
+Counters end in `_total`, and names are snake_case. `fan2go_controller_unexpected_pwm_value_count`,
+`fan2go_controller_increased_minPwm_count` and `fan2go_controller_minPwm_offset` are the exceptions: they keep their
+names from 0.16, since renaming them would break existing dashboards and alerts
+(`TestCollectors_MetricNamesFollowConventions` checks the rule). `fan2go_fan_pwm` and
+`fan2go_controller_kick_start_pwm` are in different domains: the first is the raw value written to the device, the
+second the target before the `pwmMap` (see
+[fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)).
 
 The default Go and process collectors of `client_golang` are exported as well. The fan2go collectors are created
 for the objects of a config after all of them exist, and then replace the previous collectors in one step
@@ -476,8 +506,19 @@ store is meant to also hold config-level warnings later (as a new kind).
 
 **Why:** It lets UI clients show the daemon's state. Without authentication, binding to localhost is the safe default.
 
+**Formats:** All object keys are camelCase; `TestRestApi_JsonKeysAreCamelCase` fails for a Go field name without a
+json tag. The hwmon paths of fans and sensors (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `tempInput`)
+had their Go names in 0.16; clients written in Go that decode them into untagged fields (like fan2go-tui) still get
+them, since `encoding/json` matches keys case-insensitively. Every duration (`time.Duration`, `UnitDuration`,
+`SecondsOrDuration`) is integer nanoseconds, as in 0.16 (`TestRestApi_DurationsAreNanoseconds`). Points in time are
+RFC 3339 strings.
+
 **Trade-offs:** The JSON shape is the internal structure of fans, sensors and curves, so internal refactorings can
-change it; golden-file tests pin the output (#544). The example `fan2go.yaml` and the README show `host: localhost`,
+change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in the README are
+covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config` and
+`configuration` objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the
+0.16 fields keep their format and all durations have one unit. `fanResponseDelay` was an integer number of seconds in
+0.16 and serializes as nanoseconds now, but no endpoint returns the global config. The example `fan2go.yaml` and the README show `host: localhost`,
 the code default is `127.0.0.1`.
 
 ### Notifications: tell the desktop user, never block the control path
@@ -530,15 +571,38 @@ start with `LD_BIND_NOW=1` set, since the dynamic linker then has to resolve the
 ### Versioning and upgrade notes
 
 **Decision:** fan2go follows semantic versioning, strictly from `1.0.0` on (`RELEASING.md`). Releases up to `0.16.0`
-used the pre-1.0 convention. A change is breaking if an existing user may notice it after upgrading without changing
-anything: config semantics or defaults, CLI output or exit codes, the REST API or metrics, persisted data, or fan
-behaviour. Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label,
-which Release Drafter turns into a release notes section and a major version bump. For each release with breaking
-changes, an entry is appended to `packaging/aur/fan2go.install`; pacman prints it when a user upgrades across that
-version, for both `fan2go` and `fan2go-git`. AUR packages are published manually with `packaging/aur/publish.sh`.
+used the pre-1.0 convention. The public interface is:
+
+- config keys, their documented semantics and their defaults,
+- the config file search paths and the environment variables with the `FAN2GO_` prefix,
+- exit codes, signals (e.g. `SIGHUP` reloads the config),
+- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
+  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
+  prints the value as an integer),
+- metric names, labels, types and their documented meaning,
+- the REST API endpoints and the fields documented in the README,
+- the database format: a new version reads the database of an older one.
+
+A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
+without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
+before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
+
+Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
+heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
+feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
+the release notes.
+
+Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label, which
+Release Drafter turns into a release notes section and a major version bump. For each release with breaking changes,
+an entry is appended to `packaging/aur/fan2go.install`; pacman prints it when a user upgrades across that version, for
+both `fan2go` and `fan2go-git`. AUR packages are published manually with `packaging/aur/publish.sh`.
 
 **Why:** fan2go controls hardware; a silently changed default (e.g. `statistics.host`, exit codes, stricter
 validation) can break monitoring or stop the daemon after an unattended upgrade.
+
+A narrower contract would leave users without warning; a wider one, covering every line of output and every timing,
+would make nearly every control fix a major release, until the major versions say nothing.
 
 **Who benefits:** Users of the Arch packages, packagers and anyone reading release notes.
 

@@ -73,7 +73,6 @@ func TestCreateControlLoop_Pid(t *testing.T) {
 		"controlAlgorithm.pid": {ID: "fan", ControlAlgorithm: &configuration.ControlAlgorithmConfig{
 			Pid: &configuration.PidControlAlgorithmConfig{P: 0.05, I: 0.4, D: 0.01},
 		}},
-		"deprecated controlLoop": {ID: "fan", ControlLoop: &configuration.ControlLoopConfig{P: 0.05, I: 0.4, D: 0.01}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.IsType(t, &control_loop.PidControlLoop{}, createControlLoop(config, factoryTestTick))

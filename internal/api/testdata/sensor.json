@@ -56,7 +56,7 @@
         "platform": "coretemp",
         "index": 1,
         "channel": 1,
-        "TempInput": "/sys/class/hwmon/hwmon2/temp1_input"
+        "tempInput": "/sys/class/hwmon/hwmon2/temp1_input"
       }
     },
     "movingAvg": 45250.5,

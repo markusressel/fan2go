@@ -11,6 +11,8 @@ maxRpmDiffForSettledFan: 20
 # The time to wait before checking that a fan has responded to a control change.
 # Either a plain number of seconds (e.g. 2 or 0.5) or a duration (e.g. 500ms).
 # Unlike other duration options, a plain number means seconds here.
+# Best write every duration with a unit (e.g. 500ms, 10s): some options read a plain number as
+# milliseconds, and newer options require a unit (see the README, "Durations").
 # Note: This parameter is only used for initial analysis of fan curve
 #       and has no effect during normal operation
 fanResponseDelay: 2
@@ -21,9 +23,9 @@ tempSensorPollingRate: 200ms
 # moves the average by 1/tempRollingWindowSize towards it (larger = smoother, but slower)
 tempRollingWindowSize: 10
 # (Optional) The time after the last successful reading of a temperature sensor after which its value
-# is considered stale (must be > 0). Curves using a stale sensor can't be evaluated, and the fans
-# using them are handled according to their onSensorFailure option.
-# Default: 10 x tempSensorPollingRate, but at least 10s
+# is considered stale (must be longer than tempSensorPollingRate). Curves using a stale sensor can't be
+# evaluated, and the fans using them are handled according to their onSensorFailure option.
+# A unit is required. Default: 10 x tempSensorPollingRate, but at least 10s
 #sensorStaleTimeout: 10s
 
 # The rate to poll fan RPM input sensors at (must be > 0)
@@ -81,6 +83,7 @@ fans:
     # (Optional) The algorithm how the target speed, determined by the curve is approached.
     #   direct: the target value will be directly applied to the fan (optionally smoothed)
     #   pid: uses a PID loop with default tuning variables
+    #        (object form: pid: {p, i, d}, an omitted value takes its default p: 0.05, i: 0.4, d: 0.01)
     # Default (if omitted): direct with timeConstant: 2s and deadband: 1%
     controlAlgorithm:
       direct:
@@ -100,15 +103,17 @@ fans:
     # Note: Settings this to a value that is too small
     #       may damage your fans. Use at your own risk!
     startPwm: 30
-    # (Optional) Override for the PWM value the highest curve value is mapped to.
-    # If not set, it is derived from the measured fan curve: the lowest PWM value
-    # at which the fan reaches 98% of its peak RPM (higher values hardly make it faster).
-    # Curves measured by fan2go 0.16 or older keep their old maxPwm (full speed)
-    # until the fan is analyzed again (`fan2go fan --id <id> init`).
+    # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
+    # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
     # Note: you can also use this to limit the max speed of a fan.
     maxPwm: 255
+    # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
+    #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
+    #   saturation: the lowest PWM value at which the fan reaches 98% of its peak RPM,
+    #               derived from the measured fan curve (see README).
+    # maxPwmRule: saturation
     # Note: minPwm, startPwm and maxPwm must be in [0..255], and minPwm and startPwm
     #       must not be greater than maxPwm.
     # (Optional) How fan2go starts this fan from standstill (see README, "Kick start from standstill").

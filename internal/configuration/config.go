@@ -12,7 +12,6 @@ import (
 
 	"github.com/creasty/defaults"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/markusressel/fan2go/internal/control_loop"
 
 	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/mitchellh/go-homedir"
@@ -32,7 +31,7 @@ type Configuration struct {
 	// SensorStaleTimeout is the time after the last successful reading of a sensor after which its value
 	// is considered stale, and the curves using it can't be evaluated anymore.
 	// nil means unset, see GetSensorStaleTimeout for the effective value.
-	SensorStaleTimeout *time.Duration `json:"sensorStaleTimeout,omitempty"`
+	SensorStaleTimeout *UnitDuration `json:"sensorStaleTimeout,omitempty"`
 
 	RpmPollingRate       time.Duration `json:"rpmPollingRate"`
 	RpmRollingWindowSize int           `json:"rpmRollingWindowSize"`
@@ -66,7 +65,7 @@ const (
 // max(10s, 10 * tempSensorPollingRate) if it is not set.
 func (c *Configuration) GetSensorStaleTimeout() time.Duration {
 	if c.SensorStaleTimeout != nil {
-		return *c.SensorStaleTimeout
+		return c.SensorStaleTimeout.Duration()
 	}
 	return max(minDefaultSensorStaleTimeout, defaultSensorStaleTimeoutPollingPeriods*c.TempSensorPollingRate)
 }
@@ -246,7 +245,9 @@ func loadConfig() (Configuration, error) {
 		viper.DecodeHook(
 			mapstructure.ComposeDecodeHookFunc(
 				pwmMapPointsHookFunc(),
+				pidControlAlgorithmDefaultsHookFunc(),
 				DefaultTrueBoolHookFunc(),
+				unitDurationHookFunc(),
 				secondsOrDurationHookFunc(),
 				durationMillisecondsHookFunc(),
 				mapstructure.StringToTimeDurationHookFunc(),
@@ -404,12 +405,9 @@ func (s *ControlAlgorithmConfig) UnmarshalText(text []byte) error {
 	switch controlAlgorithm {
 	case string(Pid):
 		// default configuration for PID control algorithm
+		pid := DefaultPidControlAlgorithmConfig()
 		*s = ControlAlgorithmConfig{
-			Pid: &PidControlAlgorithmConfig{
-				control_loop.DefaultPidConfig.P,
-				control_loop.DefaultPidConfig.I,
-				control_loop.DefaultPidConfig.D,
-			},
+			Pid: &pid,
 		}
 	case string(Direct):
 		// default configuration for Direct control algorithm: a pass-through (all options off)

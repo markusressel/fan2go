@@ -120,8 +120,8 @@ func TestHwMonFan_AttachFanRpmCurveData_FlatCurve_ConfiguredMaxPwmWins(t *testin
 }
 
 func TestHwMonFan_AttachFanRpmCurveData_FlatCurve_NoRpmSensor_NotChecked(t *testing.T) {
-	// GIVEN: a fan without RPM sensor
-	fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}}}
+	// GIVEN: a fan without RPM sensor that uses its saturation point
+	fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}, MaxPwmRule: configuration.MaxPwmSaturation}}
 	curve := flatCurve(753, noNoise)
 
 	// WHEN

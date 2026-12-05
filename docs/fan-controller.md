@@ -111,7 +111,9 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 6. `setTargetPwm` maps the target through the `pwmMap` (`applyPwmMapToTarget`) and writes the raw value.
 
 `minPwm`, `startPwm` and `maxPwm` come from the config if set, otherwise from the saved fan analysis
-(`AttachFanRpmCurveData`). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
+(`AttachFanRpmCurveData`). Without a configured `maxPwm` it is the full range (255; nvidia: 100), so curve value
+255 (100%) is full speed; with `maxPwmRule: saturation` it is the saturation point of the fan (the lowest PWM value
+with 98% of the peak RPM, see [fan-analysis.md](fan-analysis.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in)). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
 measured); file and cmd fans use a configured `startPwm` the same way (see below). The scaling doesn't use `startPwm`
 directly: it reaches the targets through that `minPwm`, and it is a kick value (see
 [Kick start from standstill](#kick-start-from-standstill)). `Run` logs it and warns if `minPwm > startPwm`. If a derived `minPwm` or
@@ -119,27 +121,28 @@ directly: it reaches the targets through that `minPwm`, and it is a kick value (
 warning and clamps (`clampDerivedPwmBoundaries`), so the scaling can't run backwards. A configured value always
 wins: with a configured `maxPwm`, the derived `minPwm`/`startPwm` are lowered to it; otherwise the derived `maxPwm`
 is raised to the (configured or derived) `minPwm`/`startPwm` (a higher PWM is the safe direction), as far as the
-fan allows (nvidia: 100); derived values still above it are lowered. After the PWM mappings are known, `Run` raises a
-derived `maxPwm` to the first output level that reaches 98% of the peak RPM
-(`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)), and applies the maxPwm rule saved by
-the analysis (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and
-a fan saved with `fullRange` (no `maxPwm` the analysis could rely on) uses the full range. The derived `maxPwm` is only the
-top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
+fan allows (nvidia: 100); derived values still above it are lowered. For a fan with `maxPwmRule: saturation`, after
+the PWM mappings are known, `Run` raises the saturation point to the first output level that reaches 98% of the peak
+RPM (`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)), and applies the saturation rule saved
+by the analysis (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and
+a fan saved with `fullRange` (no saturation point the analysis could rely on) or `unverified` uses the full range.
+The derived `maxPwm` is only the top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
 `maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
 standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
 to `maxPwm` 100, because NVML speeds are percent.
 
 **Why**: Curves describe the cooling demand on a fixed `0..255` (or `0..100%`) scale, independent of the fan.
-The controller scales that to the range in which the fan actually changes speed, so 1 % means "slowest spinning
-speed" and 100 % means "the fastest useful speed". The `pwmMap` then handles drivers that accept only some values
+The controller scales that to the range in which the fan spins, so 1 % means "slowest spinning speed" and 100 %
+means full speed (with `maxPwmRule: saturation`: "the fastest useful speed"). The `pwmMap` then handles drivers that accept only some values
 or a different range ([fan-analysis.md](fan-analysis.md)). `useUnscaledCurveValues` exists for users who want to
 write exact PWM values from the curve.
 
 **Who benefits**: Users who write curves in percent for fans with different or odd PWM ranges.
 
 **Trade-offs**: Three value domains exist side by side: the curve/control loop output, the pre-`pwmMap` target
-(`lastTarget`, `onExit.speed`) and the raw value (`lastSetPwm`, `FanStateSnapshot.PwmValue`). Mixing them up
-caused bugs before (#541, #543), and the code comments now mark the domain of each value. The `minPwm` the fan
+(`lastTarget`, `onExit.speed`, metric `fan2go_controller_kick_start_pwm`) and the raw value (`lastSetPwm`,
+`FanStateSnapshot.PwmValue`, metric `fan2go_fan_pwm`). Mixing them up caused bugs before (#541, #543), and the code
+comments now mark the domain of each value. The `minPwm` the fan
 uses after an analysis is really its start PWM, which is higher than needed to keep a spinning fan turning.
 
 File and cmd fans aren't analyzed, so nothing is derived for them (`unanalyzedMinPwm`, `unanalyzedStartPwm`):
@@ -235,7 +238,7 @@ A pending mismatch is resolved like this:
   (rate-limited: the first change, every 25th in a row and the recovery).
 - **Restored**: a read after the delay shows the expected value after fan2go restored it. That was a read glitch or
   a third party change that the restore undid; fan2go can't tell. It is logged at debug level. Every restore is
-  counted in `PwmRestoredBeforeConfirmationCount` (metric `fan2go_controller_pwm_restored_before_confirmation_count`,
+  counted in `PwmRestoredBeforeConfirmationCount` (metric `fan2go_controller_pwm_restores_total`,
   at most once per readback window).
 - **Repeated restores**: 3 restored mismatches within 60 s (`repeatedRestoreCount`, `repeatedRestoreWindow`) are
   reported as a third party change: one count in `UnexpectedPwmValueCount` and the warning "PWM of `<fan>` was
@@ -243,8 +246,8 @@ A pending mismatch is resolved like this:
   first, every 25th, and an INFO line once there was no restore for 60 s). Then the count starts over. A confirmed
   change resets it, because that one is reported already.
 - **Glitch**: a read after the delay shows the expected value and fan2go didn't write in between: counted in
-  `PwmReadGlitchCount` / `ControlModeReadGlitchCount` (metrics `fan2go_controller_pwm_read_glitch_count`,
-  `fan2go_controller_control_mode_read_glitch_count`). Since every PWM mismatch is restored at once, this only
+  `PwmReadGlitchCount` / `ControlModeReadGlitchCount` (metrics `fan2go_controller_pwm_read_glitches_total`,
+  `fan2go_controller_control_mode_read_glitches_total`). Since every PWM mismatch is restored at once, this only
   happens for the PWM when the restore write failed.
 - **Overwritten**: fan2go wrote a new target in between: ignored.
 
@@ -258,6 +261,10 @@ other than disabled, `trySetManualPwm` writes `controlMode.active`, before the c
 most drivers) is only restored after the confirmation. A restored mode is logged at debug level. Only a confirmed
 automatic mode replaces the automatic mode fan2go writes to hand the fan back (hwmon: the last known `pwm_enable`
 value >= 2); a glitched read doesn't.
+The it87 quirk (`pwm_enable` reads 0 at PWM 255, see [hardware-quirks.md](hardware-quirks.md)) is resolved by the
+fan before the check sees the mode: manual mode at full duty reads as manual PWM, and 0 at any other PWM reads as
+disabled. Handing the fan back (`onSensorFailure: restore`) and a new run drop pending mismatches and restore
+episodes.
 
 **Why**: On a board with an ITE IT8665 Super I/O whose BIOS also reads the chip (through ACPI/WMI, with the
 out-of-tree `it87` driver and `acpi_enforce_resources=lax`), single readings return garbage: both PWM channels of
@@ -276,7 +283,7 @@ faster is reported within a minute or two. Two restores would already be reporte
 software: a warning, whether it writes every second or every 20 s.
 
 **Trade-offs**: A one-off third party change, or one less often than 3 per minute, is restored but not reported;
-it shows up in `fan2go_controller_pwm_restored_before_confirmation_count`. A higher value is now restored at once
+it shows up in `fan2go_controller_pwm_restores_total`. A higher value is now restored at once
 too, so a one-off raise is no longer reported either. Two garbage reads within one confirmation delay, with a good
 read between them, are reported as a third party change. A third party change that fan2go overwrites with a new
 target before the confirmation is not reported. With a target that changes on most updates and a measured readback
@@ -568,7 +575,7 @@ or control loop output that is NaN or infinite.
 next cycle tries again.
 
 - `max` (default): write the fail-safe speed (the configured `maxPwm`, else 255, nvidia: 100; through the `pwmMap`) on every
-  cycle while the failure lasts. The `maxPwm` derived from the curve is not used: it can be below full speed. A failed write is
+  cycle while the failure lasts. The saturation point (`maxPwmRule: saturation`) is not used: it is below full speed. A failed write is
   logged once per failure state, and it does not count towards the PWM write timeout.
 - `restore`: hand the fan back once, with the same logic as on exit. It only counts as success if the fan ends up
   in a control mode other than manual PWM (`restoreControlMode` returns `handedOver`). Otherwise (`onExit: none`,
@@ -630,11 +637,17 @@ writes failed.
 its RPM average is below 50 RPM (`fans.IsRpmLikelySpinning`) while the target is unchanged since the last update
 and the average has been seeded. It then raises `minPwmOffset` by 1 and the target by 1. After the first update
 and after each raise, the fan gets 3 `rpmPollingRate` periods to react (`minPwmIncreaseRpmPollingPeriods`,
-`hadTimeToReactToPwmFloor`). The floor can rise above a derived `maxPwm`. If the fan is still stalled at the
+`hadTimeToReactToPwmFloor`). The floor can rise above a saturation point used as `maxPwm`. If the fan is still stalled at the
 fail-safe speed (the configured `maxPwm`, else 255; nvidia: 100), `UpdateFanSpeed` returns
 `ErrFanStalledAtMaxPwm`, and the controller restores the fan and stops. The offset is in the statistics
-(`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. Without an RPM sensor, `neverStop` only sets
-the PWM floor, and fan2go logs a warning at startup. A fan that stands still when the controller starts is kicked
+(`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. The first detection of a run, or the first since
+the fan was last seen spinning (RPM average at least 50 RPM), counts one stall in `StallCount`
+(`neverStopStallCounted`, `countNeverStopStall`), whether it raises the offset or stops the controller at the
+fail-safe speed: further raises during the same stall don't count again. So `StallCount` counts the stalls of every
+fan with an RPM sensor, with and without `neverStop`. Unlike `checkStall`, this path counts regardless of
+`tachIsCredible`, `rpmReadFailing` and `sanityCheck.fanStalled.enabled`: it counts exactly when it raises the offset
+or stops the controller. Without an RPM sensor, `neverStop` only sets the PWM floor, and fan2go logs a warning at
+startup. A fan that stands still when the controller starts is kicked
 first (see [Kick start from standstill](#kick-start-from-standstill)); the detection is paused during the kick and
 gives the fan its reaction period after it, so the offset is only raised if the kicks didn't start the fan.
 
@@ -674,7 +687,7 @@ the write) warns and notifies once when the fan doesn't spin although it should.
 
 The warning names the RPM, the target, `minPwm` and how long the fan had to react, and suggests what to check.
 It is reported once per stall (`stallReported`) and counted in `StallCount` (metric
-`fan2go_controller_stall_count`). When the RPM average is at least 50 RPM again, fan2go logs the recovery at INFO;
+`fan2go_controller_stalls_total`). When the RPM average is at least 50 RPM again, fan2go logs the recovery at INFO;
 the next stall is reported again. A target of 0 (or below `minPwm`) in between doesn't end the stall, because fan2go
 can't see whether the fan would spin. The check changes neither the PWM value nor the controller state. It is
 paused while the curve fails (`UpdateFanSpeed` returns before it) and starts over on every run (reload): a stall
@@ -682,8 +695,9 @@ that lasts is reported again, and the tach has to be seen working again.
 
 It is configured with `sanityCheck.fanStalled.enabled` per fan (default `true`). Fans with `neverStop` are never
 checked here, whatever the config says: their own stall detection (above) raises the PWM and notifies when the fan
-stalls at `maxPwm`, so a fan is never reported by both. Fans without an RPM sensor (`cmd`/`file` fans without an
-RPM source, NVIDIA fans that can't read the RPM) are never checked.
+stalls at `maxPwm`, so a fan is never reported by both. Both count their stalls in `StallCount`, once per stall.
+Fans without an RPM sensor (`cmd`/`file` fans without an RPM source, NVIDIA fans that can't read the RPM) are never
+checked.
 
 **Why**: The only stall check used to be the `neverStop` one. A fan without it could read 0 RPM even at `maxPwm`
 while the controller reported `running`, without a log line or notification. Typical causes are a broken or blocked
@@ -822,8 +836,8 @@ Interaction with the other checks:
 - The kick is written through `setTargetPwm` like any target, so `lastTarget` is the kick value and the
   `pwmValueChangedByThirdParty` check compares the readback with it: no false third-party warnings.
 - Statistics: `KickStartCount` (every kick, also raised ones), `FailedKickStartCount`, `KickStartPwm` (value of the
-  last kick, 0 if none in this run); metrics `fan2go_controller_kick_start_count`,
-  `fan2go_controller_failed_kick_start_count`, `fan2go_controller_kick_start_pwm`. Kicks are logged at DEBUG, the
+  last kick, 0 if none in this run); metrics `fan2go_controller_kick_starts_total`,
+  `fan2go_controller_failed_kick_starts_total`, `fan2go_controller_kick_start_pwm`. Kicks are logged at DEBUG, the
   first kick value of a run and a raised or lowered value at INFO, giving up as a WARNING.
 
 **Why**: Fans have static friction: the PWM value that starts a stopped fan (breakaway) is often much higher than the
@@ -975,7 +989,8 @@ fan2go's own state).
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |
 | `sensorStaleTimeout` | max(10s, 10 x `tempSensorPollingRate`) | When a sensor counts as stale, so when `onSensorFailure` applies. See [sensors.md](sensors.md). |
 | `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. |
-| `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis | Range for scaling; validation requires `minPwm`, `startPwm` <= `maxPwm` if set; derived values are clamped. |
+| `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range) | Range for scaling; validation requires `minPwm`, `startPwm` <= `maxPwm` if set; derived values are clamped. |
+| `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
 | `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. |
 | `fans[].pwmMap`, `setPwmToGetPwmMap` | autodetect | See [fan-analysis.md](fan-analysis.md). |
 | `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer. |
@@ -987,7 +1002,7 @@ fan2go's own state).
 | `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `minPwm`. |
 | `fans[].kickStart.mode` | `auto` | `auto`, `fixed` or `off`, see [Kick start from standstill](#kick-start-from-standstill). |
 | `fans[].kickStart.pwm` | none | Kick PWM value (before the `pwmMap`), 1..255, at most a configured `maxPwm`. Required for `mode: fixed`; with `mode: auto` the first kick value (raised if it fails), and it lets `auto` kick a fan without a working RPM sensor. |
-| `fans[].kickStart.duration` | `0` (derived) | 0..60 s, a plain number is seconds. With a working RPM sensor: the time after which a kick counts as failed, at least the derived `kickTimeout`. Without one: the time a kick is held (default 3 s, at least 1 s). |
+| `fans[].kickStart.duration` | `0` (derived) | 0..60 s, a unit is required (`3s`). With a working RPM sensor: the time after which a kick counts as failed, at least the derived `kickTimeout`. Without one: the time a kick is held (default 3 s, at least 1 s). |
 | `fans[].cmd.setPwm/getPwm/getRpm.timeout` | `2s` | Command timeout of `cmd` fans. |
 
 Not configurable (constants in `internal/controller/controller.go` and `kick_start.go`): startup warm-up 2 s, update
@@ -1010,6 +1025,9 @@ at the target.
   working RPM sensor is only kicked with an explicit value, blindly at every such start (including every start or
   reload of fan2go). A broken tach that reads 0 RPM makes `mode: auto` kick once up to full speed per run, then it
   stops kicking.
+- The `neverStop` stall detection only runs while the target doesn't change between two updates. A fan whose
+  target keeps changing (e.g. PID jitter, a ramp) can stand still without a `minPwm` raise, and without being counted
+  in `StallCount`.
 - A stopped controller (`ErrPwmWriteFailed`, `ErrFanStalledAtMaxPwm`, panic) is not restarted, and the daemon keeps
   running even if no fan is controlled anymore.
 - Also see the trade-offs above: `minPwmOffset` is not persisted, stall detection skips alternating targets and
