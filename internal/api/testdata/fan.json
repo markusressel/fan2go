@@ -81,7 +81,7 @@
       "useUnscaledCurveValues": false,
       "controlAlgorithm": {
         "direct": {
-          "timeConstant": 2
+          "timeConstant": 2000000000
         }
       },
       "sanityCheck": {
@@ -96,7 +96,7 @@
         }
       },
       "kickStart": {
-        "duration": 1.5
+        "duration": 1500000000
       },
       "hwMon": {
         "platform": "nct6798-isa-0290",

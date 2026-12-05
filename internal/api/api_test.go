@@ -47,9 +47,9 @@ func createTestRegistry(t *testing.T) *registry.Registry {
 			SanityCheck: configuration.SanityCheckConfig{
 				PwmValueChangedByThirdParty: configuration.PwmValueChangedByThirdPartyConfig{Enabled: enabled},
 			},
-			KickStart: &configuration.KickStartConfig{Duration: configuration.SecondsOrDuration(1500 * time.Millisecond)},
+			KickStart: &configuration.KickStartConfig{Duration: configuration.UnitDuration(1500 * time.Millisecond)},
 			ControlAlgorithm: &configuration.ControlAlgorithmConfig{
-				Direct: &configuration.DirectControlAlgorithmConfig{TimeConstant: configuration.SecondsOrDuration(2 * time.Second)},
+				Direct: &configuration.DirectControlAlgorithmConfig{TimeConstant: configuration.UnitDuration(2 * time.Second)},
 			},
 			HwMon: &configuration.HwMonFanConfig{
 				Platform:      "nct6798-isa-0290",
@@ -270,24 +270,24 @@ func TestRestApi_HwmonPathsDecodeIntoClientsOf016(t *testing.T) {
 	assert.Equal(t, "/sys/class/hwmon/hwmon2/temp1_input", sensor.Configuration.HwMon.TempInput)
 }
 
-// Durations that are a plain number of seconds in the config file are a number of seconds in the API too.
-func TestRestApi_SecondsDurationsAreSeconds(t *testing.T) {
+// All durations are integer nanoseconds, the format of fan2go 0.16, also those added in 1.0.
+func TestRestApi_DurationsAreNanoseconds(t *testing.T) {
 	_, body := get(t, CreateRestService(createTestRegistry(t)), "/fan/hwmon_fan/")
 	var fan struct {
 		Config struct {
 			KickStart struct {
-				Duration float64 `json:"duration"`
+				Duration json.Number `json:"duration"`
 			} `json:"kickStart"`
 			ControlAlgorithm struct {
 				Direct struct {
-					TimeConstant float64 `json:"timeConstant"`
+					TimeConstant json.Number `json:"timeConstant"`
 				} `json:"direct"`
 			} `json:"controlAlgorithm"`
 		} `json:"config"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &fan))
-	assert.Equal(t, 1.5, fan.Config.KickStart.Duration)
-	assert.Equal(t, 2.0, fan.Config.ControlAlgorithm.Direct.TimeConstant)
+	assert.Equal(t, json.Number("1500000000"), fan.Config.KickStart.Duration)
+	assert.Equal(t, json.Number("2000000000"), fan.Config.ControlAlgorithm.Direct.TimeConstant)
 }
 
 // Optional config bools (sanity checks) show their effective value, not the internal fields of the config type.

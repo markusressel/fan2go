@@ -1422,12 +1422,8 @@ release. New fields can be added in any release, so clients should ignore fields
 
 Fans and curves include their configuration as `config`, sensors as `configuration`. These objects follow the config
 file, plus values fan2go fills in (e.g. the sysfs paths `sysfsPath`, `pwmPath` and `tempInput` of hwmon devices):
-they change with the config keys. All keys are camelCase. Durations in them are numbers:
-
-- keys where a plain number in the config file means seconds (`kickStart.duration`,
-  `controlAlgorithm.direct.timeConstant`) are a number of seconds, e.g. `1.5`,
-- all other durations (e.g. `pwmSetDelay`, `sanityCheck.*.throttleDuration`, the `timeout` of `cmd` fans and
-  sensors) are integer nanoseconds, the format fan2go 0.16 used for all durations.
+they change with the config keys. All keys are camelCase. Durations are integer nanoseconds (e.g. `2000000000` for
+`2s`), as in fan2go 0.16, whatever unit a plain number has in the config file.
 
 Points in time (e.g. `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
 
