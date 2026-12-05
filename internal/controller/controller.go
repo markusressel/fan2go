@@ -2234,6 +2234,13 @@ func (f *DefaultFanController) restoreLowerPwmInStaleWindow(target int, raw int)
 	floor := min(f.staleFloorPwm, written)
 	previous, previousKnown := f.staleLastRead, f.staleLastReadKnown
 	f.staleLastRead, f.staleLastReadKnown = current, true
+	if current == written {
+		// the readback reached the written value: a lower read after it is a new change (e.g. a third party that
+		// writes its value again), even if it is the value that made fan2go write before
+		f.staleFloorPwm = written
+		f.staleRestoreDone = false
+		return nil
+	}
 	if current >= floor {
 		// the readback moves towards the written value: it doesn't go back below two reads in a row (two, so a
 		// single garbage read doesn't raise the floor)

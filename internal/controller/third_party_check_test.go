@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"strings"
@@ -877,9 +878,10 @@ func TestThirdPartyPwmCheck_JitteringReadback_FewWrites(t *testing.T) {
 	// WHEN the controller keeps the target for 10s, updating every 200ms
 	g.updateEvery(t, 200*time.Millisecond, 50)
 
-	// THEN it writes at most twice per window: once after the check reads the lower value when the window has passed,
-	// and once in the window
-	assert.LessOrEqual(t, len(g.fan.writes), 1+2*10/2, g.fan.writes)
+	// THEN it doesn't write on every update: a readback that alternates in the readback window can't be told apart from
+	// a third party, but the writes repeat the same value
+	t.Logf("writes: %d", len(g.fan.writes))
+	assert.LessOrEqual(t, len(g.fan.writes), 1+50/2, g.fan.writes)
 }
 
 // A single high garbage read in the readback window must not make fan2go take the slowly settling readback as lower
@@ -901,4 +903,42 @@ func TestThirdPartyPwmCheck_HighGlitchWhileTheReadbackSettles_NoWrites(t *testin
 
 	// THEN nothing is written in the window
 	assert.Equal(t, []int{100, 200}, g.fan.writes)
+}
+
+// A third party that writes a low value periodically, faster than the readback window, must not hold the fan at it:
+// fan2go writes the target again on the update that reads the low value, also in the readback window.
+func TestThirdPartyPwmCheck_PeriodicLowValue_WithAReadbackDelay(t *testing.T) {
+	tests := []struct {
+		value  int
+		period int // in updates of 200ms
+	}{
+		{0, 2},  // every 0.4s
+		{50, 3}, // every 0.6s
+		{0, 4},  // every 0.8s
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%d every %dms", tt.value, tt.period*200), func(t *testing.T) {
+			// GIVEN a measured readback delay of 2s, updates every 200ms
+			g := newGlitchTest(t)
+			g.fan.noCache = true
+			g.controller.readbackDelay = 2 * time.Second
+
+			// WHEN a third party writes its value periodically, for 20 seconds
+			low := 0
+			for i := 0; i < 100; i++ {
+				g.clock.Advance(200 * time.Millisecond)
+				if i%tt.period == 0 {
+					g.fan.setThirdPartyPwm(tt.value)
+				}
+				g.update(t)
+				if g.fan.PWM < 100 {
+					low++
+				}
+			}
+
+			// THEN no update ends with the fan below its target: it was low for at most one update each time
+			t.Logf("updates that ended low: %d of 100", low)
+			assert.Equal(t, 0, low)
+		})
+	}
 }
