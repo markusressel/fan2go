@@ -649,7 +649,9 @@ of the current state, and deletes it after a complete hand-back. Flags: `--fan-r
 first hands the fan back to it like the start does for a fan without a controller (with the saved fan config and
 `onExit`), and then deletes it, also if the hand back was incomplete or the fan can't be found (see "Hand back the
 fans of an earlier run" in [daemon.md](daemon.md)). It accepts the id of a fan that is not configured anymore if it
-has a saved original state.
+has a saved original state. For a configured fan whose device can't be found (e.g. a removed hwmon chip), it still
+hands back and deletes the saved original state, then fails with the lookup error: the analysis data is kept. Only a
+config that can't be loaded stops it before the saved state is touched.
 
 Both commands create the database directory (`Persistence.Init`), and both refuse to run while the daemon (or
 another `fan init`/`reset`) uses the same database: "another fan2go process (PID 1234) uses the fan2go database

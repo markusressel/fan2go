@@ -17,16 +17,18 @@ var resetCmd = &cobra.Command{
 If fan2go didn't hand the fan back completely the last time it ran (it was killed, crashed or its restore
 failed), the database also contains the original state of the fan. Then the fan is handed back to that state first
 (like on exit, with the controlMode.onExit saved with it), and the saved state is deleted, also if that didn't work.
-This also works for a fan that is not configured anymore: use the id from the warning the daemon logs on start.
+This also works for a fan that is not configured anymore, or whose device can't be found: use the id from the
+warning the daemon logs on start. The analysis data of a configured fan whose device can't be found is not deleted.
 
 Stop the fan2go daemon first: the command refuses to run while it uses the same database.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fan, err := getFan(fanId)
-		if err != nil && !errors.Is(err, errFanNotConfigured) {
-			return err
+		// a fan that is not configured anymore, or whose device can't be found, may still have a saved original state
+		fan, fanErr := getFan(fanId)
+		var configErr *configLoadError
+		if errors.As(fanErr, &configErr) {
+			return fanErr
 		}
-		notConfigured := err
 
 		dbPath := configuration.CurrentConfig.DbPath
 		ui.Info("Using persistence at: %s", dbPath)
@@ -42,12 +44,13 @@ Stop the fan2go daemon first: the command refuses to run while it uses the same 
 		if err != nil {
 			return err
 		}
-		if fan == nil {
-			if !found {
-				return notConfigured
+		if fanErr != nil {
+			if found && errors.Is(fanErr, errFanNotConfigured) {
+				ui.Success("Done!")
+				return nil
 			}
-			ui.Success("Done!")
-			return nil
+			// e.g. the device of a configured hwmon fan is gone: its analysis data can't be deleted
+			return fanErr
 		}
 
 		err = p.DeleteFanRpmData(fan)

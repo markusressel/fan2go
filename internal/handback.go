@@ -183,8 +183,9 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 	fan, err := createFanFromSavedConfig(id, state, getChips)
 	if err != nil {
 		if isConfigured {
-			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and it can't be handed back now: %v. Its saved original state (%s) is kept, it is used once the fan is found.",
-				id, err, controller.FormatFanOriginalState(state))
+			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and it can't be handed back now: %v. Its saved original state (%s) is kept, it is used once the fan is found. "+
+				"If the device is gone for good, delete the state with 'fan2go fan --id %q reset' while the daemon is stopped.",
+				id, err, controller.FormatFanOriginalState(state), id)
 			return
 		}
 		forget(fmt.Sprintf("is not configured anymore and can't be found (%v)", err))

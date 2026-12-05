@@ -99,7 +99,8 @@ controller runs, whether or not the fan is still configured:
   configured `pwmMap` saved with the state, else the saved maps of the fan id (loaded with the short database
   timeout of 5 s), else full speed (raw 255). A complete restore deletes the saved state.
 - If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured (or the config is
-  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. If the fan is
+  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. The warning
+  repeats on every start; if the device is gone for good, `fan2go fan --id <id> reset` deletes the state. If the fan is
   neither configured nor found, the state is logged (with the saved control mode and PWM, so the user can check that
   fan) and deleted.
 - States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
