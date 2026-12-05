@@ -99,9 +99,10 @@ var createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string
 //
 // adoptedByController returns the fan of a state that a fan controller of this run uses (see
 // DefaultFanController.useSavedOriginalFanState), nil for other states. Such a fan is not handed back like on exit
-// here: it is set to its saved original state (controller.WriteSavedOriginalFanState, a plain restore that ignores
-// controlMode.onExit, and doesn't lower a fan in manual control that is at least as fast as its manual original
-// state), and the saved state is kept (saved again with the current fan config), so its controller still uses the
+// here: it is set to its saved original state (controller.WriteSavedOriginalFanState, a plain restore that uses
+// controlMode.onExit only where the saved state doesn't say what to write: none leaves the fan untouched, a speed
+// replaces an unknown original PWM; it doesn't lower a fan in manual control that is at least as fast as what it would
+// write), and the saved state is kept (saved again with the current fan config), so its controller still uses the
 // true original state. Until the controller takes over the fan (after the sensor warmup, or the analysis), it is not
 // left at the last PWM of the earlier run, which may be low or 0. nil hands back all fans (e.g. when the start fails).
 //
@@ -173,8 +174,9 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 			// version that saved it knows how to find that fan
 			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and the saved fan config can't be read (saved by another version of fan2go?). Check the fan (%s), its original state is: %s. "+
 				"The saved state is kept, and this warning repeats on every start until it is cleared: start the version of fan2go that saved it once (it hands the fan back), "+
-				"or configure a fan with the id %q for this device and start fan2go once (it uses the state and deletes it when it hands the fan back on exit).",
-				id, state.Hardware, controller.FormatFanOriginalState(state), id)
+				"or configure a fan with the id %q for this device and start fan2go once (it uses the state and deletes it when it hands the fan back on exit), "+
+				"or delete it with 'fan2go fan --id %q reset' while the daemon is stopped.",
+				id, state.Hardware, controller.FormatFanOriginalState(state), id, id)
 		case !isConfigured:
 			// saved by an older version
 			forget("is not configured anymore")
@@ -191,8 +193,9 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 	}
 	if err != nil {
 		if isConfigured {
-			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and it can't be handed back now: %v. Its saved original state (%s) is kept, it is used once the fan is found.",
-				id, err, controller.FormatFanOriginalState(state))
+			ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?), and it can't be handed back now: %v. Its saved original state (%s) is kept, it is used once the fan is found. "+
+				"If the device is gone for good, delete the state with 'fan2go fan --id %q reset' while the daemon is stopped.",
+				id, err, controller.FormatFanOriginalState(state), id)
 			return
 		}
 		forget(fmt.Sprintf("is not configured anymore and can't be found (%v)", err))
@@ -202,8 +205,47 @@ func handBackSavedFanState(pers persistence.Persistence, id string, state persis
 	ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?). Handing it back like on exit, its saved original state is: %s.",
 		id, controller.FormatFanOriginalState(state))
 	if !controller.HandBackSavedFanState(pers, fan, state) {
-		ui.Warning("Fan %s: Could not hand the fan back completely, its saved original state is kept.", id)
+		ui.Warning("Fan %s: Could not hand the fan back completely, its saved original state is kept and the next start tries again. "+
+			"Check the fan; to try once more and then delete the state, run 'fan2go fan --id %q reset' while the daemon is stopped.", id, id)
 	}
+}
+
+// ResetSavedFanState hands back the fan of the original state saved under id, like the start does for a fan that no
+// controller uses (see handBackSavedFanState: with the saved fan config and its controlMode.onExit), and then deletes
+// the saved state, also if the hand back was incomplete or the fan can't be found or created: the user asked to clear
+// it (fan reset). The fan is created with createFanFromSavedConfig, so the saved config of a cmd or file fan from an
+// untrusted database is not used; its state is deleted all the same. The caller must hold the process lock of the database. Returns false if there is no saved state.
+func ResetSavedFanState(pers persistence.Persistence, id string) (found bool, err error) {
+	state, err := pers.LoadFanOriginalState(id)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	case errors.Is(err, persistence.ErrCorruptData):
+		// logged and deleted by the persistence
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("cannot load the saved original state of fan %s: %w", id, err)
+	}
+
+	ui.Info("Fan %s: Found a saved original state (%s) for %s: fan2go didn't hand the fan back completely the last time it ran.",
+		id, controller.FormatFanOriginalState(state), state.Hardware)
+	if state.Fan == nil {
+		ui.Warning("Fan %s: The saved state doesn't contain a usable fan config (saved by another version of fan2go?), so the fan can't be handed back. Check the fan (%s), its original state was: %s.",
+			id, state.Hardware, controller.FormatFanOriginalState(state))
+	} else if fan, err := createFanFromSavedConfig(id, state, getHwmonChips); err != nil {
+		ui.Warning("Fan %s: Cannot hand the fan back: %v. Check the fan (%s), its original state was: %s.",
+			id, err, state.Hardware, controller.FormatFanOriginalState(state))
+	} else if controller.HandBackSavedFanState(pers, fan, state) {
+		ui.Info("Fan %s: Handed the fan back like on exit.", id)
+	} else {
+		ui.Warning("Fan %s: Could not hand the fan back completely. Check the fan (%s), its original state was: %s.",
+			id, state.Hardware, controller.FormatFanOriginalState(state))
+	}
+	if err := pers.DeleteFanOriginalState(id); err != nil {
+		return true, fmt.Errorf("cannot delete the saved original state of fan %s: %w", id, err)
+	}
+	ui.Info("Fan %s: Deleted the saved original state.", id)
+	return true, nil
 }
 
 // createFanFromSavedConfig creates the fan of a saved original state, and checks that it is the device the state

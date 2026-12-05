@@ -73,9 +73,15 @@ controller runs, whether or not the fan is still configured:
 - When the daemon starts normally (step 6), a fan whose controller uses the saved state (a created fan with the same
   id, whose device is the one the state was saved for, `controller.SavedStateMismatch`) is not handed back like on
   exit. It is only set to its saved original state (`controller.WriteSavedOriginalFanState`: a plain restore of the
-  saved control mode and PWM, whatever `onExit` is; an unknown PWM is written as full speed), and the saved state is
-  kept, saved again with the current fan config (so a later hand back uses the current `onExit`). A fan whose
-  original state is manual control at a known PWM is not touched if it is in manual control at that PWM or above
+  saved control mode and PWM; an unknown PWM is written as full speed), and the saved state is kept, saved again with
+  the current fan config (so a later hand back uses the current `onExit`). The current `onExit` only counts where the
+  saved state doesn't say what to write: with `onExit: none`, a fan whose original PWM is unknown and that the restore
+  wouldn't hand back to automatic control is not touched (like on exit) instead of being set to full speed; a known
+  original state is still written, since the killed run may have left the fan at a low PWM (e.g. 0 during an analysis,
+  which can take minutes with `runFanInitializationInParallel: false`). With `onExit.speed`, an unknown original PWM
+  is written as that speed (through the `pwmMap`, like on exit before the `pwmMap` was computed) instead of full
+  speed. A fan whose original state is manual control at a known PWM (or at
+  the `onExit.speed` that replaces an unknown one) is not touched if it is in manual control at that PWM or above
   already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
   automatic or other original control mode is always written, and so is the original state if the current state
   can't be read. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
@@ -119,7 +125,8 @@ controller runs, whether or not the fan is still configured:
   configured `pwmMap` saved with the state, else the saved maps of the fan id (loaded with the short database
   timeout of 5 s), else full speed (raw 255). A complete restore deletes the saved state.
 - If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured (or the config is
-  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. If the fan is
+  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. The warning
+  repeats on every start; if the device is gone for good, `fan2go fan --id <id> reset` deletes the state. If the fan is
   neither configured nor found, the state is logged (with the saved control mode and PWM, so the user can check that
   fan) and deleted.
 - States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
@@ -128,7 +135,14 @@ controller runs, whether or not the fan is still configured:
   may still be in the state the earlier run left behind. If no controller uses it, the warning repeats on every start.
   To clear it, start the version of fan2go that saved it once (it hands the fan back), or configure a fan with the id
   of the state for that device and start fan2go once (its controller uses the state, and deletes it when it hands
-  the fan back on exit).
+  the fan back on exit), or delete it with `fan2go fan --id <id> reset`.
+- A state whose hand back is incomplete (e.g. the command of a removed `cmd` fan fails, or the file of a removed
+  `file` fan is gone: `cmd` and `file` fans are always "found") is kept, and the warning repeats on every start.
+  `fan2go fan --id <id> reset` (also for an id that is not configured anymore) hands the fan back once more like
+  here (`internal.ResetSavedFanState`) and then deletes the state, also if that didn't work. The warnings point to
+  that command. It creates the fan with `createFanFromSavedConfig` too, so from an untrusted database it doesn't run
+  the command of a `cmd` fan or write the file of a `file` fan; it still deletes the state (the user asked to clear
+  it). The daemon itself never drops a state because the database is untrusted.
 - Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.
 
 In `cmd/root.go` (step 2), it takes the process lock itself, and does nothing if another process holds it or the

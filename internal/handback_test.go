@@ -220,9 +220,9 @@ func TestHandBackSavedFanStates_CrashThenFanRemovedFromConfig_RestoresTheFan(t *
 }
 
 // The startup doesn't hand back a configured fan whose controller uses the saved state like on exit: it only sets the
-// fan to its saved original state (also with an onExit other than restore), and keeps the saved state, so the
-// controller keeps the true original state. Until the controller takes over, the fan isn't left at the last PWM of
-// the earlier run.
+// fan to its saved original state, and keeps the saved state, so the controller keeps the true original state. Until
+// the controller takes over, the fan isn't left at the last PWM of the earlier run, also with onExit none: its original
+// PWM is known.
 func TestHandBackSavedFanStates_FanAdoptedByItsController_IsSetToItsOriginalStateAndTheStateIsKept(t *testing.T) {
 	// GIVEN: two configured fans with saved states. "moved" now has another PWM file in the config.
 	path, state := fileFanState(t, "fan", 0, 120)
@@ -242,8 +242,8 @@ func TestHandBackSavedFanStates_FanAdoptedByItsController_IsSetToItsOriginalStat
 	// WHEN
 	handBackSavedFanStates(pers, map[string]bool{"fan": true, "moved": true}, adoptedByControllerOf(fanMap))
 
-	// THEN: "fan" is set to its original state (not left at 0, although its onExit is none), its saved state is kept
-	// for its controller. The old device of "moved" is handed back.
+	// THEN: "fan" is set to its known original state (not left at 0, although its onExit is none), its saved state is
+	// kept for its controller. The old device of "moved" is handed back.
 	assert.Equal(t, "120", readFile(t, path))
 	assert.Equal(t, "150", readFile(t, movedPath))
 	states := savedStates(t, pers)
@@ -253,6 +253,23 @@ func TestHandBackSavedFanStates_FanAdoptedByItsController_IsSetToItsOriginalStat
 	assert.Equal(t, &persistence.FanOriginalStateOnExit{None: true}, states["fan"].Fan.OnExit,
 		"saved again with the current fan config")
 	assert.NotContains(t, states, "moved")
+}
+
+// A configured fan whose controller uses the saved state, with the default onExit, is set to its saved original state.
+func TestHandBackSavedFanStates_FanAdoptedByItsController_DefaultOnExit_IsSetToItsOriginalState(t *testing.T) {
+	// GIVEN
+	path, state := fileFanState(t, "fan", 0, 120)
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	cfg := configuration.FanConfig{ID: "fan", File: &configuration.FileFanConfig{Path: path}}
+	fan, err := fans.NewFan(cfg)
+	require.NoError(t, err)
+
+	// WHEN
+	handBackSavedFanStates(pers, map[string]bool{"fan": true}, adoptedByControllerOf(map[configuration.FanConfig]fans.Fan{cfg: fan}))
+
+	// THEN
+	assert.Equal(t, "120", readFile(t, path))
+	assert.Contains(t, savedStates(t, pers), "fan")
 }
 
 func TestHandBackSavedFanStates_DeviceNotFound(t *testing.T) {
@@ -550,9 +567,9 @@ func markerCmdFanState(t *testing.T, marker string) persistence.FanOriginalState
 	}
 	pwm := 120
 	cfg := configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{
-		SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", "touch " + marker}},
+		SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", `touch "$1"`, "sh", marker}},
 	}}
-	return persistence.FanOriginalState{Hardware: "cmd:/bin/sh -c touch " + marker, Pwm: &pwm, Fan: persistence.NewFanOriginalStateFan(cfg, "")}
+	return persistence.FanOriginalState{Hardware: `cmd:/bin/sh -c touch "$1" sh ` + marker, Pwm: &pwm, Fan: persistence.NewFanOriginalStateFan(cfg, "")}
 }
 
 // The saved configs of cmd and file fans in a database that others can write are never used: such a database could
