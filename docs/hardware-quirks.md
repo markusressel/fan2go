@@ -171,13 +171,16 @@ counts as `("", 0)` and is used as before. If the values differ, there are two c
    configured set→get map. The map of a formula isn't saved, so after the formula of the old record no map is saved,
    and `computeFanSpecificMappings` would sweep the fan through all PWM values, starting at 0 (after 4 probe writes,
    two of them 0). Then:
-   - for a fan with `neverStop: true`, the controller stops with an error before it writes to the fan. The fan stays
-     in the state fan2go handed it back in (see `controlMode.onExit`), or in its original state after a killed run.
-     The error recommends `fan2go fan --id <id> init` or `setPwmToGetPwmMap: identity` (or `linear`/`values`).
-     The same applies to every fan with `neverStop` that has usable saved data but no saved set→get map, also
-     without an entry (e.g. the saved map was deleted as corrupt; see
+   - for a fan with `neverStop: true` and an RPM sensor, the controller stops with an error before it writes to the
+     fan. The fan stays in the state fan2go handed it back in (see `controlMode.onExit`), or in its original state
+     after a killed run. The error recommends `fan2go fan --id <id> init` or `setPwmToGetPwmMap: identity` (or
+     `linear`/`values`). The same applies to every fan with `neverStop` and an RPM sensor that has usable saved data
+     but no saved set→get map, also without an entry (e.g. the saved map was deleted as corrupt; see
      [Fan analysis](fan-analysis.md#re-analyze-only-on-missing-or-corrupt-data)). A fan without saved data is
      analyzed as before.
+   - a fan with `neverStop: true` and without an RPM sensor isn't swept either: fan2go assumes a 1:1 set→get map
+     and warns, like on its first start (see
+     [Fan analysis](fan-analysis.md#neverstop-fans-arent-swept-unattended)).
    - other fans are swept, but the sweep takes the initialization lock (`initializeSequentially`), also with
      `runFanInitializationInParallel: true`, so only one fan at a time runs it.
 2. **No usable saved data** (no RPM curve, or an empty one although the fan has an RPM sensor): the fan is analyzed
@@ -210,8 +213,8 @@ would hide that the RPM curve and the `pwmMap` were measured with another readba
 - The kept `pwmMap` and RPM curve stay until `fan init` (see [Known limitations](#known-limitations)): a bug fix in
   a formula doesn't reach the saved data on its own, and the warning repeats on every start. A data set measured with
   a wrong formula can have skipped measurement points.
-- A fan with `neverStop` whose entry doesn't apply anymore isn't controlled until the user runs `fan init` or
-  configures the set→get map.
+- A fan with `neverStop` and an RPM sensor whose entry doesn't apply anymore isn't controlled until the user runs
+  `fan init` or configures the set→get map.
 - Other fans whose entry doesn't apply anymore are swept, one at a time, but without a temperature guard. On an
   Aquacomputer device the sweep takes minutes (every write and read waits 200 ms), and the fan runs at low speed
   meanwhile. Set `neverStop: true` on pumps.
