@@ -325,7 +325,7 @@ func (d UnitDuration) String() string {
 }
 
 // unitDurationHookFunc decodes Go duration strings into a UnitDuration and rejects plain numbers
-// (except 0, which needs no unit).
+// (except 0, which needs no unit) and all other values, e.g. bools.
 func unitDurationHookFunc() mapstructure.DecodeHookFuncType {
 	targetType := reflect.TypeOf(UnitDuration(0))
 
@@ -362,8 +362,12 @@ func unitDurationHookFunc() mapstructure.DecodeHookFuncType {
 			return plainNumberToUnitDuration(float64(value.Uint()))
 		case reflect.Float32, reflect.Float64:
 			return plainNumberToUnitDuration(value.Float())
-		default:
+		case reflect.Invalid:
+			// no value, left to the decoder
 			return data, nil
+		default:
+			// e.g. a bool, which the weakly typed decoder would turn into 1ns
+			return nil, fmt.Errorf("%v (%T) is not a duration, use a unit, e.g. 10s or 500ms", data, data)
 		}
 	}
 }
