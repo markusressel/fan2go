@@ -2,6 +2,8 @@ package configuration
 
 import (
 	"time"
+
+	"github.com/markusressel/fan2go/internal/control_loop"
 )
 
 // PwmMapConfig selects how the internal [0..255] PWM range is mapped to hardware PWM values.
@@ -272,6 +274,8 @@ func DefaultControlAlgorithmConfig() ControlAlgorithmConfig {
 	}
 }
 
+// PidControlAlgorithmConfig are the gains of the pid control algorithm. In the config, an omitted gain takes its
+// default (see DefaultPidControlAlgorithmConfig and pidControlAlgorithmDefaultsHookFunc).
 type PidControlAlgorithmConfig struct {
 	// P is the proportional gain.
 	P float64 `json:"p"`
@@ -279,6 +283,16 @@ type PidControlAlgorithmConfig struct {
 	I float64 `json:"i"`
 	// D is the derivative gain.
 	D float64 `json:"d"`
+}
+
+// DefaultPidControlAlgorithmConfig returns the default gains of the pid control algorithm, used for the string
+// form "pid" and for each gain omitted in the object form.
+func DefaultPidControlAlgorithmConfig() PidControlAlgorithmConfig {
+	return PidControlAlgorithmConfig{
+		P: control_loop.DefaultPidConfig.P,
+		I: control_loop.DefaultPidConfig.I,
+		D: control_loop.DefaultPidConfig.D,
+	}
 }
 
 type SanityCheckConfig struct {

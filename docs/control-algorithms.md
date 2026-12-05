@@ -203,8 +203,21 @@ example, `p: 0.05, i: 1.25` is stable at `200ms` and unstable at `1s`. Configs t
 judgement call (about 2.5 PWM for a full-range step).
 
 **Alternatives considered**: A rule of thumb like `i * adjustmentTickRate < 1`. It ignores `p` and `d`, and misses
-the instability for small tick rates. Filling omitted gains with the defaults instead of rejecting `i: 0`: that
-would silently change working configs that rely on an omitted `p` or `d` being `0`.
+the instability for small tick rates.
+
+### Omitted PID gains take their defaults (1.0.0)
+
+**Decision**: in the object form `controlAlgorithm: {pid: {...}}`, each omitted gain takes its default
+(`DefaultPidControlAlgorithmConfig`, filled in by `pidControlAlgorithmDefaultsHookFunc` while the config is decoded).
+A gain set to `0` stays `0`.
+
+**Why**: before 1.0.0 an omitted gain was `0`: `pid: {i: 0.5}` silently ran with `p: 0, d: 0`, and `pid: {p: 0.1}`
+was rejected because `i` must be `> 0`. Users expect an omitted key to take the documented default, like the string
+form `pid` does.
+
+**Trade-offs**: a config that relied on an omitted `p` or `d` being `0` now gets the default (`0.05` or `0.01`). Both
+have little effect on the response (see above), but the stability check runs with the filled-in values. The object
+form of `direct` is different on purpose: an omitted option there is off, like in the string form `direct`.
 
 ### The PID algorithm starts at the curve value (#552)
 
@@ -475,7 +488,7 @@ fans:
 | `controlAlgorithm.direct.rampUp`, `.rampDown` | `0` (no limit) | Curve units per second, or `"N%"` (= `N x 2.55`). Must be `>= 0` and finite. Warning if a full increase takes more than 60 s. |
 | `controlAlgorithm.direct.deadband` | `0` (off) | Curve units or `"N%"`. Must be `>= 0`, finite and `< 255`; warning above 10 %. |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | not set (no limit) | Deprecated (warning with the per-second equivalent). Must be `> 0`. In curve value units per cycle. Can't be combined with `rampUp`/`rampDown`. |
-| `controlAlgorithm.pid.p`, `.i`, `.d` | see above; in the object form, omitted keys are `0` | `i` must be `> 0`. Unstable combinations with `adjustmentTickRate` are rejected, overshoot causes a warning. |
+| `controlAlgorithm.pid.p`, `.i`, `.d` | see above; in the object form, each omitted key takes its default | `i` must be `> 0`. Unstable combinations with `adjustmentTickRate` are rejected, overshoot causes a warning. |
 | `controlLoop.p`, `.i`, `.d` | - | Deprecated. Creates a `pid` algorithm, validation logs a warning. Validated like `controlAlgorithm.pid`. |
 | `fanController.adjustmentTickRate` (global) | `200ms` | Sets the cycle rate. Changes the ramp speed of `maxPwmChangePerCycle` and the response of `pid`, not the time-based options of `direct`. |
 

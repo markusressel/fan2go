@@ -12,7 +12,6 @@ import (
 
 	"github.com/creasty/defaults"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/markusressel/fan2go/internal/control_loop"
 
 	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/mitchellh/go-homedir"
@@ -246,6 +245,7 @@ func loadConfig() (Configuration, error) {
 		viper.DecodeHook(
 			mapstructure.ComposeDecodeHookFunc(
 				pwmMapPointsHookFunc(),
+				pidControlAlgorithmDefaultsHookFunc(),
 				DefaultTrueBoolHookFunc(),
 				secondsOrDurationHookFunc(),
 				durationMillisecondsHookFunc(),
@@ -404,12 +404,9 @@ func (s *ControlAlgorithmConfig) UnmarshalText(text []byte) error {
 	switch controlAlgorithm {
 	case string(Pid):
 		// default configuration for PID control algorithm
+		pid := DefaultPidControlAlgorithmConfig()
 		*s = ControlAlgorithmConfig{
-			Pid: &PidControlAlgorithmConfig{
-				control_loop.DefaultPidConfig.P,
-				control_loop.DefaultPidConfig.I,
-				control_loop.DefaultPidConfig.D,
-			},
+			Pid: &pid,
 		}
 	case string(Direct):
 		// default configuration for Direct control algorithm: a pass-through (all options off)

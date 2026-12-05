@@ -410,3 +410,33 @@ func parseCurveUnits(text string) (CurveUnits, error) {
 	}
 	return CurveUnits(value), nil
 }
+
+// pidControlAlgorithmDefaultsHookFunc fills each gain that is omitted in the object form of
+// controlAlgorithm.pid with its default (see DefaultPidControlAlgorithmConfig), instead of 0.
+func pidControlAlgorithmDefaultsHookFunc() mapstructure.DecodeHookFuncType {
+	pidType := reflect.TypeOf(PidControlAlgorithmConfig{})
+	return func(f reflect.Type, t reflect.Type, data interface{}) (interface{}, error) {
+		if t != pidType && t != reflect.PointerTo(pidType) {
+			return data, nil
+		}
+		gains, ok := data.(map[string]interface{})
+		if !ok {
+			return data, nil
+		}
+		defaults := DefaultPidControlAlgorithmConfig()
+		result := map[string]interface{}{
+			"p": defaults.P,
+			"i": defaults.I,
+			"d": defaults.D,
+		}
+		for key, value := range gains {
+			lower := strings.ToLower(key)
+			if _, isGain := result[lower]; isGain {
+				// mapstructure matches keys case-insensitively, keep a single key per gain
+				key = lower
+			}
+			result[key] = value
+		}
+		return result, nil
+	}
+}

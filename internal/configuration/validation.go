@@ -149,7 +149,7 @@ func validatePidControlAlgorithmGains(fanID, key string, p, i, d float64) error 
 		}
 	}
 	if i <= 0 {
-		return fmt.Errorf("fan %s: %s.i must be > 0, got %v (omitted values are 0, the defaults are p: %v, i: %v, d: %v)",
+		return fmt.Errorf("fan %s: %s.i must be > 0, got %v (the defaults are p: %v, i: %v, d: %v)",
 			fanID, key, i, control_loop.DefaultPidConfig.P, control_loop.DefaultPidConfig.I, control_loop.DefaultPidConfig.D)
 	}
 	return nil

@@ -1471,13 +1471,15 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		// pid control algorithm
 		{name: "pid control algorithm with defaults", fanExtra: "    controlAlgorithm: pid"},
 		{name: "pid control algorithm with custom gains", fanExtra: pidAlgorithm("        p: 0.1\n        i: 0.3\n        d: 0")},
-		{name: "pid control algorithm with i: 0", fanExtra: pidAlgorithm("        p: 0.1\n        i: 0\n        d: 0.01"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got 0 (omitted values are 0, the defaults are p: 0.05, i: 0.4, d: 0.01)"},
-		{name: "pid control algorithm with omitted i", fanExtra: pidAlgorithm("        p: 0.1"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got 0"},
+		{name: "pid control algorithm with i: 0", fanExtra: pidAlgorithm("        p: 0.1\n        i: 0\n        d: 0.01"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got 0 (the defaults are p: 0.05, i: 0.4, d: 0.01)"},
+		// an omitted gain takes its default
+		{name: "pid control algorithm with omitted i", fanExtra: pidAlgorithm("        p: 0.1")},
+		{name: "pid control algorithm with only i", fanExtra: pidAlgorithm("        i: 0.3")},
 		{name: "pid control algorithm with negative i", fanExtra: pidAlgorithm("        p: 0.1\n        i: -0.4"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got -0.4"},
 		{name: "pid control algorithm with NaN i", fanExtra: pidAlgorithm("        p: 0.1\n        i: .nan"), wantErr: "fan fan: controlAlgorithm.pid.i must be a finite number, got NaN"},
 		{name: "pid control algorithm with NaN p", fanExtra: pidAlgorithm("        p: .nan\n        i: 0.4"), wantErr: "fan fan: controlAlgorithm.pid.p must be a finite number, got NaN"},
 		{name: "pid control algorithm with Inf d", fanExtra: pidAlgorithm("        i: 0.4\n        d: .inf"), wantErr: "fan fan: controlAlgorithm.pid.d must be a finite number, got +Inf"},
-		{name: "pid control algorithm with all gains 0", fanExtra: pidAlgorithm("        p: 0"), wantErr: "fan fan: all PID constants are zero"},
+		{name: "pid control algorithm with all gains 0", fanExtra: pidAlgorithm("        p: 0\n        i: 0\n        d: 0"), wantErr: "fan fan: all PID constants are zero"},
 		{name: "direct control algorithm", fanExtra: "    controlAlgorithm: direct"},
 		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        maxPwmChangePerCycle: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
 
@@ -1494,11 +1496,11 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "default control algorithm isn't checked for stability at 10ms", globals: "fanController:\n  adjustmentTickRate: 10ms"},
 		{name: "explicit pid control algorithm is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable"},
 		{name: "pid control algorithm with lower i is stable at 3s", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.05\n        d: 0.01")},
-		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
+		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
 		{name: "controlLoop is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4", wantErr: "fan fan: controlLoop (p: 0.05, i: 0.4, d: 0) is unstable"},
 		{name: "deprecated controllerAdjustmentTickRate is used for the stability check", globals: "controllerAdjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "is unstable with fanController.adjustmentTickRate 3s"},
 		// a slow fan runs the loop at a step of max(1s, adjustmentTickRate)
-		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
+		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
 		{name: "pid control algorithm with the default gains is stable at the gap time step", globals: "fanController:\n  adjustmentTickRate: 200ms", fanExtra: "    controlAlgorithm: pid"},
 		{name: "direct control algorithm isn't checked for stability", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: direct"},
 	}
@@ -1627,7 +1629,7 @@ func TestValidateConfig_OvershootWarningOncePerAlgorithm(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 2, strings.Count(warnings.String(), "overshoots"), warnings.String())
 	assert.Contains(t, warnings.String(), "fans fan, fan2: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) overshoots")
-	assert.Contains(t, warnings.String(), "fan fan3: controlAlgorithm.pid (p: 0.05, i: 0.6, d: 0) overshoots")
+	assert.Contains(t, warnings.String(), "fan fan3: controlAlgorithm.pid (p: 0.05, i: 0.6, d: 0.01) overshoots")
 }
 
 // staircase hysteresis.down is a float like linear hysteresis.down: a fraction is kept, not truncated,
@@ -1654,6 +1656,37 @@ func TestLoadConfig_StaircaseHysteresisDown(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, ValidateConfig(&cfg, ""))
 			assert.Equal(t, tt.want, cfg.Curves[0].Staircase.Hysteresis.Down)
+		})
+	}
+}
+
+// In the object form of controlAlgorithm.pid, each omitted gain takes its default, not 0. A gain set to 0 stays 0.
+func TestLoadConfig_PidControlAlgorithmOmittedGains(t *testing.T) {
+	tests := []struct {
+		name  string
+		gains string
+		want  PidControlAlgorithmConfig
+	}{
+		{name: "only i", gains: "        i: 0.5", want: PidControlAlgorithmConfig{P: 0.05, I: 0.5, D: 0.01}},
+		{name: "only p", gains: "        p: 0.1", want: PidControlAlgorithmConfig{P: 0.1, I: 0.4, D: 0.01}},
+		{name: "explicit 0", gains: "        p: 0\n        i: 0.3\n        d: 0", want: PidControlAlgorithmConfig{P: 0, I: 0.3, D: 0}},
+		{name: "all set", gains: "        p: 0.2\n        i: 0.1\n        d: 0.02", want: PidControlAlgorithmConfig{P: 0.2, I: 0.1, D: 0.02}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			setDefaultValues()
+			viper.SetConfigType("yaml")
+			yaml := validationGapsYaml("", "    controlAlgorithm:\n      pid:\n"+tt.gains, "")
+			require.NoError(t, viper.ReadConfig(strings.NewReader(yaml)))
+
+			cfg, err := LoadConfig()
+
+			require.NoError(t, err)
+			require.NotNil(t, cfg.Fans[0].ControlAlgorithm)
+			require.NotNil(t, cfg.Fans[0].ControlAlgorithm.Pid)
+			assert.Equal(t, tt.want, *cfg.Fans[0].ControlAlgorithm.Pid)
 		})
 	}
 }

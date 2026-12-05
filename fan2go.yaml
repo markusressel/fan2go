@@ -81,6 +81,7 @@ fans:
     # (Optional) The algorithm how the target speed, determined by the curve is approached.
     #   direct: the target value will be directly applied to the fan (optionally smoothed)
     #   pid: uses a PID loop with default tuning variables
+    #        (object form: pid: {p, i, d}, an omitted value takes its default p: 0.05, i: 0.4, d: 0.01)
     # Default (if omitted): direct with timeConstant: 2s and deadband: 1%
     controlAlgorithm:
       direct:

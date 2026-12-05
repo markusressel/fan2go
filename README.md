@@ -1699,8 +1699,10 @@ curve value by more than 1 % at a cycle rate above about `800ms` (about 8 % at `
 fan2go checks the values against the cycle rate when it loads the config. Because the loop compares the curve value
 with its own previous output, it is a linear system of its own, so its stability can be computed exactly:
 
-- `i` must be greater than `0`. Omitted values are `0`, so `pid: {p: 0.1}` is rejected. Without an I term, the
-  output would settle at a small fraction of the curve value (about 9 % with `p: 0.1`).
+- An omitted value takes its default, so `pid: {i: 0.2}` means `p: 0.05, i: 0.2, d: 0.01`. Set a value to `0`
+  explicitly to turn its term off (before 1.0.0, an omitted value was `0`).
+- `i` must be greater than `0`. Without an I term, the output would settle at a small fraction of the curve value
+  (about 9 % with `p: 0.1`).
 - fan2go rejects values that are unstable with the configured cycle rate: the output would oscillate between `0`
   and `255`. With the default values, this is the case for a cycle rate of about `2.64s` or slower (`i` too large for
   the time step) and of about `21ms` or faster (`d` too large for the time step).
