@@ -88,19 +88,58 @@ func TestHandBackFansOfEarlierRun_UnknownOriginalPwm_SetsFullSpeed(t *testing.T)
 	assert.Empty(t, savedStates(t, pers))
 }
 
-func TestHandBackFansOfEarlierRun_OnExitOfTheSavedConfigApplies(t *testing.T) {
-	// GIVEN: the killed run was configured with onExit.speed: 200
+// onExit.speed of the saved config is mapped through the saved pwmMap of the fan, like on exit.
+func TestHandBackFansOfEarlierRun_OnExitSpeed_IsMappedThroughTheSavedPwmMap(t *testing.T) {
+	// GIVEN: the killed run was configured with onExit.speed: 50, and the saved pwmMap maps 50 to 170
 	path, state := fileFanState(t, "fan", 30, 120)
-	speed := 200
+	speed := 50
 	state.Fan.OnExit = &persistence.FanOriginalStateOnExit{Speed: &speed}
+	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+	pwmMap := make([]int, 256)
+	for i := range pwmMap {
+		pwmMap[i] = i
+	}
+	pwmMap[50] = 170
+	require.NoError(t, pers.SaveFanPwmMap("fan", pwmMap))
+
+	// WHEN
+	HandBackFansOfEarlierRun(dbPath, nil)
+
+	// THEN
+	assert.Equal(t, "170", readFile(t, path))
+	assert.Empty(t, savedStates(t, pers))
+}
+
+// The full speed fallback (original PWM unknown) goes through the configured pwmMap of the saved config: a driver
+// with a smaller raw range gets its maximum, not 255.
+func TestHandBackFansOfEarlierRun_FullSpeed_IsMappedThroughTheConfiguredPwmMap(t *testing.T) {
+	// GIVEN
+	path, state := fileFanState(t, "fan", 30, 0)
+	state.Pwm = nil
+	state.Fan.PwmMap = &persistence.FanOriginalStatePwmMap{Linear: map[int]int{0: 0, 255: 100}}
 	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
 
 	// WHEN
 	HandBackFansOfEarlierRun(dbPath, nil)
 
-	// THEN: like on exit (without the pwmMap, which isn't known here)
-	assert.Equal(t, "200", readFile(t, path))
+	// THEN
+	assert.Equal(t, "100", readFile(t, path))
 	assert.Empty(t, savedStates(t, pers))
+}
+
+// Without a known pwmMap, onExit.speed can't be mapped: full speed (raw 255) is never lower than the mapped value.
+func TestHandBackFansOfEarlierRun_OnExitSpeed_NoPwmMapKnown_SetsFullSpeed(t *testing.T) {
+	// GIVEN
+	path, state := fileFanState(t, "fan", 30, 120)
+	speed := 50
+	state.Fan.OnExit = &persistence.FanOriginalStateOnExit{Speed: &speed}
+	dbPath, _ := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"fan": state})
+
+	// WHEN
+	HandBackFansOfEarlierRun(dbPath, nil)
+
+	// THEN
+	assert.Equal(t, "255", readFile(t, path))
 }
 
 // The fans belong to the process that holds the lock (e.g. a running daemon): nothing is touched.

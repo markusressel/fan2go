@@ -156,11 +156,14 @@ func (f *DefaultFanController) useOriginalFanState(saved persistence.FanOriginal
 // without controlling it: an earlier run didn't hand it back (e.g. it was killed). It does what that run would
 // have done on exit (see restoreControlMode, with the controlMode.onExit of fan), and deletes the saved state if
 // the restore was complete. Returns whether it was complete.
-// fan must be the device the state was saved for (see SavedStateMismatch). The pwmMap of the fan is not known here: onExit.speed and the full speed fallback are
-// written as they are (see applyPwmMapForRestore).
+// fan must be the device the state was saved for (see SavedStateMismatch), created from a config with the
+// configured pwmMap of the fan. onExit.speed and the full speed fallback are mapped like on exit before the pwmMap
+// was computed (see ResolveRestorePwmMap): through the configured pwmMap, else the saved maps of the fan id (loaded
+// with the short database timeout), else full speed (raw 255).
 func HandBackSavedFanState(p persistence.Persistence, fan fans.Fan, saved persistence.FanOriginalState) (complete bool) {
 	f := &DefaultFanController{persistence: p, fan: fan, clock: util.RealClock}
 	f.useOriginalFanState(saved)
+	f.loadSavedPwmMapsForRestore()
 	f.restoreControlModeOnce()
 	return !f.handbackPending
 }

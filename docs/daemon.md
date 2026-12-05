@@ -78,8 +78,10 @@ controller runs, whether or not the fan is still configured:
   meanwhile. After the resolution, the identity is checked again; a device that doesn't match is not touched. One
   hwmon scan, only if needed.
 - It is handed back like on exit (`controller.HandBackSavedFanState`, `restoreControlMode` with the saved `onExit`).
-  The `pwmMap` isn't applied here, so `onExit.speed` and the full speed fallback are written unmapped. A complete
-  restore deletes the saved state.
+  `onExit.speed` and the full speed fallback go through the `pwmMap` like on a stop before the `pwmMap` was computed
+  (`ResolveRestorePwmMap`, see "`onExit.speed` is a target value" in [fan-controller.md](fan-controller.md)): the
+  configured `pwmMap` saved with the state, else the saved maps of the fan id (loaded with the short database
+  timeout of 5 s), else full speed (raw 255). A complete restore deletes the saved state.
 - If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured (or the config is
   unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. If the fan is
   neither configured nor found, the state is logged (with the saved control mode and PWM, so the user can check that
