@@ -87,12 +87,18 @@ func (c *PidSpeedCurve) evaluate(now time.Time) (value float64, err error) {
 	loopValue := c.pidLoop.LoopAt(reading.Time, pidTarget, measured/1000.0)
 	curveValue := loopValue
 	c.lastStepReadingTime = reading.Time
+	if !util.IsFinite(curveValue) {
+		// the state of the pid loop is broken: start over with the next reading
+		c.pidLoop.Reset()
+		return 0, fmt.Errorf("curve %s: pid loop: %w: %v", c.Config.ID, util.ErrNotFinite, curveValue)
+	}
 
 	ui.Debug("Evaluating curve '%s'. Sensor '%s' temp '%.0f°'. Desired speed: %.2f", c.Config.ID, sensor.GetId(), measured/1000, curveValue)
 	return curveValue, nil
 }
 
 func (c *PidSpeedCurve) storeResult(value float64, err error, now time.Time) (float64, error) {
+	err = checkFiniteResult(c.Config.ID, value, err)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err == nil {

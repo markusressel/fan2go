@@ -109,7 +109,8 @@ func (fan *CmdFan) GetRpm() (int, error) {
 		return 0, err
 	}
 
-	rpm, err := strconv.ParseFloat(result, 64)
+	// rejects "NaN" and "Inf" too, which int() would turn into an arbitrary value
+	rpm, err := util.ParseFiniteFloat(result)
 	if err != nil {
 		ui.Warning("Unable to read int from command output: %s", conf.Exec)
 		return 0, err
@@ -142,7 +143,8 @@ func (fan *CmdFan) GetPwm() (result int, err error) {
 		return 0, err
 	}
 
-	pwm, err := strconv.ParseFloat(output, 64)
+	// rejects "NaN" and "Inf" too, which int() would turn into an arbitrary value
+	pwm, err := util.ParseFiniteFloat(output)
 	if err != nil {
 		ui.Warning("Unable to read int from command output: %s", conf.Exec)
 		return 0, err

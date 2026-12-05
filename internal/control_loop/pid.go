@@ -91,7 +91,15 @@ func NewPidControlLoop(
 	}
 }
 
+// Cycle advances the loop to now. A target that is NaN or infinite, or a broken state of the loop, returns
+// 255 (full speed), and the loop continues from there.
 func (l *PidControlLoop) Cycle(now time.Time, target float64) float64 {
+	if !util.IsFinite(target) {
+		l.preset = nil
+		l.seed(now, 255)
+		ui.Debug("PidControlLoop: target(curve) is not a finite number (%v), result(float): %.4f", target, l.lastPidOutput)
+		return l.lastPidOutput
+	}
 	if l.preset != nil {
 		value := *l.preset
 		l.preset = nil
@@ -123,6 +131,12 @@ func (l *PidControlLoop) Cycle(now time.Time, target float64) float64 {
 	// Calculate the next PID output (clamped to [0..255] by pidLoop).
 	// If no time passed since the last cycle, pidLoop returns its last output.
 	floatResult := l.pidLoop.LoopAt(now, target, floatMeasured)
+	if !util.IsFinite(floatResult) {
+		// unreachable with a finite target and finite gains, but a broken state would stay broken
+		l.seed(now, 255)
+		ui.Debug("PidControlLoop: result is not a finite number (%v), starting over at: %.4f", floatResult, l.lastPidOutput)
+		return l.lastPidOutput
+	}
 
 	// Store the *float* result as the internal state for the next cycle's feedback
 	l.lastPidOutput = floatResult
@@ -140,12 +154,17 @@ func (l *PidControlLoop) Reset() {
 }
 
 // Preset makes the next cycle return value and continue smoothing from there.
+// A value that is NaN or infinite counts as 255.
 func (l *PidControlLoop) Preset(value float64) {
 	l.preset = &value
 }
 
-// seed sets the loop to a steady state at value (clamped to [0..255]) at the time now.
+// seed sets the loop to a steady state at value (clamped to [0..255], 255 if value is NaN or infinite)
+// at the time now.
 func (l *PidControlLoop) seed(now time.Time, value float64) {
+	if !util.IsFinite(value) {
+		value = 255
+	}
 	l.initialized = true
 	l.lastPidOutput = util.Coerce(value, 0, 255)
 	l.lastCycleTime = now

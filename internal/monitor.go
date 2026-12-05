@@ -79,10 +79,14 @@ func safeUpdateSensor(s sensors.Sensor, clock util.Clock) {
 }
 
 // updateSensor reads the current value of a sensor, records it and updates the moving average with it.
-// A failed reading is recorded too, and leaves the moving average unchanged.
+// A failed reading is recorded too, and leaves the moving average unchanged. A value that is NaN or infinite
+// counts as a failed reading: it would stay in the moving average forever.
 // Only the first failed reading and the recovery are logged, not every failed reading.
 func updateSensor(s sensors.Sensor, clock util.Clock) {
 	value, err := s.GetValue()
+	if err == nil && !util.IsFinite(value) {
+		err = fmt.Errorf("sensor %s: %w: %v", s.GetId(), util.ErrNotFinite, value)
+	}
 	if err != nil {
 		recordSensorFailure(s, err)
 		return
@@ -93,6 +97,10 @@ func updateSensor(s sensors.Sensor, clock util.Clock) {
 		var n = configuration.CurrentConfig.TempRollingWindowSize
 		lastAvg := s.GetMovingAvg()
 		newAvg := util.UpdateExponentialMovingAvg(lastAvg, n, value)
+		if !util.IsFinite(newAvg) {
+			// e.g. an overflow, or an average that was set to a non-finite value elsewhere: start over
+			newAvg = value
+		}
 		s.SetMovingAvg(newAvg)
 	} else {
 		// the first successful reading replaces the average, which is meaningless before that

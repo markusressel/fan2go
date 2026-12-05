@@ -107,6 +107,7 @@ func (c *LinearSpeedCurve) applyHysteresis(measured float64) float64 {
 }
 
 func (c *LinearSpeedCurve) storeResult(value float64, err error, now time.Time) (float64, error) {
+	err = checkFiniteResult(c.Config.ID, value, err)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err == nil {

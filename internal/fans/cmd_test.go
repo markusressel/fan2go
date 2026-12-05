@@ -516,3 +516,26 @@ func TestCmdFan_Supports_RpmSensor_True(t *testing.T) {
 	// THEN
 	assert.True(t, result)
 }
+
+// "NaN" and "Inf" are not RPM or PWM values: int() would turn them into an arbitrary value
+// (e.g. math.MinInt64).
+func TestCmdFan_GetRpmAndGetPwm_NonFiniteOutputIsAnError(t *testing.T) {
+	for _, output := range []string{"NaN", "nan", "Inf", "+Inf", "-Inf", "infinity"} {
+		// GIVEN
+		exec := &configuration.ExecConfig{Exec: getEchoPath(), Args: []string{output}}
+		config := configuration.FanConfig{
+			Cmd: &configuration.CmdFanConfig{GetRpm: exec, GetPwm: exec},
+		}
+		fan, _ := NewFan(config)
+
+		// WHEN
+		rpm, rpmErr := fan.GetRpm()
+		pwm, pwmErr := fan.GetPwm()
+
+		// THEN
+		assert.ErrorIs(t, rpmErr, util.ErrNotFinite, output)
+		assert.Equal(t, 0, rpm, output)
+		assert.ErrorIs(t, pwmErr, util.ErrNotFinite, output)
+		assert.Equal(t, 0, pwm, output)
+	}
+}

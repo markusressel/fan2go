@@ -31,7 +31,8 @@ per sensor, one goroutine (sensorMonitor.Run), every tempSensorPollingRate:
     ok    -> MovingAvg = value (first successful reading)
              or EMA(MovingAvg, value, tempRollingWindowSize)
              RecordReading({value, now})        (resets the failure counter)
-    error -> RecordFailure()                    (MovingAvg and last reading unchanged)
+    error, NaN or ±Inf
+          -> RecordFailure()                    (MovingAvg and last reading unchanged)
 
 curve evaluation (CurveEvaluator, every fanController.adjustmentTickRate):
   FreshReading(sensor, now, sensorStaleTimeout)
@@ -61,7 +62,7 @@ Each entry under `sensors:` has an `id` and exactly one of `hwmon`, `nvidia`, `f
 | `hwmon` | the sysfs `tempN_input` file found through libsensors | integer from the file |
 | `nvidia` | NVML `GetTemperature(TEMPERATURE_GPU)` | degrees x 1000 |
 | `file` | any file (`~` is expanded to the home of the user running fan2go) | integer from the file |
-| `cmd` | stdout of an executable | float, parsed with `strconv.ParseFloat` |
+| `cmd` | stdout of an executable | float, parsed with `util.ParseFiniteFloat` (rejects `NaN` and `Inf`) |
 | `disk` | sysfs hwmon of the block device, fallback ATA SMART | millidegrees |
 
 There is also a `VirtualSensor` type in `internal/sensors/virtual.go`. It can't be configured. It was added for
@@ -102,6 +103,16 @@ leaves both the moving average and the last successful reading unchanged.
 down or stopped while the real temperature was unknown. A sensor that couldn't be read at startup was seeded with 0
 too. Now, `FileSensor.GetValue` returns the error (with the comment "a failed read must never look like a valid
 reading"). `initializeSensors` only seeds the average and the last reading if the first read succeeds.
+
+A value that is NaN or infinite is a failed read too. `strconv.ParseFloat` accepts `nan`, `inf` and `-inf`, so a cmd
+sensor (and the RPM and PWM readback of a cmd fan) parses its output with `util.ParseFiniteFloat`, which rejects
+them. As a safety net for every sensor type, `updateSensor` records any non-finite value as a failed reading
+(wrapping `util.ErrNotFinite`), and starts the moving average over from the current value if it ever became
+non-finite. Before, a single NaN stayed in the moving average forever (`x + (NaN - x)/n` is NaN), but the reading
+still counted as fresh, so the sensor never became stale and `onSensorFailure` never applied. The curves returned NaN,
+which the default `direct` control algorithm froze at its last output, and which became PWM 0 with
+`useUnscaledCurveValues` (see [curves.md](curves.md) and [fan-controller.md](fan-controller.md) for the other layers
+of the defence). A NaN average also made the REST API fail to encode the sensor.
 
 **Who benefits**: Safety. A broken sensor can no longer look like a cold component.
 
@@ -152,7 +163,8 @@ desktop notifications. Notifications come from the fan controller when a curve c
 **Who benefits**: People running fan2go headless under systemd: the journal stays readable.
 
 **Trade-offs**: Some backends still log on every failed read themselves. `util.SafeCmdExecution` warns on each
-timeout and failed command, and `CmdSensor.GetValue` warns on each unparsable output.
+timeout and failed command. `CmdSensor.GetValue` returns an unparsable or non-finite output as an error, which the
+monitor logs once.
 
 ### Reading status is exported
 
@@ -308,7 +320,7 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.
 ### cmd sensors: root-owned executables, timeouts and process groups
 
 **Decision**: A cmd sensor runs `exec` with `args` through `util.SafeCmdExecution` on every poll, and parses
-stdout as a float in milli-units. Only newlines are stripped from the output, so trailing spaces or a `\r` make the
+stdout as a finite float in milli-units (`NaN` and `Inf` make the read fail). Only newlines are stripped from the output, so trailing spaces or a `\r` make the
 read fail. Before each run, the executable must pass
 `util.CheckFilePermissionsForExecution`: owned by root, not writable by others, and not writable by its group
 unless that group is root. The config file itself must pass the same check if it contains a cmd sensor or fan.
