@@ -75,7 +75,8 @@ fans:
       # The pwm channel that controls this fan; fan2go defaults to same channel number as fan RPM
       pwmChannel: 1
     # Indicates whether this fan should never stop rotating, regardless of
-    # how low the curve value is
+    # how low the curve value is. An analysis of a fan with an RPM sensor stops
+    # it anyway, see "Fans that must never stop" in the README.
     neverStop: true
     # The curve ID (defined above) that should be used to determine the
     # speed of this fan

@@ -266,6 +266,11 @@ type DefaultFanController struct {
 	// measurement stops the fan, so the setPwmToGetPwmMap sweep before it may stop it too (see sweepMayStopFan).
 	// Only accessed by the goroutine that runs the initialization.
 	measuringRpmCurve bool
+	// assumedSetPwmToGetPwmMap is true if setPwmToGetPwmMap is a 1:1 map that was assumed instead of measured,
+	// because the fan has neverStop (see sweepMayStopFan), and the warning about it was logged in this Run. It is
+	// saved in the analysis info with the map (FanAnalysisInfo.AssumedSetPwmToGetPwmMap).
+	// Only accessed by the goroutine that runs the initialization.
+	assumedSetPwmToGetPwmMap bool
 	// initializeSequentially is true from a known hardware quirks change that requires the setPwmToGetPwmMap
 	// sweep (see checkKnownQuirksOfSavedAnalysisData) until Run computed the mappings: the sweep then waits for the
 	// initialization of other fans, also if runFanInitializationInParallel is true, so the fans of one device don't
@@ -836,6 +841,7 @@ func (f *DefaultFanController) Run(ctx context.Context) (err error) {
 func (f *DefaultFanController) resetRuntimeState() {
 	f.restoreOnce = &sync.Once{}
 	f.initializeSequentially = false
+	f.assumedSetPwmToGetPwmMap = false
 	// an earlier run that didn't hand the fan back completely counts as a write: Run restores the fan also
 	// on early errors
 	f.mayHaveWrittenToFan = f.handbackPending
@@ -965,7 +971,8 @@ func (f *DefaultFanController) needsRpmCurve() bool {
 // formula applies, the setPwmToGetPwmMap comes from it (the saved one isn't used), so the readback checks match the
 // driver. If no formula applies anymore and the setPwmToGetPwmMap has to be measured with a sweep (it isn't saved
 // for a formula), the sweep takes the initialization lock (initializeSequentially). For a fan with neverStop, which
-// may be a pump, it returns an error instead, before anything is written to the fan.
+// may be a pump, it returns an error instead, before anything is written to the fan; a fan with neverStop and without
+// an RPM sensor gets an assumed 1:1 map (see neverStopFanGetsAssumedSetPwmToGetPwmMap).
 //
 // If there is no usable saved data, the fan is analyzed anyway: the stale setPwmToGetPwmMap, pwmMap and analysis
 // info are deleted then, so the analysis doesn't use them.
@@ -1024,6 +1031,10 @@ func (f *DefaultFanController) keepAnalysisDataAfterKnownQuirksChange(saved pers
 		if err != nil {
 			return err
 		}
+		if sweep && f.fan.ShouldNeverStop() && f.neverStopFanGetsAssumedSetPwmToGetPwmMap() {
+			// computeSetPwmToGetPwmMapAutomatically assumes a 1:1 map and warns
+			sweep = false
+		}
 		if sweep && f.fan.ShouldNeverStop() {
 			return fmt.Errorf("fan %s: %s Its set→get PWM map has to be measured with a sweep through all PWM "+
 				"values, starting at 0, and fan2go doesn't do that on its own for a fan with neverStop. Stop the "+
@@ -1054,12 +1065,14 @@ func (f *DefaultFanController) hasUsableSavedCurve() (bool, error) {
 }
 
 // refuseSetPwmToGetPwmMapSweepOfNeverStopFan returns an error, before anything is written to the fan, if the fan has
-// neverStop and usable saved analysis data, but computeSetPwmToGetPwmMap would sweep it through all PWM values,
-// starting at 0, because no set→get map is saved (e.g. it was deleted as corrupt). Nobody watches the sweep when the
-// daemon starts, and the fan may be a pump. A fan without saved data is analyzed as before (first analysis).
+// neverStop, an RPM sensor and usable saved analysis data, but computeSetPwmToGetPwmMap would sweep it through all PWM
+// values, starting at 0, because no set→get map is saved (e.g. it was deleted as corrupt). Nobody watches the sweep
+// when the daemon starts, and the fan may be a pump. A fan without saved data is analyzed as before (first analysis).
+// A fan without an RPM sensor gets an assumed 1:1 map instead, like on its first start (see
+// neverStopFanGetsAssumedSetPwmToGetPwmMap).
 func (f *DefaultFanController) refuseSetPwmToGetPwmMapSweepOfNeverStopFan() error {
 	fan := f.fan
-	if !fan.ShouldNeverStop() {
+	if !fan.ShouldNeverStop() || f.neverStopFanGetsAssumedSetPwmToGetPwmMap() {
 		return nil
 	}
 	usable, err := f.hasUsableSavedCurve()
@@ -1074,6 +1087,14 @@ func (f *DefaultFanController) refuseSetPwmToGetPwmMapSweepOfNeverStopFan() erro
 		"it sweeps the fan through all PWM values, starting at 0, and fan2go doesn't do that on its own for a fan "+
 		"with neverStop. Stop the daemon and run `fan2go fan --id %s init` while you watch the temperatures, or set "+
 		"`setPwmToGetPwmMap: identity` for the fan", fan.GetId(), fan.GetId())
+}
+
+// neverStopFanGetsAssumedSetPwmToGetPwmMap returns true if a fan with neverStop whose saved analysis data is used
+// gets an assumed 1:1 setPwmToGetPwmMap when its map has to be measured (see computeSetPwmToGetPwmMapAutomatically),
+// instead of an error that stops its controller: it has no RPM sensor, so its analysis consists only of that sweep,
+// and its first start assumed the map too.
+func (f *DefaultFanController) neverStopFanGetsAssumedSetPwmToGetPwmMap() bool {
+	return !f.fan.Supports(fans.FeatureRpmSensor)
 }
 
 // setPwmToGetPwmMapNeedsSweep returns true if computeSetPwmToGetPwmMap would sweep the fan through all PWM values:
@@ -1299,6 +1320,13 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 		return nil, fmt.Errorf("unable to save the fan curve data of fan %s: %w", fan.GetId(), err)
 	}
 	if info != nil {
+		// describes the saved setPwmToGetPwmMap, which this analysis may not have replaced (see
+		// saveSetPwmToGetPwmMapAssumption)
+		saved, err := f.persistence.LoadFanAnalysisInfo(fan.GetId())
+		if err != nil && !persistence.IsMissingOrCorrupt(err) {
+			return nil, fmt.Errorf("unable to load the analysis info of fan %s: %w", fan.GetId(), err)
+		}
+		info.AssumedSetPwmToGetPwmMap = saved.AssumedSetPwmToGetPwmMap
 		if err := f.persistence.SaveFanAnalysisInfo(fan.GetId(), *info); err != nil {
 			return nil, fmt.Errorf("unable to save the analysis info of fan %s: %w", fan.GetId(), err)
 		}
@@ -2831,16 +2859,19 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMap(ctx context.Context) (er
 	// load the setPwmToGetPwmMap from persistence, if it exists (a fresh analysis measures it again)
 	if !f.freshAnalysis {
 		f.setPwmToGetPwmMap, err = f.persistence.LoadFanSetPwmToGetPwmMap(f.fan.GetId())
-		if err == nil && f.setPwmToGetPwmMap != nil {
-			ui.Info("FanController: Using saved value for setPwmToGetPwmMap of Fan '%s'", f.fan.GetId())
-			return nil
-		}
 		if err != nil && !persistence.IsMissingOrCorrupt(err) {
 			// the data may exist, but can't be read right now: don't sweep the fan because of that
 			return fmt.Errorf("unable to load setPwmToGetPwmMap of fan %s: %w", f.fan.GetId(), err)
 		}
+		if err == nil && f.setPwmToGetPwmMap != nil {
+			use, err := f.useSavedSetPwmToGetPwmMap()
+			if err != nil || use {
+				return err
+			}
+		}
 	}
 
+	f.assumedSetPwmToGetPwmMap = false
 	err = f.computeSetPwmToGetPwmMapAutomatically(ctx)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -2860,7 +2891,69 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMap(ctx context.Context) (er
 		return nil
 	}
 	ui.Debug("Saving setPwmToGetPwmMap to fan...")
-	return f.persistence.SaveFanSetPwmToGetPwmMap(f.fan.GetId(), f.setPwmToGetPwmMap)
+	if err := f.persistence.SaveFanSetPwmToGetPwmMap(f.fan.GetId(), f.setPwmToGetPwmMap); err != nil {
+		return err
+	}
+	return f.saveSetPwmToGetPwmMapAssumption()
+}
+
+// useSavedSetPwmToGetPwmMap returns true if the saved setPwmToGetPwmMap (already loaded into setPwmToGetPwmMap) is
+// used. A map that was assumed for a fan with neverStop (see FanAnalysisInfo.AssumedSetPwmToGetPwmMap) is used, with
+// the warning, only as long as the fan may not be swept (see sweepMayStopFan); otherwise it is measured now.
+func (f *DefaultFanController) useSavedSetPwmToGetPwmMap() (bool, error) {
+	fan := f.fan
+	info, err := f.persistence.LoadFanAnalysisInfo(fan.GetId())
+	if err != nil && !persistence.IsMissingOrCorrupt(err) {
+		return false, fmt.Errorf("unable to load the analysis info of fan %s: %w", fan.GetId(), err)
+	}
+	if !info.AssumedSetPwmToGetPwmMap {
+		ui.Info("FanController: Using saved value for setPwmToGetPwmMap of Fan '%s'", fan.GetId())
+		f.assumedSetPwmToGetPwmMap = false
+		return true, nil
+	}
+	if f.sweepMayStopFan() {
+		ui.Info("Fan %s: The saved set→get PWM map was assumed (1:1) because of neverStop, measuring it now",
+			fan.GetId())
+		return false, nil
+	}
+	if !f.assumedSetPwmToGetPwmMap {
+		// once per Run: Run computes the mappings again after an analysis
+		f.warnAssumedSetPwmToGetPwmMap()
+		f.assumedSetPwmToGetPwmMap = true
+	}
+	return true, nil
+}
+
+// warnAssumedSetPwmToGetPwmMap logs that fan2go uses an assumed 1:1 setPwmToGetPwmMap for the fan, because it has
+// neverStop (see sweepMayStopFan).
+func (f *DefaultFanController) warnAssumedSetPwmToGetPwmMap() {
+	ui.Warning("Fan %s has neverStop: fan2go doesn't sweep it through all PWM values, starting at 0, on its own "+
+		"to measure its set→get PWM map. It uses an assumed 1:1 relation. To measure the map, stop the "+
+		"daemon and run `fan2go fan --id %s init` while you watch the temperatures, or set `setPwmToGetPwmMap` "+
+		"for the fan.", f.fan.GetId(), f.fan.GetId())
+}
+
+// saveSetPwmToGetPwmMapAssumption saves whether the saved setPwmToGetPwmMap was assumed (see
+// assumedSetPwmToGetPwmMap) in the analysis info of the fan, keeping the rest of it. No analysis info is made up
+// for a measured map.
+func (f *DefaultFanController) saveSetPwmToGetPwmMapAssumption() error {
+	fan := f.fan
+	info, err := f.persistence.LoadFanAnalysisInfo(fan.GetId())
+	if err != nil && !persistence.IsMissingOrCorrupt(err) {
+		return fmt.Errorf("unable to load the analysis info of fan %s: %w", fan.GetId(), err)
+	}
+	if info.AssumedSetPwmToGetPwmMap == f.assumedSetPwmToGetPwmMap {
+		return nil
+	}
+	if err != nil {
+		// a new record: what an older version would have saved (see LoadFanAnalysisInfo)
+		info = persistence.FanAnalysisInfo{}
+	}
+	info.AssumedSetPwmToGetPwmMap = f.assumedSetPwmToGetPwmMap
+	if err := f.persistence.SaveFanAnalysisInfo(fan.GetId(), info); err != nil {
+		return fmt.Errorf("unable to save the analysis info of fan %s: %w", fan.GetId(), err)
+	}
+	return nil
 }
 
 // configuredPwmMap returns the pwmMap configured in pwmMap (identity, values, linear), expanded to the keys
@@ -3121,10 +3214,8 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMapAutomatically(ctx context
 		return nil
 	}
 	if !f.sweepMayStopFan() {
-		ui.Warning("Fan %s has neverStop: fan2go doesn't sweep it through all PWM values, starting at 0, on its own "+
-			"to measure its set→get PWM map. It assumes a 1:1 relation and saves it. To measure the map, stop the "+
-			"daemon and run `fan2go fan --id %s init` while you watch the temperatures, or set `setPwmToGetPwmMap` "+
-			"for the fan.", f.fan.GetId(), f.fan.GetId())
+		f.warnAssumedSetPwmToGetPwmMap()
+		f.assumedSetPwmToGetPwmMap = true
 		f.setPwmToGetPwmMap, _ = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
 		return nil
 	}
@@ -3192,7 +3283,7 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMapAutomatically(ctx context
 // sweepMayStopFan returns true if the setPwmToGetPwmMap sweep (and the readback delay probe before it, see
 // probeReadbackDelay) may write PWM values below the minimum of the fan, including 0: always for a fan without
 // neverStop. For a fan with neverStop (which may be a pump) only during `fan2go fan init` (freshAnalysis), which the
-// user watches, and during the first analysis of a fan with an RPM sensor (measuringRpmCurve), whose RPM curve
+// user watches, and during an analysis of a fan with an RPM sensor (measuringRpmCurve), whose RPM curve
 // measurement stops the fan anyway. Otherwise nothing of the initialization stops it: file and cmd fans aren't
 // analyzed, and the analysis of a fan without an RPM sensor only consists of the sweep.
 func (f *DefaultFanController) sweepMayStopFan() bool {
