@@ -326,7 +326,8 @@ the controller stops (`restorePwmMap` in `internal/controller/restore_pwm_map.go
 
 The restore doesn't access the database: the saved `pwmMap` and set -> get PWM map are loaded once when the
 controller starts (`loadSavedPwmMapsForRestore`, with the short lock timeout of the original state functions, 5 s),
-kept in the controller, and dropped when they are deleted because the known hardware quirks changed. The map is
+kept in the controller, and dropped when they are deleted because the known hardware quirks changed and the saved
+RPM curve isn't usable (see [Persistence](hardware-quirks.md#persistence); usable data is kept). The map is
 resolved at most once per restore. `ResolveRestorePwmMap` and `LoadRestorePwmMap` (which loads the saved maps with
 the same short timeout) can also be used to map `onExit.speed` without a running controller.
 
