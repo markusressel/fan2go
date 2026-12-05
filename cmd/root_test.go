@@ -153,8 +153,9 @@ func TestRootCommand_DaemonErrors(t *testing.T) {
 var handedBack []string
 
 // A config error stops the start before the daemon runs (and systemd doesn't restart fan2go): the fans an
-// earlier run didn't hand back are handed back anyway, always from the database at the default dbPath. The dbPath of
-// the rejected config is never used: it must not decide which saved commands of cmd fans fan2go runs.
+// earlier run didn't hand back are handed back anyway. The dbPath of the rejected config is only used if the config
+// file passes the permission check (root-owned: a mistake, not an attack), else the default dbPath: a config that
+// others can change must not decide which saved commands of cmd fans fan2go runs.
 func TestRootCommand_ConfigError_HandsBackTheFansOfAnEarlierRun(t *testing.T) {
 	tests := map[string]string{
 		"validation error": `
@@ -196,14 +197,30 @@ fans: "not a list"
 		"unparsable file": "fans: [",
 	}
 	for name, content := range tests {
-		t.Run(name, func(t *testing.T) {
-			// WHEN
-			err := runRootCommand(t, content)
+		for _, configPassesTheCheck := range []bool{false, true} {
+			if configPassesTheCheck && name == "config with cmd fan fails the permission check" {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s, config passes the permission check: %v", name, configPassesTheCheck), func(t *testing.T) {
+				// GIVEN: the config files of the tests are not owned by root
+				if configPassesTheCheck {
+					previous := checkConfigPermissions
+					checkConfigPermissions = func(string) (bool, error) { return true, nil }
+					t.Cleanup(func() { checkConfigPermissions = previous })
+				}
 
-			// THEN
-			assert.Equal(t, ExitCodeConfigError, exitCode(err))
-			assert.Equal(t, []string{"/var/lib/fan2go/fan2go.db"}, handedBack)
-		})
+				// WHEN
+				err := runRootCommand(t, content)
+
+				// THEN
+				assert.Equal(t, ExitCodeConfigError, exitCode(err))
+				expected := "/var/lib/fan2go/fan2go.db"
+				if configPassesTheCheck && name != "unparsable file" {
+					expected = "/tmp/fan2go-test/fan2go.db"
+				}
+				assert.Equal(t, []string{expected}, handedBack)
+			})
+		}
 	}
 }
 
