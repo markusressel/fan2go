@@ -206,7 +206,7 @@ func TestRestoreControlMode_UnknownControlMode_AutomaticFailsAndPwmUnknown_SetsF
 	// THEN: the attempt to switch to automatic control, then full speed, like when a known mode can't be written
 	assert.Equal(t, []fans.ControlMode{fans.ControlModeAutomatic}, fan.controlModeWrites)
 	assert.Equal(t, []int{fans.MaxPwmValue}, fan.pwmWrites)
-	assert.True(t, handedOver)
+	assert.False(t, handedOver)
 	assert.False(t, complete)
 }
 

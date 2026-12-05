@@ -570,10 +570,11 @@ fans:
     # pwmSetDelay: 10ms
     # (Optional) What to do with this fan while its curve can't be evaluated, e.g. because a sensor
     # can't be read or its value is stale. See "Sensor failures" below.
-    #   max (default): set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if none is configured
-    #   restore:       hand the fan back like on exit (see controlMode.onExit); max if that would
-    #                  leave the fan at a fixed PWM value
-    onSensorFailure: max
+    #   restore (default): hand the fan back like on exit (see controlMode.onExit), e.g. to the automatic
+    #                      control of the BIOS; max if that would leave the fan at a fixed PWM value
+    #   max:               set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if none
+    #                      is configured. Use this if you want full cooling whenever a sensor fails.
+    onSensorFailure: restore
     # (Optional) Configure how fan2go maps the internal [0..255] PWM range to
     # hardware-specific PWM values. If omitted, fan2go auto-detects the mapping
     # during fan initialization.
@@ -1698,15 +1699,29 @@ stale can't be evaluated. This also applies to a `function` curve if any of its 
 
 While the curve of a fan can't be evaluated (for any reason), fan2go applies the fan's `onSensorFailure` option:
 
-- `max` (default): the fan is set to its configured `maxPwm`, or to full speed (255; nvidia: 100) if `maxPwm` is not configured
+- `restore` (default): the fan is handed back like on exit (see `controlMode.onExit`), e.g. to the automatic control
+  of the BIOS, like fan2go 0.16 did for curve errors (0.16 had no stale detection). A fixed PWM value is not
+  fail-safe, so if that doesn't hand the fan over to a control mode other than manual PWM, the fan is set to its
+  fail-safe speed like with `max`. This is the case if:
+  - the fan's original mode was manual (e.g. the BIOS or a tool left it at a fixed 30%): the fan goes to its
+    fail-safe speed, not back to that fixed value,
+  - the fan's control mode can't be written (`file` and `cmd` fans) or the original state is unknown,
+  - `controlMode.onExit` is `none` or only sets a `speed`,
+  - writing the original control mode fails.
+- `max`: the fan is set to its configured `maxPwm`, or to full speed (255; nvidia: 100) if `maxPwm` is not configured
   (mapped through its `pwmMap`, like any other speed). The `maxPwm` derived from the fan curve is not used here.
-- `restore`: the fan is handed back like on exit (see `controlMode.onExit`, e.g. to the automatic control of the
-  BIOS). A fixed PWM value is not fail-safe, so if that doesn't hand the fan over to a control mode other than manual
-  PWM (e.g. `onExit: none`, the original mode was manual, or the fan's control mode can't be written or is unknown),
-  the fan is set to its fail-safe speed like with `max`.
 
-In both cases, fan2go keeps trying to evaluate the curve on every cycle, and resumes normal control (taking manual
-control again for `restore`) as soon as it can. Entering this state is logged and notified once, and so is the
+With `restore`, the fan runs at the speed its BIOS (or driver) chooses while the sensor is gone. That is what you
+had before fan2go, but it may be slower than fan2go's curve: a BIOS curve usually follows the CPU temperature only,
+so a case fan driven by a GPU sensor may stay slow while the GPU is under load. A fan with `neverStop: true` follows
+the BIOS as well, and may stop if the BIOS stops it (e.g. in a zero RPM mode), like in fan2go 0.16. If you want full
+cooling whenever a sensor fails, set `onSensorFailure: max` for that fan.
+
+In both cases, fan2go keeps trying to evaluate the curve on every cycle, and resumes normal control as soon as it
+can. After `restore`, fan2go takes manual control again only once the curve could be evaluated without interruption
+for twice the `sensorStaleTimeout` (20 s by default, as long as `tempSensorPollingRate` is at most 1 s), so a
+sensor that only delivers a reading now and then doesn't switch the control mode back and forth. With a long
+`sensorStaleTimeout`, the fan stays with the BIOS for that long after each failure. Entering this state is logged and notified once, and so is the
 recovery. The fan controller only stops for good if a fan with `neverStop: true` doesn't spin even at its `maxPwm`
 (see above); this check is paused while the fan is in the failure state. A PID curve continues with its integral
 when its sensor recovers from a stale value. After `max`, the control algorithm continues from the fan's maximum speed, so the fan
@@ -1766,10 +1781,9 @@ setting. The deprecated `maxPwmChangePerCycle` and the PID control algorithm do.
 If writing the PWM value to the hardware fails, fan2go tries again in the next cycle. Only the first failure, every
 25th failure in a row and the recovery are logged. If writing keeps failing for 10 seconds, fan2go stops controlling
 that fan: it restores the fan settings like on exit (as far as possible, see `controlMode.onExit`) and notifies you.
-While a fan is set to its `maxPwm` because of a sensor failure (`onSensorFailure: max`), failed writes are only
-logged and don't stop the controller. Possible causes are an
-unloaded driver, missing permissions or a device that is gone. Restart fan2go or reload its config to control the fan
-again.
+While a fan is set to its `maxPwm` because of a sensor failure (`onSensorFailure: max`, or `restore` that fell back
+to max), failed writes are only logged and don't stop the controller. Possible causes are an unloaded driver,
+missing permissions or a device that is gone. Restart fan2go or reload its config to control the fan again.
 
 ### Control Algorithms
 
