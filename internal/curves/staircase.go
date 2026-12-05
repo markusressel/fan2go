@@ -80,7 +80,8 @@ func (c *StaircaseSpeedCurve) evaluate(now time.Time) (value float64, targetTemp
 			targetTemp = max(targetTemp, temp)
 		}
 	}
-	if targetTemp < lastTemp && float64(lastTemp-int(measured/1000)) < c.Config.Staircase.Hysteresis.Down {
+	// compares the moving average as a float (without truncating it to whole degrees), like the linear curve
+	if targetTemp < lastTemp && float64(lastTemp)-measured/1000 < c.Config.Staircase.Hysteresis.Down {
 		targetTemp = lastTemp
 	}
 

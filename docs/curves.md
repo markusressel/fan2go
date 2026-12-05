@@ -84,8 +84,9 @@ It keeps the temperature of the selected step in `LastTemp`. The REST API shows 
 before the first evaluation and while the temperature is below the lowest step (internally `math.MinInt`).
 
 `hysteresis.down` delays a step down: the curve only moves to a lower step once the temperature has fallen
-`down` degrees below the temperature of the current step (`LastTemp`). Moving up has no hysteresis. `down` is a float
-like `linear.hysteresis.down` and must be `>= 0` (before 1.0.0 it was an integer: a fraction was truncated and a
+`down` degrees below the temperature of the current step (`LastTemp`), i.e. at `LastTemp - down` or lower. The
+comparison uses the moving average as a float. Moving up has no hysteresis. `down` is a float like
+`linear.hysteresis.down` and must be `>= 0` (before 1.0.0 it was an integer: a fraction was truncated and a
 negative value was accepted, which turned the hysteresis off).
 
 ### PID
@@ -325,8 +326,10 @@ temperature has fallen `hysteresis.down` degrees below the current step (#486).
 **Who benefits**: users who care about noise more than about the exact temperature.
 
 **Trade-offs**: no hysteresis for stepping up. The hysteresis compares against the temperature of the current step,
-not against the temperature at which the step was entered. The measured temperature is truncated to whole degrees,
-so the curve steps down after a drop of slightly less than `down` (up to one degree less).
+not against the temperature at which the step was entered. Before 1.0.0 the measured temperature was truncated to
+whole degrees, so the curve stepped down after a drop of up to one degree less than `down` (step 50, `down: 5`: at
+45.9 °C). Since 1.0.0 it compares without truncation and steps down at exactly `down` (at 45 °C), i.e. up to one
+degree later than before; the fan stays at the faster step a little longer.
 
 ### Temperature hysteresis on linear curves
 
@@ -395,8 +398,6 @@ Related global and fan options:
 
 - Positive PID gains are accepted with a warning (heating use cases). With them, the fan speeds up when the
   temperature is below `setPoint`.
-- The staircase hysteresis truncates the measured temperature to whole degrees, so the curve steps down after a drop
-  of up to one degree less than `down`. Example: step 50, `down: 5`, it steps down at 45.9 °C.
 - `fan2go curve list` prints nothing for `staircase` curves, and no graph for `min`/`max` linear curves.
 - One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.
 - A reload resets all curve state, even for unchanged curves.

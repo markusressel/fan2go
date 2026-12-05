@@ -862,7 +862,8 @@ curves:
       sensor: cpu_package
       # (Optional) default: 0 (off)
       hysteresis:
-        # Only step down once the temperature has dropped 6°C below the temperature of the current step.
+        # Only step down once the temperature has dropped at least 6°C below the temperature of the current
+        # step (e.g. from the 80°C step at 74°C or lower).
         # A float >= 0, in the same unit as linear hysteresis.down.
         down: 6
       steps:
