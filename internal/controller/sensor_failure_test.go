@@ -145,46 +145,66 @@ func (test *sensorFailureTest) stop() {
 	assert.NoError(test.t, awaitRun(test.t, test.done))
 }
 
+// An explicit onSensorFailure: max still sets the fan to its maxPwm (the default is restore).
 func TestFanController_SensorFailure_Max_SetsMaxPwmAndRecovers(t *testing.T) {
-	for _, onSensorFailure := range []configuration.OnSensorFailureAction{"", configuration.OnSensorFailureMax} {
-		t.Run(fmt.Sprintf("onSensorFailure=%q", onSensorFailure), func(t *testing.T) {
-			test := startSensorFailureTest(t, onSensorFailure, nil)
+	test := startSensorFailureTest(t, configuration.OnSensorFailureMax, nil)
 
-			assert.Equal(t, status.StateRunning, test.controller.GetStatus().State)
+	assert.Equal(t, status.StateRunning, test.controller.GetStatus().State)
 
-			// WHEN: the curve fails
-			test.curve.set(0, errStale)
+	// WHEN: the curve fails
+	test.curve.set(0, errStale)
 
-			// THEN: the fan goes to its maxPwm, and the user is notified once
-			test.awaitPwm(200)
-			test.tick(5)
-			assert.Len(t, test.getNotified(), 1)
-			assertState(t, test.controller, status.StateSensorFailureMax, "sensor value is stale")
-			assert.Contains(t, test.getNotified()[0], "max PWM")
-			assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, test.fan.getControlModeWrites())
-			// the statistics report the max PWM as the last PWM set by fan2go
-			lastSetPwm, ok := test.controller.GetLastSetPwm()
-			assert.True(t, ok)
-			assert.Equal(t, 200, lastSetPwm)
+	// THEN: the fan goes to its maxPwm, and the user is notified once
+	test.awaitPwm(200)
+	test.tick(5)
+	assert.Len(t, test.getNotified(), 1)
+	assertState(t, test.controller, status.StateSensorFailureMax, "sensor value is stale")
+	assert.Contains(t, test.getNotified()[0], "max PWM")
+	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, test.fan.getControlModeWrites())
+	// the statistics report the max PWM as the last PWM set by fan2go
+	lastSetPwm, ok := test.controller.GetLastSetPwm()
+	assert.True(t, ok)
+	assert.Equal(t, 200, lastSetPwm)
 
-			// WHEN: the curve recovers, normal control resumes
-			test.curve.set(80, nil)
-			test.awaitPwm(80)
-			assertState(t, test.controller, status.StateRunning, "")
+	// WHEN: the curve recovers, normal control resumes at once (no hold time: the control mode didn't change)
+	test.curve.set(80, nil)
+	test.awaitPwm(80)
+	assertState(t, test.controller, status.StateRunning, "")
 
-			// a second failure notifies again
-			test.curve.set(0, errStale)
-			test.awaitPwm(200)
-			// the notification follows the write in the same update cycle
-			test.tick(1)
-			assert.Len(t, test.getNotified(), 2)
+	// a second failure notifies again
+	test.curve.set(0, errStale)
+	test.awaitPwm(200)
+	// the notification follows the write in the same update cycle
+	test.tick(1)
+	assert.Len(t, test.getNotified(), 2)
 
-			// on exit the fan is restored as usual
-			test.stop()
-			assert.Equal(t, []fans.ControlMode{fans.ControlModePWM, fans.ControlModeAutomatic}, test.fan.getControlModeWrites())
-			assertState(t, test.controller, status.StateStopped, "")
-		})
-	}
+	// on exit the fan is restored as usual
+	test.stop()
+	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM, fans.ControlModeAutomatic}, test.fan.getControlModeWrites())
+	assertState(t, test.controller, status.StateStopped, "")
+}
+
+// Without onSensorFailure, a fan whose original control mode is automatic is handed back to it.
+func TestFanController_SensorFailure_Default_HandsFanBackAndRetakesControl(t *testing.T) {
+	test := startSensorFailureTest(t, "", nil)
+
+	// WHEN: the curve fails
+	test.curve.set(0, errStale)
+
+	// THEN: the fan is handed back to automatic control, not set to its maxPwm
+	test.awaitNotified(1)
+	assertState(t, test.controller, status.StateSensorFailureRestored, "sensor value is stale")
+	assert.Contains(t, test.getNotified()[0], "handed the fan back (onSensorFailure: restore)")
+	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM, fans.ControlModeAutomatic}, test.fan.getControlModeWrites())
+	pwm, _ := test.fan.GetPwm()
+	assert.NotEqual(t, 200, pwm)
+
+	// WHEN: the curve recovers, normal control resumes
+	test.curve.set(80, nil)
+	test.awaitPwm(80)
+	assertState(t, test.controller, status.StateRunning, "")
+	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM, fans.ControlModeAutomatic, fans.ControlModePWM}, test.fan.getControlModeWrites())
+	test.stop()
 }
 
 func TestFanController_SensorFailure_Restore_HandsFanBackAndRetakesControl(t *testing.T) {

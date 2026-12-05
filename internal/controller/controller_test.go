@@ -1057,7 +1057,7 @@ func advanceThroughRunStartup(t *testing.T, clock *util.FakeClock) {
 	clock.Advance(defaultStartupUpdateDelay)
 }
 
-// A curve error doesn't stop the controller anymore: with the default onSensorFailure (max),
+// A curve error doesn't stop the controller anymore: with onSensorFailure: max,
 // the fan is set to its maxPwm and the controller keeps running.
 func TestFanController_RunKeepsRunningOnCurveEvaluationError(t *testing.T) {
 	originalConfig := configuration.CurrentConfig
@@ -1082,6 +1082,7 @@ func TestFanController_RunKeepsRunningOnCurveEvaluationError(t *testing.T) {
 		shouldNeverStop:        true,
 		useUnscaledCurveValues: true,
 		speedCurve:             &map[int]float64{100: 0},
+		onSensorFailure:        configuration.OnSensorFailureMax,
 	}
 
 	clock := util.NewFakeClock(time.Unix(1000, 0))
@@ -1355,11 +1356,15 @@ func TestFanController_UseUnscaledCurveValues(t *testing.T) {
 
 	curveValue = 10
 	tryUpdateFanSpeed(t, &controller)
-	assertPwm(t, 0, fan) // 10 < MinPWM (20) so it's set to 0 by UpdateFanSpeed()
+	assertPwm(t, 20, fan) // 10 < MinPWM (20) so it's raised to MinPWM by UpdateFanSpeed()
 
 	curveValue = 12
 	tryUpdateFanSpeed(t, &controller)
-	assertPwm(t, 0, fan) // ... same for 12
+	assertPwm(t, 20, fan) // ... same for 12
+
+	curveValue = 0
+	tryUpdateFanSpeed(t, &controller)
+	assertPwm(t, 0, fan) // only 0 stops the fan
 
 	curveValue = 30
 	tryUpdateFanSpeed(t, &controller)

@@ -366,6 +366,10 @@ type DefaultFanController struct {
 	// retakeManualControlFailed is true once taking manual control again after onSensorFailure: restore failed,
 	// until it succeeds (only used by the update loop). The user is warned and notified only once per failure.
 	retakeManualControlFailed bool
+	// curveEvaluableSince is the time of the first update of the current series of updates that could evaluate
+	// the curve while the fan is handed back (onSensorFailure: restore), zero if the curve failed in the last
+	// update (only used by the update loop). See sensorFailureRecoveryHold.
+	curveEvaluableSince time.Time
 	// pwmWriteFailures tracks consecutive failures to set the PWM value of the curve (only used by the update loop)
 	pwmWriteFailures consecutiveFailures
 	// thirdPartyPwmChanges tracks consecutive updates where the PWM value of the fan didn't match the
@@ -380,9 +384,6 @@ type DefaultFanController struct {
 	// set once a missing setPwmToGetPwmMap (entry) has been logged, so it is logged only once per controller
 	missingSetPwmToGetPwmMapLogged      atomic.Bool
 	missingSetPwmToGetPwmMapEntryLogged atomic.Bool
-	// unscaledBelowMinPwmWarnedFor is the minPwm for which warnUnscaledValueBelowMinPwm warned last (0: not yet),
-	// so the warning is logged once per controller and minPwm
-	unscaledBelowMinPwmWarnedFor atomic.Int64
 
 	// clock is the time source for all waits, tickers and timestamps of the controller
 	// (nil means util.RealClock), replaceable in tests via SetClock
@@ -1528,19 +1529,9 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	if fan.GetConfig().UseUnscaledCurveValues {
 		speedTarget = int(math.Round(target))
 		if speedTarget > 0 && speedTarget < minPwm {
-			if config := fan.GetConfig(); config.File != nil || config.Cmd != nil {
-				// file and cmd fans used to ignore minPwm and got this value as is: raise it to minPwm instead
-				// of stopping them, so they never run slower than they did before minPwm was applied
-				speedTarget = minPwm
-			} else {
-				// the fan wouldn't spin with this PWM value anyway, so set 0 instead
-				// (might be better for the hardware and preserve energy)
-				if !shouldNeverStop {
-					// with neverStop, the target is raised to minPwm below
-					f.warnUnscaledValueBelowMinPwm(speedTarget, minPwm)
-				}
-				speedTarget = 0
-			}
+			// only 0 stops the fan, like in scaled mode: a value below minPwm is raised to minPwm, the lowest value
+			// the fan keeps spinning at
+			speedTarget = minPwm
 		}
 	} else {
 		if target < 1.0 && !shouldNeverStop {
@@ -1626,17 +1617,6 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 		f.checkStall(speedTarget, minPwm, err == nil)
 	}
 	return f.handlePwmWriteResult(err)
-}
-
-// warnUnscaledValueBelowMinPwm warns once per controller and minPwm that the unscaled curve value stops the fan,
-// because it is below minPwm. It doesn't change the PWM value.
-func (f *DefaultFanController) warnUnscaledValueBelowMinPwm(value int, minPwm int) {
-	if f.unscaledBelowMinPwmWarnedFor.Swap(int64(minPwm)) == int64(minPwm) {
-		return
-	}
-	ui.Warning("Fan %s: curve value %d is below minPwm %d, so the fan is stopped (useUnscaledCurveValues). "+
-		"Set neverStop: true to keep it spinning at minPwm, or use curve values of at least %d.",
-		f.fan.GetId(), value, minPwm, minPwm)
 }
 
 // checkStall warns and notifies once when a fan without neverStop doesn't spin, although fan2go set a target of
@@ -1925,8 +1905,8 @@ func (f *DefaultFanController) stopAfterUpdateError(err error) {
 
 // handleCurveFailure applies the onSensorFailure action of the fan, because its curve can't be evaluated
 // (err). It logs and notifies only when the fan enters the failure state, not on every tick.
-//   - max (default): drive the fan to its maxPwm, on every tick while the failure lasts.
-//   - restore: hand the fan back like on exit (restoreControlMode), once. If that doesn't hand the fan over
+//   - max: drive the fan to its maxPwm, on every tick while the failure lasts.
+//   - restore (default): hand the fan back like on exit (restoreControlMode), once. If that doesn't hand the fan over
 //     to a control mode other than manual PWM (e.g. controlMode.onExit: none, the original mode was manual,
 //     the control mode can't be written or is unknown), fall back to max: a fixed PWM value is not fail-safe.
 func (f *DefaultFanController) handleCurveFailure(err error) {
@@ -1942,6 +1922,8 @@ func (f *DefaultFanController) handleCurveFailure(err error) {
 	}
 	if f.sensorFailureAction != "" {
 		// already restored, leave the fan alone until the curve can be evaluated again
+		// (for sensorFailureRecoveryHold, which starts over now)
+		f.curveEvaluableSince = time.Time{}
 		f.setState(status.StateSensorFailureRestored, err)
 		return
 	}
@@ -1952,6 +1934,7 @@ func (f *DefaultFanController) handleCurveFailure(err error) {
 	case configuration.OnSensorFailureRestore:
 		if f.restoreControlModeOnceForSensorFailure() {
 			f.sensorFailureAction = configuration.OnSensorFailureRestore
+			f.curveEvaluableSince = time.Time{}
 			// fan2go didn't set the current PWM value, so don't compare it with the last target after the recovery
 			f.lastTarget = nil
 			f.thirdPartyPwmChanges.succeed()
@@ -1995,14 +1978,37 @@ func (f *DefaultFanController) setMaxPwmForSensorFailure() {
 	f.sensorFailureMaxWriteFailed = err != nil || f.sensorFailureMaxWriteFailed
 }
 
+// sensorFailureRecoveryHold returns how long the curve of a fan that was handed back (onSensorFailure: restore)
+// must be evaluable in every update before fan2go takes manual control again: twice the sensorStaleTimeout.
+// A single successful reading keeps a sensor fresh for sensorStaleTimeout, so a sensor that only succeeds now
+// and then would otherwise switch the control mode of the fan back and forth on every successful reading.
+// Twice the timeout needs at least two readings in a row that are at most sensorStaleTimeout apart.
+func sensorFailureRecoveryHold() time.Duration {
+	return 2 * configuration.CurrentConfig.GetSensorStaleTimeout()
+}
+
 // recoverFromCurveFailure leaves the failure state (see handleCurveFailure) after the curve
-// could be evaluated again. If the fan was handed back, manual control is taken again first, like at startup.
-// It returns false if the fan stays in the failure state, because manual control can't be taken again.
+// could be evaluated again. If the fan was handed back, manual control is taken again first, like at startup,
+// but only once the curve has been evaluable for sensorFailureRecoveryHold.
+// It returns false if the fan stays in the failure state, because the hold time hasn't passed yet, or because
+// manual control can't be taken again.
 func (f *DefaultFanController) recoverFromCurveFailure() bool {
 	switch f.sensorFailureAction {
 	case "":
 		return true
 	case configuration.OnSensorFailureRestore:
+		now := f.getClock().Now()
+		if f.curveEvaluableSince.IsZero() {
+			f.curveEvaluableSince = now
+			ui.Debug("Fan %s: Curve can be evaluated again, taking control again once it stays evaluable for %s",
+				f.fan.GetId(), sensorFailureRecoveryHold())
+		}
+		if hold := sensorFailureRecoveryHold(); now.Sub(f.curveEvaluableSince) < hold {
+			// the fan stays handed back meanwhile
+			f.setState(status.StateSensorFailureRestored, fmt.Errorf(
+				"the curve can be evaluated again, fan2go takes control again once it stays evaluable for %s", hold))
+			return false
+		}
 		// the handback deleted the saved original state: save it again before writing to the fan
 		f.markMayWriteToFan()
 		// fan2go may have written to the fan, so it must be restored when the controller stops, also if taking
@@ -2029,9 +2035,13 @@ func (f *DefaultFanController) recoverFromCurveFailure() bool {
 			f.retakeManualControlFailed = false
 			ui.Info("Fan %s: Manual control taken again", f.fan.GetId())
 		}
+		// the BIOS may have stopped a neverStop fan meanwhile: like at startup, give it time to spin up
+		// before its minPwm is raised
+		f.pwmFloorSetAt = time.Time{}
 	}
 	f.sensorFailureAction = ""
 	f.sensorFailureMaxWriteFailed = false
+	f.curveEvaluableSince = time.Time{}
 	// PWM write failures before the failure state don't count towards pwmWriteFailureTimeout anymore
 	f.pwmWriteFailures.succeed()
 	ui.Info("Fan %s: Curve can be evaluated again, resuming normal control", f.fan.GetId())
@@ -2100,9 +2110,11 @@ func (f *DefaultFanController) panicToError(where string, r any) error {
 // Exception: if the original control mode is unknown on restore (default), but the fan supports
 // writing it, the fan is handed back to automatic control (see restoreUnknownControlMode).
 //
-// handedOver is true if the fan was handed over to a control mode other than manual PWM (e.g. automatic),
-// or set to max speed because its control mode couldn't be restored. Otherwise, the fan is left at a fixed
-// PWM value (or wasn't changed at all).
+// handedOver is true if the fan was handed over to a control mode other than manual PWM (e.g. automatic).
+// Otherwise, the fan is left at a fixed PWM value (or wasn't changed at all). A fan that was set to full speed
+// because its control mode couldn't be written doesn't count as handed over: its mode didn't change, and
+// nobody keeps it at full speed (e.g. against a third party that lowers it), so onSensorFailure: restore falls
+// back to max for it.
 // complete is true if the restore did what controlMode.onExit asks for, as far as the original state is
 // known: no write failed, and it didn't fall back to max speed.
 func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete bool) {
@@ -2190,9 +2202,9 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 				ui.Warning("Fan %s: Error restoring control mode %d, setting max speed instead: %v", f.fan.GetId(), *controlModeToSet, err)
 				if err := f.writePwm(mapTarget(fans.MaxPwmValue)); err != nil {
 					ui.Warning("Unable to restore fan %s, make sure it is running!", f.fan.GetId())
-					return false, false
 				}
-				return true, false
+				// not handed over: the fan stays in its current (manual) mode, at full speed
+				return false, false
 			}
 			handedOver = *controlModeToSet != fans.ControlModePWM
 		} else {
@@ -2214,7 +2226,7 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 // it falls back to manual control at the original PWM value, if that is known, or else to full speed
 // (like a failed write of a known control mode).
 // Returns true (handedOver and complete) if the fan was handed back to automatic control.
-// The fallback to manual control doesn't count as complete.
+// The fallbacks (manual control or full speed) count neither as handed over nor as complete.
 func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) (handedOver bool, complete bool) {
 	err := f.fan.SetControlMode(fans.ControlModeAutomatic)
 	if err == nil {
@@ -2229,9 +2241,9 @@ func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) 
 		ui.Warning("Original PWM value of fan %s is unknown, setting it to full speed", f.fan.GetId())
 		if err := f.writePwm(f.restorePwmMapper()(fans.MaxPwmValue)); err != nil {
 			ui.Warning("Unable to restore fan %s, make sure it is running!", f.fan.GetId())
-			return false, false
 		}
-		return true, false
+		// not handed over: the fan stays in its current (manual) mode, at full speed
+		return false, false
 	}
 	if err := f.fan.SetControlMode(fans.ControlModePWM); err != nil {
 		ui.Warning("Fan %s: Error setting manual control mode: %v", f.fan.GetId(), err)

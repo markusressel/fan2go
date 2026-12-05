@@ -433,7 +433,7 @@ Per sensor (`sensors[]`):
 | `cmd.timeout` | Default `2s` (`DefaultCmdTimeout`), `0` means default, negative is rejected. A unit is required. Warning if not shorter than `sensorStaleTimeout`. |
 | `disk.device` | Required. Path or by-id name. |
 
-Per fan, `onSensorFailure` (`max` by default, or `restore`) decides what happens to a fan while its curve can't be
+Per fan, `onSensorFailure` (`restore` by default, or `max`) decides what happens to a fan while its curve can't be
 evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor option. See
 [fan controller](fan-controller.md).
 
