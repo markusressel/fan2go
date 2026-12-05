@@ -279,7 +279,14 @@ type PidControlAlgorithmConfig struct {
 	I float64 `json:"i"`
 	// D is the derivative gain.
 	D float64 `json:"d"`
+	// DefaultedGains are the names of the gains ("p", "i", "d") that were omitted in the object form of the
+	// config and filled with their defaults (set by pidControlAlgorithmDefaultsHookFunc, not a config key).
+	// Before 1.0.0 an omitted gain was 0, validation uses this to explain errors caused by a filled default.
+	DefaultedGains []string `mapstructure:"__defaulted_gains" json:"-"`
 }
+
+// defaultedGainsKey is the internal key of PidControlAlgorithmConfig.DefaultedGains.
+const defaultedGainsKey = "__defaulted_gains"
 
 // DefaultPidControlAlgorithmConfig returns the default gains of the pid control algorithm, used for the string
 // form "pid" and for each gain omitted in the object form.

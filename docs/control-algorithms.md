@@ -229,8 +229,12 @@ A gain set to `0` stays `0`.
 was rejected because `i` must be `> 0`. Users expect an omitted key to take the documented default, like the string
 form `pid` does.
 
-**Trade-offs**: a config that relied on an omitted `p` or `d` being `0` now gets the default (`0.05` or `0.01`). Both
-have little effect on the response (see above), but the stability check runs with the filled-in values. The object
+**Trade-offs**: a config that relied on an omitted `p` or `d` being `0` now gets the default (`0.05` or `0.01`). That
+changes the response, and the stability check runs with the filled-in values, so the result can change in both
+directions: with `adjustmentTickRate: 20ms`, `pid: {p: 0.05, i: 0.4}` was stable with `d: 0` and is rejected with
+`d: 0.01` (`d/T` too large); with `2.5s`, `pid: {i: 0.4}` was rejected with `p: 0, d: 0` and is stable (with a
+warning) with the defaults. The decode hook records the filled gains (`PidControlAlgorithmConfig.DefaultedGains`),
+and the stability error and warnings name them and how to keep the old behaviour (set them to `0`). The object
 form of `direct` is different on purpose: an omitted option there is off, like in the string form `direct`.
 
 ### The PID algorithm starts at the curve value (#552)

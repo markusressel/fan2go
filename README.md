@@ -1700,7 +1700,8 @@ fan2go checks the values against the cycle rate when it loads the config. Becaus
 with its own previous output, it is a linear system of its own, so its stability can be computed exactly:
 
 - An omitted value takes its default, so `pid: {i: 0.2}` means `p: 0.05, i: 0.2, d: 0.01`. Set a value to `0`
-  explicitly to turn its term off (before 1.0.0, an omitted value was `0`).
+  explicitly to turn its term off (before 1.0.0, an omitted value was `0`). The checks below use the filled-in
+  values; if one fails because of a filled-in default, the message says so.
 - `i` must be greater than `0`. Without an I term, the output would settle at a small fraction of the curve value
   (about 9 % with `p: 0.1`).
 - fan2go rejects values that are unstable with the configured cycle rate: the output would oscillate between `0`

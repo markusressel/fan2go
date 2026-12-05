@@ -189,6 +189,30 @@ func pidControlAlgorithmGains(fanConfig FanConfig) (p, i, d float64, key string,
 	return 0, 0, 0, "", false
 }
 
+// defaultedGainsHint returns a hint for the stability messages of a pid control algorithm whose omitted gains
+// were filled with their defaults (empty if none was), e.g.
+// " (d was omitted and defaults to 0.01, before 1.0.0 an omitted gain was 0; set d: 0 to keep the old behaviour)".
+func defaultedGainsHint(fanConfig FanConfig) string {
+	algorithm := fanConfig.GetControlAlgorithm()
+	if algorithm.Pid == nil || len(algorithm.Pid.DefaultedGains) == 0 {
+		return ""
+	}
+	defaults := DefaultPidControlAlgorithmConfig()
+	values := map[string]float64{"p": defaults.P, "i": defaults.I, "d": defaults.D}
+	var omitted, filled, zeros []string
+	for _, gain := range algorithm.Pid.DefaultedGains {
+		omitted = append(omitted, gain)
+		filled = append(filled, fmt.Sprintf("%v", values[gain]))
+		zeros = append(zeros, gain+": 0")
+	}
+	verb, defaultsTo := "was", "defaults to"
+	if len(omitted) > 1 {
+		verb, defaultsTo = "were", "default to"
+	}
+	return fmt.Sprintf(" (%s %s omitted and %s %s, before 1.0.0 an omitted gain was 0; set %s to keep the old behaviour)",
+		strings.Join(omitted, " and "), verb, defaultsTo, strings.Join(filled, " and "), strings.Join(zeros, " and "))
+}
+
 // validatePidControlAlgorithms checks that the pid control algorithm of each fan is stable with the
 // configured fanController.adjustmentTickRate (error), and warns if it overshoots. It also warns if the
 // algorithm is unstable at the time step a gap between two cycles counts as (control_loop.GapDt): a fan whose
@@ -199,6 +223,8 @@ func validatePidControlAlgorithms(config *Configuration) error {
 	type algorithm struct {
 		key     string
 		p, i, d float64
+		// hint explains gains that were filled with their defaults, see defaultedGainsHint
+		hint string
 	}
 	tickRate := config.FanController.AdjustmentTickRate
 	gapDt := control_loop.GapDt(tickRate)
@@ -210,13 +236,13 @@ func validatePidControlAlgorithms(config *Configuration) error {
 		if !ok {
 			continue
 		}
-		a := algorithm{key: key, p: p, i: i, d: d}
+		a := algorithm{key: key, p: p, i: i, d: d, hint: defaultedGainsHint(fanConfig)}
 		if _, seen := fanIds[a]; !seen {
 			if !control_loop.AnalyzePidStability(p, i, d, tickRate).Stable {
 				return fmt.Errorf("fan %s: %s (p: %v, i: %v, d: %v) is unstable with fanController.adjustmentTickRate %s, "+
 					"its output would oscillate between 0 and 255. Lower i (for a slow adjustmentTickRate) or d (for a fast one), "+
-					"change the adjustmentTickRate, or use controlAlgorithm: direct",
-					fanConfig.ID, key, p, i, d, tickRate)
+					"change the adjustmentTickRate, or use controlAlgorithm: direct%s",
+					fanConfig.ID, key, p, i, d, tickRate, a.hint)
 			}
 			algorithms = append(algorithms, a)
 		}
@@ -231,14 +257,14 @@ func validatePidControlAlgorithms(config *Configuration) error {
 		fans := strings.Join(fanIds[a], ", ")
 		if result := control_loop.AnalyzePidStability(a.p, a.i, a.d, tickRate); result.Overshoots() {
 			ui.Warning("%s %s: %s (p: %v, i: %v, d: %v) overshoots a change of the curve value by about %.0f%% with fanController.adjustmentTickRate %s. "+
-				"Lower i or d, or the adjustmentTickRate, to avoid this",
-				label, fans, a.key, a.p, a.i, a.d, result.Overshoot*100, tickRate)
+				"Lower i or d, or the adjustmentTickRate, to avoid this%s",
+				label, fans, a.key, a.p, a.i, a.d, result.Overshoot*100, tickRate, a.hint)
 		}
 		if gapDt != tickRate && !control_loop.AnalyzePidStability(a.p, a.i, a.d, gapDt).Stable {
 			ui.Warning("%s %s: %s (p: %v, i: %v, d: %v) is unstable at a time step of %s. A fan whose updates take longer than "+
 				"the gap threshold (e.g. a slow cmd fan) runs the loop at this step, so its output would oscillate between 0 and 255. "+
-				"Lower i if this applies to your fan",
-				label, fans, a.key, a.p, a.i, a.d, gapDt)
+				"Lower i if this applies to your fan%s",
+				label, fans, a.key, a.p, a.i, a.d, gapDt, a.hint)
 		}
 	}
 	return nil

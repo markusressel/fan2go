@@ -150,6 +150,10 @@ func getValidKeys(parentType reflect.Type) []string {
 		if name == "" {
 			name = strings.ToLower(field.Name)
 		}
+		if strings.HasPrefix(name, "__") {
+			// internal, set while decoding (e.g. PidControlAlgorithmConfig.DefaultedGains), not a config key
+			continue
+		}
 		keys = append(keys, name)
 	}
 	return keys

@@ -1475,6 +1475,10 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		// an omitted gain takes its default
 		{name: "pid control algorithm with omitted i", fanExtra: pidAlgorithm("        p: 0.1")},
 		{name: "pid control algorithm with only i", fanExtra: pidAlgorithm("        i: 0.3")},
+		// a filled default can make a config unstable that was stable with the gain at 0 (before 1.0.0), the error says so
+		{name: "pid control algorithm with omitted d is unstable at 20ms", globals: "fanController:\n  adjustmentTickRate: 20ms", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.4"), wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable with fanController.adjustmentTickRate 20ms, its output would oscillate between 0 and 255. Lower i (for a slow adjustmentTickRate) or d (for a fast one), change the adjustmentTickRate, or use controlAlgorithm: direct (d was omitted and defaults to 0.01, before 1.0.0 an omitted gain was 0; set d: 0 to keep the old behaviour)"},
+		{name: "pid control algorithm with explicit d: 0 is stable at 20ms", globals: "fanController:\n  adjustmentTickRate: 20ms", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.4\n        d: 0")},
+		{name: "pid control algorithm with omitted p and d overshoots", globals: "fanController:\n  adjustmentTickRate: 1s", fanExtra: pidAlgorithm("        i: 0.4"), wantWarning: "(p and d were omitted and default to 0.05 and 0.01, before 1.0.0 an omitted gain was 0; set p: 0 and d: 0 to keep the old behaviour)"},
 		{name: "pid control algorithm with negative i", fanExtra: pidAlgorithm("        p: 0.1\n        i: -0.4"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got -0.4"},
 		{name: "pid control algorithm with NaN i", fanExtra: pidAlgorithm("        p: 0.1\n        i: .nan"), wantErr: "fan fan: controlAlgorithm.pid.i must be a finite number, got NaN"},
 		{name: "pid control algorithm with NaN p", fanExtra: pidAlgorithm("        p: .nan\n        i: 0.4"), wantErr: "fan fan: controlAlgorithm.pid.p must be a finite number, got NaN"},
@@ -1666,8 +1670,8 @@ func TestLoadConfig_PidControlAlgorithmOmittedGains(t *testing.T) {
 		gains string
 		want  PidControlAlgorithmConfig
 	}{
-		{name: "only i", gains: "        i: 0.5", want: PidControlAlgorithmConfig{P: 0.05, I: 0.5, D: 0.01}},
-		{name: "only p", gains: "        p: 0.1", want: PidControlAlgorithmConfig{P: 0.1, I: 0.4, D: 0.01}},
+		{name: "only i", gains: "        i: 0.5", want: PidControlAlgorithmConfig{P: 0.05, I: 0.5, D: 0.01, DefaultedGains: []string{"p", "d"}}},
+		{name: "only p", gains: "        p: 0.1", want: PidControlAlgorithmConfig{P: 0.1, I: 0.4, D: 0.01, DefaultedGains: []string{"i", "d"}}},
 		{name: "explicit 0", gains: "        p: 0\n        i: 0.3\n        d: 0", want: PidControlAlgorithmConfig{P: 0, I: 0.3, D: 0}},
 		{name: "all set", gains: "        p: 0.2\n        i: 0.1\n        d: 0.02", want: PidControlAlgorithmConfig{P: 0.2, I: 0.1, D: 0.02}},
 	}
@@ -1685,7 +1689,19 @@ func TestLoadConfig_PidControlAlgorithmOmittedGains(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, cfg.Fans[0].ControlAlgorithm)
 			require.NotNil(t, cfg.Fans[0].ControlAlgorithm.Pid)
-			assert.Equal(t, tt.want, *cfg.Fans[0].ControlAlgorithm.Pid)
+			got := *cfg.Fans[0].ControlAlgorithm.Pid
+			if len(got.DefaultedGains) == 0 {
+				got.DefaultedGains = nil
+			}
+			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// The string form pid had the default gains before 1.0.0 too, so its stability error has no hint about omitted gains.
+func TestValidateConfig_PidStringFormHasNoOmittedGainsHint(t *testing.T) {
+	err := loadAndValidateYaml(t, validationGapsYaml("fanController:\n  adjustmentTickRate: 10ms", "    controlAlgorithm: pid", ""))
+
+	require.ErrorContains(t, err, "is unstable with fanController.adjustmentTickRate 10ms")
+	assert.NotContains(t, err.Error(), "omitted")
 }

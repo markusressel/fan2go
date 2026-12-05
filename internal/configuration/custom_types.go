@@ -412,11 +412,15 @@ func parseCurveUnits(text string) (CurveUnits, error) {
 }
 
 // pidControlAlgorithmDefaultsHookFunc fills each gain that is omitted in the object form of
-// controlAlgorithm.pid with its default (see DefaultPidControlAlgorithmConfig), instead of 0.
+// controlAlgorithm.pid with its default (see DefaultPidControlAlgorithmConfig), instead of 0. The names of the
+// filled gains end up in PidControlAlgorithmConfig.DefaultedGains (through the internal key
+// defaultedGainsKey), so validation can tell users when a filled default makes their config fail.
 func pidControlAlgorithmDefaultsHookFunc() mapstructure.DecodeHookFuncType {
 	pidType := reflect.TypeOf(PidControlAlgorithmConfig{})
 	return func(f reflect.Type, t reflect.Type, data interface{}) (interface{}, error) {
-		if t != pidType && t != reflect.PointerTo(pidType) {
+		// only for the struct itself: for a *PidControlAlgorithmConfig, mapstructure runs the hooks again for
+		// the struct it points to, which would see the filled gains as present
+		if t != pidType {
 			return data, nil
 		}
 		gains, ok := data.(map[string]interface{})
@@ -429,14 +433,27 @@ func pidControlAlgorithmDefaultsHookFunc() mapstructure.DecodeHookFuncType {
 			"i": defaults.I,
 			"d": defaults.D,
 		}
+		present := map[string]bool{}
 		for key, value := range gains {
 			lower := strings.ToLower(key)
+			if lower == defaultedGainsKey {
+				// internal, not a config key
+				continue
+			}
 			if _, isGain := result[lower]; isGain {
 				// mapstructure matches keys case-insensitively, keep a single key per gain
 				key = lower
+				present[lower] = true
 			}
 			result[key] = value
 		}
+		var defaulted []string
+		for _, gain := range []string{"p", "i", "d"} {
+			if !present[gain] {
+				defaulted = append(defaulted, gain)
+			}
+		}
+		result[defaultedGainsKey] = defaulted
 		return result, nil
 	}
 }
