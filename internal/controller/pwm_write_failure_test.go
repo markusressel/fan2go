@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/controller/status"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/util"
@@ -186,7 +187,7 @@ func TestFanController_Run_PersistentWriteFailure_RestoresAndStopsOnce(t *testin
 
 func TestFanController_UpdateFanSpeed_WriteFailuresBeforeCurveFailure_DontCountAfterRecovery(t *testing.T) {
 	// GIVEN a fan whose PWM can't be written for a few seconds
-	fan := &MockFan{ID: "fan", setPwmAlwaysFails: true}
+	fan := &MockFan{ID: "fan", setPwmAlwaysFails: true, onSensorFailure: configuration.OnSensorFailureMax}
 	curveValue := 100.0
 	controller, clock := newPwmWriteFailureTestController(fan, &curveValue)
 	curve := &switchableCurve{value: 100}

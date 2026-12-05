@@ -233,8 +233,8 @@ its loop and forgets the reading it stepped with, so an evaluation with the same
 often than sensors are read) steps the loop again and fails again, instead of returning the previous value. The
 config validation rejects non-finite `pid.setPoint`, `pid.p`, `pid.i` and `pid.d`. A `function` curve fails if **any** of its sub-curves failed in this
 cycle, for every function type, including `minimum`. On error, the curve keeps its last successful value, but stores
-the error. The fan controller doesn't use the value then. It applies the fan's `onSensorFailure` action (`max` by
-default) and tries again on the next cycle.
+the error. The fan controller doesn't use the value then. It applies the fan's `onSensorFailure` action (`restore` by
+default: hand the fan back to the BIOS, or `max` where that isn't possible) and tries again on the next cycle.
 
 **Why**: before #551 the behaviour depended on the sensor and curve type, and none of it was fail-safe: linear and
 staircase curves used the last average forever, a file sensor error counted as 0 °C, a PID curve stopped its
@@ -242,20 +242,23 @@ controller. A NaN sensor value made the linear and PID curves return NaN without
 the value of no step (0). Failing the whole function curve is deliberate: a `maximum` over two sensors must not silently ignore the
 one that can't be read (comment in `FunctionSpeedCurve.evaluate`).
 
-**Who benefits**: safety. A broken or vanished sensor never makes a fan slow down. Users who prefer the BIOS to take
-over can set `onSensorFailure: restore`.
+**Who benefits**: safety. A broken or vanished sensor never leaves a fan at a value from a curve that can't be
+evaluated anymore: the fan goes back to the BIOS (`onSensorFailure: restore`, the default) or to its max speed
+(`max`, also the fallback where the BIOS can't take over).
 
 **Alternatives considered**: ignoring failed sub-curves in function curves (rejected, see above); keeping the last
 value (the old behaviour, not fail-safe).
 
 **Trade-offs**:
 
-- One flaky sensor in a function curve drives every fan that uses that function curve to `maxPwm`.
+- One flaky sensor in a function curve applies `onSensorFailure` to every fan that uses that function curve.
 - Keeping the last value on error means `CurrentValue()` reports a stale value without saying so. The REST API shows
   the `error` field next to `value`. The Prometheus collector reads `CurrentResult()`: it exports
   `fan2go_curve_error` (1 while the last evaluation failed) and omits `fan2go_curve_value` then, so a dashboard
   doesn't show the old value while the fans run at max.
-- There is no hysteresis for a sensor that flaps between stale and fresh.
+- Recovery has no hysteresis on the curve side. With `onSensorFailure: restore`, the fan controller waits for
+  twice the `sensorStaleTimeout` without errors before it takes a handed back fan over again (see
+  [fan-controller.md](fan-controller.md)). With `max`, a fan follows a sensor that flaps between stale and fresh.
 
 ### Panics are contained per curve
 
@@ -306,7 +309,7 @@ large `d`). The `pid` control algorithm uses `ResumeAt`, which keeps the last me
 output, and a slow fan runs every cycle as a gap, so its D term has to keep working there.
 
 **Trade-offs**: the P and I terms react to the new temperature at once, the D term only from the next reading on.
-During the outage the fan ran its `onSensorFailure` action (`maxPwm` by default),
+During the outage the fan ran its `onSensorFailure` action (handed back to the BIOS by default, or `maxPwm`),
 so the fan comes from there; the control algorithm smooths the way back to the curve value.
 
 ### Percent values for steps
@@ -398,7 +401,7 @@ Related global and fan options:
 | `tempSensorPollingRate`           | `200ms`                                     | How often new readings arrive.               |
 | `tempRollingWindowSize`           | `10`                                        | Smoothing of the average (linear, staircase).|
 | `sensorStaleTimeout`              | `max(10s, 10 x tempSensorPollingRate)`      | When a curve fails because of a stale sensor.|
-| fan `onSensorFailure`             | `max`                                       | What a fan does while its curve fails.       |
+| fan `onSensorFailure`             | `restore`                                   | What a fan does while its curve fails.       |
 | fan `useUnscaledCurveValues`      | `false`                                     | Use curve values as raw PWM values.          |
 
 ## Known limitations and open questions
@@ -408,7 +411,7 @@ Related global and fan options:
 - `fan2go curve list` prints nothing for `staircase` curves, and no graph for `min`/`max` linear curves.
 - One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.
 - A reload resets all curve state, even for unchanged curves.
-- A flapping sensor (stale, fresh, stale) notifies on every flap and, with `onSensorFailure: restore`, switches the
-  control mode every time. No hysteresis exists for this yet.
+- A flapping sensor (stale, fresh, stale) notifies on every flap with `onSensorFailure: max`. With `restore` (the
+  default), the fan stays handed back until the sensor has been fresh for twice the `sensorStaleTimeout`.
 - Open question: should a `function` curve of type `maximum` keep working with the remaining sub-curves, or fall
   back to `255` for the failed one, instead of failing as a whole? The current choice favours safety.

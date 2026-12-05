@@ -206,7 +206,9 @@ func anyToInt(v interface{}) (int, error) {
 
 // durationMillisecondsHookFunc allows numeric duration values in configuration.
 // Integer and float values are interpreted as milliseconds for backwards compatibility
-// with configs that use plain numbers (e.g. 200 => 200ms).
+// with configs that use plain numbers (e.g. 200 => 200ms). A string that is a plain number
+// (e.g. "200" from an environment variable) is read the same way, so an environment variable
+// means the same as the number in the config file.
 func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 	durationType := reflect.TypeOf(time.Duration(0))
 
@@ -220,34 +222,78 @@ func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 		}
 
 		switch v := data.(type) {
+		case string:
+			number, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil {
+				// e.g. "200ms", left to StringToTimeDurationHookFunc
+				return data, nil
+			}
+			return millisecondsToDuration(number)
+		}
+
+		// only the plain types: a time.Duration (e.g. a default) is already a duration
+		switch v := data.(type) {
 		case int:
-			return time.Duration(v) * time.Millisecond, nil
+			return intMillisecondsToDuration(int64(v))
 		case int8:
-			return time.Duration(v) * time.Millisecond, nil
+			return intMillisecondsToDuration(int64(v))
 		case int16:
-			return time.Duration(v) * time.Millisecond, nil
+			return intMillisecondsToDuration(int64(v))
 		case int32:
-			return time.Duration(v) * time.Millisecond, nil
+			return intMillisecondsToDuration(int64(v))
 		case int64:
-			return time.Duration(v) * time.Millisecond, nil
+			return intMillisecondsToDuration(v)
 		case uint:
-			return time.Duration(v) * time.Millisecond, nil
+			return uintMillisecondsToDuration(uint64(v))
 		case uint8:
-			return time.Duration(v) * time.Millisecond, nil
+			return uintMillisecondsToDuration(uint64(v))
 		case uint16:
-			return time.Duration(v) * time.Millisecond, nil
+			return uintMillisecondsToDuration(uint64(v))
 		case uint32:
-			return time.Duration(v) * time.Millisecond, nil
+			return uintMillisecondsToDuration(uint64(v))
 		case uint64:
-			return time.Duration(v) * time.Millisecond, nil
+			return uintMillisecondsToDuration(v)
 		case float32:
-			return time.Duration(float64(v) * float64(time.Millisecond)), nil
+			return millisecondsToDuration(float64(v))
 		case float64:
-			return time.Duration(v * float64(time.Millisecond)), nil
+			return millisecondsToDuration(v)
 		default:
 			return data, nil
 		}
 	}
+}
+
+// intMillisecondsToDuration converts a plain number of milliseconds to a duration, see millisecondsToDuration
+func intMillisecondsToDuration(ms int64) (time.Duration, error) {
+	if ms > maxDurationMilliseconds || ms < -maxDurationMilliseconds {
+		return 0, fmt.Errorf("%d milliseconds is out of range for a duration", ms)
+	}
+	return time.Duration(ms) * time.Millisecond, nil
+}
+
+// uintMillisecondsToDuration converts a plain number of milliseconds to a duration, see millisecondsToDuration
+func uintMillisecondsToDuration(ms uint64) (time.Duration, error) {
+	if ms > uint64(maxDurationMilliseconds) {
+		return 0, fmt.Errorf("%d milliseconds is out of range for a duration", ms)
+	}
+	return time.Duration(ms) * time.Millisecond, nil
+}
+
+// maxDurationMilliseconds is the largest number of milliseconds a time.Duration can hold
+const maxDurationMilliseconds = math.MaxInt64 / int64(time.Millisecond)
+
+// millisecondsToDuration converts a plain number of milliseconds to a duration. It rejects NaN, infinity and numbers
+// that don't fit into a time.Duration: converting those to an integer isn't defined in Go and gives different
+// results on different CPUs (e.g. the largest duration on arm64, which would pass validation).
+func millisecondsToDuration(ms float64) (time.Duration, error) {
+	if math.IsNaN(ms) || math.IsInf(ms, 0) {
+		return 0, fmt.Errorf("%v is not a duration", ms)
+	}
+	// float64(math.MaxInt64) is 2^63, which doesn't fit either
+	if nanoseconds := ms * float64(time.Millisecond); math.Abs(nanoseconds) >= float64(math.MaxInt64) {
+		return 0, fmt.Errorf("%v milliseconds is out of range for a duration", ms)
+	}
+	return time.Duration(ms * float64(time.Millisecond)), nil
 }
 
 // SecondsOrDuration is a duration that is configured either as a plain number of seconds
@@ -381,11 +427,11 @@ func plainNumberToUnitDuration(number float64) (UnitDuration, error) {
 	return 0, fmt.Errorf("plain number %v has no unit, use a unit, e.g. 10s or 500ms", number)
 }
 
-// maxSeconds is the largest number of seconds a time.Duration can hold.
+// maxSeconds is the first number of seconds that doesn't fit into a time.Duration (2^63 ns).
 var maxSeconds = float64(math.MaxInt64) / float64(time.Second)
 
 func secondsToDuration(seconds float64) (SecondsOrDuration, error) {
-	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || math.Abs(seconds) > maxSeconds {
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || math.Abs(seconds) >= maxSeconds {
 		return 0, fmt.Errorf("%v is not a valid number of seconds", seconds)
 	}
 	return SecondsOrDuration(time.Duration(seconds * float64(time.Second))), nil

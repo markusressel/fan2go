@@ -93,12 +93,13 @@ func (fan *CmdFan) SetMinPwm(pwm int, force bool) {
 	// not supported: the fan isn't analyzed, only a configured minPwm is used
 }
 
+// GetMaxPwm returns the configured maxPwm (see unanalyzedMaxPwm).
 func (fan *CmdFan) GetMaxPwm() int {
-	return MaxPwmValue
+	return unanalyzedMaxPwm(fan.GetConfig())
 }
 
 func (fan *CmdFan) SetMaxPwm(pwm int, force bool) {
-	// not supported
+	// not supported: the fan isn't analyzed, only a configured maxPwm is used
 }
 
 func (fan *CmdFan) GetRpm() (int, error) {
