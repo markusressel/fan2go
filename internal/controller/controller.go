@@ -1959,14 +1959,85 @@ func (f *DefaultFanController) restoreUnknownControlMode(originalPwmValue *int) 
 }
 
 // applyPwmMapForRestore maps a target value (pre-pwmMap) to the raw value to write on restore.
-// If the pwmMap hasn't been computed yet (e.g. when the controller stops during initialization),
-// the target is written as is.
+//
+// If the pwmMap hasn't been computed yet (the controller stops during the startup or the fan analysis), the
+// target is mapped through the pwmMap the controller would compute, as far as it is known already (see
+// pwmMapForRestore), so the same target gives the same raw value no matter when the controller stops.
+// If it can't be known yet (the fan was never analyzed and its set→get PWM map is still being measured), the
+// max speed is written: the target written as is and the target mapped through the pwmMap that is measured
+// later can each be the lower of the two, and the max speed is never lower than either of them.
 func (f *DefaultFanController) applyPwmMapForRestore(target int) int {
-	if !f.pwmMapComputed {
-		ui.Warning("Fan %s: pwmMap is not known yet, writing %d without mapping it", f.fan.GetId(), target)
-		return util.Coerce(target, fans.MinPwmValue, fans.MaxPwmValue)
+	if f.pwmMapComputed {
+		return f.applyPwmMapToTarget(target)
 	}
-	return f.applyPwmMapToTarget(target)
+	pwmMap, source := f.pwmMapForRestore()
+	if pwmMap == nil {
+		ui.Warning("Fan %s: pwmMap is not known yet (the fan hasn't been analyzed), writing the max speed %d "+
+			"instead of mapping %d through it, so the fan isn't slower than configured", f.fan.GetId(), fans.MaxPwmValue, target)
+		return fans.MaxPwmValue
+	}
+	raw := pwmMap[util.Coerce(target, fans.MinPwmValue, fans.MaxPwmValue)]
+	ui.Info("Fan %s: pwmMap is not computed yet, mapping %d to %d with the %s", f.fan.GetId(), target, raw, source)
+	return raw
+}
+
+// pwmMapForRestore returns the pwmMap that computePwmMap would use, as far as it is known without measuring
+// the fan: the configured pwmMap, else the saved one, else the one computed from the set→get PWM map (see
+// setPwmToGetPwmMapForRestore). It returns nil if none of these is known, and a description of the source for
+// the log. Only for restoreControlMode before the pwmMap has been computed.
+func (f *DefaultFanController) pwmMapForRestore() (pwmMap *[256]int, source string) {
+	configured, _, err := f.configuredPwmMap()
+	if err != nil {
+		ui.Warning("Fan %s: Error expanding the configured pwmMap: %v", f.fan.GetId(), err)
+	} else if configured != nil {
+		return configured, "configured pwmMap"
+	}
+
+	// the saved pwmMap is used during a fresh analysis too: it stays the saved one unless the analysis succeeds
+	if f.persistence != nil {
+		saved, err := f.persistence.LoadFanPwmMap(f.fan.GetId())
+		if err == nil && len(saved) == 256 {
+			var mapping [256]int
+			copy(mapping[:], saved)
+			return &mapping, "saved pwmMap"
+		}
+	}
+
+	setPwmToGetPwmMap, setPwmToGetPwmMapSource := f.setPwmToGetPwmMapForRestore()
+	if setPwmToGetPwmMap == nil {
+		return nil, ""
+	}
+	mapping := f.autodetectedPwmMap(setPwmToGetPwmMap)
+	return &mapping, "pwmMap computed from the " + setPwmToGetPwmMapSource
+}
+
+// setPwmToGetPwmMapForRestore returns the setPwmToGetPwmMap the autodetected pwmMap would be computed from,
+// as far as it is known without measuring the fan: the one computeSetPwmToGetPwmMap set already, else the
+// configured one (or the formula of a known hardware quirks entry), else the saved one, else the identity if
+// it can't be measured (no PWM readback). It returns nil if it has to be measured, and a description of the
+// source for the log.
+func (f *DefaultFanController) setPwmToGetPwmMapForRestore() (setPwmToGetPwmMap map[int]int, source string) {
+	if len(f.setPwmToGetPwmMap) > 0 {
+		return f.setPwmToGetPwmMap, "set→get PWM map"
+	}
+	configured, description, err := f.configuredSetPwmToGetPwmMap()
+	if err != nil {
+		ui.Warning("Fan %s: Error expanding the configured setPwmToGetPwmMap: %v", f.fan.GetId(), err)
+	} else if configured != nil {
+		return configured, description
+	}
+	if f.persistence != nil {
+		saved, err := f.persistence.LoadFanSetPwmToGetPwmMap(f.fan.GetId())
+		if err == nil && len(saved) > 0 {
+			return saved, "saved set→get PWM map"
+		}
+	}
+	if !f.fan.Supports(fans.FeaturePwmSensor) || f.assumePwmMapIdentity {
+		// computeSetPwmToGetPwmMapAutomatically assumes the identity without measuring
+		identity, _ := util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
+		return identity, "identity set→get PWM map"
+	}
+	return nil, ""
 }
 
 // Calculates the next speed for the fan of this controller by
@@ -2317,44 +2388,53 @@ func (f *DefaultFanController) ensureFanModeIsSetToExpectedMode() {
 	}
 }
 
-// computeSetPwmToGetPwmMap computes a mapping between "set pwm value" -> "actual pwm value"
-func (f *DefaultFanController) computeSetPwmToGetPwmMap(ctx context.Context) (err error) {
+// configuredSetPwmToGetPwmMap returns the setPwmToGetPwmMap that doesn't have to be measured or loaded: the one
+// configured in setPwmToGetPwmMap (identity, values, linear), else the readback formula of a known hardware quirks
+// entry. It returns nil if neither applies (autodetect), and a description of the source for the log.
+func (f *DefaultFanController) configuredSetPwmToGetPwmMap() (setPwmToGetPwmMap map[int]int, description string, err error) {
 	cfg := f.fan.GetConfig().SetPwmToGetPwmMap
 
 	if cfg != nil {
 		if cfg.Identity != nil {
-			ui.Info("Fan %s: Using identity set→get PWM map", f.fan.GetId())
-			f.setPwmToGetPwmMap, _ = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
-			return nil
+			identity, _ := util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
+			return identity, "identity set→get PWM map", nil
 		}
 		if cfg.Values != nil {
-			ui.Info("Fan %s: Using user-defined step set→get PWM map", f.fan.GetId())
 			pts := map[int]int(*cfg.Values)
 			expanded, err := util.InterpolateStepInt(&pts, 0, 255)
 			if err != nil {
-				return fmt.Errorf("error expanding setPwmToGetPwmMap (values): %w", err)
+				return nil, "", fmt.Errorf("error expanding setPwmToGetPwmMap (values): %w", err)
 			}
-			f.setPwmToGetPwmMap = expanded
-			return nil
+			return expanded, "user-defined step set→get PWM map", nil
 		}
 		if cfg.Linear != nil {
-			ui.Info("Fan %s: Using user-defined linear set→get PWM map", f.fan.GetId())
 			pts := map[int]int(*cfg.Linear)
 			expanded, err := util.InterpolateLinearlyInt(&pts, 0, 255)
 			if err != nil {
-				return fmt.Errorf("error expanding setPwmToGetPwmMap (linear): %w", err)
+				return nil, "", fmt.Errorf("error expanding setPwmToGetPwmMap (linear): %w", err)
 			}
-			f.setPwmToGetPwmMap = expanded
-			return nil
+			return expanded, "user-defined linear set→get PWM map", nil
 		}
-		// cfg.Autodetect != nil → fall through to persistence / auto-detect
+		// cfg.Autodetect != nil → fall through to the known hardware quirks
 	}
 
 	// the readback formula of a known driver, unless the identity is requested explicitly
 	// (identity, linear and values were handled above; autodetect counts as not configured)
 	if entry := fans.KnownQuirksOf(f.fan); entry.UsesReadback(f.fan.GetConfig(), f.assumePwmMapIdentity) {
-		ui.Info("Fan %s: Using the set→get PWM map of the driver formula (known hardware quirk '%s')", f.fan.GetId(), entry.ID)
-		f.setPwmToGetPwmMap = entry.SetPwmToGetPwmMap()
+		return entry.SetPwmToGetPwmMap(), fmt.Sprintf("the set→get PWM map of the driver formula (known hardware quirk '%s')", entry.ID), nil
+	}
+	return nil, "", nil
+}
+
+// computeSetPwmToGetPwmMap computes a mapping between "set pwm value" -> "actual pwm value"
+func (f *DefaultFanController) computeSetPwmToGetPwmMap(ctx context.Context) (err error) {
+	configured, description, err := f.configuredSetPwmToGetPwmMap()
+	if err != nil {
+		return err
+	}
+	if configured != nil {
+		ui.Info("Fan %s: Using %s", f.fan.GetId(), description)
+		f.setPwmToGetPwmMap = configured
 		return nil
 	}
 
@@ -2393,45 +2473,58 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMap(ctx context.Context) (er
 	return f.persistence.SaveFanSetPwmToGetPwmMap(f.fan.GetId(), f.setPwmToGetPwmMap)
 }
 
+// configuredPwmMap returns the pwmMap configured in pwmMap (identity, values, linear), expanded to the keys
+// [0..255], and a description of it for the log. It returns nil if the pwmMap is autodetected.
+func (f *DefaultFanController) configuredPwmMap() (pwmMap *[256]int, description string, err error) {
+	cfg := f.fan.GetConfig().PwmMap
+	if cfg == nil {
+		return nil, "", nil
+	}
+	var mapping [256]int
+	if cfg.Identity != nil {
+		for i := 0; i < 256; i++ {
+			mapping[i] = i
+		}
+		return &mapping, "identity pwm map", nil
+	}
+	if cfg.Values != nil {
+		pts := map[int]int(*cfg.Values)
+		expanded, err := util.InterpolateStepInt(&pts, 0, 255)
+		if err != nil {
+			return nil, "", fmt.Errorf("error expanding pwmMap (values): %w", err)
+		}
+		for i := 0; i < 256; i++ {
+			mapping[i] = expanded[i]
+		}
+		return &mapping, "user-defined step pwm map", nil
+	}
+	if cfg.Linear != nil {
+		pts := map[int]int(*cfg.Linear)
+		expanded, err := util.InterpolateLinearlyInt(&pts, 0, 255)
+		if err != nil {
+			return nil, "", fmt.Errorf("error expanding pwmMap (linear): %w", err)
+		}
+		for i := 0; i < 256; i++ {
+			mapping[i] = expanded[i]
+		}
+		return &mapping, "user-defined linear pwm map", nil
+	}
+	// cfg.Autodetect != nil
+	return nil, "", nil
+}
+
 // computePwmMap computes a mapping between "internal target pwm value" -> "actual set pwm value"
 // Ensure that computeSetPwmToGetPwmMap has been called before this method,
 // otherwise the pwmMap will always fall back to a linear 1:1 interpolation in the range of [0..255].
 func (f *DefaultFanController) computePwmMap() (err error) {
-	cfg := f.fan.GetConfig().PwmMap
-
-	if cfg != nil {
-		if cfg.Identity != nil {
-			ui.Info("Fan %s: Using identity pwm map", f.fan.GetId())
-			for i := 0; i < 256; i++ {
-				f.pwmMapping[i] = i
-			}
-			return nil
-		}
-		if cfg.Values != nil {
-			ui.Info("Fan %s: Using user-defined step pwm map", f.fan.GetId())
-			pts := map[int]int(*cfg.Values)
-			expanded, err := util.InterpolateStepInt(&pts, 0, 255)
-			if err != nil {
-				return fmt.Errorf("error expanding pwmMap (values): %w", err)
-			}
-			for i := 0; i < 256; i++ {
-				f.pwmMapping[i] = expanded[i]
-			}
-			return nil
-		}
-		if cfg.Linear != nil {
-			ui.Info("Fan %s: Using user-defined linear pwm map", f.fan.GetId())
-			pts := map[int]int(*cfg.Linear)
-			expanded, err := util.InterpolateLinearlyInt(&pts, 0, 255)
-			if err != nil {
-				return fmt.Errorf("error expanding pwmMap (linear): %w", err)
-			}
-			for i := 0; i < 256; i++ {
-				f.pwmMapping[i] = expanded[i]
-			}
-			return nil
-		}
-		// cfg.Autodetect != nil → fall through to autodetect logic below
+	configured, description, err := f.configuredPwmMap()
+	if err != nil {
+		return err
+	}
+	if configured != nil {
+		ui.Info("Fan %s: Using %s", f.fan.GetId(), description)
+		f.pwmMapping = *configured
+		return nil
 	}
 
 	// a fresh analysis computes it again
@@ -2468,38 +2561,43 @@ func (f *DefaultFanController) computePwmMap() (err error) {
 }
 
 func (f *DefaultFanController) computePwmMapAutomatically() (err error) {
-	fan := f.fan
-
 	// since the setPwmToGetPwmMap is an indicator of what values are supported by the fan driver,
 	// we can use it to determine the pwmMap as well.
 	if len(f.setPwmToGetPwmMap) == 0 {
 		// if we don't have a setPwmToGetPwmMap, there was either an error computing it,
 		// or it is impossible to compute it due to the fan not supporting PWM sensor reading.
 		// In this case, we have to assume a default pwmMap.
-		ui.Warning("Fan '%s' does not have a setPwmToGetPwmMap, using default pwmMap", fan.GetId())
-		//f.pwmMap, err = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
-
-		for i := 0; i < 256; i++ {
-			f.pwmMapping[i] = i
-		}
+		ui.Warning("Fan '%s' does not have a setPwmToGetPwmMap, using default pwmMap", f.fan.GetId())
 	} else {
-		// if we have a setPwmToGetPwmMap, we use the raw values the driver accepted (its keys) to compute the
-		// pwmMap. Values that read back the same are one output level of the fan, so only one value per level is
-		// used (see outputLevelValues). The levels are spread evenly over the internal range of [0..255] as steps,
-		// so every target range selects another level and there are no target ranges without an effect.
-		ui.Debug("Fan %s: Using setPwmToGetPwmMap to compute pwmMap", fan.GetId())
-		levels := f.outputLevelValues()
-		identityMappingOfLevels := make(map[int]int, len(levels))
-		for _, value := range levels {
-			identityMappingOfLevels[value] = value
-		}
-		pwmMap := util.ExpandMapToFullRange(identityMappingOfLevels, fans.MinPwmValue, fans.MaxPwmValue)
-
-		for i := 0; i < 256; i++ {
-			f.pwmMapping[i] = pwmMap[i]
-		}
+		ui.Debug("Fan %s: Using setPwmToGetPwmMap to compute pwmMap", f.fan.GetId())
 	}
-	return err
+	f.pwmMapping = f.autodetectedPwmMap(f.setPwmToGetPwmMap)
+	return nil
+}
+
+// autodetectedPwmMap returns the pwmMap that is computed automatically from the given setPwmToGetPwmMap:
+// the identity if it is empty.
+func (f *DefaultFanController) autodetectedPwmMap(setPwmToGetPwmMap map[int]int) (mapping [256]int) {
+	if len(setPwmToGetPwmMap) == 0 {
+		for i := 0; i < 256; i++ {
+			mapping[i] = i
+		}
+		return mapping
+	}
+	// the raw values the driver accepted (the keys of the setPwmToGetPwmMap) are used to compute the pwmMap.
+	// Values that read back the same are one output level of the fan, so only one value per level is used (see
+	// outputLevelValues). The levels are spread evenly over the internal range of [0..255] as steps, so every
+	// target range selects another level and there are no target ranges without an effect.
+	levels := f.outputLevelValues(setPwmToGetPwmMap)
+	identityMappingOfLevels := make(map[int]int, len(levels))
+	for _, value := range levels {
+		identityMappingOfLevels[value] = value
+	}
+	pwmMap := util.ExpandMapToFullRange(identityMappingOfLevels, fans.MinPwmValue, fans.MaxPwmValue)
+	for i := 0; i < 256; i++ {
+		mapping[i] = pwmMap[i]
+	}
+	return mapping
 }
 
 // outputLevelValues returns the raw values the autodetected pwmMap uses: one per output level of the fan, sorted.
@@ -2510,8 +2608,8 @@ func (f *DefaultFanController) computePwmMapAutomatically() (err error) {
 // The grouping is only used if the readback looks like the output level of the fan: it doesn't decrease when the
 // written value increases, and there are at least two levels. Otherwise, and for nvidia fans (whose PWM
 // boundaries are percent values of the identity mapping), all accepted values are used.
-func (f *DefaultFanController) outputLevelValues() []int {
-	keys := util.SortedKeys(f.setPwmToGetPwmMap)
+func (f *DefaultFanController) outputLevelValues(setPwmToGetPwmMap map[int]int) []int {
+	keys := util.SortedKeys(setPwmToGetPwmMap)
 	if f.fan.GetConfig().Nvidia != nil {
 		return keys
 	}
@@ -2521,7 +2619,7 @@ func (f *DefaultFanController) outputLevelValues() []int {
 	}
 	var levels []level
 	for _, key := range keys {
-		readback := f.setPwmToGetPwmMap[key]
+		readback := setPwmToGetPwmMap[key]
 		if len(levels) > 0 {
 			current := &levels[len(levels)-1]
 			if readback < current.readback {

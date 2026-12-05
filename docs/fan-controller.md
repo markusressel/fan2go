@@ -281,8 +281,8 @@ Special cases:
   the original PWM, if known (`restoreUnknownControlMode`).
 - Writing the control mode fails: write the mapped value of 255 instead (full speed).
 - The original PWM is unknown (no readback, read failed): write no PWM; the fan stays at the last speed fan2go set.
-- `onExit.speed` and the full-speed fallback go through the `pwmMap`. Before the `pwmMap` exists (stop during
-  initialization), the value is written unmapped (`applyPwmMapForRestore`).
+- `onExit.speed` and the full-speed fallback go through the `pwmMap` (see "`onExit.speed` is a target value"
+  below).
 - Errors before fan2go may have written to the fan (`mayHaveWrittenToFan`) don't restore anything, so a fan fan2go
   never touched is not changed by an explicit `onExit.speed`.
 
@@ -298,6 +298,39 @@ PWM is only written when the fan is not handed back to automatic.
 
 **Trade-offs**: Fans whose state could not be read keep their last speed on exit, which may be low (set
 `onExit.speed`). The restore is best effort: failures are logged, not retried.
+
+### `onExit.speed` is a target value
+
+**Decision**: `controlMode.onExit.speed: N` is a target value like the ones the control loop sets: fan2go writes
+`pwmMap[N]`, the same raw value it writes for target `N` while it runs. It is not scaled to `minPwm..maxPwm`, and
+`minPwm`, `startPwm`, `neverStop` and kick-starts are not applied to it. The written value doesn't depend on when
+the controller stops (`applyPwmMapForRestore`):
+
+- After the `pwmMap` was computed (the normal case): `pwmMap[N]`.
+- Before that (stop during the startup or the fan analysis): the `pwmMap` the controller would compute, as far as it
+  is known without measuring the fan (`pwmMapForRestore`), in the order `computePwmMap` uses: the configured
+  `pwmMap` (identity, values, linear), else the saved one (also during `fan2go fan init`, which keeps the saved map
+  unless the analysis succeeds), else the one autodetected from the set -> get PWM map. That map is the one measured
+  already, else the configured one or the formula of a known hardware quirk, else the saved one, else the identity
+  for a fan without PWM readback (`setPwmToGetPwmMapForRestore`).
+- If none of these is known (a fan that was never analyzed, stopped during its set -> get PWM sweep): full speed
+  (raw 255), logged as a warning.
+
+Config validation warns (not an error) if `N` is 0, if a configured `pwmMap` maps `N` to 0 or to the same value
+as 0, or if `N` is below `minPwm` (else below `startPwm`): the fan may stop after fan2go exits.
+
+**Why**: Before, a stop before the `pwmMap` was computed wrote `N` unmapped. With a non-identity `pwmMap`, the same
+config gave two different exit speeds, and the unmapped one could be much lower (e.g. `N = 128` with a `pwmMap`
+that maps it to 200). Without a known `pwmMap`, neither `N` nor the unknown `pwmMap[N]` is the higher value in
+general: a stepped map can map `N` above or below it. Full speed is never lower than either.
+
+**Alternatives considered**: Writing `N` unmapped before the `pwmMap` exists (the old behaviour, inconsistent and
+possibly too slow); using the identity in that case (the same). Keeping the original PWM value instead (not what the
+user configured).
+
+**Trade-offs**: Only a first start that is stopped during the set -> get PWM sweep (or a `fan2go fan init` of a fan
+without saved data) leaves the fan at full speed after exit. Loading the saved maps reads the database during the
+restore; a database error skips that source.
 
 ### Persist the original state until the fan is handed back
 

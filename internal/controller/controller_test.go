@@ -2082,6 +2082,7 @@ func (f *mockFanForRestore) GetConfig() configuration.FanConfig {
 	return configuration.FanConfig{
 		ID:          f.ID,
 		ControlMode: f.ControlModeConfig,
+		PwmMap:      f.PwmMap,
 	}
 }
 
@@ -2167,6 +2168,8 @@ func TestRestoreControlMode_ExplicitSpeed(t *testing.T) {
 			ControlModeConfig: &configuration.ControlModeConfig{
 				OnExit: &configuration.OnExitConfig{Speed: &speed},
 			},
+			// the pwmMap is known (configured), so the speed is mapped through it
+			PwmMap: &configuration.PwmMapConfig{Identity: &configuration.PwmMapIdentityConfig{}},
 		},
 		supportsControlMode: true,
 	}
@@ -2195,6 +2198,8 @@ func TestRestoreControlMode_ExplicitControlModeAndSpeed(t *testing.T) {
 			ControlModeConfig: &configuration.ControlModeConfig{
 				OnExit: &configuration.OnExitConfig{ControlMode: &exitMode, Speed: &speed},
 			},
+			// the pwmMap is known (configured), so the speed is mapped through it
+			PwmMap: &configuration.PwmMapConfig{Identity: &configuration.PwmMapIdentityConfig{}},
 		},
 		supportsControlMode: true,
 	}
