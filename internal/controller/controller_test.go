@@ -509,6 +509,14 @@ func (p mockPersistence) LoadFanPwmMap(fanId string) ([]int, error) {
 		return nil, fmt.Errorf("no pwm map found: %w", os.ErrNotExist)
 	}
 }
+func (p mockPersistence) LoadFanSavedPwmMaps(fanId string) (persistence.SavedPwmMaps, error) {
+	var saved persistence.SavedPwmMaps
+	if p.hasPwmMap {
+		saved.PwmMap, _ = p.LoadFanPwmMap(fanId)
+		saved.SetPwmToGetPwmMap, _ = p.LoadFanSetPwmToGetPwmMap(fanId)
+	}
+	return saved, nil
+}
 func (p mockPersistence) SaveFanPwmMap(fanId string, pwmMap []int) (err error) { return nil }
 func (p mockPersistence) DeleteFanPwmMap(fanId string) (err error)             { return nil }
 
