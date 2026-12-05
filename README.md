@@ -1508,8 +1508,8 @@ While the curve of a fan can't be evaluated (for any reason), fan2go applies the
 In both cases, fan2go keeps trying to evaluate the curve on every cycle, and resumes normal control (taking manual
 control again for `restore`) as soon as it can. Entering this state is logged and notified once, and so is the
 recovery. The fan controller only stops for good if a fan with `neverStop: true` doesn't spin even at its `maxPwm`
-(see above); this check is paused while the fan is in the failure state. A PID curve starts over when its sensor
-recovers from a stale value. After `max`, the control algorithm continues from the fan's maximum speed, so the fan
+(see above); this check is paused while the fan is in the failure state. A PID curve continues with its integral
+when its sensor recovers from a stale value. After `max`, the control algorithm continues from the fan's maximum speed, so the fan
 comes down gradually (with the default control algorithm, or any other one that smooths: `direct` with a
 `timeConstant` or ramps, or `pid`) instead of jumping to the curve value. After `restore`, it starts at the curve
 value, like on startup.
