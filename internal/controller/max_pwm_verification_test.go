@@ -79,10 +79,14 @@ func TestRunInitialization_GarbageReadingNearThePeak_DoesNotLowerMaxPwm(t *testi
 		garbage map[int]float64
 		clean   int
 	}{
-		"saturating, 2030 at 82":         {rpm: saturatingRpm, garbage: map[int]float64{82: 2030}, clean: cleanSaturating},
-		"saturating, 2000 at 82":         {rpm: saturatingRpm, garbage: map[int]float64{82: 2000}, clean: cleanSaturating},
-		"saturating, 1990 at 82":         {rpm: saturatingRpm, garbage: map[int]float64{82: 1990}, clean: cleanSaturating},
-		"saturating, 1990 at 51":         {rpm: saturatingRpm, garbage: map[int]float64{51: 1990}, clean: cleanSaturating},
+		"saturating, 2030 at 82": {rpm: saturatingRpm, garbage: map[int]float64{82: 2030}, clean: cleanSaturating},
+		"saturating, 2000 at 82": {rpm: saturatingRpm, garbage: map[int]float64{82: 2000}, clean: cleanSaturating},
+		"saturating, 1990 at 82": {rpm: saturatingRpm, garbage: map[int]float64{82: 1990}, clean: cleanSaturating},
+		"saturating, 1990 at 51": {rpm: saturatingRpm, garbage: map[int]float64{51: 1990}, clean: cleanSaturating},
+		// below the measured value at or below maxPwm, but close enough to the top speed to decide maxPwm
+		"saturating, 1962 at 114": {rpm: saturatingRpm, garbage: map[int]float64{114: 1962}, clean: cleanSaturating},
+		// too close to the top for the filter, a plateau of one sample: measured again although maxPwm is near the top
+		"saturating, 2100 at 252":        {rpm: saturatingRpm, garbage: map[int]float64{252: 2100}, clean: cleanSaturating},
 		"saturating, 1990 at 82 and 114": {rpm: saturatingRpm, garbage: map[int]float64{82: 1990, 114: 1990}, clean: cleanSaturating},
 		"linear, 1963 at 127":            {rpm: linear400Rpm, garbage: map[int]float64{127: 1963}, clean: cleanLinear},
 	}
@@ -91,6 +95,8 @@ func TestRunInitialization_GarbageReadingNearThePeak_DoesNotLowerMaxPwm(t *testi
 			maxPwm, rule := analyzeMaxPwm(t, tt.rpm, garbageReadings{garbage: tt.garbage, visits: 1})
 			t.Logf("%s: maxPwm %d (%s)", name, maxPwm, rule)
 			assert.GreaterOrEqual(t, maxPwm, tt.clean)
+			// measuring again confirms the curve top, the fan keeps the benefit of the rule
+			assert.Equal(t, fans.MaxPwmRulePeakRatio, rule)
 		})
 	}
 }
@@ -199,8 +205,8 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		analyzer, curve, maxPwm := cleanUpCurve(t, maps.Clone(data))
 		require.Equal(t, 154, maxPwm)
 
-		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.rpmOutliers, map[int]bool{}))
-		assert.Equal(t, []int{146, 178}, curveTopValuesToVerify(data, curve, analyzer.rpmOutliers,
+		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{146, 178}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers,
 			map[int]bool{210: true, 242: true, 252: true, 253: true, 254: true, 255: true}))
 	})
 	t.Run("from a lower sample close to the RPM at maxPwm", func(t *testing.T) {
@@ -210,7 +216,7 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		analyzer, curve, maxPwm := cleanUpCurve(t, maps.Clone(data))
 		require.Less(t, maxPwm, 100)
 
-		assert.Equal(t, []int{82, 114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{82, 114, 127, 146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
 	})
 	t.Run("not the outliers the filter removed", func(t *testing.T) {
 		data := sampleGrid(saturatingRpm)
@@ -218,13 +224,13 @@ func TestCurveTopValuesToVerify(t *testing.T) {
 		analyzer, curve, _ := cleanUpCurve(t, maps.Clone(data))
 		require.Equal(t, []int{82}, analyzer.rpmOutliers)
 
-		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.rpmOutliers, map[int]bool{}))
+		assert.Equal(t, []int{146, 178, 210, 242, 252, 253, 254, 255}, curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{}))
 	})
 	t.Run("the top sample if it is suspect", func(t *testing.T) {
 		data := map[int]float64{0: 0, 50: 1000, 150: 2000, 200: 2000, 250: 2000, 255: 10}
 		analyzer, curve, _ := cleanUpCurve(t, maps.Clone(data))
 
-		result := curveTopValuesToVerify(data, curve, analyzer.rpmOutliers, map[int]bool{})
+		result := curveTopValuesToVerify(data, curve, analyzer.maxPwmRule, analyzer.rpmOutliers, map[int]bool{})
 		assert.Contains(t, result, 255)
 	})
 }
@@ -272,4 +278,151 @@ func TestFanController_Run_DataOfAnOlderVersion_KeepsTheFullRange(t *testing.T) 
 			assert.Equal(t, tt.wantHint, strings.Contains(log, "run 'fan2go fan --id fan init'"), log)
 		})
 	}
+}
+
+// --- the fallbacks of the verification ---
+
+// verifyCurveTopOf runs cleanUpAndVerifyCurveTop on the given measured samples, for a fan with the RPM rpm (modify
+// changes the fan before, if not nil), and returns the analyzer, the log and the maxPwm of the saved rule.
+func verifyCurveTopOf(t *testing.T, rpm func(int) float64, samples map[int]float64, modify func(fan *analysisTestFan)) (*FanCurveAnalyzer, string, int) {
+	t.Helper()
+	setUpAnalysisTestConfig(t)
+	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
+	fan := newAnalysisTestFan(clock)
+	fan.rpm = rpm
+	if modify != nil {
+		modify(fan)
+	}
+	controller := identityMapped(newAnalysisTestController(newFakePersistence(), fan, clock))
+	analyzer := NewFanCurveAnalyzer(controller)
+
+	var curve map[int]float64
+	var err error
+	log := captureLog(t, func() { curve, err = analyzer.cleanUpAndVerifyCurveTop(context.Background(), fan, samples) })
+
+	require.NoError(t, err)
+	return analyzer, log, fans.DeriveMaxPwm(fan, curve, analyzer.maxPwmRule)
+}
+
+func TestCleanUpAndVerifyCurveTop_ValueCantBeMeasuredAgain_UsesTheFullRange(t *testing.T) {
+	// GIVEN: the samples of a fan that saturates at PWM 150, which doesn't report PWM 255 when it is measured again
+	analyzer, _, maxPwm := verifyCurveTopOf(t, saturatingRpm, sampleGrid(saturatingRpm), func(fan *analysisTestFan) {
+		fan.mismatchAt = map[int]bool{255: true}
+	})
+
+	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, 255, maxPwm)
+}
+
+func TestCleanUpAndVerifyCurveTop_FanStillStoppedAtTheTop_UsesTheFullRange(t *testing.T) {
+	// GIVEN: a fan that reads 0 RPM at PWM 255, also when it is measured again
+	rpm := func(pwm int) float64 {
+		if pwm == 255 {
+			return 0
+		}
+		return linear50Rpm(pwm)
+	}
+	samples := sampleGrid(rpm)
+
+	analyzer, log, maxPwm := verifyCurveTopOf(t, rpm, samples, nil)
+
+	assert.Contains(t, log, "measuring PWM [255] again")
+	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, 255, maxPwm)
+}
+
+func TestCleanUpAndVerifyCurveTop_SlowTopSampleMeasuredAgain_UsesTheNewValue(t *testing.T) {
+	// GIVEN: a bad reading of 0 RPM at PWM 255 of a fan that runs at 2000 RPM there
+	samples := sampleGrid(linear50Rpm)
+	samples[255] = 0
+
+	analyzer, _, maxPwm := verifyCurveTopOf(t, linear50Rpm, samples, nil)
+
+	assert.Equal(t, fans.MaxPwmRulePeakRatio, analyzer.maxPwmRule)
+	assert.Equal(t, 254, maxPwm)
+}
+
+func TestCleanUpAndVerifyCurveTop_StillInconsistentAfterTheLastRound_UsesTheFullRange(t *testing.T) {
+	// GIVEN: a fan that runs at 2000 RPM from PWM 50 on, measured as rising slowly: every round of measuring again
+	// moves maxPwm below the next lower sample
+	rpm := func(pwm int) float64 {
+		if pwm < 50 {
+			return 0
+		}
+		return 2000
+	}
+	samples := map[int]float64{0: 0, 49: 0, 50: 1000, 70: 1900, 100: 1900, 130: 1900, 160: 1900, 190: 1900, 255: 2000}
+
+	analyzer, log, maxPwm := verifyCurveTopOf(t, rpm, samples, nil)
+
+	assert.Contains(t, log, "still inconsistent after measuring it again 4 times")
+	assert.Equal(t, fans.MaxPwmRuleFullRange, analyzer.maxPwmRule)
+	assert.Equal(t, 255, maxPwm)
+}
+
+// fallingRpm rises from 1000 RPM at PWM 50 to 2000 RPM at PWM 180, and falls to 1850 RPM at PWM 255
+func fallingRpm(pwm int) float64 {
+	switch {
+	case pwm < 50:
+		return 0
+	case pwm <= 180:
+		return 1000 + 1000*float64(pwm-50)/130
+	default:
+		return 2000 - 150*float64(pwm-180)/75
+	}
+}
+
+func TestRunInitialization_FanSlowsDownAtHighPwm_UsesTheFullRangeAndSaysWhy(t *testing.T) {
+	setUpAnalysisTestConfig(t)
+	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
+	fan := newAnalysisTestFan(clock)
+	fan.rpm = fallingRpm
+	p := newFakePersistence()
+	controller := newAnalysisTestController(p, fan, clock)
+
+	var err error
+	log := captureLog(t, func() { _, err = controller.RunInitializationAndRestore(context.Background()) })
+
+	require.NoError(t, err)
+	assert.Equal(t, fans.MaxPwmRuleFullRange, p.analysisInfos["fan"].MaxPwmRule)
+	assert.Contains(t, log, "The fan slows down at high PWM values, using the full range as maxPwm. Set maxPwm in the fan config to limit it")
+	// a new analysis gives the same result
+	assert.NotContains(t, log, "init' again")
+}
+
+func TestRunInitialization_FanThatDoesntSaturate_IsNotMeasuredAgain(t *testing.T) {
+	// GIVEN: a fan whose maxPwm is within curveTopVerificationMinPwmDifference of the top
+	setUpAnalysisTestConfig(t)
+	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
+	fan := newAnalysisTestFan(clock)
+	fan.rpm = linear400Rpm
+	controller := newAnalysisTestController(newFakePersistence(), fan, clock)
+
+	var curve map[int]float64
+	var err error
+	log := captureLog(t, func() { curve, err = controller.RunInitializationAndRestore(context.Background()) })
+
+	require.NoError(t, err)
+	_, maxPwm := fans.ComputePwmBoundariesFromCurveData(curve, fans.MaxPwmValue)
+	assert.GreaterOrEqual(t, maxPwm, 255-curveTopVerificationMinPwmDifference)
+	assert.NotContains(t, log, "Verifying the top of the RPM curve")
+}
+
+// rpmOutlierRatio allows for tach noise: with 98%, the filter drops the fast samples of the noisy flat top except the
+// two highest ones, which raises the peak, and maxPwm moves to the top.
+func TestRpmCurveMeasurementCleanup_NoisyFlatTop_KeepsTheFastSamples(t *testing.T) {
+	// GIVEN: a fan that saturates at PWM 150, every other sample of the flat top 2.5% fast, and the top two
+	data := sampleGrid(saturatingRpm)
+	for i, pwm := range []int{146, 178, 210, 242, 252, 253, 254, 255} {
+		if i%2 == 0 || pwm >= 254 {
+			data[pwm] *= 1.025
+		}
+	}
+
+	// WHEN
+	analyzer, _, maxPwm := cleanUpCurve(t, data)
+
+	// THEN
+	assert.Empty(t, analyzer.rpmOutliers)
+	assert.Less(t, maxPwm, 200)
 }

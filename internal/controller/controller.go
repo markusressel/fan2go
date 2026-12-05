@@ -1188,8 +1188,9 @@ func (f *DefaultFanController) applyMaxPwmRule() {
 				fan.GetId(), fans.MaxPwmRpmRatio*100, peakRatioMaxPwm, fan.GetId())
 		}
 	case fans.MaxPwmRuleFullRange:
-		ui.Warning("Fan %s: Derived maxPwm %d: the full range, the top of the RPM curve is implausible. "+
-			"Run 'fan2go fan --id %s init' again, or set maxPwm in the fan config", fan.GetId(), fan.GetMaxPwm(), fan.GetId())
+		// the analysis logged why: the curve top is implausible, or the fan slows down at high PWM values
+		ui.Info("Fan %s: Derived maxPwm %d: the full range, the analysis found no lower one it could rely on. "+
+			"Set maxPwm in the fan config to use a lower one", fan.GetId(), fan.GetMaxPwm())
 	default:
 		ui.Warning("Fan %s: Derived maxPwm %d: the full range, the saved maxPwm rule %q is unknown",
 			fan.GetId(), fan.GetMaxPwm(), info.MaxPwmRule)
