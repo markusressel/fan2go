@@ -447,7 +447,8 @@ coalesced or slightly delayed stay far below the threshold as long as one update
 
 **Decision**: A fan without `controlAlgorithm` uses `direct` with
 `timeConstant: 2s` and `deadband: 1%` (2.55), no ramps (`DefaultControlAlgorithmConfig`). An explicit
-`controlAlgorithm: direct` (string form, or `direct:` without options) is the pure pass-through, as before.
+`controlAlgorithm: direct` (string form, or `direct: {}`) is the pure pass-through, as before. `direct:` without a
+value is rejected (see below).
 `controlAlgorithm: pid` (string form) uses the default PID values.
 
 **Why**: Before 1.0.0 the default was `pid`, kept since #267 for backwards compatibility. It is a filter with a time

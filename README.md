@@ -520,8 +520,8 @@ fans:
     # fan will still be able to start rotating.
     # With kickStart.mode: auto (default), a stopped fan is kicked at this value
     # (instead of the value measured by the fan analysis).
-    # Note: Settings this to a value that is too small
-    #       may damage your fans. Use at your own risk!
+    # Note: With a value that is too small, the fan may not start from standstill, and
+    #       (without a configured minPwm) may stop at low curve values.
     startPwm: 30
     # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
     # If not set, it is full speed (255), see maxPwmRule.
@@ -693,7 +693,8 @@ fans:
     #       mode: auto      # set a specific control mode on exit
     #       speed: 128      # set a fixed speed on exit (0..255). It is mapped through the
     #                       # pwmMap of the fan (not scaled to minPwm..maxPwm) before it is written,
-    #                       # like a curve value; minPwm, startPwm and neverStop are not applied.
+    #                       # like minPwm or an unscaled curve value; minPwm, startPwm and neverStop
+    #                       # are not applied.
     #                       # If fan2go stops before the pwmMap of the fan is known (e.g. during the
     #                       # first analysis of a fan without a configured pwmMap or setPwmToGetPwmMap,
     #                       # or if the database couldn't be read), it writes full speed instead.
@@ -1031,9 +1032,11 @@ or to validate a specific config file:
 ```shell
 > fan2go -c "./my_config.yaml" config validate
  INFO  Using configuration file at: ./my_config.yaml
- WARNING  Unused curve configuration: m2_first_ssd_curve
-  ERROR   Validation failed: Curve m2_ssd_curve: no curve definition with id 'm2_first_ssd_curve123' found
+Error: configuration validation failed: curve m2_ssd_curve: no curve definition with id 'm2_first_ssd_curve123' found
 ```
+
+Warnings (e.g. about an unused curve) don't make the validation fail. An invalid config makes the command exit with
+code 78 (see [Exit codes](#exit-codes)).
 
 For hwmon fans of a device with [known hardware quirks](#known-hardware-quirks), `config validate` also prints tips
 and warnings about settings that don't work well with that device (e.g. a `deadband` that is finer than the 8 fan
@@ -1547,7 +1550,9 @@ fan2go uses an adaptive measurement process instead of sweeping all PWM values:
 
 This produces a stable full-range PWM→RPM map while requiring far fewer measurements than a full linear sweep. Runtime
 depends on fan response characteristics and the analysis config (`analysis.settleTimeout`, `analysis.sampleCount`,
-`analysis.sampleDelay`, and `fanResponseDelay`).
+`analysis.sampleDelay`, and `fanResponseDelay`). Expect a few minutes per fan (as a rough estimate, about 1.5 to 5
+minutes), more for large fans that coast slowly or drivers that respond slowly. By default all fans are analyzed at
+the same time (see `runFanInitializationInParallel` below).
 
 Before that, fan2go measures which PWM value the fan reports back for each written value (`setPwmToGetPwmMap`), by
 writing every value from 0 to 255, unless the map is configured or the fan's PWM value can't be read. This also
@@ -1583,10 +1588,13 @@ With `maxPwmRule: saturation`, `maxPwm` is the lowest PWM value at which the fan
 that is at full speed at PWM 150 uses the whole curve range up to 150. For fans with a few speed levels it is the
 first value of the level that reaches 98%. To make sure of it, the analysis of such a fan measures the values at the
 top of the curve again (roughly 1 minute for a fan that saturates early). If the analysis finds no saturation point it
-can rely on, the fan uses the full range and fan2go logs why. A fan analyzed by fan2go 0.16 or older, or one analyzed
-without `maxPwmRule: saturation` whose curve top wasn't verified, keeps the full range until you run
-`fan2go fan --id <id> init`; fan2go logs at every start whether that would change it. `fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its
-saturation point ("Measured Max PWM"). The fail-safe paths (`onSensorFailure: max`, a `neverStop` fan that doesn't
+can rely on, the fan uses the full range and fan2go logs why (e.g. `Derived maxPwm 255: the full range, the
+analysis found no lower one it could rely on`). This is normal and not an error: the fan works like with
+`maxPwmRule: fullRange`, curve value 255 is full speed. Set `maxPwm` to use a lower value. A fan analyzed by fan2go
+0.16 or older, or one analyzed without `maxPwmRule: saturation` whose curve top wasn't verified, keeps the full range
+until you run `fan2go fan --id <id> init`; fan2go logs at every start whether that would change it.
+`fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its saturation point ("Measured Max
+PWM"). The fail-safe paths (`onSensorFailure: max`, a `neverStop` fan that doesn't
 spin) use a configured `maxPwm`, or full speed (255) without one.
 
 During the analysis, fan2go also measures how long the driver takes to report a written PWM value (the readback
@@ -1849,8 +1857,9 @@ Fans without a `controlAlgorithm` use:
 ```
 
 This follows a change of the curve value smoothly and without overshoot, at any cycle rate. It is close to the old
-default, the PID control algorithm (see below). Note that `controlAlgorithm: direct` without options means no
-smoothing at all.
+default, the PID control algorithm (see below). Note that `controlAlgorithm: direct` (or `direct: {}`) without
+options means no smoothing at all. A `direct:` key without a value (e.g. with all its options commented out) is
+rejected: write `controlAlgorithm: direct`, or remove `controlAlgorithm` for the default.
 
 Suggestions for `timeConstant` (set `controlAlgorithm.direct` with these values, plus `deadband: 1%`):
 
@@ -2013,12 +2022,21 @@ shows the saturation point that fan2go measured ("Measured Max PWM"; marked "unv
 
 ## My components are overheating during initialization, what can I do about this?
 
-**TL;DR**: Skip the initialization and configure your fans manually.
+**TL;DR**: Analyze the fans while the system is idle, one fan at a time.
 
-The initialization phase measures the RPM curve of each fan and tries to estimate the minimum and maximum
-boundaries. This can take quite a while though and can lead to overheating of components if they are
-under load. To avoid this use the `minPwm` and `maxPwm` fan config options to set the boundaries yourself.
-That way the initialization phase will be skipped and the control algorithm will start right away.
+The initialization phase measures the RPM curve of each fan with an RPM sensor (hwmon and nvidia fans). It takes a few
+minutes per fan and stops the fan several times, which can lead to overheating of components that are under load.
+Normally it runs only once per fan: the result is saved and used on every later start (see
+[Initialization](#initialization)).
+
+Configuring `minPwm`, `startPwm` or `maxPwm` does not skip it: fan2go analyzes a hwmon or nvidia fan without saved data
+whether these options are set or not. To reduce the risk:
+
+- Set `runFanInitializationInParallel: false`, so only one fan at a time is analyzed. The other fans stay as they
+  are (e.g. under the control of the BIOS) until it is their turn.
+- Run the first start, or `fan2go fan --id <id> init` for one fan at a time with the daemon stopped, while the system is
+  idle, and watch the temperatures.
+- For a fan that must keep spinning during the analysis, see [Fans that must never stop](#fans-that-must-never-stop).
 
 # Dependencies
 

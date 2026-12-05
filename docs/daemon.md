@@ -355,8 +355,8 @@ last PWM value (#548).
 **Who benefits:** Users who press Ctrl-C twice, and systemd setups where a stop and a reload overlap.
 
 **Trade-offs:** Only `SIGKILL` forces an immediate exit. A shutdown that hangs (e.g. a stuck `cmd` fan script) waits
-for the command timeouts; with systemd, `TimeoutStopSec` ends it eventually. `SIGKILL` and OOM kills are not handled
-at all.
+for the command timeouts; with systemd, `TimeoutStopSec` ends it eventually. After `SIGKILL` or an OOM kill, the
+fans are only handed back by the next start (see "Hand back the fans of an earlier run").
 
 ### Panic recovery: a failing part must not take down the other fans
 
