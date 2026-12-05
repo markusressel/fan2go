@@ -323,18 +323,20 @@ func (c FanConfig) QuirksEnabled() bool {
 }
 
 type HwMonFanConfig struct {
-	Platform      string `json:"platform"`
-	Index         int    `json:"index"`
-	RpmChannel    int    `json:"rpmChannel"`
-	PwmChannel    int    `json:"pwmChannel"`
-	SysfsPath     string
-	RpmInputPath  string
-	PwmPath       string
-	PwmEnablePath string
+	Platform   string `json:"platform"`
+	Index      int    `json:"index"`
+	RpmChannel int    `json:"rpmChannel"`
+	PwmChannel int    `json:"pwmChannel"`
+	// SysfsPath, RpmInputPath, PwmPath and PwmEnablePath are the sysfs paths of the hwmon device and the fan's files
+	// (set by fan2go, not configurable)
+	SysfsPath     string `json:"sysfsPath"`
+	RpmInputPath  string `json:"rpmInputPath"`
+	PwmPath       string `json:"pwmPath"`
+	PwmEnablePath string `json:"pwmEnablePath"`
 	// HwmonName is the content of the name file of the hwmon device (set by fan2go, not configurable)
-	HwmonName string
+	HwmonName string `json:"hwmonName"`
 	// Modalias is the content of the device/modalias file of the hwmon device (set by fan2go, not configurable)
-	Modalias string
+	Modalias string `json:"modalias"`
 }
 
 type NvidiaFanConfig struct {

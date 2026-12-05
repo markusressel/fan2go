@@ -265,6 +265,44 @@ func (d SecondsOrDuration) String() string {
 	return time.Duration(d).String()
 }
 
+// MarshalJSON writes the value as a number of seconds (e.g. 2 or 0.5), like a plain number in the config file
+// means for these fields, instead of the nanoseconds of a time.Duration. fanResponseDelay, an integer number of
+// seconds before it became a SecondsOrDuration, keeps its JSON output this way.
+func (d SecondsOrDuration) MarshalJSON() ([]byte, error) {
+	return json.Marshal(time.Duration(d).Seconds())
+}
+
+// UnmarshalJSON reads a number of seconds, or a string with a number of seconds or a Go duration (e.g. "500ms"),
+// like the config file.
+func (d *SecondsOrDuration) UnmarshalJSON(data []byte) error {
+	var value any
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	var parsed SecondsOrDuration
+	var err error
+	switch v := value.(type) {
+	case nil:
+		// null leaves the value unchanged, like for other types
+		return nil
+	case float64:
+		parsed, err = secondsToDuration(v)
+	case string:
+		var decoded any
+		decoded, err = secondsOrDurationHookFunc()(reflect.TypeOf(v), reflect.TypeOf(parsed), v)
+		if err == nil {
+			parsed = decoded.(SecondsOrDuration)
+		}
+	default:
+		err = fmt.Errorf("cannot parse %s as a number of seconds or a duration (e.g. \"500ms\")", data)
+	}
+	if err != nil {
+		return err
+	}
+	*d = parsed
+	return nil
+}
+
 // secondsOrDurationHookFunc decodes numbers (seconds) and strings (a plain number of seconds
 // or a Go duration) into a SecondsOrDuration.
 func secondsOrDurationHookFunc() mapstructure.DecodeHookFuncType {

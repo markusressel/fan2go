@@ -1263,21 +1263,21 @@ communication via websockets.
 
 | Endpoint    | Type | Description                                       |
 |-------------|------|---------------------------------------------------|
-| `/fan`      | GET  | Returns a list of all currently configured fans   |
+| `/fan`      | GET  | Returns all configured fans, keyed by `id`        |
 | `/fan/<id>` | GET  | Returns the fan with the given `id`, if it exists |
 
 #### Sensors
 
 | Endpoint       | Type | Description                                          |
 |----------------|------|------------------------------------------------------|
-| `/sensor`      | GET  | Returns a list of all currently configured sensors   |
+| `/sensor`      | GET  | Returns all configured sensors, keyed by `id`        |
 | `/sensor/<id>` | GET  | Returns the sensor with the given `id`, if it exists |
 
 #### Curves
 
 | Endpoint      | Type | Description                                         |
 |---------------|------|-----------------------------------------------------|
-| `/curve`      | GET  | Returns a list of all currently configured curves   |
+| `/curve`      | GET  | Returns all configured curves, keyed by `id`        |
 | `/curve/<id>` | GET  | Returns the curve with the given `id`, if it exists |
 
 #### Fan controllers
@@ -1334,6 +1334,23 @@ last evaluation.
 A curve's `value` is the result of its last evaluation (see [Cycle](#cycle)). Once the curve has been evaluated,
 `evaluatedAt` contains the time of that evaluation. If the last evaluation failed (e.g. because a sensor value is
 stale), `error` contains the reason, and `value` is the value of the last successful evaluation.
+
+### Stability and formats
+
+From fan2go 1.0.0 on, the endpoints and the fields documented above are covered by
+[semantic versioning](docs/daemon.md#versioning-and-upgrade-notes): they are only removed or renamed in a major
+release. New fields can be added in any release, so clients should ignore fields they don't know.
+
+Fans and curves include their configuration as `config`, sensors as `configuration`. These objects follow the config
+file, plus values fan2go fills in (e.g. the sysfs paths `sysfsPath`, `pwmPath` and `tempInput` of hwmon devices):
+they change with the config keys. All keys are camelCase. Durations in them are numbers:
+
+- keys where a plain number in the config file means seconds (`kickStart.duration`,
+  `controlAlgorithm.direct.timeConstant`) are a number of seconds, e.g. `1.5`,
+- all other durations (e.g. `pwmSetDelay`, `sanityCheck.*.throttleDuration`, the `timeout` of `cmd` fans and
+  sensors) are integer nanoseconds, the format fan2go 0.16 used for all durations.
+
+Points in time (e.g. `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
 
 # How it works
 

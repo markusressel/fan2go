@@ -439,3 +439,62 @@ func TestPwmMapPointsHookFunc_ControlModeValue_Zero(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, ControlModeValue("0"), result)
 }
+
+// A SecondsOrDuration is a number of seconds in JSON, like a plain number in the config file. fanResponseDelay was an
+// integer number of seconds in fan2go 0.16, so its JSON output stays the same.
+func TestSecondsOrDuration_MarshalJSON(t *testing.T) {
+	tests := []struct {
+		input    SecondsOrDuration
+		expected string
+	}{
+		{SecondsOrDuration(2 * time.Second), "2"},
+		{SecondsOrDuration(500 * time.Millisecond), "0.5"},
+		{SecondsOrDuration(90 * time.Second), "90"},
+		{0, "0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.input.String(), func(t *testing.T) {
+			data, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, string(data))
+		})
+	}
+
+	data, err := json.Marshal(Configuration{FanResponseDelay: SecondsOrDuration(2 * time.Second)})
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"fanResponseDelay":2,`)
+}
+
+func TestSecondsOrDuration_UnmarshalJSON(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected SecondsOrDuration
+	}{
+		{`2`, SecondsOrDuration(2 * time.Second)},
+		{`0.5`, SecondsOrDuration(500 * time.Millisecond)},
+		{`"3"`, SecondsOrDuration(3 * time.Second)},
+		{`"500ms"`, SecondsOrDuration(500 * time.Millisecond)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			var value SecondsOrDuration
+			require.NoError(t, json.Unmarshal([]byte(tt.input), &value))
+			assert.Equal(t, tt.expected, value)
+
+			// and back
+			data, err := json.Marshal(value)
+			require.NoError(t, err)
+			var again SecondsOrDuration
+			require.NoError(t, json.Unmarshal(data, &again))
+			assert.Equal(t, value, again)
+		})
+	}
+
+	value := SecondsOrDuration(time.Second)
+	require.NoError(t, json.Unmarshal([]byte(`null`), &value))
+	assert.Equal(t, SecondsOrDuration(time.Second), value)
+
+	for _, invalid := range []string{`"abc"`, `true`, `[1]`} {
+		assert.Error(t, json.Unmarshal([]byte(invalid), &value), invalid)
+	}
+}

@@ -488,8 +488,18 @@ store is meant to also hold config-level warnings later (as a new kind).
 
 **Why:** It lets UI clients show the daemon's state. Without authentication, binding to localhost is the safe default.
 
+**Formats:** All object keys are camelCase; `TestRestApi_JsonKeysAreCamelCase` fails for a Go field name without a
+json tag. The hwmon paths of fans and sensors (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `tempInput`)
+had their Go names in 0.16; clients written in Go that decode them into untagged fields (like fan2go-tui) still get
+them, since `encoding/json` matches keys case-insensitively. A `SecondsOrDuration` (a plain number in the config means
+seconds) is a number of seconds (`MarshalJSON`), which keeps `fanResponseDelay` as it was in 0.16 (an integer number
+of seconds); a `time.Duration` stays integer nanoseconds. Points in time are RFC 3339 strings.
+
 **Trade-offs:** The JSON shape is the internal structure of fans, sensors and curves, so internal refactorings can
-change it; golden-file tests pin the output (#544). The example `fan2go.yaml` and the README show `host: localhost`,
+change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in the README are
+covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config` and
+`configuration` objects follow the config keys. Durations have two units, by type, instead of one string format: the
+0.16 fields keep their format. The example `fan2go.yaml` and the README show `host: localhost`,
 the code default is `127.0.0.1`.
 
 ### Notifications: tell the desktop user, never block the control path

@@ -79,6 +79,11 @@
       "minPwm": 30,
       "curve": "linear_curve",
       "useUnscaledCurveValues": false,
+      "controlAlgorithm": {
+        "direct": {
+          "timeConstant": 2
+        }
+      },
       "sanityCheck": {
         "pwmValueChangedByThirdParty": {
           "enabled": false
@@ -90,17 +95,20 @@
           "enabled": true
         }
       },
+      "kickStart": {
+        "duration": 1.5
+      },
       "hwMon": {
         "platform": "nct6798-isa-0290",
         "index": 1,
         "rpmChannel": 1,
         "pwmChannel": 1,
-        "SysfsPath": "/sys/class/hwmon/hwmon4",
-        "RpmInputPath": "/sys/class/hwmon/hwmon4/fan1_input",
-        "PwmPath": "/sys/class/hwmon/hwmon4/pwm1",
-        "PwmEnablePath": "/sys/class/hwmon/hwmon4/pwm1_enable",
-        "HwmonName": "",
-        "Modalias": ""
+        "sysfsPath": "/sys/class/hwmon/hwmon4",
+        "rpmInputPath": "/sys/class/hwmon/hwmon4/fan1_input",
+        "pwmPath": "/sys/class/hwmon/hwmon4/pwm1",
+        "pwmEnablePath": "/sys/class/hwmon/hwmon4/pwm1_enable",
+        "hwmonName": "nct6798",
+        "modalias": "platform:nct6775"
       }
     },
     "minPwm": 30,

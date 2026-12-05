@@ -21,8 +21,8 @@ type HwMonSensorConfig struct {
 	Index int `json:"index"`
 	// Channel is the hardware channel number of the sensor (e.g. temp3_input → channel 3)
 	Channel int `json:"channel"`
-	// TempInput is the sysfs path to the temperature input
-	TempInput string
+	// TempInput is the sysfs path to the temperature input (set by fan2go, not configurable)
+	TempInput string `json:"tempInput"`
 }
 
 type NvidiaSensorConfig struct {
