@@ -133,12 +133,9 @@ type FanConfig struct {
 	File   *FileFanConfig   `json:"file,omitempty"`
 	Cmd    *CmdFanConfig    `json:"cmd,omitempty"`
 
-	// ControlLoop is a configuration for a PID control loop.
-	//
-	// Deprecated: ControlLoop exists for historical compatibility
-	// and should not be used. To change how the fan is controlled
-	// use ControlAlgorithm instead.
-	ControlLoop *ControlLoopConfig `json:"controlLoop,omitempty"`
+	// RemovedControlLoop holds the value of the removed controlLoop key (replaced by ControlAlgorithm in 1.0.0),
+	// so validation can reject a config that still uses it, with a migration hint. It is never used otherwise.
+	RemovedControlLoop interface{} `mapstructure:"controlLoop" json:"-"`
 }
 
 // OnSensorFailureAction is what fan2go does with a fan while its curve can't be evaluated.
@@ -213,8 +210,7 @@ func (c FanConfig) GetOnSensorFailure() OnSensorFailureAction {
 
 // GetControlAlgorithm returns the configured control algorithm (pid takes precedence if both are set,
 // which the validation rejects), or DefaultControlAlgorithmConfig if none is configured.
-// Exactly one of Pid and Direct is set in the result. Doesn't look at the deprecated ControlLoop,
-// which takes precedence over ControlAlgorithm.
+// Exactly one of Pid and Direct is set in the result.
 func (c FanConfig) GetControlAlgorithm() ControlAlgorithmConfig {
 	if c.ControlAlgorithm != nil {
 		if c.ControlAlgorithm.Pid != nil {
@@ -263,8 +259,8 @@ const (
 	DefaultDirectDeadband CurveUnits = 2.55
 )
 
-// DefaultControlAlgorithmConfig returns the control algorithm of a fan without controlAlgorithm (and without
-// the deprecated controlLoop): direct with a time constant of 2s and a deadband of 1%.
+// DefaultControlAlgorithmConfig returns the control algorithm of a fan without controlAlgorithm:
+// direct with a time constant of 2s and a deadband of 1%.
 func DefaultControlAlgorithmConfig() ControlAlgorithmConfig {
 	return ControlAlgorithmConfig{
 		Direct: &DirectControlAlgorithmConfig{
@@ -384,10 +380,4 @@ type ExecConfig struct {
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
 func (c *ExecConfig) GetTimeout() time.Duration {
 	return cmdTimeoutOrDefault(c.Timeout)
-}
-
-type ControlLoopConfig struct {
-	P float64 `json:"p"`
-	I float64 `json:"i"`
-	D float64 `json:"d"`
 }

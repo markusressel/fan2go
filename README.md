@@ -1711,9 +1711,28 @@ with its own previous output, it is a linear system of its own, so its stability
   whose every update takes longer than `max(2s, 5 x adjustmentTickRate)` (e.g. a slow `cmd` fan) runs the loop at
   that rate.
 
-This also applies to the deprecated `controlLoop` setting (fans without a `controlAlgorithm` use the direct control
-algorithm and are not affected). Only one of `direct` and `pid` may be set (and one must be, if `controlAlgorithm` is given), and `controlLoop` can't be combined with
-`controlAlgorithm`.
+These checks only apply to fans with the PID control algorithm (fans without a `controlAlgorithm` use the direct
+control algorithm). Only one of `direct` and
+`pid` may be set (and one must be, if `controlAlgorithm` is given).
+
+The `controlLoop` setting of older versions was removed in 1.0.0. fan2go refuses to start with it and shows the
+`controlAlgorithm` block that replaces it:
+
+```yaml
+fans:
+  - id: some_fan
+    ...
+    # before (removed):
+    # controlLoop:
+    #   p: 0.05
+    #   i: 0.4
+    #   d: 0.01
+    controlAlgorithm:
+      pid:
+        p: 0.05
+        i: 0.4
+        d: 0.01
+```
 
 The first cycle after fan2go starts (or reloads its config) applies the curve value directly, like the direct control
 algorithm. The PID loop is initialized as if it had already settled at that value, so it only smooths later changes

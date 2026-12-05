@@ -1483,10 +1483,10 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "direct control algorithm", fanExtra: "    controlAlgorithm: direct"},
 		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        maxPwmChangePerCycle: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
 
-		// deprecated controlLoop
-		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantWarning: "fan fan: controlLoop is deprecated, use controlAlgorithm.pid instead"},
-		{name: "controlLoop with i: 0", fanExtra: "    controlLoop:\n      p: 0.1\n      i: 0", wantErr: "fan fan: controlLoop.i must be > 0, got 0"},
-		{name: "controlLoop and controlAlgorithm", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n    controlAlgorithm: direct", wantErr: "fan fan: controlLoop and controlAlgorithm can't be used together, remove the deprecated controlLoop"},
+		// removed controlLoop: an error with the replacement (omitted gains were 0)
+		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid:\n    controlAlgorithm:\n      pid:\n        p: 0.05\n        i: 0.4\n        d: 0.01\nor remove it"},
+		{name: "controlLoop with omitted gains", fanExtra: "    controlLoop:\n      i: 0.4", wantErr: "      pid:\n        p: 0\n        i: 0.4\n        d: 0\n"},
+		{name: "controlLoop and controlAlgorithm", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n    controlAlgorithm: direct", wantErr: "fan fan: controlLoop was removed in 1.0.0"},
 
 		// stability of the pid control algorithm
 		{name: "pid control algorithm with the default gains overshoots at 1s", globals: "fanController:\n  adjustmentTickRate: 1s", fanExtra: "    controlAlgorithm: pid", wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) overshoots a change of the curve value by about 8% with fanController.adjustmentTickRate 1s"},
@@ -1497,7 +1497,6 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "explicit pid control algorithm is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable"},
 		{name: "pid control algorithm with lower i is stable at 3s", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.05\n        d: 0.01")},
 		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
-		{name: "controlLoop is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4", wantErr: "fan fan: controlLoop (p: 0.05, i: 0.4, d: 0) is unstable"},
 		{name: "deprecated controllerAdjustmentTickRate is used for the stability check", globals: "controllerAdjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "is unstable with fanController.adjustmentTickRate 3s"},
 		// a slow fan runs the loop at a step of max(1s, adjustmentTickRate)
 		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
@@ -1506,7 +1505,7 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 	}
 
 	// warnings that the configs above may log, unrelated to the tested checks
-	unrelatedWarnings := []string{"Unused", "controllerAdjustmentTickRate is deprecated", "controlLoop is deprecated"}
+	unrelatedWarnings := []string{"Unused", "controllerAdjustmentTickRate is deprecated"}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

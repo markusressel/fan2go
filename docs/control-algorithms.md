@@ -172,8 +172,7 @@ combinations and warns about overshoot (next decision).
 **Decision** (maintainer decision): Validation rejects a `pid` algorithm whose gains are unstable with the
 configured `adjustmentTickRate`, and warns if it overshoots a change of the curve value by more than 1 %
 (`control_loop.AnalyzePidStability`, called by `validatePidControlAlgorithms` after the global timing checks). It
-checks every fan that uses the `pid` algorithm: `controlAlgorithm.pid`, the string `pid` and the deprecated
-`controlLoop`. Fans without `controlAlgorithm` use `direct` (since 1.0.0) and are not checked. `i` must be `> 0`.
+checks every fan that uses the `pid` algorithm: `controlAlgorithm.pid` and the string `pid`. Fans without `controlAlgorithm` use `direct` (since 1.0.0) and are not checked. `i` must be `> 0`.
 
 **Why**: The algorithm feeds its own output back, so inside `[0..255]` it is a linear discrete system that doesn't
 depend on the fan. With the curve value `r`, the output `y`, the I term `u` and `T = adjustmentTickRate`:
@@ -204,6 +203,21 @@ judgement call (about 2.5 PWM for a full-range step).
 
 **Alternatives considered**: A rule of thumb like `i * adjustmentTickRate < 1`. It ignores `p` and `d`, and misses
 the instability for small tick rates.
+
+### The deprecated `controlLoop` is removed (1.0.0)
+
+**Decision**: the fan key `controlLoop` (a `pid` algorithm with `p`, `i`, `d`, deprecated since 0.9.0 in favour of
+`controlAlgorithm`) is removed. `FanConfig.RemovedControlLoop` only catches the key, and validation rejects a config
+that uses it with the replacement block (`removedControlLoopError`). The example lists all three gains, with `0` for
+the ones the old config omits, because an omitted `controlLoop` gain was `0` while an omitted
+`controlAlgorithm.pid` gain takes its default (next decision).
+
+**Why**: every key that ships in 1.0.0 has to keep working until 2.0.0. `controlLoop` had been deprecated with a
+warning for years. A hard error instead of dropping the key keeps such a config from silently switching to the
+default control algorithm (unknown keys only cause a warning).
+
+**Trade-offs**: a config that still uses `controlLoop` doesn't start until it is changed. The deprecated
+`controllerAdjustmentTickRate` and `maxPwmChangePerCycle` keep working.
 
 ### Omitted PID gains take their defaults (1.0.0)
 
@@ -428,7 +442,7 @@ coalesced or slightly delayed stay far below the threshold as long as one update
 
 ### `direct` with a time constant and a deadband is the default (1.0.0)
 
-**Decision**: A fan without `controlAlgorithm` (and without the deprecated `controlLoop`) uses `direct` with
+**Decision**: A fan without `controlAlgorithm` uses `direct` with
 `timeConstant: 2s` and `deadband: 1%` (2.55), no ramps (`DefaultControlAlgorithmConfig`). An explicit
 `controlAlgorithm: direct` (string form, or `direct:` without options) is the pure pass-through, as before.
 `controlAlgorithm: pid` (string form) uses the default PID values.
@@ -489,12 +503,11 @@ fans:
 | `controlAlgorithm.direct.deadband` | `0` (off) | Curve units or `"N%"`. Must be `>= 0`, finite and `< 255`; warning above 10 %. |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | not set (no limit) | Deprecated (warning with the per-second equivalent). Must be `> 0`. In curve value units per cycle. Can't be combined with `rampUp`/`rampDown`. |
 | `controlAlgorithm.pid.p`, `.i`, `.d` | see above; in the object form, each omitted key takes its default | `i` must be `> 0`. Unstable combinations with `adjustmentTickRate` are rejected, overshoot causes a warning. |
-| `controlLoop.p`, `.i`, `.d` | - | Deprecated. Creates a `pid` algorithm, validation logs a warning. Validated like `controlAlgorithm.pid`. |
+| `controlLoop` | - | Removed in 1.0.0 (deprecated since 0.9.0). Validation rejects it and shows the `controlAlgorithm.pid` block that replaces it. |
 | `fanController.adjustmentTickRate` (global) | `200ms` | Sets the cycle rate. Changes the ramp speed of `maxPwmChangePerCycle` and the response of `pid`, not the time-based options of `direct`. |
 
 Validation rejects a `controlAlgorithm` with both `direct` and `pid`, an empty one (e.g. `direct:` without a value,
-which would otherwise get the default instead of the pass-through), and `controlLoop` together with
-`controlAlgorithm`.
+which would otherwise get the default instead of the pass-through), and the removed `controlLoop`.
 
 ## Known limitations and open questions
 

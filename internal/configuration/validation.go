@@ -155,13 +155,33 @@ func validatePidControlAlgorithmGains(fanID, key string, p, i, d float64) error 
 	return nil
 }
 
+// removedControlLoopError returns the error for a fan that still uses the controlLoop key, which was removed in
+// 1.0.0. It shows the controlAlgorithm block that replaces it. An omitted controlLoop gain was 0, while an omitted
+// controlAlgorithm.pid gain takes its default, so the example lists all three gains with 0 for omitted ones,
+// which keeps the behaviour of the old config.
+func removedControlLoopError(fanConfig FanConfig) error {
+	gains := map[string]interface{}{"p": 0, "i": 0, "d": 0}
+	if values, ok := fanConfig.RemovedControlLoop.(map[string]interface{}); ok {
+		for key, value := range values {
+			if _, isGain := gains[strings.ToLower(key)]; isGain {
+				gains[strings.ToLower(key)] = value
+			}
+		}
+	}
+	return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid:\n"+
+		"    controlAlgorithm:\n"+
+		"      pid:\n"+
+		"        p: %v\n"+
+		"        i: %v\n"+
+		"        d: %v\n"+
+		"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
+		fanConfig.ID, gains["p"], gains["i"], gains["d"])
+}
+
 // pidControlAlgorithmGains returns the gains of the pid control algorithm the fan uses, and the config key
 // they come from. ok is false if the fan uses another control algorithm. Mirrors the selection in
 // createControlLoop (internal/factory.go).
 func pidControlAlgorithmGains(fanConfig FanConfig) (p, i, d float64, key string, ok bool) {
-	if controlLoop := fanConfig.ControlLoop; controlLoop != nil { //nolint:all
-		return controlLoop.P, controlLoop.I, controlLoop.D, "controlLoop", true
-	}
 	// without controlAlgorithm, the fan uses the default (direct), see GetControlAlgorithm
 	if algorithm := fanConfig.GetControlAlgorithm(); algorithm.Pid != nil {
 		return algorithm.Pid.P, algorithm.Pid.I, algorithm.Pid.D, "controlAlgorithm.pid", true
@@ -592,15 +612,8 @@ func validateFans(config *Configuration) error {
 			return err
 		}
 
-		if fanConfig.ControlLoop != nil { //nolint:all
-			ui.Warning("fan %s: controlLoop is deprecated, use controlAlgorithm.pid instead", fanConfig.ID)
-			if fanConfig.ControlAlgorithm != nil {
-				return fmt.Errorf("fan %s: controlLoop and controlAlgorithm can't be used together, remove the deprecated controlLoop", fanConfig.ID)
-			}
-			controlLoop := fanConfig.ControlLoop //nolint:all
-			if err := validatePidControlAlgorithmGains(fanConfig.ID, "controlLoop", controlLoop.P, controlLoop.I, controlLoop.D); err != nil {
-				return err
-			}
+		if fanConfig.RemovedControlLoop != nil {
+			return removedControlLoopError(fanConfig)
 		}
 
 		if fanConfig.ControlAlgorithm != nil {
