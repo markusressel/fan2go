@@ -345,8 +345,10 @@ hint is added to the error.
 On hwmon, `SetControlMode` reads `pwm_enable` back to verify it. Any value `>= 2` counts as automatic; the last
 automatic value seen (e.g. 5 on nct6775) is remembered and written when fan2go hands the fan back to automatic.
 Integer `active` values `>= 3` are written as is. Config validation rejects negative integers (all fans) and
-integers `>= 3` on nvidia fans, in `active` and `onExit.mode`: `SetControlMode` would reject them, and on exit that
-means full speed and an incomplete restore whose saved state warns on every start. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
+integers `>= 3` on nvidia fans, in `active` and `onExit.mode`. hwmon fans reject a negative mode and nvidia fans a
+mode `>= 3` when it is set; on exit that meant full speed and an incomplete restore whose saved state warned on every
+start. On nvidia fans a negative mode meant automatic control (use `auto`), on `cmd` and `file` fans the mode has no
+effect. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
 accepted without verification. Many `it87` chips report manual mode at `pwm` 255 as `pwm_enable` 0; for them, the
 [`it87` known hardware quirks entry](hardware-quirks.md#it87-pwm_enable-0-at-full-duty) makes 0 with `pwm` 255 count
 as manual mode (also in the `fanModeChangedByThirdParty` sanity check).

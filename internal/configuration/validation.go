@@ -979,10 +979,10 @@ func curveIdExists(curveId string, config *Configuration) bool {
 	return false
 }
 
-// validateControlModeValue checks a control mode value of the fan fanConfig (in the field field). It rejects the
-// integers the fan would reject when the mode is set, so a bad value doesn't first show up on exit (as a fallback to
-// full speed and an incomplete restore that warns on every start): negative integers, and integers >= 3 (driver
-// specific modes of hwmon fans) on nvidia fans.
+// validateControlModeValue checks a control mode value of the fan fanConfig (in the field field). It rejects negative
+// integers and, on nvidia fans, integers >= 3 (driver specific modes of hwmon fans). hwmon fans reject a negative mode
+// and nvidia fans a mode >= 3 when it is set (on exit: a fallback to full speed and an incomplete restore that warns on
+// every start). On nvidia fans, a negative mode meant automatic control, on cmd and file fans the mode has no effect.
 func validateControlModeValue(fanConfig FanConfig, field, s string) error {
 	if i, err := strconv.Atoi(s); err == nil {
 		if i < 0 {
