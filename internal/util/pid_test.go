@@ -229,7 +229,7 @@ func TestPidLoop_ResumeAt_MeasuresDtFromTheGivenTime(t *testing.T) {
 	pidLoop.PresetAt(time.Unix(0, 0), 100, 100)
 
 	// WHEN: a minute passed, but the loop resumes as if the last loop had run 1 s ago
-	pidLoop.ResumeAt(time.Unix(59, 0), 100)
+	pidLoop.ResumeAt(time.Unix(59, 0))
 	first := pidLoop.LoopAt(time.Unix(60, 0), 50, 100)
 	second := pidLoop.LoopAt(time.Unix(61, 0), 50, 100)
 
@@ -243,24 +243,38 @@ func TestPidLoop_ResumeAt_BeforeTheFirstLoopDoesNothing(t *testing.T) {
 	pidLoop := NewPidLoop(1, 0, 0, 0, 255, true, true)
 
 	// WHEN
-	pidLoop.ResumeAt(time.Unix(59, 0), 10)
+	pidLoop.ResumeAt(time.Unix(59, 0))
 
 	// THEN: the first loop still initializes the loop (P term only)
 	assert.InDelta(t, 10.0, pidLoop.LoopAt(time.Unix(60, 0), 20, 10), 1e-9)
 }
 
-func TestPidLoop_ResumeAt_NoDerivativeOverThePause(t *testing.T) {
+func TestPidLoop_ResumeAtMeasured_NoDerivativeOverThePause(t *testing.T) {
 	// GIVEN: a loop (D only) that last measured 10 at t=0
 	pidLoop := NewPidLoop(0, 0, 1, -1000, 1000, false, false)
 	pidLoop.LoopAt(time.Unix(0, 0), 0, 10)
 	pidLoop.LoopAt(time.Unix(1, 0), 0, 10)
 
 	// WHEN: the measured value changed to 30 during a pause, and the loop resumes with it
-	pidLoop.ResumeAt(time.Unix(59, 0), 30)
+	pidLoop.ResumeAtMeasured(time.Unix(59, 0), 30)
 	resumed := pidLoop.LoopAt(time.Unix(60, 0), 0, 30)
 	next := pidLoop.LoopAt(time.Unix(61, 0), 0, 31)
 
 	// THEN: the change during the pause has no D term (it would be -1 * 20/1s = -20); later changes do
 	assert.InDelta(t, 0.0, resumed, 1e-9)
 	assert.InDelta(t, -1.0, next, 1e-9)
+}
+
+func TestPidLoop_ResumeAt_KeepsTheDerivative(t *testing.T) {
+	// GIVEN: a loop (D only) that last measured 10 at t=0
+	pidLoop := NewPidLoop(0, 0, 1, -1000, 1000, false, false)
+	pidLoop.LoopAt(time.Unix(0, 0), 0, 10)
+	pidLoop.LoopAt(time.Unix(1, 0), 0, 10)
+
+	// WHEN: the loop resumes after a pause without a new measured value
+	pidLoop.ResumeAt(time.Unix(59, 0))
+	resumed := pidLoop.LoopAt(time.Unix(60, 0), 0, 30)
+
+	// THEN: the change since the last loop is in the D term: -1 * 20/1s
+	assert.InDelta(t, -20.0, resumed, 1e-9)
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
+	"github.com/markusressel/fan2go/internal/ui"
 )
 
 // Optional is a generic container for optional configuration values.
@@ -509,6 +510,7 @@ func pidControlAlgorithmDefaultsHookFunc() mapstructure.DecodeHookFuncType {
 			lower := strings.ToLower(key)
 			if lower == defaultedGainsKey {
 				// internal, not a config key
+				ui.Warning("Unknown configuration key in controlAlgorithm.pid: %s (ignored)", key)
 				continue
 			}
 			if _, isGain := result[lower]; isGain {

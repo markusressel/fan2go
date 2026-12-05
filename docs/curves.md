@@ -289,7 +289,7 @@ first cycle (the controllers wait for it). This also happens for curves whose co
 
 **Decision**: if the time between the reading of the last step and the new reading is longer than
 `sensorStaleTimeout`, the PID curve counts that time as `max(1s, tempSensorPollingRate)`: it uses that as `dt` of the
-step (`PidLoop.ResumeAt`) and keeps its integral, like the `pid` control algorithm does for a gap (see
+step (`PidLoop.ResumeAtMeasured`) and keeps its integral, like the `pid` control algorithm does for a gap (see
 [control-algorithms.md](control-algorithms.md), "The PID algorithm doesn't integrate over a gap").
 
 **Why**: applying the whole outage as one large `dt` would make the I term jump (#551). Starting over instead (an
@@ -300,9 +300,10 @@ which stops a fan without `neverStop` while the system is hot, and built up agai
 **Alternatives considered**: resetting the loop (see above, unsafe for a hot system); holding the last output without a
 step (the loop wouldn't react to a temperature change during the outage until the next reading).
 
-The step after the outage has no D term: the new reading is passed to `ResumeAt` as the last measured value, so a
-temperature change during the outage doesn't count as a change within `max(1s, ...)` (a derivative kick with a
-large `d`).
+The step after the outage has no D term: `ResumeAtMeasured` also sets the new reading as the last measured value, so
+a temperature change during the outage doesn't count as a change within `max(1s, ...)` (a derivative kick with a
+large `d`). The `pid` control algorithm uses `ResumeAt`, which keeps the last measured value: it measures its own
+output, and a slow fan runs every cycle as a gap, so its D term has to keep working there.
 
 **Trade-offs**: the P and I terms react to the new temperature at once, the D term only from the next reading on.
 During the outage the fan ran its `onSensorFailure` action (`maxPwm` by default),
@@ -333,7 +334,9 @@ temperature has fallen `hysteresis.down` degrees below the current step (#486).
 not against the temperature at which the step was entered. Before 1.0.0 the measured temperature was truncated to
 whole degrees, so the curve stepped down after a drop of up to one degree less than `down` (step 50, `down: 5`: at
 45.9 °C). Since 1.0.0 it compares without truncation and steps down at exactly `down` (at 45 °C), i.e. up to one
-degree later than before; the fan stays at the faster step a little longer.
+degree later than before; the fan stays at the faster step a little longer. Below 0 °C it is the other way round
+(the truncation went towards 0, i.e. up): a staircase with negative step temperatures (e.g. a `cmd` sensor that
+reports something other than a temperature) may step down up to one unit earlier than before.
 
 ### Temperature hysteresis on linear curves
 

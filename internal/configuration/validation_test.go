@@ -1479,6 +1479,7 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		// an omitted gain takes its default
 		{name: "pid control algorithm with omitted i", fanExtra: pidAlgorithm("        p: 0.1")},
 		{name: "pid control algorithm with only i", fanExtra: pidAlgorithm("        i: 0.3")},
+		{name: "pid control algorithm with the internal key", fanExtra: pidAlgorithm("        i: 0.3\n        __defaulted_gains: [p]"), wantWarning: "Unknown configuration key in controlAlgorithm.pid: __defaulted_gains (ignored)"},
 		// a filled default can make a config unstable that was stable with the gain at 0 (before 1.0.0), the error says so
 		{name: "pid control algorithm with omitted d is unstable at 20ms", globals: "fanController:\n  adjustmentTickRate: 20ms", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.4"), wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable with fanController.adjustmentTickRate 20ms, its output would oscillate between 0 and 255. Lower i (for a slow adjustmentTickRate) or d (for a fast one), change the adjustmentTickRate, or use controlAlgorithm: direct (d was omitted and defaults to 0.01, before 1.0.0 an omitted gain was 0; set d: 0 to keep the old behaviour)"},
 		{name: "pid control algorithm with explicit d: 0 is stable at 20ms", globals: "fanController:\n  adjustmentTickRate: 20ms", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.4\n        d: 0")},

@@ -96,7 +96,7 @@ func (c *PidSpeedCurve) evaluate(now time.Time) (value float64, err error) {
 			reading.Time.Sub(c.lastStepReadingTime), gapDt)
 		// the new reading is the measured value of the resumed step, so a temperature change during the outage
 		// doesn't count as a change within gapDt (D term kick)
-		c.pidLoop.ResumeAt(reading.Time.Add(-gapDt), reading.Value/1000.0)
+		c.pidLoop.ResumeAtMeasured(reading.Time.Add(-gapDt), reading.Value/1000.0)
 	}
 
 	measured := reading.Value

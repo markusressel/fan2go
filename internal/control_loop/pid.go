@@ -122,8 +122,7 @@ func (l *PidControlLoop) Cycle(now time.Time, target float64) float64 {
 		// This also keeps the loop moving towards the target if every cycle takes longer than maxGap (e.g. a
 		// slow fan), and if the clock went backwards.
 		ui.Debug("PidControlLoop: %s since the last cycle, counting it as %s", gap, l.gapDt)
-		// the measured value is the loop's own previous output, which doesn't change during a gap
-		l.pidLoop.ResumeAt(now.Add(-l.gapDt), l.lastPidOutput)
+		l.pidLoop.ResumeAt(now.Add(-l.gapDt))
 	}
 
 	// Use the *previous output* of this PID loop as the 'measured' value for smoothing
