@@ -270,10 +270,9 @@ func TestEnsureFanModeIsSetToExpectedMode_ThrottleUsesClock(t *testing.T) {
 	clock := util.NewFakeClock(time.Unix(1000, 0))
 	controller := DefaultFanController{fan: fan, clock: clock}
 
-	// WHEN: first check (which restores the mode at once), and its confirmation after the confirmation delay
-	// (regardless of the throttle)
+	// WHEN: first check, and its confirmation after the confirmation delay (regardless of the throttle)
 	controller.ensureFanModeIsSetToExpectedMode()
-	assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
+	assert.Equal(t, fans.ControlModeAutomatic, fan.ControlMode)
 	clock.Advance(minThirdPartyConfirmationDelay)
 	controller.ensureFanModeIsSetToExpectedMode()
 
@@ -294,7 +293,7 @@ func TestEnsureFanModeIsSetToExpectedMode_ThrottleUsesClock(t *testing.T) {
 	// WHEN: the throttle has passed, and the confirmation delay after that
 	clock.Advance(time.Millisecond)
 	controller.ensureFanModeIsSetToExpectedMode()
-	assert.Equal(t, fans.ControlModePWM, fan.ControlMode)
+	assert.Equal(t, fans.ControlModeAutomatic, fan.ControlMode)
 	clock.Advance(minThirdPartyConfirmationDelay)
 	controller.ensureFanModeIsSetToExpectedMode()
 

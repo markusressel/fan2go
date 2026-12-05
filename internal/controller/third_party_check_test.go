@@ -1,10 +1,13 @@
 package controller
 
 import (
+	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
@@ -29,14 +32,30 @@ type glitchTestFan struct {
 	cachedPwm   int
 	refreshedAt time.Time
 
+	// lagReads makes every PWM read return the real value of the read before (a readback that lags one read)
+	lagReads bool
+	lagged   int
+	// pwmReadErr is returned by every PWM read, if set
+	pwmReadErr error
+
 	// values returned by the next control mode reads instead of the real one
 	modeGlitches []fans.ControlMode
+	// modeWriteSetsPwm is the PWM value a control mode write sets too, if set (like nvidia sets its startPwm)
+	modeWriteSetsPwm *int
 
 	writes     []int
 	modeWrites []fans.ControlMode
 }
 
 func (fan *glitchTestFan) GetPwm() (int, error) {
+	if fan.pwmReadErr != nil {
+		return 0, fan.pwmReadErr
+	}
+	if fan.lagReads {
+		value := fan.lagged
+		fan.lagged, _ = fan.MockFan.GetPwm()
+		return value, nil
+	}
 	now := fan.clock.Now()
 	if fan.noCache || !fan.cacheValid || now.Sub(fan.refreshedAt) >= glitchTestCacheFor {
 		if len(fan.pwmGlitches) > 0 {
@@ -69,6 +88,9 @@ func (fan *glitchTestFan) GetControlMode() (fans.ControlMode, error) {
 
 func (fan *glitchTestFan) SetControlMode(value fans.ControlMode) error {
 	fan.modeWrites = append(fan.modeWrites, value)
+	if fan.modeWriteSetsPwm != nil {
+		fan.setThirdPartyPwm(*fan.modeWriteSetsPwm)
+	}
 	return fan.MockFan.SetControlMode(value)
 }
 
@@ -147,6 +169,7 @@ func TestThirdPartyPwmCheck_SingleLowGlitch_RestoredAtOnce_NotReported(t *testin
 	assert.NotContains(t, log, thirdPartyWarning)
 	assert.Equal(t, []int{100, 100}, g.fan.writes)
 	stats := g.controller.GetStatistics()
+	assert.Equal(t, 1, stats.PwmRestoredBeforeConfirmationCount)
 	assert.Equal(t, 0, stats.UnexpectedPwmValueCount)
 	// fan2go wrote in between: it can't tell a glitch from a third party change that the write undid
 	assert.Equal(t, 0, stats.PwmReadGlitchCount)
@@ -168,6 +191,7 @@ func TestThirdPartyPwmCheck_SingleLowGlitch_NotCachedByTheDriver_IsAGlitch(t *te
 	assert.Equal(t, []int{100}, g.fan.writes)
 	stats := g.controller.GetStatistics()
 	assert.Equal(t, 1, stats.PwmReadGlitchCount)
+	assert.Equal(t, 0, stats.PwmRestoredBeforeConfirmationCount)
 	assert.Equal(t, 0, stats.UnexpectedPwmValueCount)
 }
 
@@ -234,6 +258,7 @@ func TestThirdPartyPwmCheck_OneOffLowerChange_IsRestoredAtOnce(t *testing.T) {
 	assert.NotContains(t, log, thirdPartyWarning)
 	assert.Equal(t, []int{100, 100}, g.fan.writes)
 	stats := g.controller.GetStatistics()
+	assert.Equal(t, 1, stats.PwmRestoredBeforeConfirmationCount)
 	assert.Equal(t, 0, stats.UnexpectedPwmValueCount)
 	assert.Equal(t, 0, stats.PwmReadGlitchCount)
 	assert.False(t, g.controller.pendingPwmMismatch.pending())
@@ -380,7 +405,7 @@ func TestThirdPartyModeCheck_SingleDisabledGlitch_NoWarningNoWrite(t *testing.T)
 	assert.False(t, g.controller.pendingModeMismatch.pending())
 }
 
-func TestThirdPartyModeCheck_SingleAutomaticGlitch_RestoredAtOnce_NotReported(t *testing.T) {
+func TestThirdPartyModeCheck_SingleAutomaticGlitch_NoWrite(t *testing.T) {
 	// GIVEN
 	g := newGlitchTest(t)
 
@@ -388,14 +413,14 @@ func TestThirdPartyModeCheck_SingleAutomaticGlitch_RestoredAtOnce_NotReported(t 
 	g.fan.modeGlitches = []fans.ControlMode{fans.ControlModeAutomatic}
 	log := g.updateEvery(t, 500*time.Millisecond, 8)
 
-	// THEN manual mode is written once more, but nothing is reported or counted
+	// THEN a single read doesn't write the mode: it is counted as a glitch
 	assert.NotContains(t, log, "Fan mode of fan")
-	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
-	assert.Equal(t, 0, g.controller.GetStatistics().ControlModeReadGlitchCount)
+	assert.Empty(t, g.fan.modeWrites)
+	assert.Equal(t, 1, g.controller.GetStatistics().ControlModeReadGlitchCount)
 	assert.False(t, g.controller.pendingModeMismatch.pending())
 }
 
-func TestThirdPartyModeCheck_AutomaticMode_IsRestoredAtOnce(t *testing.T) {
+func TestThirdPartyModeCheck_AutomaticMode_IsRestoredOnTheNextUpdate(t *testing.T) {
 	// GIVEN
 	g := newGlitchTest(t)
 
@@ -403,12 +428,18 @@ func TestThirdPartyModeCheck_AutomaticMode_IsRestoredAtOnce(t *testing.T) {
 	require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeAutomatic))
 	g.updateEvery(t, 500*time.Millisecond, 1)
 
-	// THEN it is restored on the same update
+	// THEN a single read doesn't write the mode
+	assert.Empty(t, g.fan.modeWrites)
+
+	// WHEN the next update reads it again
+	g.updateEvery(t, 500*time.Millisecond, 1)
+
+	// THEN it is restored, before the confirmation delay
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
 	assert.Equal(t, fans.ControlModePWM, g.fan.ControlMode)
 
 	// WHEN the delay has passed
-	g.updateEvery(t, 500*time.Millisecond, 4)
+	g.updateEvery(t, 500*time.Millisecond, 3)
 
 	// THEN it is resolved, and not counted as a glitch
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
@@ -441,6 +472,7 @@ func TestThirdPartyModeCheck_ThirdPartySwitchesToAutomaticEverySecond(t *testing
 	tick := 200 * time.Millisecond
 
 	// WHEN a third party switches the fan to automatic mode every second, for 10 seconds
+	automaticBefore := false
 	for i := 0; i < 50; i++ {
 		g.clock.Advance(tick)
 		if i%5 == 0 {
@@ -448,8 +480,10 @@ func TestThirdPartyModeCheck_ThirdPartySwitchesToAutomaticEverySecond(t *testing
 		}
 		g.update(t)
 
-		// THEN the update that read it restored manual mode
-		require.Equal(t, fans.ControlModePWM, g.fan.ControlMode, "after update %d", i)
+		// THEN the fan stays in automatic mode for at most one update: the next one restores manual mode
+		automatic := g.fan.ControlMode != fans.ControlModePWM
+		require.False(t, automatic && automaticBefore, "after update %d", i)
+		automaticBefore = automatic
 	}
 	assert.Len(t, g.fan.modeWrites, 10)
 }
@@ -567,4 +601,164 @@ func TestPendingConfirmation_Urgent(t *testing.T) {
 	p.observe(now, delay, false, true)
 	p.observe(now.Add(delay/4), delay, true, true)
 	assert.False(t, p.restoresNow())
+}
+
+// A readback that lags behind shows an older value of fan2go after a write: during a ramp, that is no third party
+// change, even if a read of the expected value came before the write.
+func TestThirdPartyPwmCheck_LaggingReadbackDuringARamp_IsNoThirdPartyChange(t *testing.T) {
+	// GIVEN a readback that lags one read behind, without a measured readback delay
+	g := newGlitchTest(t)
+	g.fan.lagReads = true
+	g.fan.lagged = 100
+
+	// WHEN the target ramps up from 100 to 125 in steps of 5, one every 400ms, with an update every 200ms
+	var log strings.Builder
+	for target := 105.0; target <= 125; target += 5 {
+		*g.curveValue = target
+		log.WriteString(g.updateEvery(t, 200*time.Millisecond, 2))
+	}
+	log.WriteString(g.updateEvery(t, 200*time.Millisecond, 20))
+
+	// THEN
+	assert.NotContains(t, log.String(), thirdPartyWarning)
+	assert.Equal(t, 0, g.controller.GetStatistics().UnexpectedPwmValueCount)
+	assert.Equal(t, 125, g.fan.PWM)
+}
+
+// While the readback may lag behind after a write (a measured readback delay), a value lower than every value it may
+// still report is restored at once, too.
+func TestThirdPartyPwmCheck_ThirdPartyWritesZeroEverySecond_WithAReadbackDelay(t *testing.T) {
+	// GIVEN a measured readback delay of 2s, updates every 200ms
+	g := newGlitchTest(t)
+	g.fan.noCache = true
+	g.controller.readbackDelay = 2 * time.Second
+	tick := 200 * time.Millisecond
+
+	// WHEN a third party writes 0 every second, for 20 seconds
+	var log strings.Builder
+	atZero := 0
+	for i := 0; i < 100; i++ {
+		g.clock.Advance(tick)
+		if i%5 == 0 {
+			g.fan.setThirdPartyPwm(0)
+		}
+		log.WriteString(g.update(t))
+		if g.fan.PWM == 0 {
+			atZero++
+		}
+	}
+
+	// THEN no update ends with the fan at 0
+	assert.Equal(t, 0, atZero)
+	// and the third party is still reported
+	stats := g.controller.GetStatistics()
+	assert.Positive(t, stats.UnexpectedPwmValueCount)
+	assert.Contains(t, log.String(), thirdPartyWarning)
+	assert.Positive(t, stats.PwmRestoredBeforeConfirmationCount)
+}
+
+func TestThirdPartyPwmCheck_RampWithAReadbackDelay_NoExtraWrites(t *testing.T) {
+	// GIVEN a readback that lags one read behind, and a measured readback delay of 2s
+	g := newGlitchTest(t)
+	g.fan.lagReads = true
+	g.fan.lagged = 100
+	g.controller.readbackDelay = 2 * time.Second
+
+	// WHEN the target ramps up and down, one step every 400ms
+	var log strings.Builder
+	for _, target := range []float64{105, 110, 115, 120, 125, 120, 115, 110, 105, 100} {
+		*g.curveValue = target
+		log.WriteString(g.updateEvery(t, 400*time.Millisecond, 1))
+	}
+	log.WriteString(g.updateEvery(t, 400*time.Millisecond, 10))
+
+	// THEN only the targets are written: the older values of the readback are no reason to write
+	assert.Equal(t, []int{100, 105, 110, 115, 120, 125, 120, 115, 110, 105, 100}, g.fan.writes)
+	assert.NotContains(t, log.String(), thirdPartyWarning)
+	assert.Equal(t, 0, g.controller.GetStatistics().PwmRestoredBeforeConfirmationCount)
+}
+
+func TestThirdPartyPwmCheck_UnreadablePwm_NeverHoldsWrites(t *testing.T) {
+	// GIVEN a higher third party value that waits for its confirmation
+	g := newGlitchTest(t)
+	g.fan.setThirdPartyPwm(180)
+	g.updateEvery(t, 500*time.Millisecond, 1)
+	require.True(t, g.controller.pendingPwmMismatch.holdsWrites())
+
+	// WHEN the PWM value can't be read anymore, and a third party sets 0
+	g.fan.pwmReadErr = errors.New("read failed")
+	g.fan.setThirdPartyPwm(0)
+	g.updateEvery(t, 500*time.Millisecond, 1)
+
+	// THEN the target is written
+	assert.Equal(t, 100, g.fan.PWM)
+	assert.False(t, g.controller.pendingPwmMismatch.pending())
+}
+
+// The automatic mode read from pwm_enable is the one fan2go writes to hand the fan back: a glitched read must not
+// replace it.
+func TestThirdPartyModeCheck_GlitchedAutomaticMode_IsNotKeptForTheHandBack(t *testing.T) {
+	// GIVEN a hwmon fan in automatic mode 5, which fan2go switched to manual mode
+	fan, pwmEnablePath := newFileBackedHwMonFan(t, "5", nil)
+	clock := util.NewFakeClock(time.Unix(1000, 0))
+	controller := DefaultFanController{fan: fan, clock: clock}
+	require.NoError(t, controller.storeCurrentFanState())
+	require.NoError(t, trySetManualPwm(fan))
+
+	// WHEN a single read returns garbage that looks like an automatic mode
+	require.NoError(t, os.WriteFile(pwmEnablePath, []byte("130"), 0o644))
+	controller.ensureFanModeIsSetToExpectedMode()
+	require.NoError(t, os.WriteFile(pwmEnablePath, []byte("1"), 0o644))
+	clock.Advance(minThirdPartyConfirmationDelay)
+	controller.ensureFanModeIsSetToExpectedMode()
+
+	// THEN the original automatic mode is still the one to hand the fan back with
+	require.False(t, controller.pendingModeMismatch.pending())
+	assert.Equal(t, 5, *fan.GetLastKnownAutomaticControlMode())
+	controller.restoreControlMode()
+	assert.Equal(t, "5", readPwmEnableFile(t, pwmEnablePath))
+
+	// WHEN a third party switches the fan to automatic mode 4, confirmed after the delay
+	require.NoError(t, os.WriteFile(pwmEnablePath, []byte("4"), 0o644))
+	clock.Advance(time.Hour)
+	controller.ensureFanModeIsSetToExpectedMode()
+	clock.Advance(minThirdPartyConfirmationDelay)
+	controller.ensureFanModeIsSetToExpectedMode()
+
+	// THEN that one is kept
+	assert.Equal(t, 4, *fan.GetLastKnownAutomaticControlMode())
+}
+
+func TestThirdPartyModeCheck_ActiveAutomaticMode_IsNoMismatch(t *testing.T) {
+	// GIVEN a fan whose active control mode is automatic
+	g := newGlitchTest(t)
+	active := configuration.ControlModeValue("auto")
+	g.fan.ControlModeConfig = &configuration.ControlModeConfig{Active: &active}
+	g.fan.ControlMode = fans.ControlModeAutomatic
+
+	// WHEN
+	g.updateEvery(t, 500*time.Millisecond, 8)
+
+	// THEN
+	assert.Empty(t, g.fan.modeWrites)
+	assert.False(t, g.controller.pendingModeMismatch.pending())
+}
+
+// A control mode write may change the PWM value too (nvidia sets its startPwm): the target is written right after it.
+func TestThirdPartyModeCheck_ModeWriteThatChangesThePwm_WritesTheTarget(t *testing.T) {
+	// GIVEN
+	g := newGlitchTest(t)
+	startPwm := 30
+	g.fan.modeWriteSetsPwm = &startPwm
+
+	// WHEN a third party switches the fan to automatic mode, and fan2go restores it
+	require.NoError(t, g.fan.MockFan.SetControlMode(fans.ControlModeAutomatic))
+	log := g.updateEvery(t, 500*time.Millisecond, 2)
+	require.Equal(t, []fans.ControlMode{fans.ControlModePWM}, g.fan.modeWrites)
+
+	// THEN the target is written on the same update
+	assert.Equal(t, 100, g.fan.PWM)
+	log += g.updateEvery(t, 500*time.Millisecond, 8)
+	assert.NotContains(t, log, thirdPartyWarning)
+	assert.Equal(t, 0, g.controller.GetStatistics().UnexpectedPwmValueCount)
 }

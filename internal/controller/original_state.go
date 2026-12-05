@@ -76,7 +76,7 @@ func (f *DefaultFanController) useSavedOriginalFanState() {
 	f.originalFanState = fromFanOriginalState(saved)
 	if keeper, ok := fan.(fans.AutomaticControlModeKeeper); ok && saved.AutomaticControlMode != nil &&
 		saved.ControlMode != nil && fans.ControlMode(*saved.ControlMode) == fans.ControlModeAutomatic {
-		keeper.SetLastKnownAutomaticControlMode(*saved.AutomaticControlMode)
+		keeper.SetLastKnownAutomaticControlMode(saved.AutomaticControlMode)
 	}
 	f.originalFanStateSaved = true
 	// the fan is presumably still in the state of the earlier run

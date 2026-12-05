@@ -36,8 +36,10 @@ const (
 // Any other mismatch is neither reported nor restored before it is confirmed.
 //
 // A mismatch is confirmed by a read at or after due that still shows an unexpected value, or earlier by an urgent
-// unexpected value that follows a read of the expected value: the value changed again after it was restored
-// (e.g. a third party that writes its value every second), which a value cached by the driver can't do.
+// unexpected value that follows a read of the expected value without a write of fan2go in between: the value
+// changed again after it was restored (e.g. a third party that writes its value every second), which a value cached
+// by the driver can't do. A write of fan2go starts over: a readback that lags behind may show an older value of
+// fan2go after it.
 // Only used by the update loop.
 type pendingConfirmation struct {
 	// since is the time of the read that found the mismatch, zero if no mismatch is pending
@@ -46,7 +48,8 @@ type pendingConfirmation struct {
 	due time.Time
 	// written is true if fan2go wrote a value since the mismatch was found (see noteWrite)
 	written bool
-	// sawExpected is true if a read showed the expected value again since the mismatch was found
+	// sawExpected is true if a read showed the expected value again since the mismatch was found and since the
+	// last write of fan2go
 	sawExpected bool
 	// urgent is true if the last read showed an unexpected value that may make the fan run slower than fan2go
 	// wants: it is restored before the mismatch is confirmed
@@ -68,10 +71,12 @@ func (p *pendingConfirmation) restoresNow() bool {
 	return p.pending() && p.urgent
 }
 
-// noteWrite records that fan2go wrote a value, if a mismatch is pending.
+// noteWrite records that fan2go wrote a value, if a mismatch is pending. A read of the expected value before the
+// write doesn't count anymore: a lagging readback may show an older value of fan2go after the write.
 func (p *pendingConfirmation) noteWrite() {
 	if p.pending() {
 		p.written = true
+		p.sawExpected = false
 	}
 }
 

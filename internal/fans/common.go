@@ -136,8 +136,9 @@ type AutomaticControlModeKeeper interface {
 	// read from (or written to) the fan, nil if none is known.
 	GetLastKnownAutomaticControlMode() *int
 	// SetLastKnownAutomaticControlMode sets the driver value to write for ControlModeAutomatic,
-	// e.g. the one saved before fan2go took control of the fan in an earlier run.
-	SetLastKnownAutomaticControlMode(value int)
+	// e.g. the one saved before fan2go took control of the fan in an earlier run, or the one known before a read
+	// that turned out to be a glitch. nil forgets it.
+	SetLastKnownAutomaticControlMode(value *int)
 }
 
 func NewFan(config configuration.FanConfig) (Fan, error) {

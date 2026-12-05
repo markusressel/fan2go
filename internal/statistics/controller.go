@@ -16,6 +16,8 @@ type ControllerCollector struct {
 	// read glitches: mismatches of the third party sanity checks that a second read didn't confirm
 	pwmReadGlitchCount         *prometheus.Desc
 	controlModeReadGlitchCount *prometheus.Desc
+	// lower PWM values that fan2go restored before a second read confirmed them as a third party change
+	pwmRestoredBeforeConfirmationCount *prometheus.Desc
 
 	unexpectedPwmValueCount *prometheus.Desc
 	increasedMinPwmCount    *prometheus.Desc
@@ -35,7 +37,11 @@ func NewControllerCollector(controllers []controller.FanController) *ControllerC
 			[]string{"id"}, nil,
 		),
 		pwmReadGlitchCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_read_glitch_count"),
-			"Counter for unexpected PWM values of this controller's fan that a second read didn't confirm (read glitches, not counted as unexpected_pwm_value_count)",
+			"Counter for unexpected PWM values of this controller's fan that a second read didn't confirm, without a write of fan2go in between (read glitches, not counted as unexpected_pwm_value_count; a lower value that fan2go restored is counted in pwm_restored_before_confirmation_count instead)",
+			[]string{"id"}, nil,
+		),
+		pwmRestoredBeforeConfirmationCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_restored_before_confirmation_count"),
+			"Counter for writes that restored the PWM value of this controller's fan after it reported a lower value that wasn't confirmed as a third party change (yet): a read glitch or a third party",
 			[]string{"id"}, nil,
 		),
 		controlModeReadGlitchCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "control_mode_read_glitch_count"),
@@ -77,6 +83,7 @@ func (collector *ControllerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.unexpectedPwmValueCount
 	ch <- collector.pwmReadGlitchCount
 	ch <- collector.controlModeReadGlitchCount
+	ch <- collector.pwmRestoredBeforeConfirmationCount
 	ch <- collector.increasedMinPwmCount
 	ch <- collector.minPwmOffset
 	ch <- collector.stallCount
@@ -96,6 +103,7 @@ func (collector *ControllerCollector) Collect(ch chan<- prometheus.Metric) {
 			ch <- prometheus.MustNewConstMetric(collector.unexpectedPwmValueCount, prometheus.CounterValue, float64(stats.UnexpectedPwmValueCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.pwmReadGlitchCount, prometheus.CounterValue, float64(stats.PwmReadGlitchCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.controlModeReadGlitchCount, prometheus.CounterValue, float64(stats.ControlModeReadGlitchCount), fanId)
+			ch <- prometheus.MustNewConstMetric(collector.pwmRestoredBeforeConfirmationCount, prometheus.CounterValue, float64(stats.PwmRestoredBeforeConfirmationCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.increasedMinPwmCount, prometheus.CounterValue, float64(stats.IncreasedMinPwmCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.minPwmOffset, prometheus.GaugeValue, float64(stats.MinPwmOffset), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.stallCount, prometheus.CounterValue, float64(stats.StallCount), fanId)
