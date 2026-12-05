@@ -1206,21 +1206,34 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   stale), since the fans don't follow it then,
 - `fan2go_curve_error`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
   action), 0 otherwise; missing before the first evaluation,
-- `fan2go_controller_stall_count`: the number of stalls of the fan, with or without `neverStop`: times it stopped
+- `fan2go_controller_stalls_total`: the number of stalls of the fan, with or without `neverStop`: times it stopped
   spinning although fan2go set a PWM value at which it should spin. A stall counts once until the fan spins again,
   however often fan2go raises the `minPwm` of a `neverStop` fan meanwhile (see [Monitoring](#monitoring)),
-- `fan2go_controller_kick_start_count`, `fan2go_controller_failed_kick_start_count`: the number of kicks that
+- `fan2go_controller_kick_starts_total`, `fan2go_controller_failed_kick_starts_total`: the number of kicks that
   should start a fan from standstill, and of those that didn't start it (see [Kick start](#kick-start-from-standstill)),
 - `fan2go_controller_kick_start_pwm`: the PWM value of the last kick (0 if there was none since fan2go started or
-  reloaded its config),
+  reloaded its config). Unlike `fan2go_fan_pwm`, this is the value *before* applying the `pwmMap`, in the same range
+  as `minPwm`, `startPwm` and `kickStart.pwm`,
+- `fan2go_controller_unexpected_pwm_value_count`: the number of PWM changes by a third party that fan2go confirmed
+  (see [PWM of `<fan>` was changed by third party](#warning-pwm-of-fan-was-changed-by-third-party)),
+- `fan2go_controller_pwm_read_glitches_total`, `fan2go_controller_control_mode_read_glitches_total`: unexpected PWM
+  values and control modes that a second read didn't confirm (read glitches),
+- `fan2go_controller_lower_pwm_restores_total`: the number of times the fan reported a lower PWM value than fan2go
+  set, and fan2go set its value again at once, before a second read could confirm a third party change (a read
+  glitch, or a third party that lowers the value once or rarely). Repeated restores shortly after one write count
+  once,
+- `fan2go_controller_increased_minPwm_count`, `fan2go_controller_minPwm_offset`: the number of times fan2go raised
+  the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
   are `initializing`, `running`, `sensor_failure_max` (the curve fails, the fan runs at its max PWM),
   `sensor_failure_restored` (the curve fails, the fan was handed back), `stopped_pwm_write_failed`,
-  `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`,
-- and the other `fan2go_controller_*` statistics.
+  `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`.
 
-For example, `fan2go_sensor_stale == 1` or `fan2go_controller_state{state=~"stopped_.+|sensor_failure_.+"} == 1` can
-be used as alerts.
+Counters end in `_total`. `fan2go_controller_unexpected_pwm_value_count`, `fan2go_controller_increased_minPwm_count`
+and `fan2go_controller_minPwm_offset` keep their names from fan2go 0.16 for compatibility.
+
+For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stopped_.+|sensor_failure_.+"} == 1` or
+`increase(fan2go_controller_stalls_total[15m]) > 0` can be used as alerts.
 
 ## API
 
@@ -1741,9 +1754,9 @@ fan2go only reports a change once a later reading confirms it: the PWM value sti
 later, or it changed again after fan2go restored it. A value lower than expected is restored right away (on the
 update that reads it), a higher one only after the confirmation. A single wrong reading (e.g. when the BIOS and the
 kernel driver access the same chip at the same time) is only logged at debug level, and counted in the
-`fan2go_controller_pwm_read_glitch_count` metric, or in `fan2go_controller_pwm_restored_before_confirmation_count`
+`fan2go_controller_pwm_read_glitches_total` metric, or in `fan2go_controller_lower_pwm_restores_total`
 if fan2go wrote the value again. A third party that lowers the PWM value only once, or less often than every 2
-seconds, is undone every time, and only counted in `fan2go_controller_pwm_restored_before_confirmation_count`.
+seconds, is undone every time, and only counted in `fan2go_controller_lower_pwm_restores_total`.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are
 logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric

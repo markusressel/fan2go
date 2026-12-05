@@ -2,6 +2,8 @@ package statistics
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -232,14 +234,14 @@ func TestControllerCollector_DescribesAllMetrics(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"fan2go_controller_unexpected_pwm_value_count",
-		"fan2go_controller_pwm_read_glitch_count",
-		"fan2go_controller_pwm_restored_before_confirmation_count",
-		"fan2go_controller_control_mode_read_glitch_count",
+		"fan2go_controller_pwm_read_glitches_total",
+		"fan2go_controller_lower_pwm_restores_total",
+		"fan2go_controller_control_mode_read_glitches_total",
 		"fan2go_controller_increased_minPwm_count",
 		"fan2go_controller_minPwm_offset",
-		"fan2go_controller_stall_count",
-		"fan2go_controller_kick_start_count",
-		"fan2go_controller_failed_kick_start_count",
+		"fan2go_controller_stalls_total",
+		"fan2go_controller_kick_starts_total",
+		"fan2go_controller_failed_kick_starts_total",
 		"fan2go_controller_kick_start_pwm",
 		"fan2go_controller_state",
 	}, names)
@@ -268,5 +270,53 @@ func TestCollectors_PassPedanticRegistry(t *testing.T) {
 			_, err := registry.Gather()
 			assert.NoError(t, err)
 		})
+	}
+}
+
+// compatibilityMetricNames are the metric names of fan2go 0.16 that don't follow the naming conventions. They are
+// kept, since renaming them breaks existing dashboards and alerts.
+var compatibilityMetricNames = []string{
+	"fan2go_controller_unexpected_pwm_value_count",
+	"fan2go_controller_increased_minPwm_count",
+	"fan2go_controller_minPwm_offset",
+}
+
+// Every metric name is snake_case, and every counter ends in _total (the Prometheus convention), except the names
+// kept from fan2go 0.16.
+func TestCollectors_MetricNamesFollowConventions(t *testing.T) {
+	// GIVEN
+	pwm := 120
+	rpmAvg := 1000.0
+	registry := prometheus.NewPedanticRegistry()
+	require.NoError(t, registry.Register(NewFanCollector(map[fans.Fan]controller.FanController{
+		&fakeFan{id: "fan", supportsRpm: true}: &fakeFanController{lastSetPwm: &pwm, rpmAvg: &rpmAvg},
+	})))
+	require.NoError(t, registry.Register(NewSensorCollector([]sensors.Sensor{&fakeSensor{id: "sensor", status: sensors.ReadingStatus{
+		LastReading: sensors.Reading{Time: time.Now()}, HasReading: true,
+	}}})))
+	require.NoError(t, registry.Register(NewCurveCollector([]curves.SpeedCurve{
+		&fakeCurve{id: "curve", result: curves.CurveResult{Value: 1}},
+	})))
+	require.NoError(t, registry.Register(NewControllerCollector([]controller.FanController{
+		controller.NewFanController(nil, &fakeFan{id: "fan"}, nil, nil, 0, false),
+	})))
+
+	// WHEN
+	families, err := registry.Gather()
+
+	// THEN
+	require.NoError(t, err)
+	snakeCase := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	for _, family := range families {
+		name := family.GetName()
+		if slices.Contains(compatibilityMetricNames, name) {
+			continue
+		}
+		assert.Regexp(t, snakeCase, name)
+		if family.GetType().String() == "COUNTER" {
+			assert.True(t, strings.HasSuffix(name, "_total"), "counter %s doesn't end in _total", name)
+		} else {
+			assert.False(t, strings.HasSuffix(name, "_total"), "%s ends in _total, but isn't a counter", name)
+		}
 	}
 }

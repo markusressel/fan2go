@@ -421,12 +421,24 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_fan_pwm{id}` | Raw PWM value (after the `pwmMap`) the controller last set; missing until it set one |
 | `fan2go_fan_rpm{id}` | RPM moving average; missing until the RPM monitor seeded it |
 | `fan2go_controller_unexpected_pwm_value_count{id}` | Times the fan's PWM didn't match what fan2go set (confirmed by a second read) |
-| `fan2go_controller_pwm_read_glitch_count{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; lower values that fan2go restored are counted in the next metric) |
-| `fan2go_controller_pwm_restored_before_confirmation_count{id}` | Writes that restored the target after the fan reported a lower PWM value that wasn't confirmed as a third party change: read glitches, or a third party that lowers the value once or rarely |
-| `fan2go_controller_control_mode_read_glitch_count{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
-| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because the fan stalled |
+| `fan2go_controller_pwm_read_glitches_total{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; lower values that fan2go restored are counted in the next metric) |
+| `fan2go_controller_lower_pwm_restores_total{id}` | Times the fan reported a lower PWM value than fan2go set and fan2go set its value again at once, before a second read could confirm a third party change: read glitches, or a third party that lowers the value once or rarely. Restores within one readback window count once |
+| `fan2go_controller_control_mode_read_glitches_total{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
+| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because a `neverStop` fan stalled |
 | `fan2go_controller_minPwm_offset{id}` | Current offset added to the fan's minPwm because of stalls |
+| `fan2go_controller_stalls_total{id}` | Stalls of the fan, with and without `neverStop`, once per stall until the fan spins again (see [fan-controller.md](fan-controller.md#neverstop-stall-detection)) |
+| `fan2go_controller_kick_starts_total{id}` | Kicks that should start the fan from standstill (each attempt counts) |
+| `fan2go_controller_failed_kick_starts_total{id}` | Kicks after which the RPM sensor didn't show the fan spinning |
+| `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (unlike `fan2go_fan_pwm`), 0 if there was none in this run |
 | `fan2go_controller_state{id,state}` | 1 for the controller's current state, 0 for the others (see [fan-controller.md](fan-controller.md#controller-state)) |
+
+Counters end in `_total`, and names are snake_case. `fan2go_controller_unexpected_pwm_value_count`,
+`fan2go_controller_increased_minPwm_count` and `fan2go_controller_minPwm_offset` are the exceptions: they keep their
+names from 0.16, since renaming them would break existing dashboards and alerts
+(`TestCollectors_MetricNamesFollowConventions` checks the rule). `fan2go_fan_pwm` and
+`fan2go_controller_kick_start_pwm` are in different domains: the first is the raw value written to the device, the
+second the target before the `pwmMap` (see
+[fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)).
 
 The default Go and process collectors of `client_golang` are exported as well. The fan2go collectors are created
 for the objects of a config after all of them exist, and then replace the previous collectors in one step
