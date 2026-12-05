@@ -260,6 +260,10 @@ type DefaultFanController struct {
 	// is neither used nor changed until the analysis succeeded, then it is replaced (see saveFreshAnalysisData).
 	// Only accessed by the goroutine that runs the initialization.
 	freshAnalysis bool
+	// measuringRpmCurve is true while runInitialization runs for a fan with an RPM sensor: the RPM curve
+	// measurement stops the fan, so the setPwmToGetPwmMap sweep before it may stop it too (see sweepMayStopFan).
+	// Only accessed by the goroutine that runs the initialization.
+	measuringRpmCurve bool
 	// initializeSequentially is true from a known hardware quirks change that requires the setPwmToGetPwmMap
 	// sweep (see checkKnownQuirksOfSavedAnalysisData) until Run computed the mappings: the sweep then waits for the
 	// initialization of other fans, also if runFanInitializationInParallel is true, so the fans of one device don't
@@ -1214,6 +1218,10 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 	f.measuredSpinUpDelay = nil
 	f.measuredCoastDown = nil
 
+	// the RPM curve measurement (FanCurveAnalyzer.RunInitializationSequence) only runs with an RPM sensor
+	f.measuringRpmCurve = fan.Supports(fans.FeatureRpmSensor)
+	defer func() { f.measuringRpmCurve = false }()
+
 	err := f.computeFanSpecificMappings(ctx)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -1683,10 +1691,14 @@ func (f *DefaultFanController) restartStallReactionPeriod() {
 }
 
 // tachIsCredible returns whether the RPM sensor of the fan has been seen working: its curve data contains a
-// point where it was spinning, or the RPM monitor read a spinning fan in this Run.
+// point where it was spinning, or the RPM monitor read a spinning fan in this Run. The curve data of file and cmd
+// fans is a fixed linear curve, not a measurement, so it doesn't count.
 func (f *DefaultFanController) tachIsCredible() bool {
 	if f.rpmSpinSeen.Load() {
 		return true
+	}
+	if config := f.fan.GetConfig(); config.HwMon == nil && config.Nvidia == nil {
+		return false
 	}
 	if curveData := f.fan.GetFanRpmCurveData(); curveData != nil {
 		for _, rpm := range *curveData {
@@ -3066,6 +3078,14 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMapAutomatically(ctx context
 		f.setPwmToGetPwmMap, _ = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
 		return nil
 	}
+	if !f.sweepMayStopFan() {
+		ui.Warning("Fan %s has neverStop: fan2go doesn't sweep it through all PWM values, starting at 0, on its own "+
+			"to measure its set→get PWM map. It assumes a 1:1 relation and saves it. To measure the map, stop the "+
+			"daemon and run `fan2go fan --id %s init` while you watch the temperatures, or set `setPwmToGetPwmMap` "+
+			"for the fan.", f.fan.GetId(), f.fan.GetId())
+		f.setPwmToGetPwmMap, _ = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
+		return nil
+	}
 
 	// this sweeps the fan through all PWM values, so it is a part of the initialization sequence
 	// (and counts as initializing, unless it runs within the whole initialization already)
@@ -3125,6 +3145,16 @@ func (f *DefaultFanController) computeSetPwmToGetPwmMapAutomatically(ctx context
 	}
 
 	return nil
+}
+
+// sweepMayStopFan returns true if the setPwmToGetPwmMap sweep (and the readback delay probe before it, see
+// probeReadbackDelay) may write PWM values below the minimum of the fan, including 0: always for a fan without
+// neverStop. For a fan with neverStop (which may be a pump) only during `fan2go fan init` (freshAnalysis), which the
+// user watches, and during the first analysis of a fan with an RPM sensor (measuringRpmCurve), whose RPM curve
+// measurement stops the fan anyway. Otherwise nothing of the initialization stops it: file and cmd fans aren't
+// analyzed, and the analysis of a fan without an RPM sensor only consists of the sweep.
+func (f *DefaultFanController) sweepMayStopFan() bool {
+	return !f.fan.ShouldNeverStop() || f.freshAnalysis || f.measuringRpmCurve
 }
 
 func (f *DefaultFanController) computeFanSpecificMappings(ctx context.Context) (err error) {

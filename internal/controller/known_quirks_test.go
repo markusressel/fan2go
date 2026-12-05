@@ -318,10 +318,10 @@ func TestRun_NeverStop_SavedDataWithoutSetPwmToGetPwmMap_DoesNotSweep(t *testing
 	}
 }
 
-func TestRunInitializationIfNeeded_NeverStop_NoSavedData_IsAnalyzed(t *testing.T) {
+func TestRunInitializationIfNeeded_NeverStop_NoSavedData_WithoutRpmSensor_IsNotSwept(t *testing.T) {
 	defer setUpInitTestConfig(true)()
 
-	// GIVEN: a fan with neverStop and no known hardware quirks entry, without any saved data
+	// GIVEN: a fan with neverStop, without an RPM sensor and a known hardware quirks entry, without any saved data
 	log := &writeLog{}
 	fan := newQuirkInitTestFan(log, nil)
 	fan.shouldNeverStop = true
@@ -331,10 +331,12 @@ func TestRunInitializationIfNeeded_NeverStop_NoSavedData_IsAnalyzed(t *testing.T
 	// WHEN
 	err := awaitError(t, initializeAsync(context.Background(), controller))
 
-	// THEN: the first analysis runs as before (it sweeps the fan)
+	// THEN: the first analysis (only the sweep, without an RPM sensor) doesn't sweep the fan, it assumes and
+	// saves a 1:1 set->get map
 	require.NoError(t, err)
-	assert.NotEmpty(t, log.get())
+	assert.Empty(t, log.get())
 	assert.Len(t, p.setPwmToGetPwmMaps["fan"], 256)
+	assert.Equal(t, 128, p.setPwmToGetPwmMaps["fan"][128])
 }
 
 func TestRunInitializationIfNeeded_KnownQuirksEntryRemoved_SweepsOneFanAtATime(t *testing.T) {

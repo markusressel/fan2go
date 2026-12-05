@@ -659,7 +659,8 @@ fans:
       # This check warns (and notifies) once when a fan without neverStop doesn't spin (avg. RPM < 50),
       # although fan2go has set a PWM value of at least its minPwm for a few RPM polling periods.
       # It only applies to fans with an RPM sensor whose tach has been seen working (RPM >= 50 in the
-      # fan curve data, or since fan2go started controlling the fan or reloaded its config).
+      # measured fan curve data of a hwmon or nvidia fan, or since fan2go started controlling the fan or
+      # reloaded its config).
       # fan2go doesn't change the PWM value because of it.
       # Default: true
       fanStalled:
@@ -1379,6 +1380,16 @@ This produces a stable full-range PWM→RPM map while requiring far fewer measur
 depends on fan response characteristics and the analysis config (`analysis.settleTimeout`, `analysis.sampleCount`,
 `analysis.sampleDelay`, and `fanResponseDelay`).
 
+Before that, fan2go measures which PWM value the fan reports back for each written value (`setPwmToGetPwmMap`), by
+writing every value from 0 to 255, unless the map is configured or the fan's PWM value can't be read. This also
+happens for file and cmd fans, which aren't analyzed otherwise. The first analysis of a hwmon or nvidia fan with an
+RPM sensor stops the fan, also with `neverStop: true`: measuring the RPM curve needs that. Apart from that, the daemon
+never sweeps a fan with `neverStop: true` (e.g. a pump). On its first start, it assumes a 1:1 `setPwmToGetPwmMap`
+for it, saves it and logs a warning. If a hwmon fan with saved analysis data needs its map measured again (e.g.
+the saved map was lost), its controller stops with an error instead. To measure the map of such a fan, stop the
+daemon and run `fan2go fan --id <id> init` while you watch the temperatures, or set `setPwmToGetPwmMap` in its
+config.
+
 All of this is saved to a local database (path given by the `dbPath` config option), so it is only needed once per fan
 configuration. If the saved data of a fan can't be read because it is corrupt, it is deleted and the fan is analyzed
 again. If the database itself can't be read (e.g. because another process keeps it locked for more than a minute), the
@@ -1446,8 +1457,8 @@ For a fan without `neverStop` that has an RPM sensor, fan2go warns and sends a n
 spin (RPM average and last reading below 50 RPM), although fan2go has set a PWM value of at least the fan's `minPwm`
 (and the fan had 3 `rpmPollingRate` periods to react to it). fan2go doesn't change the PWM value because of this,
 and logs when the fan spins again. The check only applies once the fan's tach has been seen working (at least 50 RPM
-in the fan's curve data, or since fan2go started controlling the fan or reloaded its config), so a fan header
-without a tach signal isn't reported. A common
+in the measured curve data of a hwmon or nvidia fan, or since fan2go started controlling the fan or reloaded its
+config), so a fan header without a tach signal isn't reported. A common
 cause is a configured `minPwm` below the PWM value the fan needs to start, with the kick start off or failing:
 see [Kick start from standstill](#kick-start-from-standstill), raise `minPwm` or set `neverStop: true`. If something
 else stops the fan on purpose (e.g. the firmware of the device), disable the check with

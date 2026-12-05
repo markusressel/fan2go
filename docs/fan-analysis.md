@@ -39,7 +39,10 @@ Run
  │      derives startPwm, maxPwm (and minPwm = startPwm) unless configured
  ├─ computeFanSpecificMappings   (loads the saved mappings; sweeps again if
  │                                 setPwmToGetPwmMap is missing or corrupt,
- │                                 except for neverStop fans: error before)
+ │                                 except for neverStop fans: hwmon fans with
+ │                                 saved data stop with an error before, the
+ │                                 others get a 1:1 map; file and cmd fans are
+ │                                 swept here on their first start)
  ├─ alignDerivedMaxPwmWithOutputLevels, applyMaxPwmRule, loadReadbackDelay,
  │  loadKickStartInfo
  └─ takeManualControl, control loop  (see fan-controller.md)
@@ -214,7 +217,8 @@ sensor) but no saved `setPwmToGetPwmMap` (missing or deleted as corrupt) isn't s
 through PWM 0, and the fan may be a pump. `refuseSetPwmToGetPwmMapSweepOfNeverStopFan` stops its controller with an
 error before it writes to the fan; the error recommends `fan2go fan --id <id> init` or a configured
 `setPwmToGetPwmMap` (e.g. `identity`). Fans with a known hardware quirks formula or a configured map don't need the
-sweep, and a fan without saved data is analyzed as before.
+sweep. A fan without saved data is analyzed as before (see
+[`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended) for its sweep).
 
 **Why**: Before #549, any load error started a new analysis. A database locked by another process for more than a
 minute made the daemon sweep the fan, and then saving the result failed anyway. Corrupt entries were "deleted" inside
@@ -227,6 +231,40 @@ with a damaged database: the fan is analyzed again instead of running with wrong
 **Trade-offs**: A database error now means "no control" for that fan. If fan2go already wrote to the fan, it hands the
 fan back (see the next decisions); otherwise it leaves it alone. The user has to fix the cause and
 restart or reload fan2go.
+
+### `neverStop` fans aren't swept unattended
+
+**Decision**: The daemon sweeps a fan with `neverStop` through all PWM values (the `setPwmToGetPwmMap` sweep and the
+readback delay probe before it, which write 0) only as a part of the first analysis of a fan with an RPM sensor
+(`measuringRpmCurve`): measuring the RPM curve stops the fan anyway. In every other case (`sweepMayStopFan`), it
+doesn't sweep the fan. It assumes a 1:1 `setPwmToGetPwmMap`, saves it like the map of a fan whose PWM value can't be
+read, and logs a warning that recommends `fan2go fan --id <id> init` or a configured `setPwmToGetPwmMap`:
+
+| Fan | First start of the daemon | Saved data, map missing or corrupt |
+|---|---|---|
+| hwmon with RPM sensor | analyzed, swept | error (`refuseSetPwmToGetPwmMapSweepOfNeverStopFan`) |
+| hwmon without RPM sensor | 1:1 map, not swept | error (`refuseSetPwmToGetPwmMapSweepOfNeverStopFan`) |
+| nvidia | analyzed if it has an RPM sensor; its PWM value can't be read, so it is never swept | |
+| file, cmd (with or without RPM sensor) | 1:1 map, not swept | 1:1 map, not swept |
+
+`fan2go fan init` (`freshAnalysis`) sweeps every fan, also with `neverStop`: the user starts it, and the messages that
+recommend it tell them to watch the temperatures. It is the way to measure the map of such a fan.
+
+**Why**: The fan may be a pump. File and cmd fans aren't analyzed, and the analysis of a fan without an RPM sensor
+consists only of the sweep, so before 1.0.0 the sweep was the only part of their initialization that stopped them,
+on their first start, unattended. A 1:1 map keeps the fan controlled: the control loop never goes below the
+`neverStop` minimum. An error (like for hwmon fans with saved data, #587) would leave a new fan uncontrolled on its
+first start. Sweeping only from the minimum up wasn't chosen: a file or cmd fan without `minPwm` or `startPwm` has
+no minimum, and the map would miss the values below it if the minimum changes later.
+
+**Who benefits**: Users of pumps and other devices that must never stop, behind a file or cmd fan with a readable PWM
+value (e.g. a wrapper script) or on a header without a tach signal.
+
+**Trade-offs**: If the fan reports other values than it was given (e.g. percent), the assumed 1:1 map is wrong: the
+`pwmValueChangedByThirdParty` sanity check then sees a mismatch, writes the value again and logs a warning, and the
+autodetected `pwmMap` is the identity, so a fan with fewer output levels gets more writes than needed. The saved map
+stays until `fan init` or `fan reset`, also if `neverStop` is removed later. The first analysis of a fan with an RPM
+sensor still stops it.
 
 ### Two maps for PWM values: `setPwmToGetPwmMap` and `pwmMap`
 
@@ -242,7 +280,9 @@ In `autodetect` mode:
   sweep and without the database. Otherwise `computeSetPwmToGetPwmMapAutomatically` measures the readback delay
   (`probeReadbackDelay`, see below), then writes every value 0..255 and reads `pwm` back until it changes, for up to
   twice the measured delay (at least `pwmSetDelay`). Values whose write fails are left out. Without a readable `pwm`
-  (or with `fan init --assume-pwm-map-identity`), it assumes a 1:1 map.
+  (or with `fan init --assume-pwm-map-identity`), it assumes a 1:1 map. For a fan with `neverStop`, the daemon
+  only sweeps as a part of an RPM curve measurement, see
+  [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended).
 - `pwmMap`: `computePwmMapAutomatically` groups the keys of the `setPwmToGetPwmMap` (the raw values the driver
   accepted) by the value they read back: each group is one output level of the fan (`outputLevelValues`). Of each
   group it uses the value that reads back as itself, else the lowest one, and spreads these values evenly over
@@ -609,7 +649,8 @@ Data format: five buckets, keyed by fan `id`, values are JSON:
 A fan without an RPM sensor stores `null` in `fans`: it counts as "analyzed, no curve" as long as the fan has no
 RPM sensor. If a hwmon or nvidia fan has one later (a fixed `rpmChannel`, a driver that was loaded late), the `null`
 curve counts as missing and the fan is analyzed again. File and cmd fans store their fixed linear curve (0..255 to
-0..255).
+0..255). It isn't a measurement: their boundaries come from the config, and it doesn't count as a working tach for
+the stall check and the kick start (`tachIsCredible`). `fan2go fan curve` shows it, though.
 
 A database is used by one fan2go process at a time: the daemon, `fan init`, `fan reset` and the writing forms of
 `fan speed` and `fan mode` take an advisory lock (`flock`) on `<dbPath>.lock` and refuse to run if another process
@@ -646,6 +687,7 @@ and on panics (unless it failed before writing to the fan). Hand-back means the 
 `fanOriginalState` while it controls the fan, uses a saved one (left behind by a killed daemon or `fan init`) instead
 of the current state, and deletes it after a complete hand-back. `reset` doesn't touch it. Flags:
 `--fan-response-delay` (`-e`) and `--assume-pwm-map-identity`. `fan2go fan --id <id> reset` only deletes the data.
+It sweeps fans with `neverStop` too (see [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended)).
 
 Both commands create the database directory (`Persistence.Init`), and both refuse to run while the daemon (or
 another `fan init`/`reset`) uses the same database: "another fan2go process (PID 1234) uses the fan2go database
@@ -725,6 +767,9 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
 - The breakaway measurement is skipped with `kickStart.mode` `fixed` or `off`; switching to `auto` later uses the
   fallback kick value and the default kick timing until the next `fan init`. Data analyzed by an older version has
   no breakaway value or timing either.
+- The first analysis of a hwmon or nvidia fan with `neverStop` and an RPM sensor stops the fan. A `neverStop` fan
+  without an RPM sensor, or a file or cmd fan with `neverStop`, gets an assumed 1:1 `setPwmToGetPwmMap` until
+  `fan init` measures it.
 - A fan that spins at PWM 0 gets RPM 0 stored for PWM 0 anyway, and its `startPwm` becomes the next measured value.
 - Saved data is keyed by fan `id` and not invalidated when the hardware, the `pwmMap` config or the known hardware
   quirks entry changes (for the entry, fan2go warns, see [Persistence](hardware-quirks.md#persistence)).

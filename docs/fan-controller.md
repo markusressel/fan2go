@@ -678,8 +678,9 @@ the write) warns and notifies once when the fan doesn't spin although it should.
   (`fanModeChangedByThirdParty`): something else may have stopped the fan;
 - the RPM average is seeded and below 50 RPM (`fans.IsRpmLikelySpinning`), and so is the last RPM reading, and
   the last RPM reading didn't fail (the average is frozen while it fails);
-- the tach is credible: the fan's curve data has a point with at least 50 RPM, or the RPM monitor read at least
-  50 RPM in this run of the controller (`rpmSpinSeen`).
+- the tach is credible (`tachIsCredible`): the RPM curve of an analyzed fan (hwmon, nvidia) has a point with at
+  least 50 RPM, or the RPM monitor read at least 50 RPM in this run of the controller (`rpmSpinSeen`). The curve
+  data of file and cmd fans is a fixed linear curve, not a measurement, so it doesn't count.
 
 The warning names the RPM, the target, `minPwm` and how long the fan had to react, and suggests what to check.
 It is reported once per stall (`stallReported`) and counted in `StallCount` (metric
