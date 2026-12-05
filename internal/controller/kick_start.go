@@ -567,7 +567,8 @@ func (f *DefaultFanController) targetSpinsFan(target int) bool {
 }
 
 // explicitKickStartLevel returns the kick value configured for the fan, and false if there is none:
-// kickStart.pwm, or (mode auto) a configured startPwm above minPwm.
+// kickStart.pwm, or (mode auto) a configured startPwm above the minPwm the target is scaled to (GetMinPwm, which
+// is 0 for file and cmd fans, also with a configured minPwm).
 func (f *DefaultFanController) explicitKickStartLevel(config configuration.KickStartConfig) (int, bool) {
 	highest := fans.FailSafeMaxPwm(f.fan)
 	if config.Pwm != nil {

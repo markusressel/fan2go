@@ -487,6 +487,7 @@ fans:
       #                 pwm, startPwm (if configured) or the PWM value measured by the fan analysis,
       #                 until the fan spins. Raised if it doesn't. Fans without a working RPM sensor
       #                 are only kicked if pwm or startPwm (above minPwm) is configured.
+      #                 File and cmd fans ignore minPwm, so any startPwm above 0 kicks them.
       # fixed:          kick at pwm (required) until the fan spins, or for duration without an RPM sensor
       # off:            no kick, the fan gets its target right away. Use this for pumps and other
       #                 devices that must never get a burst of a higher PWM value.

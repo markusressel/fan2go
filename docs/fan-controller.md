@@ -625,7 +625,9 @@ When a start fails:
 Fans whose RPM can't be checked (no RPM sensor, or one not seen working): fan2go can't see standstill, so it assumes
 it at every start from a stopping target and at the first update of a run. With an explicit kick value (`mode: fixed`,
 or `mode: auto` with `kickStart.pwm` or a configured `startPwm` above `minPwm`), the fan is kicked at it for
-`kickStart.duration` (default 3 s, at least 1 s). Without one, `mode: auto` doesn't kick it and logs that once at
+`kickStart.duration` (default 3 s, at least 1 s). `startPwm` is compared with the `minPwm` that the target is scaled
+to. File and cmd fans ignore a configured `minPwm` and scale to `0..maxPwm`, so their target can be below a configured
+`startPwm` even if it equals `minPwm`: a configured `startPwm` above 0 kicks them. Without one, `mode: auto` doesn't kick it and logs that once at
 INFO, pointing to `kickStart.pwm` and `mode: fixed`.
 
 Interaction with the other checks:

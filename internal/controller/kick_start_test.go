@@ -860,6 +860,54 @@ func TestKickStart_NoRpmSensor_ModeAuto_NoKick(t *testing.T) {
 	assert.Equal(t, 1, countOccurrences(log, "kickStart.mode: auto can't kick this fan"))
 }
 
+// minPwmIgnoringFan reports minPwm 0 like file and cmd fans, which ignore a configured minPwm.
+type minPwmIgnoringFan struct{ *configuredFan }
+
+func (fan *minPwmIgnoringFan) GetMinPwm() int { return fans.MinPwmValue }
+
+// The explicit kick of mode auto compares startPwm with the minPwm the target is scaled to, not with the configured
+// one. File and cmd fans scale to 0..maxPwm, so with minPwm 30 and startPwm 30 their target can be below startPwm,
+// and the kick at startPwm is the only write that reaches it. An hwmon fan with the same config scales to 30..maxPwm,
+// its target is at least startPwm and it isn't kicked.
+func TestKickStart_NoRpmSensor_StartPwmEqualToConfiguredMinPwm(t *testing.T) {
+	// file and cmd fans ignore a configured minPwm
+	config := configuration.FanConfig{MinPwm: intPtr(30), StartPwm: intPtr(30)}
+	assert.Equal(t, 0, (&fans.FileFan{Config: config}).GetMinPwm())
+	assert.Equal(t, 0, (&fans.CmdFan{Config: config}).GetMinPwm())
+
+	for _, tc := range []struct {
+		name         string
+		ignoreMinPwm bool
+		expected     []int
+	}{
+		// target 30 + round(4/254 * (255-30)) = 34: no kick
+		{name: "hwmon", ignoreMinPwm: false, expected: []int{34}},
+		// target round(4/254 * 255) = 4: kicked at startPwm 30 first
+		{name: "file or cmd", ignoreMinPwm: true, expected: []int{30, 4}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN a fan without an RPM sensor with minPwm 30 and startPwm 30
+			fan := newKickTestFan(116, 32)
+			fan.noRpmSensor = true
+			fan.MinPWM = 30
+			test := newKickTest(t, fan, nil)
+			configured := &configuredFan{kickTestFan: fan, minPwm: intPtr(30), startPwm: intPtr(30)}
+			if tc.ignoreMinPwm {
+				test.controller.fan = &minPwmIgnoringFan{configured}
+			} else {
+				test.controller.fan = configured
+			}
+
+			// WHEN it starts with a low curve value
+			*test.curveValue = 5
+			test.updates(t, 30)
+
+			// THEN
+			assert.Equal(t, tc.expected, fan.pwmWrites())
+		})
+	}
+}
+
 func countOccurrences(s string, sub string) int {
 	count := 0
 	for i := 0; i+len(sub) <= len(s); i++ {
