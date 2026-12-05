@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,6 +41,30 @@ func TestPersistence_LoadFanAnalysisInfo_CorruptData(t *testing.T) {
 	assert.ErrorIs(t, err, ErrCorruptData)
 	_, err = p.LoadFanAnalysisInfo("cpu")
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestPersistence_LoadFanAnalysisInfo_RecordWithoutMaxPwmRule_IsLegacy(t *testing.T) {
+	// GIVEN: a record written before the maxPwm rule was saved
+	p, dbPath := newTempPersistence(t)
+	putRaw(t, dbPath, BucketFanAnalysisInfo, "cpu", []byte(`{"quirk":"","quirkVersion":0}`))
+
+	// WHEN
+	loaded, err := p.LoadFanAnalysisInfo("cpu")
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, fans.MaxPwmRuleLegacy, loaded.MaxPwmRule)
+}
+
+func TestPersistence_FanAnalysisInfo_MaxPwmRule(t *testing.T) {
+	p, _ := newTempPersistence(t)
+	info := FanAnalysisInfo{MaxPwmRule: fans.MaxPwmRulePeakRatio}
+
+	require.NoError(t, p.SaveFanAnalysisInfo("cpu", info))
+	loaded, err := p.LoadFanAnalysisInfo("cpu")
+
+	require.NoError(t, err)
+	assert.Equal(t, info, loaded)
 }
 
 func TestPersistence_FanAnalysisInfo_ReadbackDelay(t *testing.T) {

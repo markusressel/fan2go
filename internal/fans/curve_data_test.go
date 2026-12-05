@@ -206,6 +206,67 @@ func TestComputePwmBoundariesFromCurveData_SaturatingFan_LowestPwmWithTheRatio(t
 	assert.Equal(t, 146, maxPwm)
 }
 
+// saturatingCurve starts at PWM 50 (1000 RPM) and saturates at PWM 150 (2000 RPM), like the curves the analysis
+// saves (monotonic, a value for every PWM value)
+func saturatingCurve() map[int]float64 {
+	curve := map[int]float64{}
+	for pwm := MinPwmValue; pwm <= MaxPwmValue; pwm++ {
+		switch {
+		case pwm < 50:
+			curve[pwm] = 0
+		case pwm < 150:
+			curve[pwm] = 1000 + 10*float64(pwm-50)
+		default:
+			curve[pwm] = 2000
+		}
+	}
+	return curve
+}
+
+func TestLegacyMaxPwmFromCurveData(t *testing.T) {
+	// a saved monotonic curve: the full range, like fan2go 0.16
+	assert.Equal(t, MaxPwmValue, LegacyMaxPwmFromCurveData(saturatingCurve()))
+	// the highest PWM with 95% of the peak RPM
+	assert.Equal(t, 200, LegacyMaxPwmFromCurveData(map[int]float64{0: 0, 100: 2000, 200: 1900, 255: 1000}))
+	assert.Equal(t, MaxPwmValue, LegacyMaxPwmFromCurveData(map[int]float64{}))
+}
+
+func TestDeriveMaxPwm(t *testing.T) {
+	fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}}}
+	curve := saturatingCurve()
+
+	assert.Equal(t, 146, DeriveMaxPwm(fan, curve, MaxPwmRulePeakRatio))
+	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, MaxPwmRuleLegacy))
+	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, MaxPwmRuleFullRange))
+	// e.g. saved by a newer version
+	assert.Equal(t, MaxPwmValue, DeriveMaxPwm(fan, curve, "someFutureRule"))
+}
+
+func TestApplyMaxPwmRule(t *testing.T) {
+	configured := 120
+	tests := map[string]struct {
+		rule       MaxPwmRule
+		configured *int
+		want       int
+	}{
+		"peak ratio":        {rule: MaxPwmRulePeakRatio, want: 146},
+		"legacy":            {rule: MaxPwmRuleLegacy, want: MaxPwmValue},
+		"full range":        {rule: MaxPwmRuleFullRange, want: MaxPwmValue},
+		"configured maxPwm": {rule: MaxPwmRuleLegacy, configured: &configured, want: 120},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			fan := &HwMonFan{Config: configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{}, MaxPwm: tt.configured}, MaxPwm: tt.configured}
+			curve := saturatingCurve()
+			require.NoError(t, fan.AttachFanRpmCurveData(&curve))
+
+			ApplyMaxPwmRule(fan, tt.rule)
+
+			assert.Equal(t, tt.want, fan.GetMaxPwm())
+		})
+	}
+}
+
 func TestComputePwmBoundariesFromCurveData_NoSpinningValue_MaxPwmIs255(t *testing.T) {
 	startPwm, maxPwm := ComputePwmBoundariesFromCurveData(map[int]float64{0: 0, 255: 10}, MaxPwmValue)
 

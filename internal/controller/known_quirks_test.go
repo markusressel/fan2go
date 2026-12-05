@@ -220,7 +220,7 @@ func TestRunInitializationIfNeeded_CorruptAnalysisInfo_AnalyzesAgain(t *testing.
 
 	// THEN
 	require.NoError(t, err)
-	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2, MaxPwmRule: fans.MaxPwmRulePeakRatio}, p.analysisInfos["fan"])
 }
 
 func TestRunInitializationIfNeeded_ReadbackFormulaOverriddenByConfig_NoNewAnalysis(t *testing.T) {
@@ -279,7 +279,7 @@ func TestRunInitialization_AssumePwmMapIdentity_SavesTheEntryFingerprint(t *test
 	// THEN: the identity was used for this run, but the record is the entry's,
 	// so the daemon (which uses the formula) keeps the data
 	assert.Equal(t, 64, initController.setPwmToGetPwmMap[64])
-	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2, MaxPwmRule: fans.MaxPwmRulePeakRatio}, p.analysisInfos["fan"])
 	savedCurve := p.rpmData["fan"]
 	daemonController := newInitTestController(p, fan)
 	_, err = daemonController.runInitializationIfNeeded(context.Background())

@@ -33,16 +33,20 @@ func TestMeasuredPwmBoundaries(t *testing.T) {
 
 	tests := map[string]struct {
 		curve                    map[int]float64
+		rule                     fans.MaxPwmRule
 		wantStartPwm, wantMaxPwm string
 	}{
 		// not the lowest PWM with 98% of the peak RPM (1)
-		"flat curve":   {curve: flat, wantStartPwm: "1", wantMaxPwm: "255"},
-		"normal curve": {curve: normal, wantStartPwm: "50", wantMaxPwm: "50"},
-		"no data":      {curve: nil, wantStartPwm: "-", wantMaxPwm: "-"},
+		"flat curve":   {curve: flat, rule: fans.MaxPwmRulePeakRatio, wantStartPwm: "1", wantMaxPwm: "255"},
+		"normal curve": {curve: normal, rule: fans.MaxPwmRulePeakRatio, wantStartPwm: "50", wantMaxPwm: "50"},
+		// data of an older version: the highest PWM with 95% of the peak RPM
+		"normal curve, legacy rule":     {curve: normal, rule: fans.MaxPwmRuleLegacy, wantStartPwm: "50", wantMaxPwm: "255"},
+		"normal curve, full range rule": {curve: normal, rule: fans.MaxPwmRuleFullRange, wantStartPwm: "50", wantMaxPwm: "255"},
+		"no data":                       {curve: nil, rule: fans.MaxPwmRulePeakRatio, wantStartPwm: "-", wantMaxPwm: "-"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			startPwm, maxPwm := measuredPwmBoundaries(fan, tt.curve)
+			startPwm, maxPwm := measuredPwmBoundaries(fan, tt.curve, tt.rule)
 			assert.Equal(t, tt.wantStartPwm, startPwm)
 			assert.Equal(t, tt.wantMaxPwm, maxPwm)
 		})

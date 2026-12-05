@@ -44,14 +44,22 @@ var curveCmd = &cobra.Command{
 			}
 
 			pwmData, fanCurveErr := persistence.LoadFanRpmData(fan)
+			// only analyzed fans (hwmon, nvidia) have a saved maxPwm rule; a missing or unreadable one means data of
+			// an older version
+			maxPwmRule := fans.MaxPwmRulePeakRatio
+			if config := fan.GetConfig(); config.HwMon != nil || config.Nvidia != nil {
+				info, _ := persistence.LoadFanAnalysisInfo(fan.GetId())
+				maxPwmRule = info.MaxPwmRule
+			}
 			if fanCurveErr == nil {
 				_ = fan.AttachFanRpmCurveData(&pwmData)
+				fans.ApplyMaxPwmRule(fan, maxPwmRule)
 			}
 
 			measuredStartPwm := "-"
 			measuredMaxPwm := "-"
 			if fanCurveErr == nil {
-				measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, pwmData)
+				measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, pwmData, maxPwmRule)
 			}
 
 			if idx > 0 {
@@ -163,15 +171,15 @@ func analyzeCurveDataQuality(pwmData map[int]float64) []string {
 	return warnings
 }
 
-// measuredPwmBoundaries returns the start and max PWM derived from the given curve data of the fan, without config
-// overrides ("-" if there is no data). The max PWM of a flat curve is the full range (see
-// fans.ComputeFanPwmBoundariesFromCurveData).
-func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64) (startPwm string, maxPwm string) {
+// measuredPwmBoundaries returns the start and max PWM derived from the given curve data of the fan with the given
+// maxPwm rule, without config overrides ("-" if there is no data). The max PWM of a flat curve is the full range
+// (see fans.ComputeFanPwmBoundariesFromCurveData and fans.DeriveMaxPwm).
+func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64, rule fans.MaxPwmRule) (startPwm string, maxPwm string) {
 	if len(pwmData) == 0 {
 		return "-", "-"
 	}
-	start, end := fans.ComputeFanPwmBoundariesFromCurveData(fan, pwmData, fans.MaxPwmValue)
-	return strconv.Itoa(start), strconv.Itoa(end)
+	start, _ := fans.ComputeFanPwmBoundariesFromCurveData(fan, pwmData, fans.MaxPwmValue)
+	return strconv.Itoa(start), strconv.Itoa(fans.DeriveMaxPwm(fan, pwmData, rule))
 }
 
 func init() {
