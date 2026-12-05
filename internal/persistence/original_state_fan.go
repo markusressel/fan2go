@@ -140,14 +140,14 @@ func newExec(e *configuration.ExecConfig) *FanOriginalStateExec {
 	if e == nil {
 		return nil
 	}
-	return &FanOriginalStateExec{Exec: e.Exec, Args: e.Args, TimeoutMs: e.Timeout.Milliseconds()}
+	return &FanOriginalStateExec{Exec: e.Exec, Args: e.Args, TimeoutMs: e.Timeout.Duration().Milliseconds()}
 }
 
 func (e *FanOriginalStateExec) config() *configuration.ExecConfig {
 	if e == nil {
 		return nil
 	}
-	return &configuration.ExecConfig{Exec: e.Exec, Args: e.Args, Timeout: time.Duration(e.TimeoutMs) * time.Millisecond}
+	return &configuration.ExecConfig{Exec: e.Exec, Args: e.Args, Timeout: configuration.UnitDuration(time.Duration(e.TimeoutMs) * time.Millisecond)}
 }
 
 // FanConfig returns a fan config with the given id and the saved parts. The hwmon config is not resolved yet.
