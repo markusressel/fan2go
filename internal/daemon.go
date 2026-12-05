@@ -41,12 +41,16 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 	pers := persistence.NewPersistence(configuration.CurrentConfig.DbPath)
 	// only one process may control the fans of a database: refuse to run next to `fan2go fan init` or another daemon
 	if err := pers.Init(); err != nil {
-		return fmt.Errorf("unable to create the database directory: %w", err)
+		return databaseAccessError(fmt.Errorf("unable to create the database directory: %w", err))
 	}
 	releaseLock, err := persistence.AcquireProcessLock(configuration.CurrentConfig.DbPath)
 	if err != nil {
-		return fmt.Errorf("unable to start: %w (e.g. 'fan2go fan init', a 'fan2go fan speed/mode' that is "+
-			"writing, or a second daemon); stop it first", err)
+		var locked *persistence.ProcessLockedError
+		if errors.As(err, &locked) {
+			return fmt.Errorf("unable to start: %w (e.g. 'fan2go fan init', a 'fan2go fan speed/mode' that is "+
+				"writing, or a second daemon); stop it first", err)
+		}
+		return databaseAccessError(fmt.Errorf("unable to start: %w", err))
 	}
 	defer releaseLock()
 
@@ -365,6 +369,26 @@ func recoverActorPanic(name string, run func() error) func() error {
 		}()
 		return run()
 	}
+}
+
+// databaseAccessError returns the error for a database directory or lock file that can't be created or opened.
+// The daemon doesn't start without them: the lock keeps other fan2go processes away from the fans, and the database
+// holds the original state of the fans, which is needed to hand them back after a crash. If the directory isn't
+// writable (permission denied, or a read-only file system, e.g. a dbPath outside /var/lib/fan2go under the systemd
+// unit), it is a ConfigError: a restart can't fix it, the dbPath or the permissions have to be changed.
+// EPERM (os.ErrPermission) may also come from the system call filter of the systemd unit
+// (SystemCallErrorNumber=EPERM) instead of the file permissions; a restart can't fix that either.
+func databaseAccessError(err error) error {
+	if !errors.Is(err, os.ErrPermission) && !errors.Is(err, syscall.EROFS) {
+		return err
+	}
+	dir := filepath.Dir(configuration.CurrentConfig.DbPath)
+	// systemd can't set up ReadWritePaths= for a directory that doesn't exist: the unit then fails before fan2go
+	// runs (226/NAMESPACE), so the directory has to be created first
+	return configuration.NewConfigError(fmt.Errorf("%w. The directory of dbPath (%s) must exist and be writable for "+
+		"fan2go. Run fan2go as root. With the systemd unit, only /var/lib/fan2go is writable: create the directory "+
+		"(sudo mkdir -p %s), then add a drop-in with 'ReadWritePaths=%s' (see \"As a Service\" in the README)",
+		err, dir, dir, dir))
 }
 
 func checkProcessOwner() {
