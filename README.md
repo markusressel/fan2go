@@ -586,8 +586,11 @@ fans:
     #   Further SIGINT/SIGTERM/SIGHUP
     #   signals during shutdown are ignored until all fans are handled; use SIGKILL to force an exit.
     #   The original state is also saved in the database (dbPath) while fan2go controls the fan. If fan2go
-    #   is killed (SIGKILL, OOM, crash), the next start hands the fan back like on exit (from that saved
-    #   state), also if that start fails (e.g. an invalid config) or the fan was removed from the config.
+    #   is killed (SIGKILL, OOM, crash), the fan is handed back like on exit (to that saved state): by the
+    #   fan's controller when it stops the next time, or right at the next start if that start fails (e.g.
+    #   an invalid config) or the fan was removed from the config.
+    #   If the config file is missing or can't be parsed, only the database at the default dbPath
+    #   (/var/lib/fan2go/fan2go.db) is checked.
     #   String shorthand:
     #     onExit: restore   # restore original control mode and PWM value (default).
     #                       # A control mode fan2go could not read when it started is not restored.
