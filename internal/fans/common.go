@@ -238,7 +238,7 @@ func clampDerivedPwmBoundaries(fan Fan) {
 	if config.MaxPwm == nil {
 		newMaxPwm := max(minPwm, startPwm)
 		fan.SetMaxPwm(newMaxPwm, false)
-		// the fan may limit the value (nvidia fans: 100)
+		// the fan may limit the value
 		maxPwm = fan.GetMaxPwm()
 		ui.Warning("Fan %s: the derived maxPwm is below minPwm (%d) or startPwm (%d), using maxPwm %d",
 			fan.GetId(), minPwm, startPwm, maxPwm)
@@ -450,7 +450,7 @@ func DeriveMaxPwm(fan Fan, curveData map[int]float64, rule SaturationRule) int {
 	case SaturationRulePeakRatio:
 		return peakRatioMaxPwm
 	case SaturationRuleLegacy:
-		// the curve keys can be above the highest value of the fan (nvidia: 100)
+		// the curve keys can be above the highest value of the fan
 		return min(max(peakRatioMaxPwm, LegacyMaxPwmFromCurveData(curveData)), FullRangeMaxPwm(fan))
 	default:
 		return FullRangeMaxPwm(fan)
@@ -476,7 +476,7 @@ func ApplySaturationRule(fan Fan, rule SaturationRule) bool {
 
 // FailSafeMaxPwm returns the PWM value (pre-pwmMap) fan2go uses when it sets a fan to full speed for safety
 // (onSensorFailure: max, and a fan that stalls at its maximum): the configured maxPwm, or else the highest value
-// of the fan (255; 100 for nvidia fans, whose values are percent). It never uses the maxPwm derived from the
+// of the fan (255). It never uses the maxPwm derived from the
 // curve data, which can be lower than full speed.
 func FailSafeMaxPwm(fan Fan) int {
 	config := fan.GetConfig()
@@ -486,12 +486,9 @@ func FailSafeMaxPwm(fan Fan) int {
 	return FullRangeMaxPwm(fan)
 }
 
-// FullRangeMaxPwm returns the highest PWM value (pre-pwmMap) of the fan: 255, or 100 for nvidia fans, whose
-// values are percent. Unlike FailSafeMaxPwm, it ignores a configured maxPwm.
+// FullRangeMaxPwm returns the highest PWM value (pre-pwmMap) of the fan: 255 for every fan type (nvidia fans
+// convert it to 100 %, see NvidiaPwmToPercent). Unlike FailSafeMaxPwm, it ignores a configured maxPwm.
 func FullRangeMaxPwm(fan Fan) int {
-	if fan.GetConfig().Nvidia != nil {
-		return 100
-	}
 	return MaxPwmValue
 }
 

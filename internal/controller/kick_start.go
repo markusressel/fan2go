@@ -20,10 +20,10 @@ import (
 
 const (
 	// kickStartStepDivisor: a kick that doesn't start the fan raises the kick PWM value of mode auto by
-	// 1/kickStartStepDivisor of the full range (32 of 255, 13 of 100 for nvidia fans)
+	// 1/kickStartStepDivisor of the full range (32 of 255)
 	kickStartStepDivisor = 8
 	// kickStartMarginDivisor: mode auto kicks at the breakaway PWM value measured by the analysis plus
-	// 1/kickStartMarginDivisor of the full range (8 of 255, 4 of 100), since starting can take more power on some days
+	// 1/kickStartMarginDivisor of the full range (8 of 255), since starting can take more power on some days
 	kickStartMarginDivisor = 32
 	// kickStartFallbackDivisor: without a measured breakaway PWM value, mode auto kicks at startPwm plus
 	// 1/kickStartFallbackDivisor of the range between startPwm and the highest kick PWM value

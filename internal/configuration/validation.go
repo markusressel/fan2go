@@ -664,6 +664,7 @@ func validateFans(config *Configuration) error {
 				if err := validateNvidiaDevice(fanConfig.Nvidia.Device); err != nil {
 					return fmt.Errorf("fan %s: %v", fanConfig.ID, err)
 				}
+				warnAboutNvidiaPercentMaxPwm(fanConfig)
 			} else {
 				return fmt.Errorf("fan %s: This version of fan2go was built without NVIDIA (nvml) support", fanConfig.ID)
 			}
@@ -981,6 +982,21 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	}
 
 	return nil
+}
+
+// warnAboutNvidiaPercentMaxPwm warns if an nvidia fan has a configured maxPwm of 100 or less. Before fan2go 1.0.0,
+// nvidia fans took PWM values in percent, so `maxPwm: 100` meant full speed. Now they use 0..255 like every other fan
+// type, and such a value limits the fan to 40 % or less.
+func warnAboutNvidiaPercentMaxPwm(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || fanConfig.MaxPwm == nil || *fanConfig.MaxPwm > 100 {
+		return
+	}
+	maxPwm := *fanConfig.MaxPwm
+	ui.Warning("fan %s: maxPwm (%d) limits this nvidia fan to %d%%: since fan2go 1.0.0, nvidia fans take PWM values "+
+		"in 0..255 like every other fan type, not in percent. If %d was meant as percent, use %d (or remove maxPwm "+
+		"for full speed); convert minPwm, startPwm, kickStart.pwm, controlMode.onExit.speed and the pwmMap the "+
+		"same way (percent x 2.55)",
+		fanConfig.ID, maxPwm, (maxPwm*100+254)/255, maxPwm, maxPwm*255/100)
 }
 
 // warnAboutOnExitSpeed warns if controlMode.onExit.speed (a valid target value) may leave the fan stopped

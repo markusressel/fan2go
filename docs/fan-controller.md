@@ -111,7 +111,7 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 6. `setTargetPwm` maps the target through the `pwmMap` (`applyPwmMapToTarget`) and writes the raw value.
 
 `minPwm`, `startPwm` and `maxPwm` come from the config if set, otherwise from the saved fan analysis
-(`AttachFanRpmCurveData`). Without a configured `maxPwm` it is the full range (255; nvidia: 100), so curve value
+(`AttachFanRpmCurveData`). Without a configured `maxPwm` it is the full range (255), so curve value
 255 (100%) is full speed; with `maxPwmRule: saturation` it is the saturation point of the fan (the lowest PWM value
 with 98% of the peak RPM, see [fan-analysis.md](fan-analysis.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in)). Without a configured `minPwm`, `minPwm` is set to the `startPwm` (configured or
 measured); file and cmd fans use a configured `startPwm` the same way (see below). The scaling doesn't use `startPwm`
@@ -121,15 +121,14 @@ directly: it reaches the targets through that `minPwm`, and it is a kick value (
 warning and clamps (`clampDerivedPwmBoundaries`), so the scaling can't run backwards. A configured value always
 wins: with a configured `maxPwm`, the derived `minPwm`/`startPwm` are lowered to it; otherwise the derived `maxPwm`
 is raised to the (configured or derived) `minPwm`/`startPwm` (a higher PWM is the safe direction), as far as the
-fan allows (nvidia: 100); derived values still above it are lowered. For a fan with `maxPwmRule: saturation`, after
+fan allows (255); derived values still above it are lowered. For a fan with `maxPwmRule: saturation`, after
 the PWM mappings are known, `Run` raises the saturation point to the first output level that reaches 98% of the peak
 RPM (`alignDerivedMaxPwmWithOutputLevels`, see [fan-analysis.md](fan-analysis.md)), and applies the saturation rule saved
 by the analysis (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and
 a fan saved with `fullRange` (no saturation point the analysis could rely on) or `unverified` uses the full range.
 The derived `maxPwm` is only the top of the scaling: the fail-safe paths (`onSensorFailure: max` and the `neverStop` stall check) use the configured
-`maxPwm`, or full speed (255; nvidia: 100) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
-standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)). Nvidia fans default
-to `maxPwm` 100, because NVML speeds are percent.
+`maxPwm`, or full speed (255) without one (`fans.FailSafeMaxPwm`). A fan that has to start from
+standstill gets a kick first (see [Kick start from standstill](#kick-start-from-standstill)).
 
 **Why**: Curves describe the cooling demand on a fixed `0..255` (or `0..100%`) scale, independent of the fan.
 The controller scales that to the range in which the fan spins, so 1 % means "slowest spinning speed" and 100 %
@@ -168,6 +167,37 @@ the stall check (`max(minPwm, 1)`) only move up. Target 0 still stops the fan wi
 
 **Trade-offs**: A fan that ran fine below its `startPwm` now runs faster at low curve values. Setting `minPwm`
 explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan.
+
+### NVIDIA fans use 0..255 like every other fan type
+
+**Decision**: All PWM values of an nvidia fan (`minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `onExit.speed`, the
+`pwmMap`, `fan2go fan speed`, the saved RPM curve) are in the range 0..255, like for every other fan type. NVML takes
+and reports fan speeds in percent, so `NvidiaFan.SetPwm` converts the value with `fans.NvidiaPwmToPercent`
+(`ceil(pwm * 100 / 255)`: 0 is 0 %, every value above 0 is at least 1 %, 255 is 100 %), and `GetPwm` converts back
+with `fans.NvidiaPercentToPwm` (`floor(percent * 255 / 100)`, the highest PWM value that converts to that percent).
+Rounding up never sets the fan slower than the PWM value asks for, and every one of the 101 speeds is reachable.
+
+Up to 0.16, nvidia fans used percent directly: their default `maxPwm` was 100, and `SetPwm` silently clamped values
+above 100. Validation and the docs allowed 0..255, so a config copied from an hwmon fan (e.g. `maxPwm: 255`) or a
+curve with `useUnscaledCurveValues` saturated the fan at 100 % from ~39 % of the range on, and every new feature
+needed an nvidia exception (full range, kick step, output levels).
+
+**Migration of saved data**: the analysis info records the range of the saved values (`pwmRange: 255`). When the fan
+controller of an nvidia fan starts and its saved data has no `pwmRange` (saved by 0.16 or older, or by a 1.0.0
+pre-release), `migrateSavedNvidiaPercentData` converts it once, in one transaction: the RPM curve keys and the
+`breakawayPwm` with `NvidiaPercentToPwm` (curve keys above 100 were written as 100 %: the lowest of them becomes 255
+if there is no key 100, the others are dropped). The saved `setPwmToGetPwmMap` and `pwmMap` are deleted; nvidia fans
+have no PWM sensor, so they are computed again (the identity) without writing to the fan. A warning says that the
+config values are 0..255 now. If the analysis info is corrupt, the range is unknown, and the data is used as is.
+
+**Why convert instead of analyzing again**: the analysis stops the fan, and nobody watches it when the daemon starts
+(see [Persistence](hardware-quirks.md#persistence) for the same reasoning). The conversion keeps every measured point
+at the same fan speed in percent, so the fan behaves as before, apart from config values that were meant as percent.
+
+**Trade-offs**: Configured PWM values of nvidia fans change their meaning: `maxPwm: 100` was full speed and is 40 %
+now. Validation warns about a configured `maxPwm` of 100 or less on an nvidia fan (`warnAboutNvidiaPercentMaxPwm`);
+the other keys can't be told apart from intended low values, so they are only covered by the upgrade notes. A value
+can't be written as "exactly 37 %" anymore (it is 95 or 94); percent curves cover that.
 
 ### Skip writes that would not change anything, and check what the fan reports
 
@@ -581,7 +611,7 @@ or control loop output that is NaN or infinite.
 `handleCurveFailure` applies `onSensorFailure` and returns `ErrCurveEvaluation`, which the update loop ignores; the
 next cycle tries again.
 
-- `max` (default): write the fail-safe speed (the configured `maxPwm`, else 255, nvidia: 100; through the `pwmMap`) on every
+- `max` (default): write the fail-safe speed (the configured `maxPwm`, else 255; through the `pwmMap`) on every
   cycle while the failure lasts. The saturation point (`maxPwmRule: saturation`) is not used: it is below full speed. A failed write is
   logged once per failure state, and it does not count towards the PWM write timeout.
 - `restore`: hand the fan back once, with the same logic as on exit. It only counts as success if the fan ends up
@@ -643,7 +673,7 @@ its RPM average is below 50 RPM (`fans.IsRpmLikelySpinning`) while the target is
 and the average has been seeded. It then raises `minPwmOffset` by 1 and the target by 1. After the first update
 and after each raise, the fan gets 3 `rpmPollingRate` periods to react (`minPwmIncreaseRpmPollingPeriods`,
 `hadTimeToReactToPwmFloor`). The floor can rise above a saturation point used as `maxPwm`. If the fan is still stalled at the
-fail-safe speed (the configured `maxPwm`, else 255; nvidia: 100), `UpdateFanSpeed` returns
+fail-safe speed (the configured `maxPwm`, else 255), `UpdateFanSpeed` returns
 `ErrFanStalledAtMaxPwm`, and the controller restores the fan and stops. The offset is in the statistics
 (`MinPwmOffset`, `IncreasedMinPwmCount`), but it is not persisted. The first detection of a run, or the first since
 the fan was last seen spinning (RPM average at least 50 RPM), counts one stall in `StallCount`
@@ -804,7 +834,7 @@ The kick value (before the `pwmMap`):
 - `mode: fixed` uses `kickStart.pwm`.
 - `mode: auto` uses, in this order, `kickStart.pwm`, a configured `startPwm` (its documented meaning is "the lowest
   PWM value at which the fan starts from standstill"), the breakaway PWM value measured by the analysis plus a margin
-  of 1/32 of the full range (8; nvidia: 4), or, without a measured value (data from an older version, `fan init` not
+  of 1/32 of the full range (8), or, without a measured value (data from an older version, `fan init` not
   run yet), `startPwm + (max - startPwm) / 4`. The first kick value of a run is logged at INFO once the fan is kicked.
 - Every kick is at most `fans.FailSafeMaxPwm` (the configured `maxPwm`, else full speed). The target is written
   instead of the kick value if it rises above it. On it87 chips that report `pwm_enable` 0 at PWM 255 (see
@@ -812,7 +842,7 @@ The kick value (before the `pwmMap`):
 
 When a start fails:
 
-- `mode: auto` raises the kick value by 1/8 of the full range (32; nvidia: 13; at least to the next value with
+- `mode: auto` raises the kick value by 1/8 of the full range (32; at least to the next value with
   another raw value in the `pwmMap`) and kicks again right away, up to `fans.FailSafeMaxPwm`. The raised value is
   kept for the rest of the run, so later starts use it at once. After 5 kicks in a row that started the fan at the
   first attempt, a raised value is lowered by half a step again: never below the first value of the run, and never
@@ -1036,6 +1066,8 @@ at the target.
 - The `fanModeChangedByThirdParty` check expects PWM mode even with another `controlMode.active`.
 - A stopped controller (`ErrPwmWriteFailed`, `ErrFanStalledAtMaxPwm`, panic) is not restarted, and the daemon keeps
   running even if no fan is controlled anymore.
+- Saved analysis data of an nvidia fan in percent (0.16 and older) is converted when its fan controller starts.
+  Until then, `fan2go fan curve` shows the RPM curve with percent keys.
 - Also see the trade-offs above: `minPwmOffset` is not persisted, stall detection skips alternating targets and
   steps before the `pwmMap`, a fan left behind by SIGKILL is only restored on the next exit, one global update
   rate, a ~3.2 s handback on every reload.

@@ -205,7 +205,7 @@ func (fan *NvidiaFan) GetMaxPwm() int {
 	if fan.MaxPwm != nil {
 		return *fan.MaxPwm
 	} else {
-		return 100
+		return MaxPwmValue
 	}
 }
 
@@ -213,7 +213,6 @@ func (fan *NvidiaFan) SetMaxPwm(pwm int, force bool) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
 	if fan.Config.MaxPwm == nil || force {
-		pwm = min(pwm, 100) // can't be > 100
 		fan.MaxPwm = &pwm
 	}
 }
@@ -238,21 +237,25 @@ func (fan *NvidiaFan) SetRpmAvg(rpm float64) {
 	fan.RpmMovingAvg = rpm
 }
 
+// GetPwm returns the fan speed NVML reports (the measured speed in percent, see Supports), converted to the
+// PWM range 0..255 (see NvidiaPercentToPwm).
 func (fan *NvidiaFan) GetPwm() (int, error) {
 	fanIdx := fan.getNvFanIndex()
 	speed, ret := fan.device.GetFanSpeed_v2(fanIdx)
 	if ret != nvml.SUCCESS {
-		speed = MinPwmValue // this is what HwMonFan does
+		return MinPwmValue, nvError(ret) // this is what HwMonFan does
 	}
-	return int(speed), nvError(ret)
+	return NvidiaPercentToPwm(int(speed)), nil
 }
 
+// SetPwm sets the fan speed to the given PWM value (0..255), which NVML takes in percent (see NvidiaPwmToPercent:
+// rounded up, so only 0 becomes 0 %).
 func (fan *NvidiaFan) SetPwm(pwm int) (err error) {
-	ui.Debug("Setting Fan PWM of '%s' to %d ...", fan.GetId(), pwm)
+	percent := NvidiaPwmToPercent(pwm)
+	ui.Debug("Setting Fan PWM of '%s' to %d (%d %%) ...", fan.GetId(), pwm, percent)
 
 	fanIdx := fan.getNvFanIndex()
-	pwm = min(pwm, 100) // nvml speeds are in percent, so <= 100
-	ret := fan.device.SetFanSpeed_v2(fanIdx, pwm)
+	ret := fan.device.SetFanSpeed_v2(fanIdx, percent)
 	return nvError(ret)
 }
 
@@ -333,7 +336,7 @@ func (fan *NvidiaFan) SetControlMode(value ControlMode) (err error) {
 		fan.mu.Lock()
 		fan.RunAtMaxSpeed = true
 		fan.mu.Unlock()
-		ret = nvml.DeviceSetFanSpeed_v2(device, fanIdx, 100)
+		ret = nvml.DeviceSetFanSpeed_v2(device, fanIdx, 100) // NVML speeds are percent: full speed
 	case ControlModePWM:
 		ret = device.SetFanControlPolicy(fanIdx, nvml.FAN_POLICY_MANUAL)
 		// fan2go starts setting a curve-based PWM value very soon

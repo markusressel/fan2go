@@ -44,6 +44,11 @@ type FanAnalysisInfo struct {
 	// written before it existed have no such field and load as fans.SaturationRuleLegacy. It doesn't invalidate the
 	// analysis data when it changes.
 	SaturationRule fans.SaturationRule `json:"maxPwmRule,omitempty"`
+	// PwmRange is the highest PWM value of the range the saved values of the fan (RPM curve keys, BreakawayPwm)
+	// are in: 255 (fans.MaxPwmValue). Records written before it existed have no such field (0): for nvidia fans,
+	// their values are percent (0..100), which fan2go used for nvidia fans before 1.0.0. They are converted when the
+	// fan controller starts.
+	PwmRange int `json:"pwmRange,omitempty"`
 }
 
 // SaveFanAnalysisInfo saves the analysis info of the given fan, overwriting a saved one.

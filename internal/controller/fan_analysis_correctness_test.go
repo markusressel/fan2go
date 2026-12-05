@@ -638,21 +638,6 @@ func (fan *nvidiaConfigFan) GetConfig() configuration.FanConfig {
 	return config
 }
 
-func TestComputePwmMapAutomatically_NvidiaFan_UsesEveryAcceptedValue(t *testing.T) {
-	// GIVEN: an nvidia fan reports percent: writes above 100 read back as 100
-	fan := &nvidiaConfigFan{MockFan: MockFan{ID: "fan"}}
-	controller := &DefaultFanController{fan: fan, setPwmToGetPwmMap: map[int]int{}}
-	for raw := 0; raw <= 255; raw++ {
-		controller.setPwmToGetPwmMap[raw] = min(raw, 100)
-	}
-
-	// WHEN
-	require.NoError(t, controller.computePwmMapAutomatically())
-
-	// THEN: its PWM boundaries are percent values of the identity mapping, so that stays
-	assert.Equal(t, createOneToOnePwmMap(), controller.pwmMapping)
-}
-
 func TestComputePwmMapAutomatically_KnownReadbackFormula_UsesItsOutputLevels(t *testing.T) {
 	// GIVEN: the readback formula of the Corsair Commander Pro
 	entry := quirks.Lookup("corsaircpro", "")

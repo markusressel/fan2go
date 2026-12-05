@@ -104,13 +104,13 @@ fans:
     #       may damage your fans. Use at your own risk!
     startPwm: 30
     # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
-    # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
+    # If not set, it is full speed (255), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
-    # value if it is set, and full speed (255; nvidia: 100) otherwise.
+    # value if it is set, and full speed (255) otherwise.
     # Note: you can also use this to limit the max speed of a fan.
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
-    #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
+    #   fullRange (default): full speed (255), so 100% is full speed.
     #   saturation: the lowest PWM value at which the fan reaches 98% of its peak RPM,
     #               derived from the measured fan curve (see README).
     # maxPwmRule: saturation
@@ -163,7 +163,7 @@ fans:
     # (Optional) What to do with this fan while its curve can't be evaluated, e.g. because a
     # sensor can't be read or its value is stale (see sensorStaleTimeout).
     # fan2go keeps trying and resumes normal control once the curve can be evaluated again.
-    #   max (default): set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if none is configured
+    #   max (default): set the fan to its configured maxPwm, or full speed (255) if none is configured
     #   restore:       hand the fan back like on exit (see controlMode.onExit), and take control
     #                  again once the curve recovers. If that would leave the fan at a fixed
     #                  PWM value (e.g. onExit: none, or its original mode was manual), the fan
