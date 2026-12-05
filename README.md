@@ -416,6 +416,15 @@ Note that the fan speed can only be controlled for GPUs of the "Maxwell" generat
 (Geforce 9xx) and newer, and that reading the fan speed in RPM requires nvidia driver 565
 or newer.
 
+PWM values of nvidia fans (`minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap`,
+`fan2go fan speed`) are in the range `0..255`, like for every other fan type. fan2go converts them to the percent
+values of the driver (rounded up, so only `0` is 0 % and `255` is 100 %). Before 1.0.0, nvidia fans took percent
+values (`maxPwm: 100` was full speed): multiply such values by 2.55 (e.g. `maxPwm: 100` becomes `255`, or remove it).
+The same applies to curve values with `useUnscaledCurveValues: true`: a plain `50` is 20 % now, write `127` or `50%`.
+Unscaled percent values (`50%`) used to be clamped (from `40%` on, the fan ran at full speed) and now give the speed
+they name, so such fans run slower above 39 %. fan2go converts the saved analysis data of nvidia fans on the first
+start.
+
 #### File
 
 ```yaml
@@ -515,9 +524,9 @@ fans:
     #       may damage your fans. Use at your own risk!
     startPwm: 30
     # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
-    # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
+    # If not set, it is full speed (255), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
-    # value if it is set, and full speed (255; nvidia: 100) otherwise.
+    # value if it is set, and full speed (255) otherwise.
     # Note: you can also use this to limit the max speed of a fan (every fan type).
     #       maxPwm is a value before the pwmMap (like minPwm and startPwm): with a pwmMap
     #       from 0..255 to a device range of 0..100, maxPwm: 100 limits the fan to the value
@@ -526,7 +535,7 @@ fans:
     #       about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
-    #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
+    #   fullRange (default): full speed (255), so 100% is full speed.
     #   saturation: the saturation point of the fan, the lowest PWM value at which it reaches
     #               98% of its peak RPM (higher values hardly make it faster), derived from the
     #               measured fan curve. A fan that is at full speed at PWM 150 then uses the
@@ -572,7 +581,7 @@ fans:
     # can't be read or its value is stale. See "Sensor failures" below.
     #   restore (default): hand the fan back like on exit (see controlMode.onExit), e.g. to the automatic
     #                      control of the BIOS; max if that would leave the fan at a fixed PWM value
-    #   max:               set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if none
+    #   max:               set the fan to its configured maxPwm, or full speed (255) if none
     #                      is configured. Use this if you want full cooling whenever a sensor fails.
     onSensorFailure: restore
     # (Optional) Configure how fan2go maps the internal [0..255] PWM range to
@@ -705,18 +714,18 @@ fans:
     # (Optional) Configuration options for sanity checks
     sanityCheck:
       # (Optional) Control the behavior of the "pwmValueChangedByThirdParty" sanity check
-      # This check is used to detect if the PWM value of a fan has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so 
-      # fan2go will log a warning if this happens.
+      # fan2go writes its PWM value again on the next update if the fan reports another one (right after a write
+      # of fan2go, higher values wait until the driver's measured readback delay has passed), whether this
+      # check is enabled or not. The check only reports it: it logs a warning if the value is still wrong about
+      # 2 seconds later, or if fan2go had to restore it 3 times within 60 seconds. That usually means that an
+      # external program (or the BIOS) is trying to control the fan at the same time as fan2go.
       pwmValueChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true
       # (Optional) Control the behavior of the "fanModeChangedByThirdParty" sanity check
-      # This check is used to detect if the fan mode (automatic/manual) has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so
-      # fan2go will reset the desired fan mode and log a warning if this happens.
+      # This check reads the fan mode (automatic/manual) every throttleDuration, and right after a failed PWM write.
+      # If an external program or the BIOS changed it, fan2go sets the expected mode again, once a second read
+      # (after about 1.5 seconds) shows the change too. The restore is only logged at debug level.
       fanModeChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true
@@ -816,7 +825,7 @@ temperature sensors.
 
 > **Speed values:** Curve values range from `0` to `255` (equivalently `0%` to `100%`).
 > By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
-> Without a configured `maxPwm`, `100%` is full speed (PWM `255`; nvidia: `100`), unless the fan uses its
+> Without a configured `maxPwm`, `100%` is full speed (PWM `255`), unless the fan uses its
 > saturation point (`maxPwmRule: saturation`).
 > Fans without a measured fan curve (file and cmd fans, and fans without an RPM sensor) use the configured `minPwm`
 > (else the configured `startPwm`, else 0) and the configured `maxPwm` (else full speed).
@@ -1349,14 +1358,13 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
 - `fan2go_controller_kick_start_pwm`: the PWM value of the last kick (0 if there was none since fan2go started or
   reloaded its config). Unlike `fan2go_fan_pwm`, this is the value *before* applying the `pwmMap`, in the same range
   as `minPwm`, `startPwm` and `kickStart.pwm`,
-- `fan2go_controller_unexpected_pwm_value_count`: the number of PWM changes by a third party that fan2go confirmed
-  (see [PWM of `<fan>` was changed by third party](#warning-pwm-of-fan-was-changed-by-third-party)),
+- `fan2go_controller_unexpected_pwm_value_count`: the number of PWM changes by a third party that fan2go confirmed,
+  by a second read or by 3 restores within 60 seconds (see [PWM of `<fan>` was changed by third party](#warning-pwm-of-fan-was-changed-by-third-party)),
 - `fan2go_controller_pwm_read_glitches_total`, `fan2go_controller_control_mode_read_glitches_total`: unexpected PWM
   values and control modes that a second read didn't confirm (read glitches),
-- `fan2go_controller_lower_pwm_restores_total`: the number of times the fan reported a lower PWM value than fan2go
-  set, and fan2go set its value again at once, before a second read could confirm a third party change (a read
-  glitch, or a third party that lowers the value once or rarely). Repeated restores shortly after one write count
-  once,
+- `fan2go_controller_pwm_restores_total`: the number of times the fan reported another PWM value than fan2go set
+  (lower or higher), and fan2go set its value again at once, before a second read could confirm a third party
+  change (a read glitch, or a third party). Repeated restores shortly after one write count once,
 - `fan2go_controller_increased_minPwm_count`, `fan2go_controller_minPwm_offset`: the number of times fan2go raised
   the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
@@ -1570,7 +1578,7 @@ the same database (`dbPath`), and the daemon refuses to start while one of them 
 the same fans, and the daemon would keep using the old data. fan2go marks the database as in use with an advisory
 lock on the file `<dbPath>.lock`, which the system releases when the process exits, also if it is killed.
 
-Without a configured `maxPwm`, a fan uses its full range: curve value 255 (100%) is full speed (255; nvidia: 100).
+Without a configured `maxPwm`, a fan uses its full range: curve value 255 (100%) is full speed (255).
 With `maxPwmRule: saturation`, `maxPwm` is the lowest PWM value at which the fan reaches 98% of its peak RPM, so a fan
 that is at full speed at PWM 150 uses the whole curve range up to 150. For fans with a few speed levels it is the
 first value of the level that reaches 98%. To make sure of it, the analysis of such a fan measures the values at the
@@ -1579,7 +1587,7 @@ can rely on, the fan uses the full range and fan2go logs why. A fan analyzed by 
 without `maxPwmRule: saturation` whose curve top wasn't verified, keeps the full range until you run
 `fan2go fan --id <id> init`; fan2go logs at every start whether that would change it. `fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its
 saturation point ("Measured Max PWM"). The fail-safe paths (`onSensorFailure: max`, a `neverStop` fan that doesn't
-spin) use a configured `maxPwm`, or full speed (255; nvidia: 100) without one.
+spin) use a configured `maxPwm`, or full speed (255) without one.
 
 During the analysis, fan2go also measures how long the driver takes to report a written PWM value (the readback
 delay), up to 2 seconds. Some drivers (e.g. older versions of the out-of-tree `nct6687` driver) report the old value
@@ -1708,7 +1716,7 @@ While the curve of a fan can't be evaluated (for any reason), fan2go applies the
   - the fan's control mode can't be written (`file` and `cmd` fans) or the original state is unknown,
   - `controlMode.onExit` is `none` or only sets a `speed`,
   - writing the original control mode fails.
-- `max`: the fan is set to its configured `maxPwm`, or to full speed (255; nvidia: 100) if `maxPwm` is not configured
+- `max`: the fan is set to its configured `maxPwm`, or to full speed (255) if `maxPwm` is not configured
   (mapped through its `pwmMap`, like any other speed). The `maxPwm` derived from the fan curve is not used here.
 
 With `restore`, the fan runs at the speed its BIOS (or driver) chooses while the sensor is gone. That is what you
@@ -1974,13 +1982,14 @@ and something else (like f.ex. the mainboard or another fan control software) is
 of the fan, competing with fan2go. Since fan2go cannot figure out what other software is, you have to investigate
 this yourself.
 
-fan2go only reports a change once a later reading confirms it: the PWM value still doesn't match about 2 seconds
-later, or it changed again after fan2go restored it. A value lower than expected is restored right away (on the
-update that reads it), a higher one only after the confirmation. A single wrong reading (e.g. when the BIOS and the
-kernel driver access the same chip at the same time) is only logged at debug level, and counted in the
-`fan2go_controller_pwm_read_glitches_total` metric, or in `fan2go_controller_lower_pwm_restores_total`
-if fan2go wrote the value again. A third party that lowers the PWM value only once, or less often than every 2
-seconds, is undone every time, and only counted in `fan2go_controller_lower_pwm_restores_total`.
+fan2go writes its own value again on the next update whenever the fan reports another one, whether this check is
+enabled or not (right after a write of fan2go, a higher value waits until the measured readback delay of the driver,
+at most 2 seconds, has passed). It only warns once the change is confirmed: the PWM value still doesn't match about 2 seconds later,
+it changed again after fan2go restored it, or fan2go had to restore it 3 times within 60 seconds. A single wrong
+reading (e.g. when the BIOS and the kernel driver access the same chip at the same time) is restored too, but not
+reported, and neither is a reported value that is still on its way from the previous value of fan2go to the new
+one. Every restore is counted in the `fan2go_controller_pwm_restores_total` metric: if a fan
+runs slower or faster than expected now and then without a warning, check it.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are
 logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric
@@ -1995,8 +2004,8 @@ See the `sanityCheck` section in the [fan configuration](#advanced-options) for 
 
 ## Why doesn't my fan get faster in the upper part of the curve?
 
-Many fans reach their top speed well below PWM 255. By default, curve value `100%` is full speed (PWM 255; nvidia:
-100), like in fan2go 0.16, so such a fan runs at the same speed in the upper part of the curve. To use the whole
+Many fans reach their top speed well below PWM 255. By default, curve value `100%` is full speed (PWM 255), like
+in fan2go 0.16, so such a fan runs at the same speed in the upper part of the curve. To use the whole
 curve range for speed changes, set `maxPwmRule: saturation` for the fan (and run `fan2go fan --id <id> init` if fan2go
 asks for it), or set `maxPwm` to the PWM value at which the fan reaches its top speed. `fan2go fan --id <id> curve`
 shows the saturation point that fan2go measured ("Measured Max PWM"; marked "unverified" until an analysis with

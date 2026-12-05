@@ -16,8 +16,8 @@ type ControllerCollector struct {
 	// read glitches: mismatches of the third party sanity checks that a second read didn't confirm
 	pwmReadGlitchCount         *prometheus.Desc
 	controlModeReadGlitchCount *prometheus.Desc
-	// lower PWM values that fan2go restored before a second read confirmed them as a third party change
-	lowerPwmRestores *prometheus.Desc
+	// PWM values (lower or higher) that fan2go restored before a second read confirmed them as a third party change
+	pwmRestores *prometheus.Desc
 
 	// unexpectedPwmValueCount, increasedMinPwmCount and minPwmOffset keep their names from fan2go 0.16 for
 	// compatibility, although they don't follow the conventions of the other metrics (counters end in _total,
@@ -36,15 +36,15 @@ func NewControllerCollector(controllers []controller.FanController) *ControllerC
 	return &ControllerCollector{
 		controllers: controllers,
 		unexpectedPwmValueCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "unexpected_pwm_value_count"),
-			"Counter for instances of a mismatch between expected PWM value and actual PWM value of this controller's fan",
+			"Counter for third party changes of the PWM value of this controller's fan: mismatches confirmed by a second read, and series of 3 restores within 60s that no read confirmed",
 			[]string{"id"}, nil,
 		),
 		pwmReadGlitchCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_read_glitches_total"),
-			"Counter for unexpected PWM values of this controller's fan that a second read didn't confirm, without a write of fan2go in between (read glitches, not counted as unexpected_pwm_value_count; a lower value that fan2go restored is counted in lower_pwm_restores_total instead)",
+			"Counter for unexpected PWM values of this controller's fan that a second read didn't confirm, without a write of fan2go in between (read glitches, not counted as unexpected_pwm_value_count; fan2go restores every unexpected value at once, so most glitches are counted in pwm_restores_total instead)",
 			[]string{"id"}, nil,
 		),
-		lowerPwmRestores: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "lower_pwm_restores_total"),
-			"Counter for times the fan reported a lower PWM value than fan2go set, and fan2go set its value again at once, before a second read could confirm a third party change: a read glitch, or a third party that lowers the value once or rarely. Repeated restores within the same readback window after a write count once",
+		pwmRestores: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_restores_total"),
+			"Counter for times the fan reported another PWM value than fan2go set (lower or higher), and fan2go set its value again at once, before a second read could confirm a third party change: a read glitch, or a third party. Repeated restores within the same readback window after a write count once",
 			[]string{"id"}, nil,
 		),
 		controlModeReadGlitchCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "control_mode_read_glitches_total"),
@@ -86,7 +86,7 @@ func (collector *ControllerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.unexpectedPwmValueCount
 	ch <- collector.pwmReadGlitchCount
 	ch <- collector.controlModeReadGlitchCount
-	ch <- collector.lowerPwmRestores
+	ch <- collector.pwmRestores
 	ch <- collector.increasedMinPwmCount
 	ch <- collector.minPwmOffset
 	ch <- collector.stallCount
@@ -106,7 +106,7 @@ func (collector *ControllerCollector) Collect(ch chan<- prometheus.Metric) {
 			ch <- prometheus.MustNewConstMetric(collector.unexpectedPwmValueCount, prometheus.CounterValue, float64(stats.UnexpectedPwmValueCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.pwmReadGlitchCount, prometheus.CounterValue, float64(stats.PwmReadGlitchCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.controlModeReadGlitchCount, prometheus.CounterValue, float64(stats.ControlModeReadGlitchCount), fanId)
-			ch <- prometheus.MustNewConstMetric(collector.lowerPwmRestores, prometheus.CounterValue, float64(stats.PwmRestoredBeforeConfirmationCount), fanId)
+			ch <- prometheus.MustNewConstMetric(collector.pwmRestores, prometheus.CounterValue, float64(stats.PwmRestoredBeforeConfirmationCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.increasedMinPwmCount, prometheus.CounterValue, float64(stats.IncreasedMinPwmCount), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.minPwmOffset, prometheus.GaugeValue, float64(stats.MinPwmOffset), fanId)
 			ch <- prometheus.MustNewConstMetric(collector.stallCount, prometheus.CounterValue, float64(stats.StallCount), fanId)

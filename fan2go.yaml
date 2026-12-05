@@ -108,16 +108,16 @@ fans:
     #       may damage your fans. Use at your own risk!
     startPwm: 30
     # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
-    # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
+    # If not set, it is full speed (255), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
-    # value if it is set, and full speed (255; nvidia: 100) otherwise.
+    # value if it is set, and full speed (255) otherwise.
     # Note: you can also use this to limit the max speed of a fan (every fan type).
     #       maxPwm is a value before the pwmMap, like minPwm and startPwm. fan2go warns about
     #       a maxPwm that looks like a raw value, about one the pwmMap changes on a file or
     #       cmd fan, and about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
     # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
-    #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
+    #   fullRange (default): full speed (255), so 100% is full speed.
     #   saturation: the lowest PWM value at which the fan reaches 98% of its peak RPM,
     #               derived from the measured fan curve (see README).
     # maxPwmRule: saturation
@@ -176,7 +176,7 @@ fans:
     #                      2 x sensorStaleTimeout. If that would leave the fan at a fixed PWM value
     #                      (e.g. its original mode was manual, a file or cmd fan, or onExit: none),
     #                      the fan is set like with max instead.
-    #   max:               set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if
+    #   max:               set the fan to its configured maxPwm, or full speed (255) if
     #                      none is configured. Use this for full cooling whenever a sensor fails.
     # onSensorFailure: restore
     # (Optional) Override the global fanController.pwmSetDelay for this specific fan.
@@ -194,18 +194,18 @@ fans:
     # (Optional) Configuration options for sanity checks
     sanityCheck:
       # (Optional) Control the behavior of the "pwmValueChangedByThirdParty" sanity check
-      # This check is used to detect if the PWM value of a fan has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so
-      # fan2go will log a warning if this happens.
+      # fan2go writes its PWM value again on the next update if the fan reports another one (right after a write
+      # of fan2go, higher values wait until the driver's measured readback delay has passed), whether this
+      # check is enabled or not. The check only reports it: it logs a warning if the value is still wrong about
+      # 2 seconds later, or if fan2go had to restore it 3 times within 60 seconds. That usually means that an
+      # external program (or the BIOS) is trying to control the fan at the same time as fan2go.
       pwmValueChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true
       # (Optional) Control the behavior of the "fanModeChangedByThirdParty" sanity check
-      # This check is used to detect if the fan mode (automatic/manual) has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so
-      # fan2go will reset the desired fan mode and log a warning if this happens.
+      # This check reads the fan mode (automatic/manual) every throttleDuration, and right after a failed PWM write.
+      # If an external program or the BIOS changed it, fan2go sets the expected mode again, once a second read
+      # (after about 1.5 seconds) shows the change too. The restore is only logged at debug level.
       fanModeChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true

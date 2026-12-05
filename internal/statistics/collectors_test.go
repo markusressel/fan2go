@@ -235,7 +235,7 @@ func TestControllerCollector_DescribesAllMetrics(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"fan2go_controller_unexpected_pwm_value_count",
 		"fan2go_controller_pwm_read_glitches_total",
-		"fan2go_controller_lower_pwm_restores_total",
+		"fan2go_controller_pwm_restores_total",
 		"fan2go_controller_control_mode_read_glitches_total",
 		"fan2go_controller_increased_minPwm_count",
 		"fan2go_controller_minPwm_offset",
@@ -345,7 +345,7 @@ func TestCollectors_MetricNamesTypesAndLabels(t *testing.T) {
 		"fan2go_sensor_read_failures_total COUNTER {id}",
 		"fan2go_curve_error GAUGE {id}",
 		"fan2go_controller_pwm_read_glitches_total COUNTER {id}",
-		"fan2go_controller_lower_pwm_restores_total COUNTER {id}",
+		"fan2go_controller_pwm_restores_total COUNTER {id}",
 		"fan2go_controller_control_mode_read_glitches_total COUNTER {id}",
 		"fan2go_controller_stalls_total COUNTER {id}",
 		"fan2go_controller_kick_starts_total COUNTER {id}",

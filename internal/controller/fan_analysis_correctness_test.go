@@ -398,8 +398,10 @@ func TestRunInitialization_Daemon_SaveRpmDataFails_ReturnsTheError(t *testing.T)
 
 	_, err := controller.RunInitialization(context.Background())
 
+	// the analysis info is saved first, without a curve the next start analyzes the fan again
 	assert.ErrorContains(t, err, "disk full")
-	assert.NotContains(t, p.analysisInfos, "fan")
+	assert.NotContains(t, p.rpmData, "fan")
+	assert.Equal(t, fans.MaxPwmValue, p.analysisInfos["fan"].PwmRange)
 }
 
 func TestLoadReadbackDelay_OutOfRange_IsClamped(t *testing.T) {
@@ -636,21 +638,6 @@ func (fan *nvidiaConfigFan) GetConfig() configuration.FanConfig {
 	config := fan.MockFan.GetConfig()
 	config.Nvidia = &configuration.NvidiaFanConfig{}
 	return config
-}
-
-func TestComputePwmMapAutomatically_NvidiaFan_UsesEveryAcceptedValue(t *testing.T) {
-	// GIVEN: an nvidia fan reports percent: writes above 100 read back as 100
-	fan := &nvidiaConfigFan{MockFan: MockFan{ID: "fan"}}
-	controller := &DefaultFanController{fan: fan, setPwmToGetPwmMap: map[int]int{}}
-	for raw := 0; raw <= 255; raw++ {
-		controller.setPwmToGetPwmMap[raw] = min(raw, 100)
-	}
-
-	// WHEN
-	require.NoError(t, controller.computePwmMapAutomatically())
-
-	// THEN: its PWM boundaries are percent values of the identity mapping, so that stays
-	assert.Equal(t, createOneToOnePwmMap(), controller.pwmMapping)
 }
 
 func TestComputePwmMapAutomatically_KnownReadbackFormula_UsesItsOutputLevels(t *testing.T) {

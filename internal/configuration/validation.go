@@ -664,6 +664,9 @@ func validateFans(config *Configuration) error {
 				if err := validateNvidiaDevice(fanConfig.Nvidia.Device); err != nil {
 					return fmt.Errorf("fan %s: %v", fanConfig.ID, err)
 				}
+				warnAboutNvidiaPercentMaxPwm(fanConfig)
+				warnAboutNvidiaUnscaledCurveValues(fanConfig)
+				warnAboutNvidiaPercentPwmMap(fanConfig)
 			} else {
 				return fmt.Errorf("fan %s: This version of fan2go was built without NVIDIA (nvml) support", fanConfig.ID)
 			}
@@ -977,6 +980,59 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	}
 
 	return nil
+}
+
+// warnAboutNvidiaPercentMaxPwm warns if an nvidia fan has a configured maxPwm of 100 or less. Before fan2go 1.0.0,
+// nvidia fans took PWM values in percent, so `maxPwm: 100` meant full speed. Now they use 0..255 like every other fan
+// type, and such a value limits the fan to 40 % or less.
+func warnAboutNvidiaPercentMaxPwm(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || fanConfig.MaxPwm == nil || *fanConfig.MaxPwm > 100 {
+		return
+	}
+	maxPwm := *fanConfig.MaxPwm
+	ui.Warning("fan %s: maxPwm (%d) limits this nvidia fan to %d%%: since fan2go 1.0.0, nvidia fans take PWM values "+
+		"in 0..255 like every other fan type, not in percent. If %d was meant as percent, use %d (or remove maxPwm "+
+		"for full speed); convert minPwm, startPwm, kickStart.pwm, controlMode.onExit.speed and the pwmMap the "+
+		"same way (percent x 2.55)",
+		fanConfig.ID, maxPwm, (maxPwm*100+254)/255, maxPwm, maxPwm*255/100)
+}
+
+// warnAboutNvidiaUnscaledCurveValues warns if an nvidia fan uses unscaled curve values. Before fan2go 1.0.0, they
+// were written to nvidia fans as percent, so a curve with plain numbers written as percent (e.g. 50 for 50 %) runs
+// the fan slower now (50 is 20 %). Percent values in the curve (e.g. "50%") are not affected.
+func warnAboutNvidiaUnscaledCurveValues(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || !fanConfig.UseUnscaledCurveValues {
+		return
+	}
+	ui.Warning("fan %s: useUnscaledCurveValues: since fan2go 1.0.0, the curve values of nvidia fans are PWM values "+
+		"in 0..255 like for every other fan type, not percent (e.g. 50 is 20%%). If the curve has plain numbers that "+
+		"are meant as percent, multiply them by 2.55 or write them as percent values (e.g. \"50%%\"). Percent values "+
+		"run the fan slower than before too: they used to be clamped (from \"40%%\" on, the fan ran at full speed), "+
+		"now \"50%%\" is 51%%", fanConfig.ID)
+}
+
+// warnAboutNvidiaPercentPwmMap warns if an nvidia fan has a configured pwmMap whose highest value is 100 or less.
+// Before fan2go 1.0.0, the values of the pwmMap were written to nvidia fans as percent, so a pwmMap to 0..100 reached
+// full speed. Now they are PWM values in 0..255, and such a pwmMap limits the fan to 40 % or less.
+func warnAboutNvidiaPercentPwmMap(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || fanConfig.PwmMap == nil {
+		return
+	}
+	pwmMap := configuredPwmMapValues(fanConfig.PwmMap)
+	if pwmMap == nil {
+		return
+	}
+	highest := 0
+	for _, value := range pwmMap {
+		highest = max(highest, value)
+	}
+	if highest > 100 {
+		return
+	}
+	ui.Warning("fan %s: the highest value of the pwmMap (%d) limits this nvidia fan to %d%%: since fan2go 1.0.0, "+
+		"nvidia fans take PWM values in 0..255 like every other fan type, not in percent. If the values of the pwmMap "+
+		"are meant as percent, multiply them by 2.55 (100 becomes 255)",
+		fanConfig.ID, highest, (highest*100+254)/255)
 }
 
 // warnAboutMaxPwmWithPwmMap warns about a configured maxPwm that doesn't do what the user likely meant. maxPwm is a
