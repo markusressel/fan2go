@@ -102,15 +102,17 @@ fans:
     # Note: Settings this to a value that is too small
     #       may damage your fans. Use at your own risk!
     startPwm: 30
-    # (Optional) Override for the PWM value the highest curve value is mapped to.
-    # If not set, it is derived from the measured fan curve: the lowest PWM value
-    # at which the fan reaches 98% of its peak RPM (higher values hardly make it faster).
-    # Curves measured by fan2go 0.16 or older keep their old maxPwm (full speed)
-    # until the fan is analyzed again (`fan2go fan --id <id> init`).
+    # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
+    # If not set, it is full speed (255; nvidia: 100), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
     # Note: you can also use this to limit the max speed of a fan.
     maxPwm: 255
+    # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
+    #   fullRange (default): full speed (255; nvidia: 100), so 100% is full speed.
+    #   saturation: the lowest PWM value at which the fan reaches 98% of its peak RPM,
+    #               derived from the measured fan curve (see README).
+    # maxPwmRule: saturation
     # Note: minPwm, startPwm and maxPwm must be in [0..255], and minPwm and startPwm
     #       must not be greater than maxPwm.
     # (Optional) How fan2go starts this fan from standstill (see README, "Kick start from standstill").

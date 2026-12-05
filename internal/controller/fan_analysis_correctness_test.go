@@ -32,6 +32,7 @@ type analysisTestFan struct {
 	refreshedAt  time.Time
 	noRpmSensor  bool
 	configMaxPwm *int
+	maxPwmRule   configuration.MaxPwmRule
 	derivedMax   *int
 	writes       []int
 }
@@ -77,6 +78,7 @@ func (fan *analysisTestFan) GetConfig() configuration.FanConfig {
 	config := fan.MockFan.GetConfig()
 	config.HwMon = &configuration.HwMonFanConfig{}
 	config.MaxPwm = fan.configMaxPwm
+	config.MaxPwmRule = fan.maxPwmRule
 	return config
 }
 
@@ -129,6 +131,14 @@ func newAnalysisTestFan(clock util.Clock) *analysisTestFan {
 		clock:   clock,
 		rpm:     linearRpm,
 	}
+}
+
+// newSaturationTestFan returns a fan like newAnalysisTestFan that uses its saturation point as maxPwm
+// (maxPwmRule: saturation).
+func newSaturationTestFan(clock util.Clock) *analysisTestFan {
+	fan := newAnalysisTestFan(clock)
+	fan.maxPwmRule = configuration.MaxPwmSaturation
+	return fan
 }
 
 func newAnalysisTestController(p persistence.Persistence, fan fans.Fan, clock util.Clock) *DefaultFanController {

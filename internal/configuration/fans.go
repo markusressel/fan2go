@@ -91,8 +91,11 @@ type FanConfig struct {
 	MinPwm *int `json:"minPwm,omitempty"`
 	// StartPwm defines the lowest PWM value where the fans are able to start spinning from a standstill
 	StartPwm *int `json:"startPwm,omitempty"`
-	// MaxPwm defines the highest PWM value that yields an RPM increase
+	// MaxPwm defines the PWM value that curve value 255 (100%) is scaled to. It wins over MaxPwmRule.
 	MaxPwm *int `json:"maxPwm,omitempty"`
+	// MaxPwmRule says how fan2go determines maxPwm if it isn't configured: fullRange (default) or saturation
+	// (see MaxPwmRule). Only hwmon and nvidia fans are analyzed, so it doesn't apply to file and cmd fans.
+	MaxPwmRule MaxPwmRule `json:"maxPwmRule,omitempty"`
 	// PwmMap is used to adapt how the expected [0..255] range is applied to a fan.
 	// Some fans have weird missing sections in their PWM range (e.g. 0, 1, 2, 3, 5, 6, 7, 8, 10, ...),
 	// other fans only support a very limited set of PWM values (e.g. 0, 1, 2, 3).
@@ -149,6 +152,19 @@ const (
 	OnSensorFailureRestore OnSensorFailureAction = "restore"
 )
 
+// MaxPwmRule says how fan2go determines the maxPwm of a fan that has no configured maxPwm.
+type MaxPwmRule string
+
+const (
+	// MaxPwmFullRange uses the highest value of the fan (255; 100 for nvidia fans) as maxPwm, so curve value
+	// 255 (100%) is full speed. The default.
+	MaxPwmFullRange MaxPwmRule = "fullRange"
+	// MaxPwmSaturation uses the saturation point of the fan as maxPwm: the lowest PWM value at which the fan reaches
+	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/fan-analysis.md). The
+	// fan uses the full range if the analysis found no saturation point it could rely on.
+	MaxPwmSaturation MaxPwmRule = "saturation"
+)
+
 // KickStartMode selects how fan2go starts a fan from standstill.
 type KickStartMode string
 
@@ -199,6 +215,12 @@ func (c FanConfig) GetKickStart() KickStartConfig {
 		result.Mode = KickStartAuto
 	}
 	return result
+}
+
+// UsesSaturationMaxPwm returns whether the maxPwm of the fan is its saturation point (maxPwmRule: saturation, see
+// MaxPwmSaturation): it has no configured maxPwm, which always wins, and is analyzed (hwmon and nvidia fans).
+func (c FanConfig) UsesSaturationMaxPwm() bool {
+	return c.MaxPwmRule == MaxPwmSaturation && c.MaxPwm == nil && (c.HwMon != nil || c.Nvidia != nil)
 }
 
 // GetOnSensorFailure returns the configured onSensorFailure action, or OnSensorFailureMax if it is not set.

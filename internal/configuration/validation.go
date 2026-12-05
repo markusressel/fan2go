@@ -838,7 +838,7 @@ func validateFans(config *Configuration) error {
 	return nil
 }
 
-// validateFanPwmLimits checks the configured minPwm, startPwm and maxPwm of a fan.
+// validateFanPwmLimits checks the configured minPwm, startPwm, maxPwm and maxPwmRule of a fan.
 // Unset values are detected during fan initialization and can't be checked here.
 func validateFanPwmLimits(fanConfig FanConfig) error {
 	limits := []struct {
@@ -868,6 +868,21 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
 				"not the curve scaling", fanConfig.ID)
 		}
+	}
+
+	switch fanConfig.MaxPwmRule {
+	case "", MaxPwmFullRange:
+	case MaxPwmSaturation:
+		if fanConfig.MaxPwm != nil {
+			ui.Warning("fan %s: maxPwmRule: %s is ignored, the configured maxPwm (%d) is used", fanConfig.ID,
+				MaxPwmSaturation, *fanConfig.MaxPwm)
+		} else if fanConfig.HwMon == nil && fanConfig.Nvidia == nil {
+			ui.Warning("fan %s: maxPwmRule: %s is ignored, only hwmon and nvidia fans are analyzed", fanConfig.ID,
+				MaxPwmSaturation)
+		}
+	default:
+		return fmt.Errorf("fan %s: invalid maxPwmRule %q, must be one of: %s | %s",
+			fanConfig.ID, fanConfig.MaxPwmRule, MaxPwmFullRange, MaxPwmSaturation)
 	}
 
 	if fanConfig.MinPwm != nil && fanConfig.StartPwm != nil && *fanConfig.MinPwm > *fanConfig.StartPwm {
