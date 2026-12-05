@@ -195,8 +195,10 @@ config values are 0..255 now. If the analysis info is corrupt, the range is unkn
 at the same fan speed in percent, so the fan behaves as before, apart from config values that were meant as percent.
 
 **Trade-offs**: Configured PWM values of nvidia fans change their meaning: `maxPwm: 100` was full speed and is 40 %
-now. Validation warns about a configured `maxPwm` of 100 or less on an nvidia fan (`warnAboutNvidiaPercentMaxPwm`);
-the other keys can't be told apart from intended low values, so they are only covered by the upgrade notes. A value
+now. Unscaled curve values (`useUnscaledCurveValues`) change the same way: a plain `50` was 50 % and is 20 % now.
+Validation warns about a configured `maxPwm` of 100 or less on an nvidia fan (`warnAboutNvidiaPercentMaxPwm`) and
+about `useUnscaledCurveValues` on an nvidia fan (`warnAboutNvidiaUnscaledCurveValues`); the other keys can't be told
+apart from intended low values, so they are only covered by the upgrade notes. A value
 can't be written as "exactly 37 %" anymore (it is 95 or 94); percent curves cover that.
 
 ### Skip writes that would not change anything, and check what the fan reports

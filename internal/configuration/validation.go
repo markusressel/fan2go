@@ -665,6 +665,7 @@ func validateFans(config *Configuration) error {
 					return fmt.Errorf("fan %s: %v", fanConfig.ID, err)
 				}
 				warnAboutNvidiaPercentMaxPwm(fanConfig)
+				warnAboutNvidiaUnscaledCurveValues(fanConfig)
 			} else {
 				return fmt.Errorf("fan %s: This version of fan2go was built without NVIDIA (nvml) support", fanConfig.ID)
 			}
@@ -997,6 +998,18 @@ func warnAboutNvidiaPercentMaxPwm(fanConfig FanConfig) {
 		"for full speed); convert minPwm, startPwm, kickStart.pwm, controlMode.onExit.speed and the pwmMap the "+
 		"same way (percent x 2.55)",
 		fanConfig.ID, maxPwm, (maxPwm*100+254)/255, maxPwm, maxPwm*255/100)
+}
+
+// warnAboutNvidiaUnscaledCurveValues warns if an nvidia fan uses unscaled curve values. Before fan2go 1.0.0, they
+// were written to nvidia fans as percent, so a curve with plain numbers written as percent (e.g. 50 for 50 %) runs
+// the fan slower now (50 is 20 %). Percent values in the curve (e.g. "50%") are not affected.
+func warnAboutNvidiaUnscaledCurveValues(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || !fanConfig.UseUnscaledCurveValues {
+		return
+	}
+	ui.Warning("fan %s: useUnscaledCurveValues: since fan2go 1.0.0, the curve values of nvidia fans are PWM values "+
+		"in 0..255 like for every other fan type, not percent (e.g. 50 is 20%%). If the curve has plain numbers that "+
+		"are meant as percent, multiply them by 2.55 or write them as percent values (e.g. \"50%%\")", fanConfig.ID)
 }
 
 // warnAboutOnExitSpeed warns if controlMode.onExit.speed (a valid target value) may leave the fan stopped

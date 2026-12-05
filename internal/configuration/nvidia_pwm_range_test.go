@@ -39,3 +39,32 @@ func TestWarnAboutNvidiaPercentMaxPwm(t *testing.T) {
 		})
 	}
 }
+
+func TestWarnAboutNvidiaUnscaledCurveValues(t *testing.T) {
+	nvidia := &NvidiaFanConfig{Device: "nvidia"}
+	tests := map[string]struct {
+		config      FanConfig
+		wantWarning string
+	}{
+		"nvidia, unscaled": {
+			config: FanConfig{ID: "gpu", Nvidia: nvidia, UseUnscaledCurveValues: true},
+			wantWarning: "fan gpu: useUnscaledCurveValues: since fan2go 1.0.0, the curve values of nvidia fans are " +
+				"PWM values in 0..255 like for every other fan type, not percent (e.g. 50 is 20%)",
+		},
+		"nvidia, scaled":  {config: FanConfig{ID: "gpu", Nvidia: nvidia}},
+		"hwmon, unscaled": {config: FanConfig{ID: "gpu", HwMon: &HwMonFanConfig{}, UseUnscaledCurveValues: true}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			warnings := captureWarnings(t)
+
+			warnAboutNvidiaUnscaledCurveValues(tt.config)
+
+			if tt.wantWarning != "" {
+				assert.Contains(t, warnings.String(), tt.wantWarning)
+			} else {
+				assert.Empty(t, warnings.String())
+			}
+		})
+	}
+}
