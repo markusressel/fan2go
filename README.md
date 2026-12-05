@@ -894,7 +894,11 @@ curves:
   - id: staircase_curve
     staircase:
       sensor: cpu_package
+      # (Optional) default: 0 (off)
       hysteresis:
+        # Only step down once the temperature has dropped at least 6°C below the temperature of the current
+        # step (e.g. from the 80°C step at 74°C or lower).
+        # A float >= 0, in the same unit as linear hysteresis.down.
         down: 6
       steps:
         # Sensor value (in degrees Celsius) -> Speed (0-255)
@@ -1630,8 +1634,8 @@ While the curve of a fan can't be evaluated (for any reason), fan2go applies the
 In both cases, fan2go keeps trying to evaluate the curve on every cycle, and resumes normal control (taking manual
 control again for `restore`) as soon as it can. Entering this state is logged and notified once, and so is the
 recovery. The fan controller only stops for good if a fan with `neverStop: true` doesn't spin even at its `maxPwm`
-(see above); this check is paused while the fan is in the failure state. A PID curve starts over when its sensor
-recovers from a stale value. After `max`, the control algorithm continues from the fan's maximum speed, so the fan
+(see above); this check is paused while the fan is in the failure state. A PID curve continues with its integral
+when its sensor recovers from a stale value. After `max`, the control algorithm continues from the fan's maximum speed, so the fan
 comes down gradually (with the default control algorithm, or any other one that smooths: `direct` with a
 `timeConstant` or ramps, or `pid`) instead of jumping to the curve value. After `restore`, it starts at the curve
 value, like on startup.
@@ -1820,8 +1824,11 @@ curve value by more than 1 % at a cycle rate above about `800ms` (about 8 % at `
 fan2go checks the values against the cycle rate when it loads the config. Because the loop compares the curve value
 with its own previous output, it is a linear system of its own, so its stability can be computed exactly:
 
-- `i` must be greater than `0`. Omitted values are `0`, so `pid: {p: 0.1}` is rejected. Without an I term, the
-  output would settle at a small fraction of the curve value (about 9 % with `p: 0.1`).
+- An omitted value takes its default, so `pid: {i: 0.2}` means `p: 0.05, i: 0.2, d: 0.01`. Set a value to `0`
+  explicitly to turn its term off (before 1.0.0, an omitted value was `0`). The checks below use the filled-in
+  values; if one fails because of a filled-in default, the message says so.
+- `i` must be greater than `0`. Without an I term, the output would settle at a small fraction of the curve value
+  (about 9 % with `p: 0.1`).
 - fan2go rejects values that are unstable with the configured cycle rate: the output would oscillate between `0`
   and `255`. With the default values, this is the case for a cycle rate of about `2.64s` or slower (`i` too large for
   the time step) and of about `21ms` or faster (`d` too large for the time step).
@@ -1830,9 +1837,29 @@ with its own previous output, it is a linear system of its own, so its stability
   whose every update takes longer than `max(2s, 5 x adjustmentTickRate)` (e.g. a slow `cmd` fan) runs the loop at
   that rate.
 
-This also applies to the deprecated `controlLoop` setting (fans without a `controlAlgorithm` use the direct control
-algorithm and are not affected). Only one of `direct` and `pid` may be set (and one must be, if `controlAlgorithm` is given), and `controlLoop` can't be combined with
-`controlAlgorithm`.
+These checks only apply to fans with the PID control algorithm (fans without a `controlAlgorithm` use the direct
+control algorithm). Only one of `direct` and
+`pid` may be set (and one must be, if `controlAlgorithm` is given).
+
+The `controlLoop` setting of older versions was removed in 1.0.0. fan2go refuses to start with it and shows the
+`controlAlgorithm` block that replaces it. An omitted `controlLoop` value was `0`, so write all three values. A loop
+without an I term (`i` omitted or `0`) is no longer supported, use an `i` greater than `0` (the default is `0.4`):
+
+```yaml
+fans:
+  - id: some_fan
+    ...
+    # before (removed):
+    # controlLoop:
+    #   p: 0.05
+    #   i: 0.4
+    #   d: 0.01
+    controlAlgorithm:
+      pid:
+        p: 0.05
+        i: 0.4
+        d: 0.01
+```
 
 The first cycle after fan2go starts (or reloads its config) applies the curve value directly, like the direct control
 algorithm. The PID loop is initialized as if it had already settled at that value, so it only smooths later changes

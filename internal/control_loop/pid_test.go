@@ -401,3 +401,27 @@ func TestPidControlLoop_Reset_NextCycleStartsAtTargetAgain(t *testing.T) {
 	// and the gap isn't used as the time step of the following cycle: it continues smoothly from 200
 	assert.InDelta(t, 200.0, cycle(loop, clock, 200), 0.001)
 }
+
+// A fan whose every update takes longer than the gap threshold (e.g. a slow cmd fan) runs every cycle as a gap.
+// The D term must keep working there (on the change of the loop's own output), like the stability validation
+// assumes: with p: 0.05, i: 1.25, d: 0.3 at 500ms and 3 s per cycle the output settles at the target. The
+// expected values were recorded with the gap handling of #561; without the D term the output swings between
+// about 0 and 255.
+func TestPidControlLoop_SlowCyclesKeepTheDerivative(t *testing.T) {
+	want := []float64{
+		100, 102.5, 164.125, 202.68125, 190.0178125, 140.165328125, 103.792400781, 113.860519883, 157.184299018,
+		190.215762197, 182.671510053, 144.951734511, 115.050992741, 120.510651559, 153.315807516, 180.333586127,
+		176.574151005, 148.078304222, 123.706331303, 126.089887512, 150.811136834, 172.761407044, 171.481266225,
+		150.062637769, 130.323532702, 130.728333727, 149.260505971, 166.985268834, 167.265621041, 151.253340585,
+	}
+	loop := NewPidControlLoop(0.05, 1.25, 0.3, 500*time.Millisecond)
+	now := time.Unix(1000, 0)
+	for i, expected := range want {
+		target := 150.0
+		if i == 0 {
+			target = 100
+		}
+		assert.InDelta(t, expected, loop.Cycle(now, target), 1e-6, "cycle %d", i)
+		now = now.Add(3 * time.Second)
+	}
+}

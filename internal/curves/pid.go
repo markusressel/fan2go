@@ -10,6 +10,16 @@ import (
 	"github.com/markusressel/fan2go/internal/util"
 )
 
+// minStaleGapDt is the lower bound of the dt that a stale period of the sensor counts as, see staleGapDt.
+const minStaleGapDt = time.Second
+
+// staleGapDt returns the dt that a PID curve uses for the step after a stale period of its sensor:
+// one polling period, but at least minStaleGapDt (like the gap rule of the pid control algorithm),
+// which keeps the D term of a temperature change during the outage small.
+func staleGapDt(pollingRate time.Duration) time.Duration {
+	return max(minStaleGapDt, pollingRate)
+}
+
 type PidSpeedCurve struct {
 	Config   configuration.CurveConfig `json:"config"`
 	Value    float64                   `json:"value"`
@@ -50,7 +60,8 @@ func (c *PidSpeedCurve) GetId() string {
 // value is returned unchanged, so evaluating the curve more often than the sensor is read doesn't distort
 // the I and D terms.
 // If the time since the reading of the last step is longer than the sensorStaleTimeout (the sensor value
-// was stale in between), the loop starts over.
+// was stale in between), the loop continues as if that time had been one step of staleGapDt, keeping its
+// integral.
 func (c *PidSpeedCurve) Evaluate() (value float64, err error) {
 	now := getClock(c.clock).Now()
 	c.stepMu.Lock()
@@ -76,9 +87,16 @@ func (c *PidSpeedCurve) evaluate(now time.Time) (value float64, err error) {
 
 	if !c.lastStepReadingTime.IsZero() &&
 		reading.Time.Sub(c.lastStepReadingTime) > configuration.CurrentConfig.GetSensorStaleTimeout() {
-		// the sensor value was stale in between: start over instead of applying the whole outage
-		// as a single step (which would make the I term jump)
-		c.pidLoop.Reset()
+		// the sensor value was stale in between: applying the whole outage as a single step would make the
+		// I term jump, and starting over would throw the integral away (the output would drop to the P term,
+		// which can stop a fan that should cool). Count the outage as one step of staleGapDt instead, so the
+		// loop continues from where it was.
+		gapDt := staleGapDt(configuration.CurrentConfig.TempSensorPollingRate)
+		ui.Debug("Curve '%s': sensor value was stale for %s, counting it as %s", c.Config.ID,
+			reading.Time.Sub(c.lastStepReadingTime), gapDt)
+		// the new reading is the measured value of the resumed step, so a temperature change during the outage
+		// doesn't count as a change within gapDt (D term kick)
+		c.pidLoop.ResumeAtMeasured(reading.Time.Add(-gapDt), reading.Value/1000.0)
 	}
 
 	measured := reading.Value

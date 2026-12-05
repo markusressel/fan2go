@@ -2,6 +2,8 @@ package configuration
 
 import (
 	"time"
+
+	"github.com/markusressel/fan2go/internal/control_loop"
 )
 
 // PwmMapConfig selects how the internal [0..255] PWM range is mapped to hardware PWM values.
@@ -134,12 +136,9 @@ type FanConfig struct {
 	File   *FileFanConfig   `json:"file,omitempty"`
 	Cmd    *CmdFanConfig    `json:"cmd,omitempty"`
 
-	// ControlLoop is a configuration for a PID control loop.
-	//
-	// Deprecated: ControlLoop exists for historical compatibility
-	// and should not be used. To change how the fan is controlled
-	// use ControlAlgorithm instead.
-	ControlLoop *ControlLoopConfig `json:"controlLoop,omitempty"`
+	// RemovedControlLoop holds the value of the removed controlLoop key (replaced by ControlAlgorithm in 1.0.0),
+	// so validation can reject a config that still uses it, with a migration hint. It is never used otherwise.
+	RemovedControlLoop interface{} `mapstructure:"controlLoop" json:"-"`
 }
 
 // OnSensorFailureAction is what fan2go does with a fan while its curve can't be evaluated.
@@ -233,8 +232,7 @@ func (c FanConfig) GetOnSensorFailure() OnSensorFailureAction {
 
 // GetControlAlgorithm returns the configured control algorithm (pid takes precedence if both are set,
 // which the validation rejects), or DefaultControlAlgorithmConfig if none is configured.
-// Exactly one of Pid and Direct is set in the result. Doesn't look at the deprecated ControlLoop,
-// which takes precedence over ControlAlgorithm.
+// Exactly one of Pid and Direct is set in the result.
 func (c FanConfig) GetControlAlgorithm() ControlAlgorithmConfig {
 	if c.ControlAlgorithm != nil {
 		if c.ControlAlgorithm.Pid != nil {
@@ -283,8 +281,8 @@ const (
 	DefaultDirectDeadband CurveUnits = 2.55
 )
 
-// DefaultControlAlgorithmConfig returns the control algorithm of a fan without controlAlgorithm (and without
-// the deprecated controlLoop): direct with a time constant of 2s and a deadband of 1%.
+// DefaultControlAlgorithmConfig returns the control algorithm of a fan without controlAlgorithm:
+// direct with a time constant of 2s and a deadband of 1%.
 func DefaultControlAlgorithmConfig() ControlAlgorithmConfig {
 	return ControlAlgorithmConfig{
 		Direct: &DirectControlAlgorithmConfig{
@@ -294,6 +292,8 @@ func DefaultControlAlgorithmConfig() ControlAlgorithmConfig {
 	}
 }
 
+// PidControlAlgorithmConfig are the gains of the pid control algorithm. In the config, an omitted gain takes its
+// default (see DefaultPidControlAlgorithmConfig and pidControlAlgorithmDefaultsHookFunc).
 type PidControlAlgorithmConfig struct {
 	// P is the proportional gain.
 	P float64 `json:"p"`
@@ -301,6 +301,23 @@ type PidControlAlgorithmConfig struct {
 	I float64 `json:"i"`
 	// D is the derivative gain.
 	D float64 `json:"d"`
+	// DefaultedGains are the names of the gains ("p", "i", "d") that were omitted in the object form of the
+	// config and filled with their defaults (set by pidControlAlgorithmDefaultsHookFunc, not a config key).
+	// Before 1.0.0 an omitted gain was 0, validation uses this to explain errors caused by a filled default.
+	DefaultedGains []string `mapstructure:"__defaulted_gains" json:"-"`
+}
+
+// defaultedGainsKey is the internal key of PidControlAlgorithmConfig.DefaultedGains.
+const defaultedGainsKey = "__defaulted_gains"
+
+// DefaultPidControlAlgorithmConfig returns the default gains of the pid control algorithm, used for the string
+// form "pid" and for each gain omitted in the object form.
+func DefaultPidControlAlgorithmConfig() PidControlAlgorithmConfig {
+	return PidControlAlgorithmConfig{
+		P: control_loop.DefaultPidConfig.P,
+		I: control_loop.DefaultPidConfig.I,
+		D: control_loop.DefaultPidConfig.D,
+	}
 }
 
 type SanityCheckConfig struct {
@@ -394,10 +411,4 @@ type ExecConfig struct {
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
 func (c *ExecConfig) GetTimeout() time.Duration {
 	return cmdTimeoutOrDefault(c.Timeout)
-}
-
-type ControlLoopConfig struct {
-	P float64 `json:"p"`
-	I float64 `json:"i"`
-	D float64 `json:"d"`
 }
