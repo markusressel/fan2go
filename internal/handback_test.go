@@ -13,7 +13,6 @@ import (
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/hwmon"
 	"github.com/markusressel/fan2go/internal/persistence"
-	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -189,7 +188,7 @@ func TestHandBackFansOfEarlierRun_Panic_IsRecovered(t *testing.T) {
 
 	// WHEN / THEN
 	assert.NotPanics(t, func() { HandBackFansOfEarlierRun(dbPath, nil) })
-	assert.NotPanics(t, func() { handBackSavedFanStates(panickingPersistence{}, "", nil, nil) })
+	assert.NotPanics(t, func() { handBackSavedFanStates(panickingPersistence{}, nil, nil) })
 }
 
 // panickingPersistence panics when the saved original states are loaded.
@@ -209,7 +208,7 @@ func TestHandBackSavedFanStates_CrashThenFanRemovedFromConfig_RestoresTheFan(t *
 	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"removed": state})
 
 	// WHEN: started with a config without the fan (e.g. it was renamed to "renamed")
-	handBackSavedFanStates(pers, "", map[string]bool{"renamed": true}, nil)
+	handBackSavedFanStates(pers, map[string]bool{"renamed": true}, nil)
 
 	// THEN
 	assert.Equal(t, "120", readFile(t, path))
@@ -237,7 +236,7 @@ func TestHandBackSavedFanStates_FanAdoptedByItsController_IsSetToItsOriginalStat
 	}
 
 	// WHEN
-	handBackSavedFanStates(pers, "", map[string]bool{"fan": true, "moved": true}, adoptedByControllerOf(fanMap))
+	handBackSavedFanStates(pers, map[string]bool{"fan": true, "moved": true}, adoptedByControllerOf(fanMap))
 
 	// THEN: "fan" is set to its original state (not left at 0, although its onExit is none), its saved state is kept
 	// for its controller. The old device of "moved" is handed back.
@@ -269,7 +268,7 @@ func TestHandBackSavedFanStates_DeviceNotFound(t *testing.T) {
 	})
 
 	// WHEN: "late" is configured, "gone" isn't
-	handBackSavedFanStates(pers, "", map[string]bool{"late": true}, nil)
+	handBackSavedFanStates(pers, map[string]bool{"late": true}, nil)
 
 	// THEN: the state of the configured fan is kept for the next start or its controller,
 	// the one of the fan that is neither configured nor found is deleted
@@ -278,7 +277,7 @@ func TestHandBackSavedFanStates_DeviceNotFound(t *testing.T) {
 	assert.NotContains(t, states, "gone")
 
 	// WHEN: the config is unknown
-	handBackSavedFanStates(pers, "", nil, nil)
+	handBackSavedFanStates(pers, nil, nil)
 
 	// THEN
 	assert.Contains(t, savedStates(t, pers), "late")
@@ -341,7 +340,7 @@ func TestHandBackSavedFanStates_PlatformMatchesSeveralChips_HandsBackTheSavedDev
 	useHwmonChips(t, a, b)
 
 	// WHEN
-	handBackSavedFanStates(pers, "", map[string]bool{}, nil)
+	handBackSavedFanStates(pers, map[string]bool{}, nil)
 
 	// THEN
 	assert.Equal(t, "1", readFile(t, a.pwmEnable), "the other chip must not be touched")
@@ -358,7 +357,7 @@ func TestHandBackSavedFanStates_OtherDevice_IsNotTouched(t *testing.T) {
 	useHwmonChips(t, a)
 
 	// WHEN: the fan is configured
-	handBackSavedFanStates(pers, "", map[string]bool{"fan": true}, nil)
+	handBackSavedFanStates(pers, map[string]bool{"fan": true}, nil)
 
 	// THEN
 	assert.Equal(t, "1", readFile(t, a.pwmEnable))
@@ -376,14 +375,14 @@ func TestHandBackSavedFanStates_StatesWithoutFanConfig(t *testing.T) {
 	})
 
 	// WHEN
-	handBackSavedFanStates(pers, "", map[string]bool{"cpu": true}, nil)
+	handBackSavedFanStates(pers, map[string]bool{"cpu": true}, nil)
 
 	// THEN
 	assert.Equal(t, map[string]persistence.FanOriginalState{"cpu": {Hardware: "file:/cpu"}}, savedStates(t, pers))
 
 	// WHEN: an unconfigured fan whose saved fan config can't be read
 	require.NoError(t, pers.SaveFanOriginalState("newer", persistence.FanOriginalState{Hardware: "file:/newer"}))
-	handBackSavedFanState(pers, "newer", persistence.FanOriginalState{Hardware: "file:/newer", FanUnreadable: true}, map[string]bool{}, nil, nil)
+	handBackSavedFanState(pers, "newer", persistence.FanOriginalState{Hardware: "file:/newer", FanUnreadable: true}, map[string]bool{}, nil)
 
 	// THEN: it is kept
 	assert.Contains(t, savedStates(t, pers), "newer")
@@ -434,88 +433,6 @@ func useValidDaemonConfig(t *testing.T, dbPath string, fanPath string) {
 	}
 }
 
-// useRealDbPermissionCheck makes the hand back check the permissions of the database like outside of tests (see
-// TestMain). It fails for every database of the tests: they are not owned by root.
-func useRealDbPermissionCheck(t *testing.T) {
-	t.Helper()
-	previous := checkDbPermissions
-	checkDbPermissions = util.CheckFilePermissionsForExecution
-	t.Cleanup(func() { checkDbPermissions = previous })
-}
-
-// recordCreatedHandBackFans records the ids of the fans the hand back creates from their saved fan config.
-func recordCreatedHandBackFans(t *testing.T) *[]string {
-	t.Helper()
-	var created []string
-	previous := createFanForHandBack
-	createFanForHandBack = func(saved persistence.FanOriginalStateFan, id string, getChips func() []*hwmon.HwMonController) (fans.Fan, error) {
-		created = append(created, id)
-		return previous(saved, id, getChips)
-	}
-	t.Cleanup(func() { createFanForHandBack = previous })
-	return &created
-}
-
-// The commands of cmd fans and the paths of file fans saved in a database that the permission check rejects (here:
-// writable by others, and like every database of the tests not owned by root) are never used: such a database could make fan2go run any command, or write any file, as
-// root. Their saved states are kept. hwmon fans are still handed back.
-func TestHandBackFansOfEarlierRun_DbWritableByOthers_SkipsCmdAndFileFans(t *testing.T) {
-	// GIVEN: the saved states of a cmd, a file and an hwmon fan
-	useRealDbPermissionCheck(t)
-	created := recordCreatedHandBackFans(t)
-	marker := filepath.Join(t.TempDir(), "ran")
-	cmdState := persistence.FanOriginalState{Hardware: "cmd", Fan: persistence.NewFanOriginalStateFan(configuration.FanConfig{
-		ID: "cmd", Cmd: &configuration.CmdFanConfig{SetPwm: &configuration.ExecConfig{Exec: "/bin/sh", Args: []string{"-c", "touch " + marker}}},
-	}, "")}
-	filePath, fileState := fileFanState(t, "file", 30, 120)
-	chip := newFakeHwmonChip(t, "it87", "it87", "devices/platform/it87")
-	useHwmonChips(t, chip)
-	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{
-		"cmd": cmdState, "file": fileState, "hwmon": savedHwmonState(chip, "it87"),
-	})
-	require.NoError(t, os.Chmod(dbPath, 0o666))
-
-	// WHEN
-	HandBackFansOfEarlierRun(dbPath, nil)
-
-	// THEN: only the hwmon fan is created and handed back, the states of the others are kept
-	assert.Equal(t, []string{"hwmon"}, *created)
-	assert.NoFileExists(t, marker)
-	assert.Equal(t, "30", readFile(t, filePath))
-	assert.Equal(t, "2", readFile(t, chip.pwmEnable))
-	states := savedStates(t, pers)
-	assert.Contains(t, states, "cmd")
-	assert.Contains(t, states, "file")
-	assert.NotContains(t, states, "hwmon")
-}
-
-// The database passes the permission check: the saved commands and paths are used.
-func TestHandBackSavedFanStates_DbPassesThePermissionCheck_HandsBackCmdAndFileFans(t *testing.T) {
-	// GIVEN
-	var checked []string
-	previous := checkDbPermissions
-	checkDbPermissions = func(path string) (bool, error) {
-		checked = append(checked, path)
-		return true, nil
-	}
-	t.Cleanup(func() { checkDbPermissions = previous })
-	created := recordCreatedHandBackFans(t)
-	cmdState := persistence.FanOriginalState{Hardware: "cmd", Fan: persistence.NewFanOriginalStateFan(configuration.FanConfig{
-		ID: "cmd", Cmd: &configuration.CmdFanConfig{SetPwm: &configuration.ExecConfig{Exec: "/usr/bin/true"}},
-	}, "")}
-	filePath, fileState := fileFanState(t, "file", 30, 120)
-	dbPath, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"cmd": cmdState, "file": fileState})
-
-	// WHEN
-	HandBackFansOfEarlierRun(dbPath, nil)
-
-	// THEN: the database is checked once. The cmd fan is created (TestMain doesn't let it run its command).
-	assert.Equal(t, []string{dbPath}, checked)
-	assert.Equal(t, []string{"cmd", "file"}, *created)
-	assert.Equal(t, "120", readFile(t, filePath))
-	assert.NotContains(t, savedStates(t, pers), "file")
-}
-
 // The startup hands back the fans of an earlier run that no controller of this run uses (here: a fan that is not
 // configured anymore) before it returns, so before any fan controller runs.
 func TestStartDaemon_HandsBackTheFansOfAnEarlierRunBeforeTheControllersRun(t *testing.T) {
@@ -527,7 +444,7 @@ func TestStartDaemon_HandsBackTheFansOfAnEarlierRunBeforeTheControllersRun(t *te
 	useValidDaemonConfig(t, dbPath, fanPath)
 
 	// WHEN
-	_, fanControllers, _, err := startDaemon(pers, dbPath, configuredFanIds(configuration.CurrentConfig.Fans))
+	_, fanControllers, _, err := startDaemon(pers, configuredFanIds(configuration.CurrentConfig.Fans))
 
 	// THEN: no controller has run yet, the removed fan is handed back already
 	require.NoError(t, err)
@@ -548,25 +465,14 @@ func TestRunDaemon_StoppedBeforeTheControllersRan_HandsBackTheFans(t *testing.T)
 	captureNotifications(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	var checked []string
-	previous := checkDbPermissions
-	checkDbPermissions = func(path string) (bool, error) {
-		checked = append(checked, path)
-		return true, nil
-	}
-	t.Cleanup(func() { checkDbPermissions = previous })
 
 	// WHEN
 	err := runDaemon(ctx, fakeSignals())
 
-	// THEN: the file fan is handed back, after the permission check of the database of the config
+	// THEN
 	require.NoError(t, err)
 	assert.Equal(t, "120", readFile(t, fanPath))
 	assert.Empty(t, savedStates(t, pers))
-	assert.NotEmpty(t, checked)
-	for _, path := range checked {
-		assert.Equal(t, dbPath, path)
-	}
 }
 
 // A fan that a config reload added counts as configured when the daemon exits: its saved state is kept if its
@@ -585,7 +491,7 @@ func TestHandBackSavedFanStatesOnExit_FanOfReloadedConfig_DeviceGone_KeepsTheSta
 	}}
 
 	// WHEN
-	handBackSavedFanStatesOnExit(pers, "", map[string]bool{"fan": true})
+	handBackSavedFanStatesOnExit(pers, map[string]bool{"fan": true})
 
 	// THEN: the state of "added" is kept, the fan in neither config is handed back
 	states := savedStates(t, pers)
@@ -605,7 +511,7 @@ func TestHandBackSavedFanStates_AdoptedFanFasterThanItsOriginalState_IsNotLowere
 	require.NoError(t, err)
 
 	// WHEN
-	handBackSavedFanStates(pers, "", map[string]bool{"fan": true}, adoptedByControllerOf(map[configuration.FanConfig]fans.Fan{cfg: fan}))
+	handBackSavedFanStates(pers, map[string]bool{"fan": true}, adoptedByControllerOf(map[configuration.FanConfig]fans.Fan{cfg: fan}))
 
 	// THEN
 	assert.Equal(t, "230", readFile(t, path))
