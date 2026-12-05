@@ -97,7 +97,13 @@ func (p persistence) openPersistence() (db *bolt.DB, err error) {
 
 // openPersistenceWithTimeout opens the database, waiting at most timeout for its file lock.
 func (p persistence) openPersistenceWithTimeout(timeout time.Duration) (db *bolt.DB, err error) {
-	db, err = bolt.Open(p.dbPath, 0600, &bolt.Options{Timeout: timeout})
+	return p.openPersistenceFile(timeout, nil)
+}
+
+// openPersistenceFile opens the database, waiting at most timeout for its file lock. opened (if not nil) receives
+// the opened database file. A symlink at the path is only followed in a trusted directory, see openDbFile.
+func (p persistence) openPersistenceFile(timeout time.Duration, opened **os.File) (db *bolt.DB, err error) {
+	db, err = bolt.Open(p.dbPath, 0600, &bolt.Options{Timeout: timeout, OpenFile: openDbFile(opened)})
 	if err != nil {
 		return nil, err
 	}

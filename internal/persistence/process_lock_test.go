@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -100,4 +101,40 @@ func TestAcquireProcessLockShared_Held_BlocksTheExclusiveLock(t *testing.T) {
 	releaseExclusive, err := AcquireProcessLock(dbPath)
 	require.NoError(t, err)
 	releaseExclusive()
+}
+
+// A symlink at the path of the lock file (e.g. planted by another user to /etc/shadow) is not followed: the lock
+// file is truncated.
+func TestAcquireProcessLock_Symlink_IsNotFollowed(t *testing.T) {
+	// GIVEN
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "important")
+	require.NoError(t, os.WriteFile(target, []byte("content"), 0o600))
+	dbPath := filepath.Join(dir, "fan2go.db")
+	require.NoError(t, os.Symlink(target, ProcessLockPath(dbPath)))
+
+	// WHEN
+	release, err := AcquireProcessLock(dbPath)
+
+	// THEN
+	assert.Error(t, err)
+	assert.Nil(t, release)
+	content, readErr := os.ReadFile(target)
+	require.NoError(t, readErr)
+	assert.Equal(t, "content", string(content))
+}
+
+// The lock file must be a regular file (here: a FIFO, which opens fine).
+func TestAcquireProcessLock_NotARegularFile_ReturnsAnError(t *testing.T) {
+	// GIVEN
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "fan2go.db")
+	require.NoError(t, syscall.Mkfifo(ProcessLockPath(dbPath), 0o600))
+
+	// WHEN
+	release, err := AcquireProcessLock(dbPath)
+
+	// THEN
+	assert.Error(t, err)
+	assert.Nil(t, release)
 }
