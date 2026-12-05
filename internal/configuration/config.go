@@ -33,7 +33,7 @@ type Configuration struct {
 	// SensorStaleTimeout is the time after the last successful reading of a sensor after which its value
 	// is considered stale, and the curves using it can't be evaluated anymore.
 	// nil means unset, see GetSensorStaleTimeout for the effective value.
-	SensorStaleTimeout *time.Duration `json:"sensorStaleTimeout,omitempty"`
+	SensorStaleTimeout *UnitDuration `json:"sensorStaleTimeout,omitempty"`
 
 	RpmPollingRate       time.Duration `json:"rpmPollingRate"`
 	RpmRollingWindowSize int           `json:"rpmRollingWindowSize"`
@@ -67,7 +67,7 @@ const (
 // max(10s, 10 * tempSensorPollingRate) if it is not set.
 func (c *Configuration) GetSensorStaleTimeout() time.Duration {
 	if c.SensorStaleTimeout != nil {
-		return *c.SensorStaleTimeout
+		return c.SensorStaleTimeout.Duration()
 	}
 	return max(minDefaultSensorStaleTimeout, defaultSensorStaleTimeoutPollingPeriods*c.TempSensorPollingRate)
 }
@@ -303,6 +303,7 @@ func loadConfig() (Configuration, error) {
 			mapstructure.ComposeDecodeHookFunc(
 				pwmMapPointsHookFunc(),
 				DefaultTrueBoolHookFunc(),
+				unitDurationHookFunc(),
 				secondsOrDurationHookFunc(),
 				durationMillisecondsHookFunc(),
 				mapstructure.StringToTimeDurationHookFunc(),

@@ -38,8 +38,8 @@ func TestPersistence_FanOriginalState_FanConfigRoundTrip(t *testing.T) {
 		},
 		"cmd with timeouts, pwmMap linear": {
 			Cmd: &configuration.CmdFanConfig{
-				SetPwm: &configuration.ExecConfig{Exec: "/usr/bin/set", Args: []string{"--pwm", "%pwm%"}, Timeout: 5 * time.Second},
-				GetPwm: &configuration.ExecConfig{Exec: "/usr/bin/get", Timeout: 1500 * time.Millisecond},
+				SetPwm: &configuration.ExecConfig{Exec: "/usr/bin/set", Args: []string{"--pwm", "%pwm%"}, Timeout: configuration.UnitDuration(5 * time.Second)},
+				GetPwm: &configuration.ExecConfig{Exec: "/usr/bin/get", Timeout: configuration.UnitDuration(1500 * time.Millisecond)},
 				GetRpm: &configuration.ExecConfig{Exec: "/usr/bin/rpm"},
 			},
 			PwmMap: &configuration.PwmMapConfig{Linear: &linear},

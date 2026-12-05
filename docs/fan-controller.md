@@ -996,7 +996,7 @@ fan2go's own state).
 | `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `minPwm`. |
 | `fans[].kickStart.mode` | `auto` | `auto`, `fixed` or `off`, see [Kick start from standstill](#kick-start-from-standstill). |
 | `fans[].kickStart.pwm` | none | Kick PWM value (before the `pwmMap`), 1..255, at most a configured `maxPwm`. Required for `mode: fixed`; with `mode: auto` the first kick value (raised if it fails), and it lets `auto` kick a fan without a working RPM sensor. |
-| `fans[].kickStart.duration` | `0` (derived) | 0..60 s, a plain number is seconds. With a working RPM sensor: the time after which a kick counts as failed, at least the derived `kickTimeout`. Without one: the time a kick is held (default 3 s, at least 1 s). |
+| `fans[].kickStart.duration` | `0` (derived) | 0..60 s, a unit is required (`3s`). With a working RPM sensor: the time after which a kick counts as failed, at least the derived `kickTimeout`. Without one: the time a kick is held (default 3 s, at least 1 s). |
 | `fans[].cmd.setPwm/getPwm/getRpm.timeout` | `2s` | Command timeout of `cmd` fans. |
 
 Not configurable (constants in `internal/controller/controller.go` and `kick_start.go`): startup warm-up 2 s, update

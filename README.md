@@ -148,8 +148,12 @@ sudo systemctl enable --now fan2go
 
 Minimal container images (e.g. the `ubuntu` Docker image) exclude `/usr/share/doc` from installed packages; there,
 download [fan2go.yaml](/fan2go.yaml) from the repository instead. Upgrades restart a running service, so it runs the
-new version. Removing the package stops and disables the service. Desktop notifications need `notify-send`
-(`libnotify-bin` on Debian/Ubuntu, `libnotify` on Fedora/openSUSE).
+new version. Before that, the upgrade checks the service's config with `fan2go config validate`. If the new version
+rejects it, the service is not restarted: the old version keeps running, and the upgrade prints a warning with the
+error. Fix the config, then run `sudo systemctl restart fan2go`. The check covers only the config file, not whether
+the `dbPath` is writable or the configured hardware can be found. Removing the package stops and disables the
+service. Desktop notifications need `notify-send` (`libnotify-bin` on Debian/Ubuntu, `libnotify` on
+Fedora/openSUSE).
 
 ### Binary
 
@@ -263,6 +267,27 @@ fans:
   - id: gpu
     setPwmToGetPwmMap: *gpu-pwm-map
 ```
+
+### Durations
+
+Write durations with a unit, e.g. `500ms`, `10s`, `1m` or `1m30s` (Go duration syntax: `ns`, `us`, `ms`, `s`, `m`,
+`h`). For historical reasons, older keys also accept a plain number without a unit, and read it in different ways.
+Newer keys reject a plain number (other than `0`) with an error, so a value like `sensorStaleTimeout: 10` can't
+silently mean 10 milliseconds.
+
+| Key                                                                  | A plain number (e.g. `10`) means |
+|----------------------------------------------------------------------|----------------------------------|
+| `fanResponseDelay`                                                   | seconds                          |
+| `tempSensorPollingRate`, `rpmPollingRate`                            | milliseconds                     |
+| `fanController.adjustmentTickRate`, `fanController.pwmSetDelay`      | milliseconds                     |
+| `controllerAdjustmentTickRate` (deprecated)                          | milliseconds                     |
+| `analysis.sampleDelay`, `analysis.settleTimeout`                     | milliseconds                     |
+| `fans[].pwmSetDelay`                                                 | milliseconds                     |
+| `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration`     | milliseconds                     |
+| `sensorStaleTimeout`                                                 | not allowed, a unit is required  |
+| `sensors[].cmd.timeout`, `fans[].cmd.{setPwm,getPwm,getRpm}.timeout` | not allowed, a unit is required  |
+| `fans[].kickStart.duration`                                          | not allowed, a unit is required  |
+| `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
 
 ### Fans
 
@@ -421,7 +446,7 @@ fans:
         args: [ "--set", "%pwm%" ]
         # (optional) maximum time the command may run before it is killed and treated as failed,
         # default: 2s (available for setPwm, getPwm and getRpm).
-        # Use a unit: like for other durations, a plain number means milliseconds.
+        # A unit is required (see "Durations").
         timeout: 2s
       # (optional) Command to retrieve the current PWM value (0..255).
       # Without it, fan2go can't read the original PWM value, and sets the fan
@@ -517,7 +542,7 @@ fans:
       # (Optional) With an RPM sensor: the time after which a kick that didn't start the fan counts as
       # failed (at least the time derived from the fan's measured timing, and at least 4s).
       # Without one: the time a kick is held (default 3s, at least 1s).
-      # A plain number is seconds. Default: 0 (derived)
+      # A unit is required (see "Durations"). Default: 0 (derived)
       # duration: 3s
     # (Optional) Override the global fanController.pwmSetDelay for this specific fan.
     # Useful when a fan requires more or less time to respond to PWM changes than the global default.
@@ -750,7 +775,7 @@ sensors:
       # (optional) arguments to pass to the executable
       args: [ '/home/markus/myscript.sh' ]
       # (optional) maximum time the command may run before it is killed and treated as failed, default: 2s.
-      # Use a unit: like for other durations, a plain number means milliseconds.
+      # A unit is required (see "Durations").
       timeout: 2s
 ```
 
@@ -988,6 +1013,11 @@ command's output open, fan2go uses the output shortly after the command itself h
 the background process should redirect its output (e.g. to `/dev/null`). With great power comes great responsibility, always
 remember that :)
 
+### Running under systemd
+
+Commands run by the [systemd unit](#systemd) run in its sandbox, so a script that works in a shell may fail there. See
+[As a Service](#systemd) for the restrictions and how to lift them with a drop-in.
+
 ## Run
 
 After successfully verifying your configuration you can launch fan2go from the CLI and make sure the initial setup is
@@ -1057,8 +1087,15 @@ sudo systemctl enable --now fan2go
 journalctl -u fan2go -f
 ```
 
-> NOTE: If you want to use a config path that differs from the default one, make sure to edit the
-> unit file and point the `-c` flag to the correct path.
+> NOTE: If you want to use a config path that differs from the default one, override `ExecStart` in a drop-in
+> (`sudo systemctl edit fan2go`) instead of editing the unit file, which is replaced on the next package upgrade:
+>
+> ```ini
+> [Service]
+> # an empty ExecStart= removes the one of the unit
+> ExecStart=
+> ExecStart=/usr/bin/fan2go -c /path/to/fan2go.yaml --no-style
+> ```
 
 The unit restarts fan2go 10 seconds after it exited, unless it exited because of a config error (exit code 78, see
 [Exit codes](#exit-codes)). After fixing the config, start it again with `sudo systemctl restart fan2go`.
@@ -1070,17 +1107,59 @@ The unit restricts what fan2go can access. Two restrictions can affect your conf
   other addresses are dropped silently.
 - **Filesystem:** the system is read-only for fan2go (`ProtectSystem=strict`), except for `/sys/class/hwmon`,
   `/sys/class/thermal`, `/sys/devices` and the directories `/var/lib/fan2go`, `/var/log/fan2go` and `/run/fan2go`.
-  A `dbPath` outside `/var/lib/fan2go` can't be written, so fan2go can't save the results of the fan initialization.
+  A `dbPath` outside `/var/lib/fan2go` can't be written, so fan2go doesn't start: it needs to write its lock file
+  (`<dbPath>.lock`) and the database. It exits with a config error (exit code 78) that names the directory.
 
 To lift one of them, add a drop-in with `sudo systemctl edit fan2go`, for example:
 
 ```ini
+[Unit]
+# a custom dbPath on another file system: start fan2go after it is mounted
+RequiresMountsFor=/srv/fan2go
+
 [Service]
 # allow remote Prometheus scrapes and API clients from the local network
 # (statistics.host / api.host must be set to 0.0.0.0 or that interface's address, too)
 IPAddressAllow=192.168.1.0/24
 # make a custom dbPath writable
 ReadWritePaths=/srv/fan2go
+```
+
+A directory in `ReadWritePaths=` must exist: create it first (e.g. `sudo mkdir -p /srv/fan2go`). Otherwise systemd
+can't set up the sandbox, and the start fails with `status=226/NAMESPACE` before fan2go runs, every 10 seconds.
+
+Then restart fan2go with `sudo systemctl restart fan2go`.
+
+#### External commands
+
+[External commands](#using-external-commands-for-sensorsfans) of `cmd` fans and sensors run inside the same sandbox, so
+a script that works in a shell may fail under the unit. These restrictions may affect them:
+
+- `PrivateTmp=true` gives fan2go its own, empty `/tmp`, and `ProtectHome=true` hides `/home`, `/root` and
+  `/run/user`. Scripts that need the X server (e.g. `nvidia-settings`, which needs `/tmp/.X11-unix` and an
+  `.Xauthority` file) or files in a home directory may fail.
+- Device access is limited to the devices the unit allows (`DeviceAllow=`). Tools that talk to USB or HID devices,
+  e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
+  `ipmitool` on the local BMC (in-band, `/dev/ipmi0`) needs `DeviceAllow=char-ipmidev rw`.
+- The network restriction above applies to commands, too, e.g. to `ipmitool -I lanplus`.
+- `NoNewPrivileges=true` and the limited capabilities (`CapabilityBoundingSet=`) keep commands from gaining
+  privileges: `sudo`, `su` or `runuser` don't work in scripts.
+- The system call filter (`SystemCallFilter=`) and `MemoryDenyWriteExecute=true` may break some tools, e.g. runtimes
+  with a JIT compiler or code that uses libffi closures.
+- The system is read-only except for the paths above, and `MemoryMax=256M` and `TasksMax=512` include the commands.
+
+Lift what your commands need with the same kind of drop-in (`sudo systemctl edit fan2go`), not by editing the unit
+file, which is replaced on the next package upgrade. For example:
+
+```ini
+[Service]
+# scripts in /root or /home
+ProtectHome=false
+# liquidctl
+DeviceAllow=char-hidraw rw
+DeviceAllow=char-usb_device rw
+# ipmitool on the local BMC
+DeviceAllow=char-ipmidev rw
 ```
 
 Then restart fan2go with `sudo systemctl restart fan2go`.
@@ -1091,7 +1170,7 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 |------|------------------------------------------------------------------------------------------------------------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded                       |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line                         |
-| 78   | Config error: the config file can't be found, read, parsed or validated, or its curves can't be set up (e.g. a curve dependency cycle) |
+| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the `dbPath` directory isn't writable |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
 invalid config. fan2go isn't restarted by systemd after a config error, since a restart can't fix it. "No fan could be
@@ -1428,8 +1507,7 @@ run `fan init` again.
 Some PWM controllers or fans may require more time to react to PWM changes. If fan2go is failing to characterize a fan,
 you can try increasing the fan response delay by passing `--fan-response-delay <delay>` to the `fan init` command or
 by setting `fanResponseDelay` in the config. The default value is 2 seconds. The value is either a plain number of
-seconds (e.g. `2` or `0.5`) or a duration (e.g. `500ms`, `3s`). Note that a plain number means seconds here, so
-existing configs keep working, while it means milliseconds for all other duration options.
+seconds (e.g. `2` or `0.5`) or a duration (e.g. `500ms`, `3s`); see [Durations](#durations).
 
 ## Monitoring
 
@@ -1528,13 +1606,15 @@ comes down gradually (with the default control algorithm, or any other one that 
 value, like on startup.
 
 ```yaml
-# (Optional) default: 10 x tempSensorPollingRate, but at least 10s
+# (Optional) default: 10 x tempSensorPollingRate, but at least 10s. A unit is required.
 sensorStaleTimeout: 10s
 ```
 
 fan2go rejects a config at startup (and keeps the current config on reload) if a polling rate
 (`tempSensorPollingRate`, `rpmPollingRate`), `sensorStaleTimeout` or `fanController.adjustmentTickRate` is not
-greater than 0, or if a rolling window size is smaller than 1.
+greater than 0, or if a rolling window size is smaller than 1. It also rejects a `sensorStaleTimeout` that is not
+longer than `tempSensorPollingRate`, because then every sensor value is stale between two readings, and warns if it is
+shorter than twice `tempSensorPollingRate`, because then a single late or failed reading makes a sensor stale.
 
 ## Fan Controllers
 
@@ -1612,7 +1692,7 @@ fans:
       direct:
         # Smooths the curve value with a first-order low-pass filter: after a change of the curve value, the fan
         # covers about 63% of the change within this time, and about 99% within 5 times this time.
-        # A number of seconds (2, 0.5) or a duration like "2s" or "500ms". Default: 0 (off)
+        # A duration like "2s" or "500ms", a unit is required (see "Durations"). Default: 0 (off)
         timeConstant: 2s
         # Maximum increase per second, as curve units (0..255) or as a percentage of the curve value range
         # ("10%" = 25.5 units). Default: 0 (no limit)
