@@ -139,6 +139,36 @@ func TestFileAndCmdFan_ConfiguredMinAndStartPwm(t *testing.T) {
 	}
 }
 
+// File and cmd fans use a configured maxPwm as the top of the curve scaling, like every other fan type. Without
+// one, it is 255. Nothing is derived from an analysis.
+func TestFileAndCmdFan_ConfiguredMaxPwm(t *testing.T) {
+	tests := []struct {
+		name    string
+		maxPwm  *int
+		wantMax int
+	}{
+		{name: "not configured", wantMax: MaxPwmValue},
+		{name: "configured", maxPwm: intPtr(150), wantMax: 150},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, config := range []configuration.FanConfig{
+				{ID: "file", File: &configuration.FileFanConfig{Path: "../../test/file_fan_pwm"}},
+				{ID: "cmd", Cmd: &configuration.CmdFanConfig{}},
+			} {
+				config.MaxPwm = tt.maxPwm
+				fan, err := NewFan(config)
+				assert.NoError(t, err)
+
+				// values derived from an analysis are ignored
+				fan.SetMaxPwm(100, false)
+
+				assert.Equal(t, tt.wantMax, fan.GetMaxPwm(), "%s: maxPwm", config.ID)
+			}
+		})
+	}
+}
+
 func TestFileFan_SetMinPwm(t *testing.T) {
 	// GIVEN
 	config := configuration.FanConfig{

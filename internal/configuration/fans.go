@@ -114,7 +114,8 @@ type FanConfig struct {
 	// set the speed in the fan's controlling device) - 0(%) is mapped to 0 (unless NeverStop is set).
 	// If UseUnscaledCurveValues is set to true, the values from the curve for a specific temperature
 	// are directly mapped with PwmMap, **without** scaling them first.
-	// Note: If NeverStop is also set to true, values smaller than MinPwm (incl. 0) are replaced with MinPwm
+	// Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if NeverStop is also set to true,
+	// 0 is replaced with MinPwm too). A configured MaxPwm doesn't limit them.
 	UseUnscaledCurveValues bool `json:"useUnscaledCurveValues"`
 	// PwmSetDelay overrides the global fanController.pwmSetDelay for this fan.
 	PwmSetDelay *time.Duration `json:"pwmSetDelay,omitempty"`

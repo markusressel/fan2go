@@ -946,11 +946,7 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 		if fanConfig.StartPwm != nil && *fanConfig.StartPwm > maxPwm {
 			return fmt.Errorf("fan %s: startPwm (%d) must be <= maxPwm (%d)", fanConfig.ID, *fanConfig.StartPwm, maxPwm)
 		}
-		if fanConfig.File != nil || fanConfig.Cmd != nil {
-			// file and cmd fans always scale curve values to minPwm..255 (fans.FileFan/CmdFan GetMaxPwm)
-			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
-				"not the curve scaling", fanConfig.ID)
-		}
+		warnAboutMaxPwmWithPwmMap(fanConfig, maxPwm)
 	}
 
 	switch fanConfig.MaxPwmRule {
@@ -981,6 +977,27 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	}
 
 	return nil
+}
+
+// warnAboutMaxPwmWithPwmMap warns if the configured maxPwm of a fan looks like a raw value of its configured
+// pwmMap, although it is a target value (before the pwmMap): it is at least the highest value the pwmMap writes,
+// but the pwmMap maps it to a lower one. E.g. with a pwmMap from 0..255 to 0..100 (a device that takes percent),
+// maxPwm: 100 limits the fan to the value the pwmMap writes for 100 (39), not to 100 %.
+func warnAboutMaxPwmWithPwmMap(fanConfig FanConfig, maxPwm int) {
+	pwmMap := configuredPwmMapValues(fanConfig.PwmMap)
+	if pwmMap == nil {
+		return
+	}
+	highestRaw := 0
+	for _, value := range pwmMap {
+		highestRaw = max(highestRaw, value)
+	}
+	if mapped := pwmMap[maxPwm]; maxPwm >= highestRaw && mapped < highestRaw {
+		ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to %d, below the highest value "+
+			"the pwmMap writes (%d), so the fan never gets faster than %d. If maxPwm is meant as the highest value "+
+			"of the device, remove it: the pwmMap already limits the values written to the fan",
+			fanConfig.ID, maxPwm, mapped, highestRaw, mapped)
+	}
 }
 
 // warnAboutOnExitSpeed warns if controlMode.onExit.speed (a valid target value) may leave the fan stopped

@@ -922,8 +922,8 @@ func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 		{name: "cmd, minPwm 20, startPwm 60", cmd: true, minPwm: intPtr(20), startPwm: intPtr(60), expected: []int{60, 24}},
 		// unchanged: 4, no kick without an explicit value
 		{name: "file, not configured", expected: []int{4}},
-		// an unscaled value below minPwm keeps an hwmon fan stopped (nothing written), but raises a file fan to minPwm
-		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{}},
+		// an unscaled value below minPwm is raised to minPwm, for every fan type
+		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		{name: "file, unscaled, minPwm 30", minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		{name: "cmd, unscaled, minPwm 30", cmd: true, minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		// an unscaled value below a configured startPwm (without minPwm) is raised to it
