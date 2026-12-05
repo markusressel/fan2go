@@ -10,7 +10,7 @@ REQUIRED. Write "None." if nothing changes for existing users.
 Otherwise:
 - add the `breaking-change` label to this PR, and
 - describe, for each change, from the user's point of view:
-  - what behaves differently after upgrading (config semantics, defaults, CLI output/exit codes, API, persisted data, fan behaviour),
+  - what behaves differently after upgrading (config keys, semantics or defaults, config search paths, `FAN2GO_` environment variables, exit codes, signals, CLI commands, flags or single-value output, metric names, labels, types or documented meaning, documented API fields, the database format, fans that run slower or stop; see RELEASING.md),
   - who is affected (e.g. "fans with a non-identity pwmMap"),
   - what they have to do (e.g. "set `statistics.host: 0.0.0.0` to keep remote scrapes working").
 

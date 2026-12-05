@@ -21,8 +21,8 @@ type HwMonSensorConfig struct {
 	Index int `json:"index"`
 	// Channel is the hardware channel number of the sensor (e.g. temp3_input → channel 3)
 	Channel int `json:"channel"`
-	// TempInput is the sysfs path to the temperature input
-	TempInput string
+	// TempInput is the sysfs path to the temperature input (set by fan2go, not configurable)
+	TempInput string `json:"tempInput"`
 }
 
 type NvidiaSensorConfig struct {
@@ -41,8 +41,8 @@ type CmdSensorConfig struct {
 	Exec string `json:"exec"`
 	// Args is a list of arguments to pass to the command
 	Args []string `json:"args"`
-	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout)
-	Timeout time.Duration `json:"timeout,omitempty"`
+	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
+	Timeout UnitDuration `json:"timeout,omitempty"`
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
@@ -53,11 +53,11 @@ func (c *CmdSensorConfig) GetTimeout() time.Duration {
 // DefaultCmdTimeout is the timeout for cmd fan and sensor commands without a configured timeout.
 const DefaultCmdTimeout = 2 * time.Second
 
-func cmdTimeoutOrDefault(timeout time.Duration) time.Duration {
+func cmdTimeoutOrDefault(timeout UnitDuration) time.Duration {
 	if timeout <= 0 {
 		return DefaultCmdTimeout
 	}
-	return timeout
+	return timeout.Duration()
 }
 
 type DiskSensorConfig struct {

@@ -153,35 +153,74 @@ func TestRootCommand_DaemonErrors(t *testing.T) {
 var handedBack []string
 
 // A config error stops the start before the daemon runs (and systemd doesn't restart fan2go): the fans an
-// earlier run didn't hand back are handed back anyway, with the dbPath of the config if it can be read.
+// earlier run didn't hand back are handed back anyway. The dbPath of the rejected config is only used if the config
+// file passes the permission check (root-owned: a mistake, not an attack), else the default dbPath: a config that
+// others can change must not decide which saved commands of cmd fans fan2go runs.
 func TestRootCommand_ConfigError_HandsBackTheFansOfAnEarlierRun(t *testing.T) {
-	tests := map[string]struct {
-		content        string
-		expectedDbPath string
-	}{
-		"validation error": {content: `
+	tests := map[string]string{
+		"validation error": `
 dbPath: /tmp/fan2go-test/fan2go.db
 fans:
   - id: fan
     file:
       path: /tmp/fan2go-test-fan
     curve: missing
-`, expectedDbPath: "/tmp/fan2go-test/fan2go.db"},
-		"loading error": {content: `
+`,
+		// the config file of the test is not owned by root
+		"config with cmd fan fails the permission check": `
+dbPath: /tmp/fan2go-test/fan2go.db
+fans:
+  - id: fan
+    cmd:
+      setPwm:
+        exec: /bin/sh
+        args: ["-c", "true"]
+      getPwm:
+        exec: /bin/sh
+        args: ["-c", "echo 0"]
+    curve: curve
+curves:
+  - id: curve
+    linear:
+      sensor: sensor
+      min: 40
+      max: 80
+sensors:
+  - id: sensor
+    file:
+      path: /tmp/fan2go-test-sensor
+`,
+		"loading error": `
 dbPath: /tmp/fan2go-test/fan2go.db
 fans: "not a list"
-`, expectedDbPath: "/tmp/fan2go-test/fan2go.db"},
-		"unparsable file": {content: "fans: [", expectedDbPath: "/var/lib/fan2go/fan2go.db"},
+`,
+		"unparsable file": "fans: [",
 	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			// WHEN
-			err := runRootCommand(t, tt.content)
+	for name, content := range tests {
+		for _, configPassesTheCheck := range []bool{false, true} {
+			if configPassesTheCheck && name == "config with cmd fan fails the permission check" {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s, config passes the permission check: %v", name, configPassesTheCheck), func(t *testing.T) {
+				// GIVEN: the config files of the tests are not owned by root
+				if configPassesTheCheck {
+					previous := checkConfigPermissions
+					checkConfigPermissions = func(string) (bool, error) { return true, nil }
+					t.Cleanup(func() { checkConfigPermissions = previous })
+				}
 
-			// THEN
-			assert.Equal(t, ExitCodeConfigError, exitCode(err))
-			assert.Equal(t, []string{tt.expectedDbPath}, handedBack)
-		})
+				// WHEN
+				err := runRootCommand(t, content)
+
+				// THEN
+				assert.Equal(t, ExitCodeConfigError, exitCode(err))
+				expected := "/var/lib/fan2go/fan2go.db"
+				if configPassesTheCheck && name != "unparsable file" {
+					expected = "/tmp/fan2go-test/fan2go.db"
+				}
+				assert.Equal(t, []string{expected}, handedBack)
+			})
+		}
 	}
 }
 

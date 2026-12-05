@@ -129,7 +129,10 @@ API shows `stale`, `lastReadingTime`, `consecutiveFailures` and `readFailures`, 
 **Decision**: A sensor value is stale if the last successful reading is older than `sensorStaleTimeout`, or if
 there was no successful reading yet (`sensors.FreshReading`). If `sensorStaleTimeout` isn't set, the effective
 value is `max(10s, 10 x tempSensorPollingRate)` (`Configuration.GetSensorStaleTimeout`). An explicit value must be
-greater than 0. The daemon logs the effective value when it starts the sensor monitors.
+longer than `tempSensorPollingRate` (`validateSensorStaleTimeout`): a shorter one makes every sensor stale between two
+readings, so the fans would run at their `onSensorFailure` setting most of the time. Below 2 x
+`tempSensorPollingRate`, validation warns, because a single late or failed reading makes the sensor stale. The daemon
+logs the effective value when it starts the sensor monitors.
 
 **Why**: Before #551, linear and staircase curves kept using the last average forever when a sensor disappeared
 (driver unloaded, GPU powered off, disk removed). The only sign was a warning on every poll. A timeout turns "no new
@@ -151,6 +154,19 @@ choice for the default polling rate.
   timestamp.
 - No hysteresis: a sensor that alternates between stale and fresh triggers the failure handling each time
   (noted as a follow-up in #551).
+
+### Duration units
+
+**Decision**: Duration keys added in 1.0 (`sensorStaleTimeout`, `cmd.timeout` of sensors and fans,
+`kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration`: a Go duration string, or `0`.
+Any other plain number is rejected at load ("use a unit, e.g. 10s or 500ms"). Keys that exist in 0.16 keep their
+meaning of a plain number: milliseconds for `time.Duration` keys, seconds for `fanResponseDelay`
+(`SecondsOrDuration`). The README has the full list ("Durations").
+
+**Why**: Before, the new keys read a plain number either as milliseconds (`sensorStaleTimeout`, `cmd.timeout`) or as
+seconds (`kickStart.duration`, `timeConstant`). `sensorStaleTimeout: 10` loaded as 10 ms without a warning, so with
+the default polling rate every sensor was always stale. Requiring a unit removes the guessing, and accepting plain
+numbers later would not break configs, while the reverse would.
 
 ### Failures are logged once, not on every poll
 
@@ -397,10 +413,11 @@ Global keys:
 |---|---|---|---|
 | `tempSensorPollingRate` | `200ms` | > 0 | Interval of each sensor monitor. |
 | `tempRollingWindowSize` | `10` | >= 1 | `n` of the EMA: each reading moves the average by 1/n towards it. |
-| `sensorStaleTimeout` | unset: `max(10s, 10 x tempSensorPollingRate)` | > 0 if set | Age after which the last successful reading is stale. |
+| `sensorStaleTimeout` | unset: `max(10s, 10 x tempSensorPollingRate)` | > `tempSensorPollingRate` if set, warning below 2 x `tempSensorPollingRate` | Age after which the last successful reading is stale. |
 
-Plain numbers for `time.Duration` keys are read as milliseconds (`durationMillisecondsHookFunc`). Use units like
-`200ms` or `10s`.
+`tempSensorPollingRate` is a `time.Duration`: a plain number is read as milliseconds (`durationMillisecondsHookFunc`),
+for compatibility with 0.16. `sensorStaleTimeout` and `cmd.timeout` are new in 1.0 and use `UnitDuration`, which
+rejects a plain number other than `0` (see "Duration units" above). Use units like `200ms` or `10s`.
 
 Per sensor (`sensors[]`):
 
@@ -413,7 +430,7 @@ Per sensor (`sensors[]`):
 | `nvidia.index` | Accepted, unused. |
 | `file.path` | Integer in milli-units. A leading `~/` is expanded. |
 | `cmd.exec`, `cmd.args` | Executable must be root-owned and not writable by others. |
-| `cmd.timeout` | Default `2s` (`DefaultCmdTimeout`), `0` means default, negative is rejected. Warning if not shorter than `sensorStaleTimeout`. |
+| `cmd.timeout` | Default `2s` (`DefaultCmdTimeout`), `0` means default, negative is rejected. A unit is required. Warning if not shorter than `sensorStaleTimeout`. |
 | `disk.device` | Required. Path or by-id name. |
 
 Per fan, `onSensorFailure` (`max` by default, or `restore`) decides what happens to a fan while its curve can't be

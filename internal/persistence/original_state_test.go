@@ -35,10 +35,11 @@ func TestPersistence_FanOriginalState_SaveLoadDelete(t *testing.T) {
 	loaded, err := p.LoadFanOriginalState("cpu")
 	// THEN
 	require.NoError(t, err)
+	state.Trusted = true // a database of the user fan2go runs as, see CheckDatabaseTrust
 	assert.Equal(t, state, loaded)
 	all, err := p.LoadFanOriginalStates()
 	require.NoError(t, err)
-	assert.Equal(t, map[string]FanOriginalState{"cpu": state, "gpu": {Hardware: "nvidia:x/0"}}, all)
+	assert.Equal(t, map[string]FanOriginalState{"cpu": state, "gpu": {Hardware: "nvidia:x/0", Trusted: true}}, all)
 
 	// WHEN
 	require.NoError(t, p.DeleteFanOriginalState("cpu"))
@@ -85,7 +86,7 @@ func TestPersistence_LoadFanOriginalState_CorruptData(t *testing.T) {
 			all, err := p.LoadFanOriginalStates()
 			// THEN: the corrupt entry is skipped and deleted
 			require.NoError(t, err)
-			assert.Equal(t, map[string]FanOriginalState{"gpu": {Hardware: "y"}}, all)
+			assert.Equal(t, map[string]FanOriginalState{"gpu": {Hardware: "y", Trusted: true}}, all)
 			assert.Nil(t, getRaw(t, dbPath, BucketFanOriginalState, "cpu"))
 		})
 	}

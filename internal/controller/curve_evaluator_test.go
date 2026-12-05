@@ -38,7 +38,7 @@ type evaluatorTest struct {
 
 func newEvaluatorTest(t *testing.T) *evaluatorTest {
 	t.Cleanup(setUpRunTestConfig(time.Hour))
-	staleTimeout := time.Hour
+	staleTimeout := configuration.UnitDuration(time.Hour)
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 
 	test := &evaluatorTest{t: t, clock: util.NewFakeClock(time.Unix(1000, 0))}
@@ -259,7 +259,7 @@ func (c *countingCurve) getEvaluations() int {
 // is evaluated exactly once per cycle, even though a new sensor reading arrives every cycle.
 func TestCurveEvaluator_SharedPidCurve_EvaluatedOncePerCycle(t *testing.T) {
 	t.Cleanup(setUpRunTestConfig(time.Hour))
-	staleTimeout := time.Hour
+	staleTimeout := configuration.UnitDuration(time.Hour)
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 	clock := util.NewFakeClock(time.Unix(1000, 0))
 	sensor := &sensors.HwmonSensor{Config: configuration.SensorConfig{ID: "sensor"}}
@@ -358,7 +358,7 @@ func TestFanController_Run_CurveNotEvaluatedYet_WaitsForFirstCycle(t *testing.T)
 // which applies its onSensorFailure action, and recovers with the sub-curve.
 func TestCurveEvaluator_SubCurveError_ReachesControllerFailureHandling(t *testing.T) {
 	test := newEvaluatorTest(t)
-	staleTimeout := 10 * time.Second
+	staleTimeout := configuration.UnitDuration(10 * time.Second)
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 	controller, fan := test.newController("a", "function")
 	fan.MaxPWM = 250
@@ -373,7 +373,7 @@ func TestCurveEvaluator_SubCurveError_ReachesControllerFailureHandling(t *testin
 	require.NoError(t, controller.UpdateFanSpeed())
 
 	// WHEN: the sensor of the sub-curves becomes stale
-	test.clock.Advance(staleTimeout + time.Second)
+	test.clock.Advance(staleTimeout.Duration() + time.Second)
 	test.evaluator.RunCycle()
 	err := controller.UpdateFanSpeed()
 

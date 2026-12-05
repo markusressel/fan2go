@@ -84,7 +84,10 @@ It keeps the temperature of the selected step in `LastTemp`. The REST API shows 
 before the first evaluation and while the temperature is below the lowest step (internally `math.MinInt`).
 
 `hysteresis.down` delays a step down: the curve only moves to a lower step once the temperature has fallen
-`down` degrees below the temperature of the current step (`LastTemp`). Moving up has no hysteresis.
+`down` degrees below the temperature of the current step (`LastTemp`), i.e. at `LastTemp - down` or lower. The
+comparison uses the moving average as a float. Moving up has no hysteresis. `down` is a float like
+`linear.hysteresis.down` and must be `>= 0` (before 1.0.0 it was an integer: a fraction was truncated and a
+negative value was accepted, which turned the hysteresis off).
 
 ### PID
 
@@ -282,18 +285,29 @@ everything new on reload is simple and avoids mixing old and new configuration.
 step is P only), a staircase or linear curve forgets its hysteresis state, and curves report `ErrCurveNotEvaluated` until the
 first cycle (the controllers wait for it). This also happens for curves whose config didn't change.
 
-### PID curve restarts after a stale period
+### PID curve continues after a stale period
 
 **Decision**: if the time between the reading of the last step and the new reading is longer than
-`sensorStaleTimeout`, the PID curve calls `PidLoop.Reset()` before stepping.
+`sensorStaleTimeout`, the PID curve counts that time as `max(1s, tempSensorPollingRate)`: it uses that as `dt` of the
+step (`PidLoop.ResumeAtMeasured`) and keeps its integral, like the `pid` control algorithm does for a gap (see
+[control-algorithms.md](control-algorithms.md), "The PID algorithm doesn't integrate over a gap").
 
-**Why**: otherwise the whole outage would be applied as one large `dt`, and the I term would jump (#551).
+**Why**: applying the whole outage as one large `dt` would make the I term jump (#551). Starting over instead (an
+earlier fix for #551) threw the integral away: the first step was P only. A cooling curve that held a high speed
+through its I term then dropped to the P term (e.g. `0.5` with the README example gains, 10 °C above the `setPoint`),
+which stops a fan without `neverStop` while the system is hot, and built up again only slowly with a small `i`.
 
-**Trade-offs**: after the reset the loop starts over: the first step is P only, and the I term builds up again from
-zero. A curve that held a steady speed through its I term runs lower (or higher) until the integral has built up
-again, which takes many steps with a small `i`. During the outage the fan ran its `onSensorFailure` action (`maxPwm`
-by default), so the fan comes from there. The `pid` control algorithm has no such reset yet, so after an outage its
-first cycle can jump as well (see [control-algorithms.md](control-algorithms.md), "Known limitations").
+**Alternatives considered**: resetting the loop (see above, unsafe for a hot system); holding the last output without a
+step (the loop wouldn't react to a temperature change during the outage until the next reading).
+
+The step after the outage has no D term: `ResumeAtMeasured` also sets the new reading as the last measured value, so
+a temperature change during the outage doesn't count as a change within `max(1s, ...)` (a derivative kick with a
+large `d`). The `pid` control algorithm uses `ResumeAt`, which keeps the last measured value: it measures its own
+output, and a slow fan runs every cycle as a gap, so its D term has to keep working there.
+
+**Trade-offs**: the P and I terms react to the new temperature at once, the D term only from the next reading on.
+During the outage the fan ran its `onSensorFailure` action (`maxPwm` by default),
+so the fan comes from there; the control algorithm smooths the way back to the curve value.
 
 ### Percent values for steps
 
@@ -317,8 +331,12 @@ temperature has fallen `hysteresis.down` degrees below the current step (#486).
 **Who benefits**: users who care about noise more than about the exact temperature.
 
 **Trade-offs**: no hysteresis for stepping up. The hysteresis compares against the temperature of the current step,
-not against the temperature at which the step was entered. The measured temperature is truncated to whole degrees,
-so the curve steps down after a drop of slightly less than `down` (up to one degree less).
+not against the temperature at which the step was entered. Before 1.0.0 the measured temperature was truncated to
+whole degrees, so the curve stepped down after a drop of up to one degree less than `down` (step 50, `down: 5`: at
+45.9 °C). Since 1.0.0 it compares without truncation and steps down at exactly `down` (at 45 °C), i.e. up to one
+degree later than before; the fan stays at the faster step a little longer. Below 0 °C it is the other way round
+(the truncation went towards 0, i.e. up): a staircase with negative step temperatures (e.g. a `cmd` sensor that
+reports something other than a temperature) may step down up to one unit earlier than before.
 
 ### Temperature hysteresis on linear curves
 
@@ -363,7 +381,7 @@ Curve definitions (under `curves:`):
 | `linear.hysteresis.down`         | `0`     | Degrees, float, must be `>= 0`. `0` = off.                             |
 | `staircase.sensor`               | -       | Required.                                                              |
 | `staircase.steps`                | -       | Required, same format as `linear.steps`.                               |
-| `staircase.hysteresis.down`      | `0`     | Degrees.                                                               |
+| `staircase.hysteresis.down`      | `0`     | Degrees, float, must be `>= 0`. `0` = off.                             |
 | `pid.sensor`                     | -       | Required.                                                              |
 | `pid.setPoint`                   | `0`     | Degrees, must be finite.                                               |
 | `pid.p`, `pid.i`, `pid.d`        | `0`     | Must be finite, not all three `0`. Negative gains cool; all positive: warning. |
@@ -387,8 +405,6 @@ Related global and fan options:
 
 - Positive PID gains are accepted with a warning (heating use cases). With them, the fan speeds up when the
   temperature is below `setPoint`.
-- The staircase hysteresis truncates the measured temperature to whole degrees, so the curve steps down after a drop
-  of up to one degree less than `down`. Example: step 50, `down: 5`, it steps down at 45.9 °C.
 - `fan2go curve list` prints nothing for `staircase` curves, and no graph for `min`/`max` linear curves.
 - One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.
 - A reload resets all curve state, even for unchanged curves.

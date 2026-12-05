@@ -18,11 +18,9 @@ import (
 )
 
 // CheckFilePermissionsForExecution checks whether the given filePath owner, group and permissions
-// are safe to use this file for execution by fan2go.
+// are safe to use this file for execution by fan2go: see CheckOwnerAndMode, with root as the only owner.
 func CheckFilePermissionsForExecution(filePath string) (bool, error) {
-	var file = filePath
-
-	file, err := filepath.EvalSymlinks(file)
+	file, err := filepath.EvalSymlinks(filePath)
 	if err != nil {
 		return false, err
 	}
@@ -31,26 +29,50 @@ func CheckFilePermissionsForExecution(filePath string) (bool, error) {
 	if os.IsNotExist(err) {
 		return false, errors.New("file not found")
 	}
+	if err != nil {
+		return false, err
+	}
+	if err := CheckOwnerAndMode(info, 0); err != nil {
+		return false, err
+	}
+	return true, nil
+}
 
-	stat := info.Sys().(*syscall.Stat_t)
-	if stat.Uid != 0 {
-		return false, errors.New("owner is not root")
+// CheckOwnerAndMode checks that the file (or directory) of info is owned by one of the given owners (uids, root
+// is 0), isn't writable by its group unless that is root, and isn't writable by others. So only the owners and
+// root can change it.
+func CheckOwnerAndMode(info os.FileInfo, owners ...uint32) error {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return errors.New("unable to read the owner")
+	}
+	ownerOk := false
+	for _, owner := range owners {
+		if stat.Uid == owner {
+			ownerOk = true
+		}
+	}
+	if !ownerOk {
+		if len(owners) == 1 && owners[0] == 0 {
+			return errors.New("owner is not root")
+		}
+		return fmt.Errorf("owner (uid %d) is not root or the user fan2go runs as", stat.Uid)
 	}
 
 	if stat.Gid != 0 {
 		mode := info.Mode()
 		groupWrite := mode & (os.FileMode(0o020))
 		if groupWrite != 0 {
-			return false, errors.New("group is not root but has write permission")
+			return errors.New("group is not root but has write permission")
 		}
 	}
 
 	otherWrite := info.Mode() & (os.FileMode(0o002))
 	if otherWrite != 0 {
-		return false, errors.New("others have write permission")
+		return errors.New("others have write permission")
 	}
 
-	return true, nil
+	return nil
 }
 
 func ReadIntFromFile(path string) (value int, err error) {

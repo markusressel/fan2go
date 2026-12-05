@@ -100,14 +100,13 @@ func TestLoadConfig_DirectControlAlgorithmOptions(t *testing.T) {
 	assert.Nil(t, direct.MaxPwmChangePerCycle) //nolint:staticcheck // deprecated, but still supported
 }
 
-func TestLoadConfig_DirectTimeConstant_PlainNumberIsSeconds(t *testing.T) {
+func TestLoadConfig_DirectTimeConstant_RequiresUnit(t *testing.T) {
 	for yaml, expected := range map[string]time.Duration{
-		"2":     2 * time.Second,
-		"2.5":   2500 * time.Millisecond,
-		`"1.5"`: 1500 * time.Millisecond,
-		"500ms": 500 * time.Millisecond,
-		"1m":    time.Minute,
-		"0":     0,
+		"2s":     2 * time.Second,
+		"2500ms": 2500 * time.Millisecond,
+		`"1.5s"`: 1500 * time.Millisecond,
+		"1m":     time.Minute,
+		"0":      0,
 	} {
 		t.Run(yaml, func(t *testing.T) {
 			fan := loadFanConfigFromYaml(t, "    controlAlgorithm:\n      direct:\n        timeConstant: "+yaml+"\n")
@@ -210,7 +209,7 @@ func TestValidateDirectControlAlgorithm_Errors(t *testing.T) {
 		direct DirectControlAlgorithmConfig
 		err    string
 	}{
-		{"negative timeConstant", DirectControlAlgorithmConfig{TimeConstant: SecondsOrDuration(-time.Second)},
+		{"negative timeConstant", DirectControlAlgorithmConfig{TimeConstant: UnitDuration(-time.Second)},
 			"fan fan: controlAlgorithm.direct.timeConstant must be >= 0, got -1s"},
 		{"negative rampUp", DirectControlAlgorithmConfig{RampUp: -1},
 			"fan fan: controlAlgorithm.direct.rampUp must be >= 0, got -1"},
@@ -243,8 +242,8 @@ func TestValidateDirectControlAlgorithm_Valid(t *testing.T) {
 	for name, direct := range map[string]DirectControlAlgorithmConfig{
 		"pass-through":                     {},
 		"default":                          *DefaultControlAlgorithmConfig().Direct,
-		"all options":                      {TimeConstant: SecondsOrDuration(5 * time.Second), RampUp: 25.5, RampDown: 5.1, Deadband: 5.1},
-		"maxPwmChangePerCycle with others": {MaxPwmChangePerCycle: &maxChange, TimeConstant: SecondsOrDuration(time.Second), Deadband: 2.55},
+		"all options":                      {TimeConstant: UnitDuration(5 * time.Second), RampUp: 25.5, RampDown: 5.1, Deadband: 5.1},
+		"maxPwmChangePerCycle with others": {MaxPwmChangePerCycle: &maxChange, TimeConstant: UnitDuration(time.Second), Deadband: 2.55},
 	} {
 		t.Run(name, func(t *testing.T) {
 			warnings := captureWarnings(t)
@@ -277,9 +276,9 @@ func TestValidateDirectControlAlgorithm_Warnings(t *testing.T) {
 		direct  DirectControlAlgorithmConfig
 		warning string
 	}{
-		{"tiny timeConstant", DirectControlAlgorithmConfig{TimeConstant: SecondsOrDuration(2 * time.Millisecond)},
+		{"tiny timeConstant", DirectControlAlgorithmConfig{TimeConstant: UnitDuration(2 * time.Millisecond)},
 			`fan fan: controlAlgorithm.direct.timeConstant is 2ms, which smooths almost nothing (a plain number is seconds, e.g. 2 or "2s")`},
-		{"slow timeConstant", DirectControlAlgorithmConfig{TimeConstant: SecondsOrDuration(2 * time.Minute)},
+		{"slow timeConstant", DirectControlAlgorithmConfig{TimeConstant: UnitDuration(2 * time.Minute)},
 			"fan fan: controlAlgorithm.direct.timeConstant is 2m0s, the fan will react very slowly to temperature changes"},
 		{"slow rampUp", DirectControlAlgorithmConfig{RampUp: 2},
 			"fan fan: controlAlgorithm.direct.rampUp is 2 per second, so a full increase of the fan speed takes 2m8s, which delays cooling"},

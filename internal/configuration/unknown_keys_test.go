@@ -2,6 +2,7 @@ package configuration
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,6 +187,25 @@ func TestWarnUnknownKeys_EmptyKeyNameIsPrinted(t *testing.T) {
 
 	// THEN
 	assert.Contains(t, warnings.String(), "Unknown configuration key: fans[0].''")
+}
+
+func TestWarnUnknownKeys_SortedOrder(t *testing.T) {
+	// GIVEN unknown keys in random order, like the decoder reports them
+	warnings := captureWarnings(t)
+	keys := []string{"zeta", "alpha", "fans[0].mid"}
+
+	// WHEN
+	WarnUnknownKeys(&Configuration{}, keys, func(string) interface{} { return 1 })
+
+	// THEN the warnings are printed in the order of the sorted keys, and the input is unchanged
+	output := warnings.String()
+	alpha := strings.Index(output, "Unknown configuration key: alpha")
+	mid := strings.Index(output, "Unknown configuration key: fans[0].mid")
+	zeta := strings.Index(output, "Unknown configuration key: zeta")
+	require.True(t, alpha >= 0 && mid >= 0 && zeta >= 0, output)
+	assert.Less(t, alpha, mid)
+	assert.Less(t, mid, zeta)
+	assert.Equal(t, []string{"zeta", "alpha", "fans[0].mid"}, keys)
 }
 
 func TestIsIgnoredTopLevelKey(t *testing.T) {
