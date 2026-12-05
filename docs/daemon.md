@@ -362,7 +362,10 @@ fan found) are still retried every 10 s forever. The unit's `IPAddressAllow=loca
 scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; users need a drop-in override with
 `IPAddressAllow=`. A `dbPath` outside `/var/lib/fan2go` is read-only under `ProtectSystem=strict` and needs
 `ReadWritePaths=`. Both are documented in the README ("As a Service"). NVIDIA access needed manual overrides in the past
-(#472, #510).
+(#472, #510). The unit now allows the NVIDIA device groups (`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`,
+`char-nvidia-uvm`, `char-nvidia-caps`), which cover every GPU and device nodes created after the start. systemd resolves
+them when the unit starts, though: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it
+is restarted. The unit is ordered after `nvidia-persistenced.service` for this reason.
 
 ### Concurrency: leaf locks, one writer per fan, `-race` in CI
 
