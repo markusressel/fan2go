@@ -94,7 +94,9 @@ func (c *PidSpeedCurve) evaluate(now time.Time) (value float64, err error) {
 		gapDt := staleGapDt(configuration.CurrentConfig.TempSensorPollingRate)
 		ui.Debug("Curve '%s': sensor value was stale for %s, counting it as %s", c.Config.ID,
 			reading.Time.Sub(c.lastStepReadingTime), gapDt)
-		c.pidLoop.ResumeAt(reading.Time.Add(-gapDt))
+		// the new reading is the measured value of the resumed step, so a temperature change during the outage
+		// doesn't count as a change within gapDt (D term kick)
+		c.pidLoop.ResumeAt(reading.Time.Add(-gapDt), reading.Value/1000.0)
 	}
 
 	measured := reading.Value

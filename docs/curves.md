@@ -300,8 +300,12 @@ which stops a fan without `neverStop` while the system is hot, and built up agai
 **Alternatives considered**: resetting the loop (see above, unsafe for a hot system); holding the last output without a
 step (the loop wouldn't react to a temperature change during the outage until the next reading).
 
-**Trade-offs**: a temperature change during the outage enters the D term as a change over one `max(1s, ...)` step,
-so a large `d` gives one larger step. During the outage the fan ran its `onSensorFailure` action (`maxPwm` by default),
+The step after the outage has no D term: the new reading is passed to `ResumeAt` as the last measured value, so a
+temperature change during the outage doesn't count as a change within `max(1s, ...)` (a derivative kick with a
+large `d`).
+
+**Trade-offs**: the P and I terms react to the new temperature at once, the D term only from the next reading on.
+During the outage the fan ran its `onSensorFailure` action (`maxPwm` by default),
 so the fan comes from there; the control algorithm smooths the way back to the curve value.
 
 ### Percent values for steps

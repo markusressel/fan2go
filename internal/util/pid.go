@@ -81,14 +81,17 @@ func (p *PidLoop) PresetAt(loopTime time.Time, output float64, measured float64)
 }
 
 // ResumeAt makes the next LoopAt call measure the time since loopTime instead of since the last loop,
-// as if the last loop had run at loopTime. The rest of the state (integral, last output) is kept.
-// Use it to bridge a pause between two loops without integrating over the whole pause.
-func (p *PidLoop) ResumeAt(loopTime time.Time) {
+// as if the last loop had run at loopTime with the given measured value. The integral and the last output
+// are kept. Use it to bridge a pause between two loops without integrating over the whole pause. Pass the
+// measured value of the next loop to skip the D term of that loop: a change of the measured value during the
+// pause would otherwise count as a change within the short time since loopTime (a derivative kick).
+func (p *PidLoop) ResumeAt(loopTime time.Time, measured float64) {
 	if p.lastTime.IsZero() {
 		// not initialized: the next loop initializes the loop anyway
 		return
 	}
 	p.lastTime = loopTime
+	p.lastMeasured = measured
 }
 
 // Loop advances the pid loop, using the current time of its clock (see SetClock) as the time of the measurement
