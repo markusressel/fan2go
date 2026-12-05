@@ -1421,6 +1421,9 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 	linearCurve := func(body string) string {
 		return "  - id: curve\n    linear:\n      sensor: sensor\n" + body
 	}
+	staircaseCurve := func(body string) string {
+		return "  - id: curve\n    staircase:\n      sensor: sensor\n      steps:\n        - 40: 50\n        - 60: 255\n" + body
+	}
 	pidCurve := func(gains string) string {
 		return "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n" + gains
 	}
@@ -1452,6 +1455,12 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "linear curve with negative hysteresis", curves: linearCurve("      min: 40\n      max: 80\n      hysteresis:\n        down: -1"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got -1"},
 		{name: "linear curve with NaN hysteresis", curves: linearCurve("      min: 40\n      max: 80\n      hysteresis:\n        down: .nan"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got NaN"},
 		{name: "linear curve with steps and min/max", curves: linearCurve("      min: 40\n      max: 80\n      steps:\n        - 40: 0\n        - 80: 255"), wantWarning: "curve curve: both steps and min/max are set, min/max are ignored"},
+
+		// staircase curves
+		{name: "staircase curve with integer hysteresis", curves: staircaseCurve("      hysteresis:\n        down: 6")},
+		{name: "staircase curve with fractional hysteresis", curves: staircaseCurve("      hysteresis:\n        down: 2.5")},
+		{name: "staircase curve with negative hysteresis", curves: staircaseCurve("      hysteresis:\n        down: -3"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got -3"},
+		{name: "staircase curve with NaN hysteresis", curves: staircaseCurve("      hysteresis:\n        down: .nan"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got NaN"},
 
 		// pid curves
 		{name: "pid curve with negative gains", curves: pidCurve("      p: -0.05\n      i: -0.005\n      d: -0.005")},
@@ -1619,4 +1628,32 @@ func TestValidateConfig_OvershootWarningOncePerAlgorithm(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(warnings.String(), "overshoots"), warnings.String())
 	assert.Contains(t, warnings.String(), "fans fan, fan2: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) overshoots")
 	assert.Contains(t, warnings.String(), "fan fan3: controlAlgorithm.pid (p: 0.05, i: 0.6, d: 0) overshoots")
+}
+
+// staircase hysteresis.down is a float like linear hysteresis.down: a fraction is kept, not truncated,
+// and a plain integer still works.
+func TestLoadConfig_StaircaseHysteresisDown(t *testing.T) {
+	tests := []struct {
+		down string
+		want float64
+	}{
+		{down: "6", want: 6},
+		{down: "2.5", want: 2.5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.down, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			setDefaultValues()
+			viper.SetConfigType("yaml")
+			yaml := validationGapsYaml("", "", "  - id: curve\n    staircase:\n      sensor: sensor\n      hysteresis:\n        down: "+tt.down+"\n      steps:\n        - 40: 50\n        - 60: 255\n")
+			require.NoError(t, viper.ReadConfig(strings.NewReader(yaml)))
+
+			cfg, err := LoadConfig()
+
+			require.NoError(t, err)
+			require.NoError(t, ValidateConfig(&cfg, ""))
+			assert.Equal(t, tt.want, cfg.Curves[0].Staircase.Hysteresis.Down)
+		})
+	}
 }

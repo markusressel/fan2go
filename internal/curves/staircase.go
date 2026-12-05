@@ -80,7 +80,7 @@ func (c *StaircaseSpeedCurve) evaluate(now time.Time) (value float64, targetTemp
 			targetTemp = max(targetTemp, temp)
 		}
 	}
-	if targetTemp < lastTemp && (lastTemp-int(measured/1000)) < c.Config.Staircase.Hysteresis.Down {
+	if targetTemp < lastTemp && float64(lastTemp-int(measured/1000)) < c.Config.Staircase.Hysteresis.Down {
 		targetTemp = lastTemp
 	}
 

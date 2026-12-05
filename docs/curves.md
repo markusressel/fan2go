@@ -84,7 +84,9 @@ It keeps the temperature of the selected step in `LastTemp`. The REST API shows 
 before the first evaluation and while the temperature is below the lowest step (internally `math.MinInt`).
 
 `hysteresis.down` delays a step down: the curve only moves to a lower step once the temperature has fallen
-`down` degrees below the temperature of the current step (`LastTemp`). Moving up has no hysteresis.
+`down` degrees below the temperature of the current step (`LastTemp`). Moving up has no hysteresis. `down` is a float
+like `linear.hysteresis.down` and must be `>= 0` (before 1.0.0 it was an integer: a fraction was truncated and a
+negative value was accepted, which turned the hysteresis off).
 
 ### PID
 
@@ -369,7 +371,7 @@ Curve definitions (under `curves:`):
 | `linear.hysteresis.down`         | `0`     | Degrees, float, must be `>= 0`. `0` = off.                             |
 | `staircase.sensor`               | -       | Required.                                                              |
 | `staircase.steps`                | -       | Required, same format as `linear.steps`.                               |
-| `staircase.hysteresis.down`      | `0`     | Degrees.                                                               |
+| `staircase.hysteresis.down`      | `0`     | Degrees, float, must be `>= 0`. `0` = off.                             |
 | `pid.sensor`                     | -       | Required.                                                              |
 | `pid.setPoint`                   | `0`     | Degrees, must be finite.                                               |
 | `pid.p`, `pid.i`, `pid.d`        | `0`     | Must be finite, not all three `0`. Negative gains cool; all positive: warning. |

@@ -860,7 +860,10 @@ curves:
   - id: staircase_curve
     staircase:
       sensor: cpu_package
+      # (Optional) default: 0 (off)
       hysteresis:
+        # Only step down once the temperature has dropped 6°C below the temperature of the current step.
+        # A float >= 0, in the same unit as linear hysteresis.down.
         down: 6
       steps:
         # Sensor value (in degrees Celsius) -> Speed (0-255)

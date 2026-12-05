@@ -6,6 +6,7 @@ import (
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // helper function to create a staircase curve configuration
@@ -262,4 +263,35 @@ func TestStaircaseCurve_StepFiresWhenSmoothedTempReachesThresholdFromBelow(t *te
 	// THEN
 	assert.Equal(t, 60000.0, s.GetMovingAvg())
 	assert.Equal(t, 100.0, result)
+}
+
+// A fractional hysteresis.down is used as is (the measured temperature is truncated to whole degrees).
+func TestStaircaseCurve_FractionalHysteresis(t *testing.T) {
+	s := &MockSensor{Name: "sensor", MovingAvg: 60000.0}
+	reg := NewMockRegistry()
+	reg.RegisterSensor(s)
+	curve, err := NewSpeedCurve(createStaircaseCurveConfig(
+		"curve",
+		s.GetId(),
+		configuration.HysteresisConfig{Down: 2.5},
+		map[int]float64{50: 30, 60: 100},
+	))
+	require.NoError(t, err)
+	reg.RegisterCurve(curve)
+
+	result, err := curve.Evaluate()
+	require.NoError(t, err)
+	assert.Equal(t, 100.0, result)
+
+	// 60 - 58 = 2 < 2.5: the curve stays on the step
+	s.MovingAvg = 58000.0
+	result, err = curve.Evaluate()
+	require.NoError(t, err)
+	assert.Equal(t, 100.0, result)
+
+	// 60 - 57 = 3 >= 2.5: the curve steps down
+	s.MovingAvg = 57000.0
+	result, err = curve.Evaluate()
+	require.NoError(t, err)
+	assert.Equal(t, 30.0, result)
 }

@@ -444,6 +444,9 @@ func validateCurves(config *Configuration) error {
 			if len(curveConfig.Staircase.InSteps) <= 0 {
 				return fmt.Errorf("curve %s: missing steps", curveConfig.ID)
 			}
+			if down := curveConfig.Staircase.Hysteresis.Down; math.IsNaN(down) || math.IsInf(down, 0) || down < 0 {
+				return fmt.Errorf("curve %s: hysteresis.down must be a finite number >= 0, got %v", curveConfig.ID, down)
+			}
 		}
 
 		if curveConfig.PID != nil {
