@@ -168,7 +168,8 @@ Whether fan2go writes before the confirmation depends on what the read means for
 - **A control mode other than the active one and disabled** (e.g. automatic) may slow the fan down as well, but a
   single read doesn't write the mode: on a racy bus, the `pwm_enable` write is a risk of its own, and a fan in
   automatic mode is under firmware control, not stopped. The mode is read again on every update; once a read at
-  least `modeRecheckDelay` after the first one (the measured readback delay, or 1.5 s, the cache period of `it87`)
+  least `modeRecheckDelay` after the first one (the measured readback delay, but at least 1.5 s, the cache period
+  of `it87`; its PWM readback delay is short because the driver updates its cache on a write)
   still shows an unexpected mode, `trySetManualPwm` writes `controlMode.active`, before the confirmation. A read
   within that time may return the garbage the driver cached. The active mode is `controlMode.active` (default pwm);
   a driver specific mode (>= 3) reads as automatic and matches.
@@ -207,12 +208,13 @@ reads the PWM when the target doesn't change. A value lower than every value the
 (`staleFloorPwm`) is most likely a third party, and the target is written again at once. That floor is the lower of
 the value written and the value read before the window (the readback may settle more slowly than the measured delay,
 which is the time until its first change, or still show the value that made fan2go write), lowered by the values
-written in the window, and raised by the reads in it: fan2go assumes that the readback moves towards the written
-value and doesn't go back. It writes at most once per window, unless the read changed since its last write, so a
-readback that always reads lower than written (an outdated `setPwmToGetPwmMap`, firmware that caps the value) doesn't
-cause a write on every update. That write doesn't restart the window, and doesn't report anything: once the window
-has passed, the check reads again and confirms and reports a third party change as above. A readback that lags
-behind only shows a third party value after its own delay.
+written in the window, and raised by two reads in a row in it (so a single garbage read doesn't raise it): fan2go
+assumes that the readback moves towards the written value and doesn't go back. In a window, it writes again only for
+a value other than the one that made it write last, so a readback that jitters or always reads lower than written (an
+outdated `setPwmToGetPwmMap`, firmware that caps the value) doesn't cause a write on every update. That write
+doesn't restart the window, and doesn't report anything: once the window has passed, the check reads again and
+confirms and reports a third party change as above. A readback that lags behind only shows a third party value after
+its own delay.
 
 While a mode mismatch is pending, the mode check reads the mode on every update, regardless of its
 `throttleDuration`. The it87 quirk (`pwm_enable` reads 0 at PWM 255, see [hardware-quirks.md](hardware-quirks.md)) is
@@ -249,7 +251,7 @@ write of the same value on a driver that caches its readings (e.g. `it87`), and 
 `PwmRestoredBeforeConfirmationCount`, not as a glitch. Two garbage reads lower than expected within one confirmation
 delay, with a good read between them, are reported as a third party change. A garbage mode read that a driver
 caches for longer than `modeRecheckDelay` still writes the mode once. A fan switched to automatic mode by a third
-party stays in it for `modeRecheckDelay` (1.5 s without a measured readback delay) plus one update. PWM reads that
+party stays in it for `modeRecheckDelay` (at least 1.5 s) plus one update. PWM reads that
 fail now and then drop a pending mismatch each time, so a third party may stay unreported while the reads keep
 failing (lower values it sets are still restored). A third party change that fan2go overwrites with a new target
 before the
@@ -257,8 +259,9 @@ confirmation is not reported. With a target that changes on most updates and a m
 confirmation rarely runs (like the check itself, see [fan-analysis.md](fan-analysis.md)). Without a measured readback
 delay, a stale readback right after a write is counted as a glitch instead of a third party change. A glitch in the
 read of `setTargetPwm` while no mismatch is pending (a separate read on drivers without a cache) still causes a write
-of the same value. A readback that jitters below the floor in the readback window can cause a write of the same
-value on each change of its reading.
+of the same value. A readback that jitters between more than two values below the floor can cause a few writes of the
+same value per readback window. A third party that sets the same low value twice within one readback window holds
+the fan at it until the window has passed (at most `max(readbackDelay, pwmSetDelay)`).
 
 **Why**: Another program, the BIOS or a driver with a "virtual" PWM can change the value behind fan2go's back
 (#64). Updating `lastTarget` only after a successful write keeps a failed write from being reported as a third

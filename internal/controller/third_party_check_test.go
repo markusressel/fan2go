@@ -40,6 +40,9 @@ type glitchTestFan struct {
 	pwmReadErr error
 	// readOffset is added to every PWM read (e.g. -2: an outdated setPwmToGetPwmMap, or firmware that caps the value)
 	readOffset int
+	// readOffsets are added to the PWM reads in turn, if set (a readback that jitters)
+	readOffsets []int
+	reads       int
 	// settleRate makes the readback move towards the real value at this rate (per second), if > 0
 	settleRate float64
 	settled    float64
@@ -63,6 +66,12 @@ func (fan *glitchTestFan) GetPwm() (int, error) {
 		fan.lagged, _ = fan.MockFan.GetPwm()
 		return value, nil
 	}
+	if len(fan.readOffsets) > 0 {
+		real, _ := fan.MockFan.GetPwm()
+		offset := fan.readOffsets[fan.reads%len(fan.readOffsets)]
+		fan.reads++
+		return real + offset, nil
+	}
 	if fan.settleRate > 0 {
 		now := fan.clock.Now()
 		real, _ := fan.MockFan.GetPwm()
@@ -73,6 +82,11 @@ func (fan *glitchTestFan) GetPwm() (int, error) {
 			fan.settled = math.Max(float64(real), fan.settled-step)
 		}
 		fan.settledAt = now
+		if len(fan.pwmGlitches) > 0 {
+			glitch := fan.pwmGlitches[0]
+			fan.pwmGlitches = fan.pwmGlitches[1:]
+			return glitch, nil
+		}
 		return int(fan.settled), nil
 	}
 	if fan.readOffset != 0 {
@@ -834,14 +848,57 @@ func TestThirdPartyPwmCheck_SlowlySettlingReadback_NoWritesInTheReadbackWindow(t
 // On drivers that cache their readings (it87: 1.5s), the next reads of a garbage control mode return the same
 // garbage: they don't count as a second read.
 func TestThirdPartyModeCheck_GlitchCachedByTheDriver_NoWrite(t *testing.T) {
-	// GIVEN
+	// it87 updates its PWM cache on a write: the measured readback delay is about pwmSetDelay, but pwm_enable reads
+	// still come from the cache
+	for _, readbackDelay := range []time.Duration{0, 5 * time.Millisecond} {
+		t.Run(readbackDelay.String(), func(t *testing.T) {
+			// GIVEN
+			g := newGlitchTest(t)
+			g.controller.readbackDelay = readbackDelay
+
+			// WHEN the control mode reads return automatic for the driver's cache period, with an update every 500ms
+			g.fan.modeGlitches = []fans.ControlMode{fans.ControlModeAutomatic, fans.ControlModeAutomatic, fans.ControlModeAutomatic}
+			g.updateEvery(t, 500*time.Millisecond, 8)
+
+			// THEN the mode isn't written, and the glitch is counted
+			assert.Empty(t, g.fan.modeWrites)
+			assert.Equal(t, 1, g.controller.GetStatistics().ControlModeReadGlitchCount)
+		})
+	}
+}
+
+// A readback that jitters below the written value must not cause a write on every few updates in the readback window.
+func TestThirdPartyPwmCheck_JitteringReadback_FewWrites(t *testing.T) {
+	// GIVEN a readback that reads 1 lower than written on every third read, and a measured readback delay of 2s
 	g := newGlitchTest(t)
+	g.fan.readOffsets = []int{0, 0, -1}
+	g.controller.readbackDelay = 2 * time.Second
 
-	// WHEN the control mode reads return automatic for the driver's cache period, with an update every 500ms
-	g.fan.modeGlitches = []fans.ControlMode{fans.ControlModeAutomatic, fans.ControlModeAutomatic, fans.ControlModeAutomatic}
-	g.updateEvery(t, 500*time.Millisecond, 8)
+	// WHEN the controller keeps the target for 10s, updating every 200ms
+	g.updateEvery(t, 200*time.Millisecond, 50)
 
-	// THEN the mode isn't written, and the glitch is counted
-	assert.Empty(t, g.fan.modeWrites)
-	assert.Equal(t, 1, g.controller.GetStatistics().ControlModeReadGlitchCount)
+	// THEN it writes at most twice per window: once after the check reads the lower value when the window has passed,
+	// and once in the window
+	assert.LessOrEqual(t, len(g.fan.writes), 1+2*10/2, g.fan.writes)
+}
+
+// A single high garbage read in the readback window must not make fan2go take the slowly settling readback as lower
+// values of a third party.
+func TestThirdPartyPwmCheck_HighGlitchWhileTheReadbackSettles_NoWrites(t *testing.T) {
+	// GIVEN a readback that moves towards the written value at 40/s, with a measured readback delay of 2s
+	g := newGlitchTest(t)
+	g.fan.settleRate = 40
+	g.fan.settled = 100
+	g.fan.settledAt = g.clock.Now()
+	g.controller.readbackDelay = 2 * time.Second
+
+	// WHEN the target goes from 100 to 200, and a read in the window returns garbage
+	*g.curveValue = 200
+	g.updateEvery(t, 200*time.Millisecond, 3)
+	require.Equal(t, []int{100, 200}, g.fan.writes)
+	g.fan.pwmGlitches = []int{255}
+	g.updateEvery(t, 200*time.Millisecond, 6)
+
+	// THEN nothing is written in the window
+	assert.Equal(t, []int{100, 200}, g.fan.writes)
 }
