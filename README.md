@@ -392,7 +392,8 @@ fans:
 3421
 ```
 
-A leading `~` in `path` and `rpmPath` is expanded to the home directory of the user running fan2go.
+A leading `~/` in `path` and `rpmPath` is expanded to the home directory of the user running fan2go (`~user/` is not
+expanded).
 
 #### CMD
 

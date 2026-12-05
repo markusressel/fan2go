@@ -215,6 +215,7 @@ func TestExpandHomeDir(t *testing.T) {
 		"/tmp/pwm":    "/tmp/pwm",
 		"relative":    "relative",
 		"/tmp/~/file": "/tmp/~/file",
+		"~bob/pwm":    "~bob/pwm",
 	} {
 		result, err := ExpandHomeDir(path)
 		assert.NoError(t, err)

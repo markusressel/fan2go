@@ -89,10 +89,10 @@ var CurrentUserHomeDir = func() (string, error) {
 	return currentUser.HomeDir, nil
 }
 
-// ExpandHomeDir replaces a leading "~" in path with the home directory of the user fan2go runs as. Other paths
-// are returned unchanged.
+// ExpandHomeDir replaces a leading "~" (the whole path, or followed by "/") in path with the home directory of the
+// user fan2go runs as. Other paths, also "~user/...", are returned unchanged.
 func ExpandHomeDir(path string) (string, error) {
-	if !strings.HasPrefix(path, "~") {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
 		return path, nil
 	}
 	homeDir, err := CurrentUserHomeDir()
