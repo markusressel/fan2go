@@ -1,7 +1,10 @@
 # The path of the database file
 dbPath: "/var/lib/fan2go/fan2go.db"
 
-# Allow the fan initialization sequence to run in parallel for all configured fans
+# Allow the fan initialization sequence to run in parallel for all configured fans.
+# The default is true. This example sets false on purpose: the analysis stops each fan
+# it measures, and analyzing one fan at a time keeps the other fans cooling. Set true
+# (or remove the line) for a faster first start on a system with enough passive cooling.
 runFanInitializationInParallel: false
 # The maximum difference between consecutive RPM measurements to
 # consider a fan speed "settled"

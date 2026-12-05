@@ -231,7 +231,8 @@ func missingConfigFileHint(err error) string {
 		path = pathErr.Path
 	}
 	return "Create the config file " + path + " for your hardware (`fan2go detect` lists fans and sensors). " +
-		"The .deb and .rpm packages contain an example at /usr/share/doc/fan2go/fan2go.yaml.example, " +
+		"The packages contain an example at /usr/share/doc/fan2go/fan2go.yaml.example (.deb, .rpm) or " +
+		"/usr/share/fan2go/fan2go.yaml (AUR), " +
 		"see also https://github.com/markusressel/fan2go#configuration"
 }
 

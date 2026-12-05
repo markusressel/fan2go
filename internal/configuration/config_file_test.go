@@ -25,7 +25,8 @@ func TestDetectAndReadConfigFile_MissingFileHasHint(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, IsConfigError(err))
 	assert.Contains(t, err.Error(), "Create the config file "+path+" ")
-	assert.Contains(t, err.Error(), "/usr/share/doc/fan2go/fan2go.yaml.example")
+	assert.Contains(t, err.Error(), "/usr/share/doc/fan2go/fan2go.yaml.example (.deb, .rpm)")
+	assert.Contains(t, err.Error(), "/usr/share/fan2go/fan2go.yaml (AUR)")
 }
 
 func TestDetectAndReadConfigFile_NotFoundInSearchPathsHasHint(t *testing.T) {

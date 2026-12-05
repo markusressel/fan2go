@@ -71,6 +71,9 @@ Development version, built from the latest `master`. It contains unreleased chan
 yay -S fan2go-git
 ```
 
+Both packages install the [example configuration](/fan2go.yaml) as `/usr/share/fan2go/fan2go.yaml`. Copy it to
+`/etc/fan2go/fan2go.yaml` and adapt it (see [Configuration](#configuration)).
+
 Both packages print upgrade notes when an update contains breaking changes. The full notes for every version are on
 the [releases page](https://github.com/markusressel/fan2go/releases).
 
@@ -235,7 +238,8 @@ sudo nano /etc/fan2go/fan2go.yaml
 ```
 
 The [example configuration](/fan2go.yaml) (installed by the `.deb` and `.rpm` packages as
-`/usr/share/doc/fan2go/fan2go.yaml.example`) is a good starting point. Without a configuration file, fan2go exits
+`/usr/share/doc/fan2go/fan2go.yaml.example`, by the AUR packages as `/usr/share/fan2go/fan2go.yaml`) is a good
+starting point. Without a configuration file, fan2go exits
 with an error that names the expected location.
 
 The most important configuration options you need to define are the `fans:`, `sensors:` and `curves:` sections.
