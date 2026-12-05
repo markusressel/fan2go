@@ -1234,13 +1234,17 @@ func TestValidateConfig_OnExitSpeedWarnings(t *testing.T) {
 		// wantWarning is a substring of the expected warning about onExit.speed, empty means none is expected
 		wantWarning string
 	}{
-		{name: "speed 0", fanExtra: onExitSpeed(0), wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan stops when fan2go exits"},
+		{name: "speed 0 with the autodetected pwmMap", fanExtra: onExitSpeed(0), wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan may stop when fan2go exits"},
+		{name: "speed 0 mapped to 0 by the pwmMap", fanExtra: onExitSpeed(0) + "\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan stops when fan2go exits"},
+		{name: "speed 0 mapped above 0 by the pwmMap", fanExtra: onExitSpeed(0) + "\n    pwmMap:\n      linear:\n        0: 60\n        255: 255"},
 		{name: "speed mapped to 0 by the step pwmMap", fanExtra: onExitSpeed(100) + "\n" + stepPwmMap,
-			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, the same value as speed 0"},
+			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, so the fan stops when fan2go exits"},
 		{name: "speed mapped to 0 by the linear pwmMap", fanExtra: onExitSpeed(1) + "\n" + linearPwmMap,
 			wantWarning: "fan fan: controlMode.onExit.speed (1) is mapped to 0 by the pwmMap"},
-		{name: "speed mapped to the value of speed 0", fanExtra: onExitSpeed(100) + "\n    pwmMap:\n      values:\n        0: 2\n        128: 3\n        255: 6",
-			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 2 by the pwmMap, the same value as speed 0"},
+		{name: "speed mapped to 0 with mode auto", fanExtra: "    controlMode:\n      onExit:\n        mode: auto\n        speed: 100\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, so the fan may stop (unless it ignores the speed in controlMode.onExit.mode auto) when fan2go exits"},
+		{name: "speed mapped to the value of speed 0, which isn't 0", fanExtra: onExitSpeed(100) + "\n    pwmMap:\n      values:\n        0: 2\n        128: 3\n        255: 6"},
 		{name: "speed mapped above 0", fanExtra: onExitSpeed(128) + "\n" + stepPwmMap},
 		{name: "speed below minPwm", fanExtra: onExitSpeed(50) + "\n    minPwm: 80\n    neverStop: true",
 			wantWarning: "fan fan: controlMode.onExit.speed (50) is below minPwm (80), so the fan may stop when fan2go exits"},
