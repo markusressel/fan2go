@@ -13,7 +13,7 @@ import (
 )
 
 // The tests run postinstall.sh with stubs of systemctl and fan2go in PATH, which log their arguments. Nothing on the
-// system is changed. The script only acts if /run/systemd/system exists, so the tests are skipped without it.
+// system is changed.
 
 const systemctlStub = `#!/bin/sh
 echo "systemctl $*" >> "$STUB_LOG"
@@ -50,18 +50,25 @@ func shells() []string {
 
 func runPostinstall(t *testing.T, shell string, activeStatus int, validateStatus int, execStart string, args ...string) postinstallRun {
 	t.Helper()
-	if _, err := os.Stat("/run/systemd/system"); err != nil {
-		t.Skip("postinstall.sh only acts on systems running systemd")
-	}
-
 	dir := t.TempDir()
+	// the script only acts if systemd runs (/run/systemd/system exists): run a copy that checks a directory of the
+	// test instead, so the tests run (and behave the same) on every system
+	systemdDir := filepath.Join(dir, "run-systemd-system")
+	require.NoError(t, os.Mkdir(systemdDir, 0o755))
+	script, err := os.ReadFile("postinstall.sh")
+	require.NoError(t, err)
+	require.Equal(t, 1, strings.Count(string(script), "/run/systemd/system"))
+	scriptPath := filepath.Join(dir, "postinstall.sh")
+	require.NoError(t, os.WriteFile(scriptPath,
+		[]byte(strings.Replace(string(script), "/run/systemd/system", systemdDir, 1)), 0o755))
+
 	binDir := filepath.Join(dir, "bin")
 	require.NoError(t, os.Mkdir(binDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "systemctl"), []byte(systemctlStub), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "fan2go"), []byte(fan2goStub), 0o755))
 	logFile := filepath.Join(dir, "log")
 
-	cmd := exec.Command(shell, append([]string{"postinstall.sh"}, args...)...)
+	cmd := exec.Command(shell, append([]string{scriptPath}, args...)...)
 	cmd.Env = []string{
 		// the stubs come first; the rest is needed for sed, head, ...
 		"PATH=" + binDir + ":/usr/bin:/bin",
@@ -105,6 +112,7 @@ func TestPostinstall_UpgradeWithInvalidConfig_DoesNotRestart(t *testing.T) {
 			assert.Contains(t, run.log, "config validate", shell)
 			assert.NotContains(t, run.log, "try-restart", shell)
 			assert.Contains(t, run.stderr, "exited with 78", shell)
+			assert.Contains(t, run.stderr, "(config file: /etc/fan2go/fan2go.yaml;", shell)
 			assert.Contains(t, run.stderr, "  Validation failed: some error", shell)
 			assert.Contains(t, run.stderr, "NOT restarted", shell)
 			assert.Contains(t, run.stderr, "sudo fan2go -c /etc/fan2go/fan2go.yaml config validate", shell)
@@ -170,4 +178,25 @@ func TestPostinstall_ConfigFileFromExecStart(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The ExecStart arguments are split into words, but not expanded as globs.
+func TestPostinstall_ConfigFileFromExecStart_IsNotGlobbed(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "a.yaml"))
+	pattern := filepath.Join(dir, "*.yaml")
+	execStart := "{ path=/usr/bin/fan2go ; argv[]=/usr/bin/fan2go -c " + pattern + " ; ignore_errors=no }"
+	for _, shell := range shells() {
+		// WHEN
+		run := runPostinstall(t, shell, 0, 78, execStart, "configure", "0.16.0")
+
+		// THEN
+		assert.Contains(t, run.log, "fan2go --no-style -c "+pattern+" config validate", shell)
+		assert.Contains(t, run.stderr, "(config file: "+pattern+";", shell)
+	}
+}
+
+func writeTestFile(t *testing.T, path string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o644))
 }

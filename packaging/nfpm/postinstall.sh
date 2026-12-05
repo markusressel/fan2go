@@ -14,24 +14,28 @@ service_config_file() {
   argv="$(systemctl show -p ExecStart --value fan2go.service 2> /dev/null |
     sed -n 's/.*argv\[\]=\([^;]*\);.*/\1/p' | head -n 1)"
   next_is_config=false
-  # word splitting is intended: paths with spaces are not supported
+  config_arg=""
+  # word splitting is intended (paths with spaces are not supported), globbing is not
+  set -f
   for arg in ${argv}; do
     if [ "${next_is_config}" = true ]; then
-      printf '%s\n' "${arg}"
-      return 0
+      config_arg="${arg}"
+      break
     fi
     case "${arg}" in
       -c | --config) next_is_config=true ;;
       --config=*)
-        printf '%s\n' "${arg#--config=}"
-        return 0
+        config_arg="${arg#--config=}"
+        break
         ;;
       -c?*)
-        printf '%s\n' "${arg#-c}"
-        return 0
+        config_arg="${arg#-c}"
+        break
         ;;
     esac
   done
+  set +f
+  [ -z "${config_arg}" ] || printf '%s\n' "${config_arg}"
 }
 
 # Restarts fan2go.service if it is running and the new version accepts its config.
@@ -49,7 +53,8 @@ restart_if_config_valid() {
   if [ "${status}" -ne 0 ]; then
     {
       echo "fan2go: WARNING: the new version of fan2go rejects the config of fan2go.service" \
-        "(fan2go config validate exited with ${status}):"
+        "(config file: ${config_file:-none given with -c in ExecStart, searched like the service};" \
+        "fan2go config validate exited with ${status}):"
       printf '%s\n' "${output}" | sed 's/^/  /'
       echo "fan2go: fan2go.service was NOT restarted. The old version keeps running until the next restart."
       echo "fan2go: Fix the config (check it with 'sudo fan2go${config_file:+ -c ${config_file}} config validate')," \
