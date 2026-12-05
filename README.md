@@ -977,6 +977,11 @@ command's output open, fan2go uses the output shortly after the command itself h
 the background process should redirect its output (e.g. to `/dev/null`). With great power comes great responsibility, always
 remember that :)
 
+### Running under systemd
+
+Commands run by the [systemd unit](#systemd) run in its sandbox, so a script that works in a shell may fail there. See
+[As a Service](#systemd) for the restrictions and how to lift them with a drop-in.
+
 ## Run
 
 After successfully verifying your configuration you can launch fan2go from the CLI and make sure the initial setup is
@@ -1046,8 +1051,15 @@ sudo systemctl enable --now fan2go
 journalctl -u fan2go -f
 ```
 
-> NOTE: If you want to use a config path that differs from the default one, make sure to edit the
-> unit file and point the `-c` flag to the correct path.
+> NOTE: If you want to use a config path that differs from the default one, override `ExecStart` in a drop-in
+> (`sudo systemctl edit fan2go`) instead of editing the unit file, which is replaced on the next package upgrade:
+>
+> ```ini
+> [Service]
+> # an empty ExecStart= removes the one of the unit
+> ExecStart=
+> ExecStart=/usr/bin/fan2go -c /path/to/fan2go.yaml --no-style
+> ```
 
 The unit restarts fan2go 10 seconds after it exited, unless it exited because of a config error (exit code 78, see
 [Exit codes](#exit-codes)). After fixing the config, start it again with `sudo systemctl restart fan2go`.
@@ -1071,6 +1083,33 @@ To lift one of them, add a drop-in with `sudo systemctl edit fan2go`, for exampl
 IPAddressAllow=192.168.1.0/24
 # make a custom dbPath writable
 ReadWritePaths=/srv/fan2go
+```
+
+Then restart fan2go with `sudo systemctl restart fan2go`.
+
+#### External commands
+
+[External commands](#using-external-commands-for-sensorsfans) of `cmd` fans and sensors run inside the same sandbox, so
+a script that works in a shell may fail under the unit. These restrictions may affect them:
+
+- `PrivateTmp=true` gives fan2go its own, empty `/tmp`, and `ProtectHome=true` hides `/home`, `/root` and
+  `/run/user`. Scripts that need the X server (e.g. `nvidia-settings`, which needs `/tmp/.X11-unix` and an `.Xauthority` file) or files in a home
+  directory may fail.
+- Device access is limited to the devices the unit allows (`DeviceAllow=`). Tools that talk to USB or HID devices,
+  e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
+- The network restriction above applies to commands, too, e.g. to `ipmitool -I lanplus`.
+- The system is read-only except for the paths above, and `MemoryMax=256M` and `TasksMax=512` include the commands.
+
+Lift what your commands need with the same kind of drop-in (`sudo systemctl edit fan2go`), not by editing the unit
+file, which is replaced on the next package upgrade. For example:
+
+```ini
+[Service]
+# scripts in /root or /home
+ProtectHome=false
+# liquidctl
+DeviceAllow=char-hidraw rw
+DeviceAllow=char-usb_device rw
 ```
 
 Then restart fan2go with `sudo systemctl restart fan2go`.
