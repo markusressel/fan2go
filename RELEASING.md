@@ -15,20 +15,24 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
 [the PR template](.github/pull_request_template.md)). The public interface is:
 
 - config keys, their documented semantics and their defaults,
-- exit codes,
-- CLI commands, subcommands and flags,
-- metric names, labels and types,
+- the config file search paths and the environment variables with the `FAN2GO_` prefix,
+- exit codes, signals (e.g. `SIGHUP` reloads the config),
+- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
+  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
+  prints the value as an integer),
+- metric names, labels, types and their documented meaning,
 - the REST API endpoints and the fields documented in the README,
 - the database format: a new version reads the database of an older one.
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
 without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
-before is breaking as well, even as a bug fix.
+before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
 
-Not covered: human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing and
-tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
-heuristics). Changing them is a bug fix or a feature; mention it in the PR's upgrade notes if users may notice it, but
-don't label it `breaking-change`. See [docs/daemon.md](docs/daemon.md#versioning-and-upgrade-notes) for the reasons.
+Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
+heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
+feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
+the release notes. See [docs/daemon.md](docs/daemon.md#versioning-and-upgrade-notes) for the reasons.
 
 For a breaking change:
 
