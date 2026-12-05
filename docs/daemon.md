@@ -349,7 +349,7 @@ Debian/Ubuntu, `lm_sensors.service` on Arch, Fedora and openSUSE, `systemd-modul
 (no restart after a config error, see "Exit codes"), passes the config with `-c`
 and `--no-style`, and restricts the process: `ProtectSystem=strict` with write access to `/sys/class/hwmon`,
 `/sys/class/thermal`, `/sys/devices` and the state directory `/var/lib/fan2go`, device access for hwmon, i2c and
-NVIDIA devices, network limited to localhost, a system call filter, `MemoryMax=256M`, `TasksMax=50`.
+NVIDIA devices, network limited to localhost, a system call filter, `MemoryMax=256M`, `TasksMax=512`.
 
 **Why:** fan2go needs root for sysfs writes, but nothing else of root's power. `Restart=always` brings fan control
 back after a crash. A config error can't be fixed by a restart, so it ends the restarts; `systemctl status` shows the
@@ -365,7 +365,10 @@ scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; 
 (#472, #510). The unit now allows the NVIDIA device groups (`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`,
 `char-nvidia-uvm`, `char-nvidia-caps`), which cover every GPU and device nodes created after the start. systemd resolves
 them when the unit starts, though: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it
-is restarted. The unit is ordered after `nvidia-persistenced.service` for this reason.
+is restarted. The unit is ordered after `nvidia-persistenced.service` for this reason. `TasksMax=` counts fan2go's threads and the processes of
+`cmd` fans and sensors. The Go runtime aborts the process when it can't create a thread, so the limit is set well
+above what fan2go needs (about one thread per CPU core under load, plus one thread and one process per running
+command). The earlier `TasksMax=50` could be reached on machines with many cores.
 
 ### Concurrency: leaf locks, one writer per fan, `-race` in CI
 

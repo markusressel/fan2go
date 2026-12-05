@@ -105,7 +105,9 @@ SystemCallFilter=~@debug @mount @cpu-emulation @obsolete @privileged @reboot @sw
 SystemCallErrorNumber=EPERM
 
 MemoryMax=256M
-TasksMax=50
+# counts fan2go's threads and the processes (and threads) of cmd fans and sensors. The Go runtime aborts fan2go when
+# it can't create a thread, and it uses about one thread per CPU core under load, plus one per running command.
+TasksMax=512
 LimitNOFILE=1024
 
 [Install]
