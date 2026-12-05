@@ -11,6 +11,7 @@ import (
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/markusressel/fan2go/internal/ui"
+	"github.com/markusressel/fan2go/internal/util"
 )
 
 // The original fan state (FanStateSnapshot) is also saved in the database while fan2go controls a fan:
@@ -19,6 +20,9 @@ import (
 // state and restores the fan to it, instead of to the state the killed run left behind
 // (useSavedOriginalFanState). All of this is best effort: database errors are logged, and the controller
 // continues with the state it read from the fan.
+// The saved state also contains the part of the fan config needed to find the fan and hand it back, so every start
+// of the daemon hands such fans back before any controller runs, also if the start fails or the fan is not
+// configured anymore (HandBackSavedFanState). A controller only uses a saved state if that didn't work.
 
 // originalStateHardwareKey identifies the device a saved original fan state belongs to. It is built from
 // the stable config values (not from resolved sysfs paths, which may change between boots), so a saved state
@@ -72,15 +76,41 @@ func (f *DefaultFanController) useSavedOriginalFanState() {
 	}
 
 	ui.Warning("Fan %s: fan2go didn't hand the fan back completely the last time it ran (killed, crashed or incomplete restore?). Using the saved original state (%s) instead of the current state (%s)",
-		fan.GetId(), FormatFanOriginalState(saved), FormatFanOriginalState(toFanOriginalState(current, hardware)))
+		fan.GetId(), FormatFanOriginalState(saved), FormatFanOriginalState(toFanOriginalState(current, fan.GetConfig())))
+	f.useOriginalFanState(saved)
+}
+
+// useOriginalFanState makes the saved original state the original state of the fan, and marks the fan as
+// not handed back: it is presumably still in the state an earlier run left behind.
+func (f *DefaultFanController) useOriginalFanState(saved persistence.FanOriginalState) {
 	f.originalFanState = fromFanOriginalState(saved)
-	if keeper, ok := fan.(fans.AutomaticControlModeKeeper); ok && saved.AutomaticControlMode != nil &&
+	if keeper, ok := f.fan.(fans.AutomaticControlModeKeeper); ok && saved.AutomaticControlMode != nil &&
 		saved.ControlMode != nil && fans.ControlMode(*saved.ControlMode) == fans.ControlModeAutomatic {
 		keeper.SetLastKnownAutomaticControlMode(*saved.AutomaticControlMode)
 	}
 	f.originalFanStateSaved = true
 	// the fan is presumably still in the state of the earlier run
 	f.handbackPending = true
+}
+
+// HandBackSavedFanState hands the fan back to the original state saved under its id (see markMayWriteToFan),
+// without controlling it: an earlier run didn't hand it back (e.g. it was killed). It does what that run would
+// have done on exit (see restoreControlMode, with the controlMode.onExit of fan), and deletes the saved state if
+// the restore was complete. Returns whether it was complete.
+// fan must be created from the config the state was saved with (FanOriginalState.Fan), or from a config with
+// the same hardware key. The pwmMap of the fan is not known here: onExit.speed and the full speed fallback are
+// written as they are (see applyPwmMapForRestore).
+func HandBackSavedFanState(p persistence.Persistence, fan fans.Fan, saved persistence.FanOriginalState) (complete bool) {
+	f := &DefaultFanController{persistence: p, fan: fan, clock: util.RealClock}
+	f.useOriginalFanState(saved)
+	f.restoreControlModeOnce()
+	return !f.handbackPending
+}
+
+// OriginalStateHardwareKey returns the hardware key of a fan config (see originalStateHardwareKey).
+// cfg must be resolved like the config of a created fan (hwmon: see hwmon.UpdateFanConfigFromHwMonControllers).
+func OriginalStateHardwareKey(cfg configuration.FanConfig) string {
+	return originalStateHardwareKey(cfg)
 }
 
 // markMayWriteToFan is called right before fan2go may write to the fan (it takes control of it):
@@ -110,7 +140,7 @@ func (f *DefaultFanController) markMayWriteToFan() {
 		}
 	}
 	fan := f.fan
-	state := toFanOriginalState(f.originalFanState, originalStateHardwareKey(fan.GetConfig()))
+	state := toFanOriginalState(f.originalFanState, fan.GetConfig())
 	if err := f.persistence.SaveFanOriginalState(fan.GetId(), state); err != nil {
 		ui.Warning("Fan %s: Cannot save the original state, it can't be restored if fan2go is killed: %v", fan.GetId(), err)
 		f.originalFanStateSaveFailed = true
@@ -130,8 +160,9 @@ func (f *DefaultFanController) forgetOriginalFanState() {
 	}
 }
 
-func toFanOriginalState(snapshot *FanStateSnapshot, hardware string) persistence.FanOriginalState {
-	state := persistence.FanOriginalState{Hardware: hardware}
+// toFanOriginalState returns the state to save for the snapshot of the fan with the config cfg.
+func toFanOriginalState(snapshot *FanStateSnapshot, cfg configuration.FanConfig) persistence.FanOriginalState {
+	state := persistence.FanOriginalState{Hardware: originalStateHardwareKey(cfg), Fan: persistence.NewFanOriginalStateFan(cfg)}
 	if snapshot == nil {
 		return state
 	}

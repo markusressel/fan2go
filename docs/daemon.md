@@ -23,10 +23,14 @@ Details of the individual subsystems are in their own documents:
    searches `fan2go.yaml` in `.`, `$HOME` and `/etc/fan2go/`. A missing file or a YAML syntax error exits with code 78.
 2. **Load and validate** (`configuration.LoadConfig`, `configuration.ValidateConfig`). Errors are logged once, sent as
    a desktop notification and make the process exit with code 78 (`loggedError` in `cmd/root.go`, see "Exit codes").
+   Before it exits, fan2go hands back the fans an earlier run didn't hand back (`HandBackFansOfEarlierRun`, see
+   "Hand back the fans of an earlier run" below), with the `dbPath` of the config file if it can be read (else the
+   default), because systemd doesn't restart it after a config error.
 3. **Check the process owner** (`checkProcessOwner`). Running as non-root only logs a hint. Then create the database
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
-   and names its PID.
+   and names its PID. Then hand back the fans an earlier run didn't hand back (`handBackSavedFanStates`), before
+   anything else can fail.
 4. **Create the objects** (`InitializeObjects`):
    - `hwmon.GetChips()` scans the hwmon chips once.
    - Sensors: hwmon sensors are resolved against the scanned chips. A sensor that can't be resolved or created is
@@ -48,12 +52,29 @@ Details of the individual subsystems are in their own documents:
    configurations, exiting"). This is not a config error: the fans may have been skipped because their hardware isn't
    available yet, so systemd restarts fan2go.
 
-Between steps 5 and 6, `forgetOriginalStatesOfUnconfiguredFans` deletes the saved original states (see
-[fan-controller.md](fan-controller.md)) of fans whose id is not in the config anymore. Fans that are configured but
-couldn't be created (e.g. their hwmon chip wasn't found) keep theirs. Such an entry means that an earlier run didn't
-hand the fan back completely (it was killed, or its restore failed), so each one is logged once as a warning, with the
-saved control mode and PWM, so the user can check that fan. This runs only at startup: on reload, the stopped
-controllers delete the entries of their fans when they hand them back.
+### Hand back the fans of an earlier run
+
+A saved original state (see [fan-controller.md](fan-controller.md)) means that an earlier run didn't hand the fan back
+completely: it was killed (`SIGKILL`, OOM kill, the stop timeout of systemd), crashed, or its restore failed. The fan
+may still be in manual mode at the last PWM of that run. `handBackSavedFanStates` hands every such fan back at
+startup, before any fan controller runs, and whether or not the fan is still configured:
+
+- The fan is found with the part of the fan config that was saved with the state (`FanOriginalState.Fan`: the device
+  and `controlMode.onExit`), not with the current config, and only if its hardware key matches the saved one. hwmon
+  fans are resolved again from platform, index and channels (one hwmon scan, only if needed).
+- It is handed back like on exit (`controller.HandBackSavedFanState`, `restoreControlMode` with the saved `onExit`).
+  The `pwmMap` isn't known here, so `onExit.speed` and the full speed fallback are written unmapped. A complete restore
+  deletes the saved state; the controller of a configured fan then takes the handed back state as the original one.
+- If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured, the state is kept: the
+  next start tries again, and a controller of the fan uses it. If the fan is neither configured nor found, the state is
+  logged (with the saved control mode and PWM, so the user can check that fan) and deleted.
+- States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
+  with the same id; those of other fans are logged and deleted, like before.
+
+This runs on every start: in `RunDaemon` under its process lock (step 3), and in `cmd/root.go` when the config can't
+be used (step 2; it takes the process lock itself, and does nothing if another process holds it or the database
+doesn't exist). It doesn't run on reload: the stopped controllers delete the entries of their fans when they hand them
+back, and keep them for the new controllers if the restore was incomplete.
 
 Each fan controller first creates the database directory (`Persistence.Init`). Then it waits before it touches its
 fan: `startupSensorWarmup` (2 s) plus one `tempSensorPollingRate`, so the sensor monitors have fresh readings. It then
@@ -269,6 +290,11 @@ at all.
 - Curve evaluator: a panic in one curve is stored as that curve's error, so its fans apply `onSensorFailure`. A panic
   of the evaluator itself restarts it after 1 s (`startCurveEvaluator`).
 - REST API: echo's `Recover` middleware. Statistics: `net/http` recovers handler panics.
+- Orchestrator (`runOrchestrator`, including `waitForReload` and `applyConfiguration`): the panic is logged and
+  returned as an error once the fan controllers of the current cycle have stopped and handed back their fans (the
+  deferred cleanup of `runOrchestratorCycle` runs on the way out). fan2go then exits with code 1, and systemd restarts
+  it. The other actors of `RunDaemon` (signal handler, config file watcher, profiling webserver) are wrapped the same
+  way (`recoverActorPanic`): their panic stops the run group, which stops the orchestrator.
 
 **Why:** A panic in any goroutine used to end the process without restoring the fans (#548).
 
@@ -276,8 +302,10 @@ at all.
 fan2go's control.
 
 **Trade-offs:** A fan whose controller stopped after a panic or error stays restored (uncontrolled by fan2go) until
-the next reload or restart. The user gets a "Fan Controller: <id>" notification. Panics outside these goroutines
-(e.g. in the orchestrator itself) still end the process.
+the next reload or restart. The user gets a "Fan Controller: <id>" notification. A panic of the orchestrator or of
+another actor ends the daemon (after the fans are handed back) instead of keeping it running without them. Panics
+in other goroutines (e.g. a sensor monitor outside of a sensor read, a webserver outside of a handler) still end the
+process; the next start hands back the fans (see "Hand back the fans of an earlier run").
 
 ### systemd: hardened unit, restart on any exit
 
@@ -520,9 +548,12 @@ described in the subsystem documents.
   directory of `dbPath` doesn't exist, no daemon can run, and `fan speed`/`fan mode` write without the lock.
 - **Skipped hardware is never retried** (#510). A device that appears after startup needs a reload or restart.
 - **A killed daemon can't hand the fans back.** After `SIGKILL` or an OOM kill, fans stay in manual mode at their
-  last PWM until the next run stops; that run restores them to the state saved before the killed run took over (see
-  [fan-controller.md](fan-controller.md)). Without a working database, the next run takes the manual state as the
-  original one.
+  last PWM until fan2go starts again; the next start hands them back to the state saved before the killed run took
+  over, also if the start fails then (see "Hand back the fans of an earlier run"). Not if the database can't be used
+  (e.g. it is locked by another process, or corrupt), if the config file can't be parsed and sets a `dbPath` other
+  than the default, or if the device of a fan can't be found (e.g. its driver loads late; the state is kept and used
+  by the next start or reload that finds the fan). Without a working database, the next run takes the manual state as
+  the original one.
 - **`CurrentConfig` is global mutable state.** Passing the config into the components is not done yet (out of scope
   of #542).
 - **`-c` help text** says the default is `$HOME/.fan2go.yaml`; the actual search is `fan2go.yaml` (or `.yml`, etc.) in

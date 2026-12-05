@@ -411,3 +411,54 @@ func TestRunOrchestrator_CancelledContext_StartsNoCycle(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, int32(0), fanController.runs.Load())
 }
+
+// panicOnReloadController is a fan controller that hands its fan back when it stops, and whose IsInitializing
+// panics (the orchestrator calls it when a reload request arrives).
+type panicOnReloadController struct {
+	controller.FanController
+	started    chan struct{}
+	handedBack atomic.Bool
+}
+
+func (c *panicOnReloadController) Run(ctx context.Context) error {
+	close(c.started)
+	<-ctx.Done()
+	c.handedBack.Store(true)
+	return nil
+}
+func (c *panicOnReloadController) GetFanId() string     { return "fan" }
+func (c *panicOnReloadController) IsInitializing() bool { panic("test panic") }
+
+// A panic in the orchestrator doesn't crash the process while fan controllers run: it is returned as an error,
+// after the fan controllers stopped and handed back their fans.
+func TestRunOrchestrator_Panic_HandsBackTheFansAndReturnsAnError(t *testing.T) {
+	keepCurrentConfig(t)
+	useConfigFile(t, validTestConfig)
+	configuration.CurrentConfig = configuration.Configuration{TempSensorPollingRate: time.Hour}
+	reg := registry.NewRegistry()
+	fan := &fans.FileFan{Config: configuration.FanConfig{ID: "fan"}}
+	reg.RegisterFan(fan)
+	evaluator, err := newCurveEvaluator(reg, time.Hour)
+	require.NoError(t, err)
+	fanController := &panicOnReloadController{started: make(chan struct{})}
+	reloadChan := make(chan struct{}, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- runOrchestrator(context.Background(), reloadChan, nil, reg, map[fans.Fan]controller.FanController{fan: fanController}, evaluator)
+	}()
+	receive(t, fanController.started, "the fan controller to start")
+
+	// WHEN: a reload request makes the orchestrator panic
+	reloadChan <- struct{}{}
+
+	// THEN
+	err = receive(t, done, "runOrchestrator")
+	assert.ErrorContains(t, err, "panic in orchestrator: test panic")
+	assert.True(t, fanController.handedBack.Load(), "the fan controller must have stopped before runOrchestrator returned")
+}
+
+func TestRecoverActorPanic_ReturnsThePanicAsError(t *testing.T) {
+	err := recoverActorPanic("signal handler", func() error { panic("test panic") })()
+	assert.EqualError(t, err, "panic in signal handler: test panic")
+	assert.NoError(t, recoverActorPanic("signal handler", func() error { return nil })())
+}

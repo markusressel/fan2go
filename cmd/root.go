@@ -51,20 +51,25 @@ on your computer based on temperature sensors.`,
 		// They still set the exit code (see exitCode).
 		printHeader()
 
+		// on a config error, the daemon doesn't run (and systemd doesn't restart it): hand back the fans an
+		// earlier run didn't (e.g. it was killed) now, with the dbPath of the config if it can be read
 		configPath, err := configuration.DetectAndReadConfigFile()
 		if err != nil {
 			errorAndNotify("Config Loading Error", "%v", err)
+			handBackFans(configuration.UnvalidatedDbPath(), nil)
 			return loggedError{err}
 		}
 		ui.Info("Using configuration file at: %s", configPath)
 		configuration.CurrentConfig, err = configuration.LoadConfig()
 		if err != nil {
 			errorAndNotify("Config Loading Error", "%v", err)
+			handBackFans(configuration.UnvalidatedDbPath(), nil)
 			return loggedError{err}
 		}
 		err = configuration.ValidateConfig(&configuration.CurrentConfig, configPath)
 		if err != nil {
 			errorAndNotify("Config Validation Error", "%v", err)
+			handBackFans(configuration.UnvalidatedDbPath(), nil)
 			return loggedError{err}
 		}
 
@@ -97,6 +102,9 @@ var initConfigErr error
 
 // runDaemon runs the daemon until it is stopped, replaceable in tests
 var runDaemon = internal.RunDaemon
+
+// handBackFans hands back the fans that an earlier run didn't hand back, replaceable in tests
+var handBackFans = internal.HandBackFansOfEarlierRun
 
 // errorAndNotify logs an error and sends a desktop notification about it, replaceable in tests
 var errorAndNotify = ui.ErrorAndNotify

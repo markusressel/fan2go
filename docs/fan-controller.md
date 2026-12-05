@@ -280,7 +280,11 @@ Special cases:
   write no PWM, because on some drivers a PWM write switches back to manual. Only if that fails, set manual mode at
   the original PWM, if known (`restoreUnknownControlMode`).
 - Writing the control mode fails: write the mapped value of 255 instead (full speed).
-- The original PWM is unknown (no readback, read failed): write no PWM; the fan stays at the last speed fan2go set.
+- The original PWM is unknown (no readback, read failed), but needed (the fan isn't handed back to automatic, and
+  `onExit` sets no `speed`): write the mapped value of 255 (full speed). Nobody controls the fan after fan2go, and
+  the last speed fan2go set may be low or 0. This counts as a complete restore: the original PWM can't be known
+  better. If the original mode is unknown and switching to automatic fails, full speed is written too (like a failed
+  mode write: handed over, not complete).
 - `onExit.speed` and the full-speed fallback go through the `pwmMap`. Before the `pwmMap` exists (stop during
   initialization), the value is written unmapped (`applyPwmMapForRestore`).
 - Errors before fan2go may have written to the fan (`mayHaveWrittenToFan`) don't restore anything, so a fan fan2go
@@ -296,8 +300,10 @@ and would otherwise jump to full speed (#416).
 **Alternatives considered**: Restoring the PWM before the control mode (#127, like `fancontrol`); instead, the
 PWM is only written when the fan is not handed back to automatic.
 
-**Trade-offs**: Fans whose state could not be read keep their last speed on exit, which may be low (set
-`onExit.speed`). The restore is best effort: failures are logged, not retried.
+**Trade-offs**: Fans whose original PWM could not be read run at full speed after fan2go exits, which may be louder
+than before fan2go started (set `onExit.speed` to choose the speed). Before, they kept the last speed fan2go set,
+which could leave a fan stopped with nobody controlling it. The restore is best effort: failures are
+logged, not retried.
 
 ### Persist the original state until the fan is handed back
 
@@ -320,12 +326,20 @@ PWM is only written when the fan is not handed back to automatic.
 - The entry stores a hardware key built from stable config values (hwmon `platform/index/pwmChannel`, nvidia
   `device/index`, file `path`, cmd `setPwm` command), not from resolved sysfs paths. An entry whose key doesn't match
   the fan config is logged, deleted, and the read state is used. Editing these values (e.g. the `platform` regex)
-  without changing the hardware also drops the entry.
+  without changing the hardware also drops the entry, but only after the start tried to hand the fan back with the
+  saved config (see below).
+- The entry also stores the part of the fan config that is needed to find the device and hand it back
+  (`FanOriginalState.Fan`: the device config without resolved sysfs paths, and `controlMode.onExit`). With it, every
+  start hands back the fans of entries left behind by an earlier run before any controller runs, also when the
+  config is invalid or the fan was removed from it (see "Hand back the fans of an earlier run" in
+  [daemon.md](daemon.md)). The controller then takes the handed back state as the original one. If that hand back
+  failed or the device wasn't found, the controller uses the entry as described above.
 - Corrupt entries (unparsable, PWM outside 0..255, control mode other than 0, 1, 2) are deleted and ignored.
 - `controlMode.onExit.controlMode` that can't be parsed counts as an incomplete restore. A fan that can't write
   its control mode counts as complete (nothing more can be done).
-- Entries of fans that are no longer configured are logged once and deleted at daemon start (see
-  [daemon.md](daemon.md)).
+- Entries of fans that are no longer configured are handed back at daemon start, then deleted. If the device
+  can't be found, or the entry was saved by an older version without the fan config, they are logged once and
+  deleted (see [daemon.md](daemon.md)).
 - Database errors never stop a controller. A load error (e.g. the database is locked): the read state is used,
   and this controller neither overwrites nor deletes the entry, so a later run can still use it. The load is retried
   once per `Run`, right before fan2go takes over the fan. A save error: fan2go
@@ -344,10 +358,16 @@ driver specific automatic mode.
 **Alternatives considered**: Treating manual mode at startup as unknown and handing the fan back to automatic
 control (wrong for users who keep a fan in manual mode on purpose). A boot id check, so that entries from before a
 reboot are ignored (rejected: a warm reboot can keep manual mode, and the saved state is still the one from before
-fan2go touched the fan). An `ExecStopPost` helper that restores without a new start (not implemented).
+fan2go touched the fan). An `ExecStopPost` helper that restores without a new start (not implemented). A state
+file at a fixed path (e.g. in the `StateDirectory` of the unit) instead of the database, so the hand back doesn't
+depend on the `dbPath` of the config: the default `dbPath` is in that directory already, the process lock is per
+database, and `fan2go fan init` uses the same entries; only a config file that can't be parsed and sets another
+`dbPath` is not covered.
 
-**Trade-offs**: A fan left behind by a killed run is only restored when fan2go stops the next time, not right
-after the kill. If the user changes the fan state between the kill and the next start, the saved state still wins.
+**Trade-offs**: A fan left behind by a killed run is only handed back when fan2go starts the next time, not right
+after the kill (systemd restarts it after 10 s). If the user changes the fan state between the kill and the next
+start, the saved state still wins. A configured fan is handed back at the start and taken over again a few seconds
+later, like on a reload. The hand back at the start doesn't know the `pwmMap`: `onExit.speed` is written unmapped.
 Without a working database, the behaviour is the old one. A fan whose restore always fails (e.g. a driver that
 rejects automatic mode) keeps its entry, so every start logs the "didn't hand the fan back completely" warning; the
 saved state is still its true original. `fan2go fan init` refuses to run while the daemon uses the same database

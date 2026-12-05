@@ -101,6 +101,7 @@ func TestFanController_Run_SavesOriginalStateWhenTakingControl_DeletesItOnExit(t
 		Hardware:    originalStateHardwareKey(fan.GetConfig()),
 		ControlMode: intPointer(int(fans.ControlModeAutomatic)),
 		Pwm:         intPointer(100),
+		Fan:         persistence.NewFanOriginalStateFan(fan.GetConfig()),
 	}, saved)
 
 	// WHEN: fan2go stops
@@ -410,6 +411,9 @@ func TestOriginalState_HwMonFan_SavesTheDriverValueOfTheAutomaticMode(t *testing
 		ControlMode:          intPointer(int(fans.ControlModeAutomatic)),
 		AutomaticControlMode: intPointer(5),
 		Pwm:                  intPointer(120),
+		Fan: &persistence.FanOriginalStateFan{
+			HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", PwmChannel: 1},
+		},
 	}, saved)
 }
 

@@ -69,6 +69,16 @@ func runRootCommandWithConfigPath(t *testing.T, path string, daemon func() error
 	}
 	t.Cleanup(func() { errorAndNotify = previousErrorAndNotify })
 
+	// never touch the database (and the fans) of the machine
+	previousHandBackFans := handBackFans
+	handBackFans = func(dbPath string, configured map[string]bool) {
+		handedBack = append(handedBack, dbPath)
+	}
+	t.Cleanup(func() {
+		handBackFans = previousHandBackFans
+		handedBack = nil
+	})
+
 	rootCmd.SetArgs([]string{})
 	t.Cleanup(func() { rootCmd.SetArgs(nil) })
 	return rootCmd.Execute()
@@ -137,6 +147,55 @@ func TestRootCommand_DaemonErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// the database paths handBackFans was called with (see runRootCommandWithConfigPath)
+var handedBack []string
+
+// A config error stops the start before the daemon runs (and systemd doesn't restart fan2go): the fans an
+// earlier run didn't hand back are handed back anyway, with the dbPath of the config if it can be read.
+func TestRootCommand_ConfigError_HandsBackTheFansOfAnEarlierRun(t *testing.T) {
+	tests := map[string]struct {
+		content        string
+		expectedDbPath string
+	}{
+		"validation error": {content: `
+dbPath: /tmp/fan2go-test/fan2go.db
+fans:
+  - id: fan
+    file:
+      path: /tmp/fan2go-test-fan
+    curve: missing
+`, expectedDbPath: "/tmp/fan2go-test/fan2go.db"},
+		"loading error": {content: `
+dbPath: /tmp/fan2go-test/fan2go.db
+fans: "not a list"
+`, expectedDbPath: "/tmp/fan2go-test/fan2go.db"},
+		"unparsable file": {content: "fans: [", expectedDbPath: "/var/lib/fan2go/fan2go.db"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			// WHEN
+			err := runRootCommand(t, tt.content)
+
+			// THEN
+			assert.Equal(t, ExitCodeConfigError, exitCode(err))
+			assert.Equal(t, []string{tt.expectedDbPath}, handedBack)
+		})
+	}
+}
+
+func TestRootCommand_ValidConfig_DaemonHandsBackTheFans(t *testing.T) {
+	// GIVEN
+	path := filepath.Join(t.TempDir(), "fan2go.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(validRootTestConfig), 0o600))
+
+	// WHEN
+	err := runRootCommandWithConfigPath(t, path, func() error { return nil })
+
+	// THEN: RunDaemon does it, under the process lock it holds while it runs
+	assert.NoError(t, err)
+	assert.Empty(t, handedBack)
 }
 
 func TestExitCode(t *testing.T) {
