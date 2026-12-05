@@ -2,9 +2,6 @@ package fans
 
 import (
 	"encoding/json"
-	"os/user"
-	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/markusressel/fan2go/internal/configuration"
@@ -101,15 +98,9 @@ func (fan *FileFan) SetMaxPwm(pwm int, force bool) {
 }
 
 func (fan *FileFan) GetRpm() (result int, err error) {
-	filePath := fan.fileConfig().RpmPath
-	// resolve home dir path
-	if strings.HasPrefix(filePath, "~") {
-		currentUser, err := user.Current()
-		if err != nil {
-			return result, err
-		}
-
-		filePath = filepath.Join(currentUser.HomeDir, filePath[1:])
+	filePath, err := util.ExpandHomeDir(fan.fileConfig().RpmPath)
+	if err != nil {
+		return result, err
 	}
 
 	integer, err := util.ReadIntFromFile(filePath)
@@ -136,15 +127,9 @@ func (fan *FileFan) SetRpmAvg(rpm float64) {
 }
 
 func (fan *FileFan) GetPwm() (result int, err error) {
-	filePath := fan.fileConfig().Path
-	// resolve home dir path
-	if strings.HasPrefix(filePath, "~") {
-		currentUser, err := user.Current()
-		if err != nil {
-			return result, err
-		}
-
-		filePath = filepath.Join(currentUser.HomeDir, filePath[1:])
+	filePath, err := util.ExpandHomeDir(fan.fileConfig().Path)
+	if err != nil {
+		return result, err
 	}
 
 	integer, err := util.ReadIntFromFile(filePath)
@@ -159,15 +144,9 @@ func (fan *FileFan) GetPwm() (result int, err error) {
 }
 
 func (fan *FileFan) SetPwm(pwm int) (err error) {
-	filePath := fan.fileConfig().Path
-	// resolve home dir path
-	if strings.HasPrefix(filePath, "~") {
-		currentUser, err := user.Current()
-		if err != nil {
-			return err
-		}
-
-		filePath = filepath.Join(currentUser.HomeDir, filePath[1:])
+	filePath, err := util.ExpandHomeDir(fan.fileConfig().Path)
+	if err != nil {
+		return err
 	}
 
 	err = util.WriteIntToFileAtomic(pwm, filePath)
@@ -247,7 +226,11 @@ func (fan *FileFan) Supports(feature FeatureFlag) bool {
 	case FeatureControlModeRead:
 		return false
 	case FeaturePwmSensor:
-		_, err := util.ReadIntFromFile(fan.fileConfig().Path)
+		filePath, err := util.ExpandHomeDir(fan.fileConfig().Path)
+		if err != nil {
+			return false
+		}
+		_, err = util.ReadIntFromFile(filePath)
 		return err == nil
 	case FeatureRpmSensor:
 		if len(fan.fileConfig().RpmPath) > 0 {

@@ -852,7 +852,7 @@ func validateFans(config *Configuration) error {
 			cm := fanConfig.ControlMode
 
 			if cm.Active != nil {
-				if err := validateControlModeValue(fanConfig.ID, "controlMode.active", string(*cm.Active)); err != nil {
+				if err := validateControlModeValue(fanConfig, "controlMode.active", string(*cm.Active)); err != nil {
 					return err
 				}
 			}
@@ -874,7 +874,7 @@ func validateFans(config *Configuration) error {
 				}
 
 				if hasMode {
-					if err := validateControlModeValue(fanConfig.ID, "controlMode.onExit.mode", string(*cm.OnExit.ControlMode)); err != nil {
+					if err := validateControlModeValue(fanConfig, "controlMode.onExit.mode", string(*cm.OnExit.ControlMode)); err != nil {
 						return err
 					}
 				}
@@ -1105,15 +1105,25 @@ func curveIdExists(curveId string, config *Configuration) bool {
 	return false
 }
 
-func validateControlModeValue(fanID, field, s string) error {
-	if _, err := strconv.Atoi(s); err == nil {
-		return nil // valid integer
+// validateControlModeValue checks a control mode value of the fan fanConfig (in the field field). It rejects negative
+// integers and, on nvidia fans, integers >= 3 (driver specific modes of hwmon fans). hwmon fans reject a negative mode
+// and nvidia fans a mode >= 3 when it is set (on exit: a fallback to full speed and an incomplete restore that warns on
+// every start). On nvidia fans, a negative mode meant automatic control, on cmd and file fans the mode has no effect.
+func validateControlModeValue(fanConfig FanConfig, field, s string) error {
+	if i, err := strconv.Atoi(s); err == nil {
+		if i < 0 {
+			return fmt.Errorf("fan '%s': invalid %s %d: integer control modes must be >= 0 (or use auto, pwm or disabled)", fanConfig.ID, field, i)
+		}
+		if fanConfig.Nvidia != nil && i > 2 {
+			return fmt.Errorf("fan '%s': invalid %s %d: nvidia fans support only auto (2), pwm (1) and disabled (0)", fanConfig.ID, field, i)
+		}
+		return nil
 	}
 	switch strings.ToLower(s) {
 	case "auto", "automatic", "pwm", "manual", "disabled":
 		return nil
 	default:
-		return fmt.Errorf("fan '%s': invalid %s %q (valid: auto, pwm, disabled, or integer)", fanID, field, s)
+		return fmt.Errorf("fan '%s': invalid %s %q (valid: auto, pwm, disabled, or integer)", fanConfig.ID, field, s)
 	}
 }
 

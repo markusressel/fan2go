@@ -315,6 +315,11 @@ func UnvalidatedDbPath() string {
 	return defaultDbPath
 }
 
+// DefaultDbPath returns the default of dbPath.
+func DefaultDbPath() string {
+	return defaultDbPath
+}
+
 // GetFilePath this is only populated _after_ ReadInConfig()
 func GetFilePath() string {
 	return viper.ConfigFileUsed()
