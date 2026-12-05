@@ -552,15 +552,30 @@ start with `LD_BIND_NOW=1` set, since the dynamic linker then has to resolve the
 ### Versioning and upgrade notes
 
 **Decision:** fan2go follows semantic versioning, strictly from `1.0.0` on (`RELEASING.md`). Releases up to `0.16.0`
-used the pre-1.0 convention. A change is breaking if an existing user may notice it after upgrading without changing
-anything: config semantics or defaults, CLI output or exit codes, the REST API or metrics, persisted data, or fan
-behaviour. Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label,
+used the pre-1.0 convention. The public interface is:
+
+- config keys, their documented semantics and their defaults,
+- exit codes,
+- CLI commands, subcommands and flags,
+- metric names, labels and types,
+- the REST API endpoints and the fields documented in the README,
+- the database format: a new version reads the database of an older one.
+
+A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
+without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
+before is breaking as well, even as a bug fix. Not covered are human-readable output (CLI tables and messages, log
+lines, warning texts; there is no machine-readable CLI output yet), and the exact timing and tuning of the control
+behaviour within its documented semantics (e.g. detection delays, kick values, analysis heuristics): changing them is
+a bug fix or a feature, with a note in the release notes if users may notice it. Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label,
 which Release Drafter turns into a release notes section and a major version bump. For each release with breaking
 changes, an entry is appended to `packaging/aur/fan2go.install`; pacman prints it when a user upgrades across that
 version, for both `fan2go` and `fan2go-git`. AUR packages are published manually with `packaging/aur/publish.sh`.
 
 **Why:** fan2go controls hardware; a silently changed default (e.g. `statistics.host`, exit codes, stricter
 validation) can break monitoring or stop the daemon after an unattended upgrade.
+
+A narrower contract would leave users without warning; a wider one, covering every line of output and every timing,
+would make nearly every control fix a major release, until the major versions say nothing.
 
 **Who benefits:** Users of the Arch packages, packagers and anyone reading release notes.
 

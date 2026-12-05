@@ -12,9 +12,23 @@ breaking changes after `0.16.0` is `1.0.0`; from then on, the rules above apply 
 ## During development: recording breaking changes
 
 Every pull request has a **"Breaking changes / upgrade notes"** section (see
-[the PR template](.github/pull_request_template.md)). A change is breaking if an existing user may notice it after
-upgrading without changing anything: config semantics or defaults, CLI output or exit codes, the REST API or metrics,
-persisted data, or how fans behave.
+[the PR template](.github/pull_request_template.md)). The public interface is:
+
+- config keys, their documented semantics and their defaults,
+- exit codes,
+- CLI commands, subcommands and flags,
+- metric names, labels and types,
+- the REST API endpoints and the fields documented in the README,
+- the database format: a new version reads the database of an older one.
+
+A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
+without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
+before is breaking as well, even as a bug fix.
+
+Not covered: human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing and
+tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
+heuristics). Changing them is a bug fix or a feature; mention it in the PR's upgrade notes if users may notice it, but
+don't label it `breaking-change`. See [docs/daemon.md](docs/daemon.md#versioning-and-upgrade-notes) for the reasons.
 
 For a breaking change:
 
