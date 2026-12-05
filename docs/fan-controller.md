@@ -104,6 +104,7 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
      (`minPwm + round((output-1)/254 * (maxPwm-minPwm))`). With `neverStop`, an output below 1 is treated like 1.
 3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` becomes 0, because
    the fan would not spin at that value anyway. File and cmd fans raise it to `minPwm` instead (see below).
+   Without `neverStop`, fan2go logs a warning the first time this stops the fan (once per controller and `minPwm`).
 4. With `neverStop`, the target is raised to at least `minPwm + minPwmOffset` (see stall detection).
 5. If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
    (see [Kick start from standstill](#kick-start-from-standstill)).

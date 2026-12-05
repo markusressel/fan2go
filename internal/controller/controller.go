@@ -375,6 +375,9 @@ type DefaultFanController struct {
 	// set once a missing setPwmToGetPwmMap (entry) has been logged, so it is logged only once per controller
 	missingSetPwmToGetPwmMapLogged      atomic.Bool
 	missingSetPwmToGetPwmMapEntryLogged atomic.Bool
+	// unscaledBelowMinPwmWarnedFor is the minPwm for which warnUnscaledValueBelowMinPwm warned last (0: not yet),
+	// so the warning is logged once per controller and minPwm
+	unscaledBelowMinPwmWarnedFor atomic.Int64
 
 	// clock is the time source for all waits, tickers and timestamps of the controller
 	// (nil means util.RealClock), replaceable in tests via SetClock
@@ -1504,6 +1507,10 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 			} else {
 				// the fan wouldn't spin with this PWM value anyway, so set 0 instead
 				// (might be better for the hardware and preserve energy)
+				if !shouldNeverStop {
+					// with neverStop, the target is raised to minPwm below
+					f.warnUnscaledValueBelowMinPwm(speedTarget, minPwm)
+				}
 				speedTarget = 0
 			}
 		}
@@ -1586,6 +1593,17 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 		f.checkStall(speedTarget, minPwm, err == nil)
 	}
 	return f.handlePwmWriteResult(err)
+}
+
+// warnUnscaledValueBelowMinPwm warns once per controller and minPwm that the unscaled curve value stops the fan,
+// because it is below minPwm. It doesn't change the PWM value.
+func (f *DefaultFanController) warnUnscaledValueBelowMinPwm(value int, minPwm int) {
+	if f.unscaledBelowMinPwmWarnedFor.Swap(int64(minPwm)) == int64(minPwm) {
+		return
+	}
+	ui.Warning("Fan %s: curve value %d is below minPwm %d, so the fan is stopped (useUnscaledCurveValues). "+
+		"Set neverStop: true to keep it spinning at minPwm, or use curve values of at least %d.",
+		f.fan.GetId(), value, minPwm, minPwm)
 }
 
 // checkStall warns and notifies once when a fan without neverStop doesn't spin, although fan2go set a target of

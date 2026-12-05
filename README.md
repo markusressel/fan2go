@@ -633,6 +633,7 @@ fans:
     #   MinPwm, otherwise values smaller than MinPwm are replaced with 0 (the fan wouldn't turn anyway).
     #   But all values >= MinPwm are used as is if this option is set to true.
     #   File and cmd fans replace values between 1 and MinPwm with MinPwm instead of 0.
+    #   fan2go logs a warning the first time such a value stops the fan.
     useUnscaledCurveValues: true
     # (Optional) Configuration options for sanity checks
     sanityCheck:
