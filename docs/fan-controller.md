@@ -313,7 +313,8 @@ the controller stops (`restorePwmMap` in `internal/controller/restore_pwm_map.go
   That map is the configured one or the formula of a known hardware quirk, else the saved one, else the one this
   run measured already, else the identity for a fan without PWM readback.
 - During `fan2go fan init` (a fresh analysis), the same order is used also after the new `pwmMap` was computed: the
-  new maps are only saved if the analysis succeeds, so an interrupted analysis writes the value the next start uses.
+  new maps are only saved if the analysis succeeds, so an interrupted analysis (also by a panic) writes the value the
+  next start uses. Once they are saved, the restore uses them.
 - If none of these is known: full speed (raw 255), logged as a warning with the cause. This happens if a fan without
   a known map is stopped before its set -> get PWM sweep finished (on its first start, or after the sweep failed),
   or if the saved maps couldn't be loaded when the controller started (e.g. the database was locked) and the run

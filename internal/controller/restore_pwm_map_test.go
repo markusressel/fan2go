@@ -247,3 +247,76 @@ func TestLoadRestorePwmMap(t *testing.T) {
 	assert.ErrorIs(t, err, berrors.ErrTimeout)
 	assert.Nil(t, pwmMap)
 }
+
+// panicOnAttachFan is an initTestFan whose AttachFanRpmCurveData panics: after the pwmMap was computed.
+type panicOnAttachFan struct {
+	*initTestFan
+}
+
+func (fan *panicOnAttachFan) AttachFanRpmCurveData(curveData *map[int]float64) error {
+	panic("AttachFanRpmCurveData exploded")
+}
+
+func TestRunInitializationAndRestore_PanicAfterPwmMapComputed_UsesSavedPwmMap(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+
+	// GIVEN: a fan with onExit.speed 100 and a saved pwmMap; the new analysis measures the identity
+	speed := 100
+	fan := &panicOnAttachFan{initTestFan: newInitTestFan("fan", &writeLog{})}
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}}
+	p := newFakePersistence()
+	p.pwmMaps["fan"] = halfPwmMap()
+	controller := newInitTestController(p, fan)
+
+	// WHEN: fan2go fan init panics after the new pwmMap was computed
+	_, err := controller.RunInitializationAndRestore(context.Background())
+
+	// THEN: the restore used the saved pwmMap (the interrupted analysis isn't saved), not the new one
+	require.ErrorContains(t, err, "AttachFanRpmCurveData exploded")
+	require.True(t, controller.pwmMapComputed)
+	require.Equal(t, 100, controller.pwmMapping[100])
+	pwm, _ := fan.GetPwm()
+	assert.Equal(t, 50, pwm)
+	assert.Equal(t, halfPwmMap(), p.pwmMaps["fan"])
+	assert.False(t, controller.freshAnalysis)
+}
+
+func TestRestoreControlMode_OnExitSpeed_KnownQuirksChanged_DoesNotUseDeletedMaps(t *testing.T) {
+	defer setUpInitTestConfig(true)()
+
+	// GIVEN: saved maps that were measured with a known hardware quirks entry that doesn't apply anymore
+	speed := 100
+	fan := newQuirkInitTestFan(&writeLog{}, nil)
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{Speed: &speed}}
+	p := newFakePersistence()
+	p.rpmData["fan"] = map[int]float64{0: 0, 255: 1000}
+	p.setPwmToGetPwmMaps["fan"] = fourLevelSetPwmToGetPwmMap()
+	p.pwmMaps["fan"] = halfPwmMap()
+	p.analysisInfos["fan"] = persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}
+	controller := newInitTestController(p, fan)
+	controller.loadSavedPwmMapsForRestore()
+	require.NotNil(t, controller.savedPwmMaps.PwmMap)
+
+	// WHEN: the saved maps are deleted, and the controller stops before it measured new ones
+	require.NoError(t, controller.deleteAnalysisDataIfKnownQuirksChanged())
+	require.NotContains(t, p.pwmMaps, "fan")
+	controller.originalFanState = &FanStateSnapshot{ControlMode: ptrTo(fans.ControlModePWM)}
+	controller.persistence = noAccessPersistence{}
+	controller.restoreControlMode()
+
+	// THEN: the deleted maps aren't used, the pwmMap is unknown: full speed
+	pwm, _ := fan.GetPwm()
+	assert.Equal(t, fans.MaxPwmValue, pwm)
+}
+
+func TestResolveRestorePwmMap_NilFan(t *testing.T) {
+	pwmMap, source := ResolveRestorePwmMap(nil, persistence.SavedPwmMaps{PwmMap: halfPwmMap()}, nil, false)
+	assert.Nil(t, pwmMap)
+	assert.Empty(t, source)
+
+	// no database access either
+	pwmMap, source, err := LoadRestorePwmMap(noAccessPersistence{}, nil)
+	assert.Nil(t, pwmMap)
+	assert.Empty(t, source)
+	assert.NoError(t, err)
+}

@@ -24,9 +24,13 @@ import (
 //     assumePwmMapIdentity).
 //
 // It returns nil if none of these is known, and a description of the source for the log.
-// It accesses neither the database nor the fan.
+// It accesses neither the database nor the fan (only its config and features). fan must not be nil; for a nil
+// fan, it returns nil. saved and measuredSetPwmToGetPwmMap may be empty.
 func ResolveRestorePwmMap(fan fans.Fan, saved persistence.SavedPwmMaps, measuredSetPwmToGetPwmMap map[int]int,
 	assumePwmMapIdentity bool) (pwmMap *[256]int, source string) {
+	if fan == nil {
+		return nil, ""
+	}
 	configured, _, err := configuredPwmMap(fan.GetConfig())
 	if err != nil {
 		ui.Warning("Fan %s: Error expanding the configured pwmMap: %v", fan.GetId(), err)
@@ -75,7 +79,12 @@ func restoreSetPwmToGetPwmMap(fan fans.Fan, saved persistence.SavedPwmMaps, meas
 // LoadRestorePwmMap is ResolveRestorePwmMap for a restore without a running controller: it loads the saved maps
 // of the fan first, waiting at most the short database timeout of the original state functions.
 // If they can't be loaded, the error is returned together with the pwmMap resolved without them.
+// fan must not be nil; for a nil fan, it returns nil without accessing the database. Without persistence (nil),
+// the pwmMap is resolved without the saved maps.
 func LoadRestorePwmMap(p persistence.Persistence, fan fans.Fan) (pwmMap *[256]int, source string, err error) {
+	if fan == nil {
+		return nil, "", nil
+	}
 	var saved persistence.SavedPwmMaps
 	if p != nil {
 		saved, err = p.LoadFanSavedPwmMaps(fan.GetId())
@@ -106,6 +115,12 @@ func (f *DefaultFanController) loadSavedPwmMapsForRestore() {
 		return
 	}
 	f.savedPwmMaps = saved
+}
+
+// forgetSavedPwmMapsForRestore drops the saved maps loaded by loadSavedPwmMapsForRestore, when they are deleted
+// from the database (they are measured again), so the restore doesn't use them anymore.
+func (f *DefaultFanController) forgetSavedPwmMapsForRestore() {
+	f.savedPwmMaps = persistence.SavedPwmMaps{}
 }
 
 // restorePwmMap returns the pwmMap to map target values with on restore, and a description of the source for the

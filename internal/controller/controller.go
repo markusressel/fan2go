@@ -927,8 +927,7 @@ func (f *DefaultFanController) deleteAnalysisDataIfKnownQuirksChanged() error {
 		ui.Info("Fan %s: The known hardware quirks of the fan changed since it was analyzed (%s -> %s), analyzing it again",
 			fan.GetId(), quirkFingerprintName(saved.Quirk, saved.QuirkVersion), quirkFingerprintName(id, version))
 	}
-	// the maps are measured again, the restore must not use the deleted ones
-	f.savedPwmMaps = persistence.SavedPwmMaps{}
+	f.forgetSavedPwmMapsForRestore()
 	if err := f.persistence.DeleteFanRpmData(fan); err != nil {
 		return fmt.Errorf("unable to delete the fan curve data of fan %s: %w", fan.GetId(), err)
 	}
@@ -998,16 +997,18 @@ func (f *DefaultFanController) RunInitializationAndRestore(ctx context.Context) 
 	f.pendingSetPwmToGetPwmMap = nil
 	f.pendingPwmMap = false
 	defer func() {
-		f.freshAnalysis = false
 		f.pendingSetPwmToGetPwmMap = nil
 		f.pendingPwmMap = false
 		if r := recover(); r != nil {
 			curveData = nil
 			err = f.panicToError("fan initialization", r)
 		}
+		// still a fresh analysis: the restore uses the saved maps (the new ones, if the analysis saved them),
+		// like the next start does (see restorePwmMap)
 		if f.mayHaveWrittenToFan {
 			f.restoreControlModeOnce()
 		}
+		f.freshAnalysis = false
 	}()
 	curveData, err = f.RunInitialization(ctx)
 	if err == nil {
@@ -1147,6 +1148,8 @@ func (f *DefaultFanController) replaceSavedAnalysisData(curveData map[int]float6
 	if err := f.persistence.ReplaceFanAnalysisData(f.fan.GetId(), data); err != nil {
 		return fmt.Errorf("unable to save the analysis data of fan %s: %w", f.fan.GetId(), err)
 	}
+	// the restore uses the saved maps during a fresh analysis (see restorePwmMap)
+	f.savedPwmMaps = persistence.SavedPwmMaps{PwmMap: data.PwmMap, SetPwmToGetPwmMap: data.SetPwmToGetPwmMap}
 	return nil
 }
 
