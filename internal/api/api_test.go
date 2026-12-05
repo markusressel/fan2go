@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/controller/status"
@@ -46,6 +47,10 @@ func createTestRegistry(t *testing.T) *registry.Registry {
 			SanityCheck: configuration.SanityCheckConfig{
 				PwmValueChangedByThirdParty: configuration.PwmValueChangedByThirdPartyConfig{Enabled: enabled},
 			},
+			KickStart: &configuration.KickStartConfig{Duration: configuration.UnitDuration(1500 * time.Millisecond)},
+			ControlAlgorithm: &configuration.ControlAlgorithmConfig{
+				Direct: &configuration.DirectControlAlgorithmConfig{TimeConstant: configuration.UnitDuration(2 * time.Second)},
+			},
 			HwMon: &configuration.HwMonFanConfig{
 				Platform:      "nct6798-isa-0290",
 				Index:         1,
@@ -55,6 +60,8 @@ func createTestRegistry(t *testing.T) *registry.Registry {
 				RpmInputPath:  "/sys/class/hwmon/hwmon4/fan1_input",
 				PwmPath:       "/sys/class/hwmon/hwmon4/pwm1",
 				PwmEnablePath: "/sys/class/hwmon/hwmon4/pwm1_enable",
+				HwmonName:     "nct6798",
+				Modalias:      "platform:nct6775",
 			},
 		},
 		MinPwm:       intPtr(30),
@@ -194,6 +201,93 @@ func TestRestApi_JsonOutputMatchesGoldenFiles(t *testing.T) {
 			assert.Equal(t, string(expected), body)
 		})
 	}
+}
+
+// All object keys are camelCase: no Go field names leak into the API.
+func TestRestApi_JsonKeysAreCamelCase(t *testing.T) {
+	rest := CreateRestService(createTestRegistry(t))
+	for _, path := range []string{"/fan/", "/sensor/", "/curve/", "/controller/", "/warnings/"} {
+		t.Run(path, func(t *testing.T) {
+			code, body := get(t, rest, path)
+			require.Equal(t, http.StatusOK, code)
+			var value any
+			require.NoError(t, json.Unmarshal([]byte(body), &value))
+			for _, key := range objectKeys(value) {
+				assert.False(t, unicode.IsUpper([]rune(key)[0]), "key %q is not camelCase", key)
+			}
+		})
+	}
+}
+
+// objectKeys returns the keys of all JSON objects in value, recursively.
+func objectKeys(value any) []string {
+	var keys []string
+	switch v := value.(type) {
+	case map[string]any:
+		for key, child := range v {
+			keys = append(keys, key)
+			keys = append(keys, objectKeys(child)...)
+		}
+	case []any:
+		for _, child := range v {
+			keys = append(keys, objectKeys(child)...)
+		}
+	}
+	return keys
+}
+
+// Clients written for fan2go 0.16 decode the hwmon paths into Go fields without json tags (e.g. fan2go-tui), which
+// encoding/json matches case-insensitively, so they still get the values after the keys became camelCase.
+func TestRestApi_HwmonPathsDecodeIntoClientsOf016(t *testing.T) {
+	rest := CreateRestService(createTestRegistry(t))
+
+	_, body := get(t, rest, "/fan/hwmon_fan/")
+	var fan struct {
+		Config struct {
+			HwMon struct {
+				SysfsPath     string
+				RpmInputPath  string
+				PwmPath       string
+				PwmEnablePath string
+			} `json:"hwMon"`
+		} `json:"config"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &fan))
+	assert.Equal(t, "/sys/class/hwmon/hwmon4", fan.Config.HwMon.SysfsPath)
+	assert.Equal(t, "/sys/class/hwmon/hwmon4/fan1_input", fan.Config.HwMon.RpmInputPath)
+	assert.Equal(t, "/sys/class/hwmon/hwmon4/pwm1", fan.Config.HwMon.PwmPath)
+	assert.Equal(t, "/sys/class/hwmon/hwmon4/pwm1_enable", fan.Config.HwMon.PwmEnablePath)
+
+	_, body = get(t, rest, "/sensor/hwmon_sensor/")
+	var sensor struct {
+		Configuration struct {
+			HwMon struct {
+				TempInput string
+			} `json:"hwMon"`
+		} `json:"configuration"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &sensor))
+	assert.Equal(t, "/sys/class/hwmon/hwmon2/temp1_input", sensor.Configuration.HwMon.TempInput)
+}
+
+// All durations are integer nanoseconds, the format of fan2go 0.16, also those added in 1.0.
+func TestRestApi_DurationsAreNanoseconds(t *testing.T) {
+	_, body := get(t, CreateRestService(createTestRegistry(t)), "/fan/hwmon_fan/")
+	var fan struct {
+		Config struct {
+			KickStart struct {
+				Duration json.Number `json:"duration"`
+			} `json:"kickStart"`
+			ControlAlgorithm struct {
+				Direct struct {
+					TimeConstant json.Number `json:"timeConstant"`
+				} `json:"direct"`
+			} `json:"controlAlgorithm"`
+		} `json:"config"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &fan))
+	assert.Equal(t, json.Number("1500000000"), fan.Config.KickStart.Duration)
+	assert.Equal(t, json.Number("2000000000"), fan.Config.ControlAlgorithm.Direct.TimeConstant)
 }
 
 // Optional config bools (sanity checks) show their effective value, not the internal fields of the config type.

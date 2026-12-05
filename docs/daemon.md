@@ -439,12 +439,24 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_fan_pwm{id}` | Raw PWM value (after the `pwmMap`) the controller last set; missing until it set one |
 | `fan2go_fan_rpm{id}` | RPM moving average; missing until the RPM monitor seeded it |
 | `fan2go_controller_unexpected_pwm_value_count{id}` | Times the fan's PWM didn't match what fan2go set (confirmed by a second read) |
-| `fan2go_controller_pwm_read_glitch_count{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; lower values that fan2go restored are counted in the next metric) |
-| `fan2go_controller_pwm_restored_before_confirmation_count{id}` | Writes that restored the target after the fan reported a lower PWM value that wasn't confirmed as a third party change: read glitches, or a third party that lowers the value once or rarely |
-| `fan2go_controller_control_mode_read_glitch_count{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
-| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because the fan stalled |
+| `fan2go_controller_pwm_read_glitches_total{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; lower values that fan2go restored are counted in the next metric) |
+| `fan2go_controller_lower_pwm_restores_total{id}` | Times the fan reported a lower PWM value than fan2go set and fan2go set its value again at once, before a second read could confirm a third party change: read glitches, or a third party that lowers the value once or rarely. Restores within one readback window count once |
+| `fan2go_controller_control_mode_read_glitches_total{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
+| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because a `neverStop` fan stalled |
 | `fan2go_controller_minPwm_offset{id}` | Current offset added to the fan's minPwm because of stalls |
+| `fan2go_controller_stalls_total{id}` | Stalls of the fan, with and without `neverStop`, once per stall until the fan spins again (see [fan-controller.md](fan-controller.md#neverstop-stall-detection)) |
+| `fan2go_controller_kick_starts_total{id}` | Kicks that should start the fan from standstill (each attempt counts) |
+| `fan2go_controller_failed_kick_starts_total{id}` | Kicks after which the RPM sensor didn't show the fan spinning |
+| `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (unlike `fan2go_fan_pwm`), 0 if there was none in this run |
 | `fan2go_controller_state{id,state}` | 1 for the controller's current state, 0 for the others (see [fan-controller.md](fan-controller.md#controller-state)) |
+
+Counters end in `_total`, and names are snake_case. `fan2go_controller_unexpected_pwm_value_count`,
+`fan2go_controller_increased_minPwm_count` and `fan2go_controller_minPwm_offset` are the exceptions: they keep their
+names from 0.16, since renaming them would break existing dashboards and alerts
+(`TestCollectors_MetricNamesFollowConventions` checks the rule). `fan2go_fan_pwm` and
+`fan2go_controller_kick_start_pwm` are in different domains: the first is the raw value written to the device, the
+second the target before the `pwmMap` (see
+[fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)).
 
 The default Go and process collectors of `client_golang` are exported as well. The fan2go collectors are created
 for the objects of a config after all of them exist, and then replace the previous collectors in one step
@@ -494,8 +506,19 @@ store is meant to also hold config-level warnings later (as a new kind).
 
 **Why:** It lets UI clients show the daemon's state. Without authentication, binding to localhost is the safe default.
 
+**Formats:** All object keys are camelCase; `TestRestApi_JsonKeysAreCamelCase` fails for a Go field name without a
+json tag. The hwmon paths of fans and sensors (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `tempInput`)
+had their Go names in 0.16; clients written in Go that decode them into untagged fields (like fan2go-tui) still get
+them, since `encoding/json` matches keys case-insensitively. Every duration (`time.Duration`, `UnitDuration`,
+`SecondsOrDuration`) is integer nanoseconds, as in 0.16 (`TestRestApi_DurationsAreNanoseconds`). Points in time are
+RFC 3339 strings.
+
 **Trade-offs:** The JSON shape is the internal structure of fans, sensors and curves, so internal refactorings can
-change it; golden-file tests pin the output (#544). The example `fan2go.yaml` and the README show `host: localhost`,
+change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in the README are
+covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config` and
+`configuration` objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the
+0.16 fields keep their format and all durations have one unit. `fanResponseDelay` was an integer number of seconds in
+0.16 and serializes as nanoseconds now, but no endpoint returns the global config. The example `fan2go.yaml` and the README show `host: localhost`,
 the code default is `127.0.0.1`.
 
 ### Notifications: tell the desktop user, never block the control path
@@ -548,15 +571,38 @@ start with `LD_BIND_NOW=1` set, since the dynamic linker then has to resolve the
 ### Versioning and upgrade notes
 
 **Decision:** fan2go follows semantic versioning, strictly from `1.0.0` on (`RELEASING.md`). Releases up to `0.16.0`
-used the pre-1.0 convention. A change is breaking if an existing user may notice it after upgrading without changing
-anything: config semantics or defaults, CLI output or exit codes, the REST API or metrics, persisted data, or fan
-behaviour. Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label,
-which Release Drafter turns into a release notes section and a major version bump. For each release with breaking
-changes, an entry is appended to `packaging/aur/fan2go.install`; pacman prints it when a user upgrades across that
-version, for both `fan2go` and `fan2go-git`. AUR packages are published manually with `packaging/aur/publish.sh`.
+used the pre-1.0 convention. The public interface is:
+
+- config keys, their documented semantics and their defaults,
+- the config file search paths and the environment variables with the `FAN2GO_` prefix,
+- exit codes, signals (e.g. `SIGHUP` reloads the config),
+- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
+  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
+  prints the value as an integer),
+- metric names, labels, types and their documented meaning,
+- the REST API endpoints and the fields documented in the README,
+- the database format: a new version reads the database of an older one.
+
+A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
+without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
+before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
+
+Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
+heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
+feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
+the release notes.
+
+Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label, which
+Release Drafter turns into a release notes section and a major version bump. For each release with breaking changes,
+an entry is appended to `packaging/aur/fan2go.install`; pacman prints it when a user upgrades across that version, for
+both `fan2go` and `fan2go-git`. AUR packages are published manually with `packaging/aur/publish.sh`.
 
 **Why:** fan2go controls hardware; a silently changed default (e.g. `statistics.host`, exit codes, stricter
 validation) can break monitoring or stop the daemon after an unattended upgrade.
+
+A narrower contract would leave users without warning; a wider one, covering every line of output and every timing,
+would make nearly every control fix a major release, until the major versions say nothing.
 
 **Who benefits:** Users of the Arch packages, packagers and anyone reading release notes.
 
