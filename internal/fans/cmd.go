@@ -3,6 +3,7 @@ package fans
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -115,6 +116,10 @@ func (fan *CmdFan) GetRpm() (int, error) {
 		ui.Warning("Unable to read int from command output: %s", conf.Exec)
 		return 0, err
 	}
+	// a value out of this range is not an RPM value, and int() of a huge value is arbitrary too
+	if rpm < 0 || rpm > math.MaxInt32 {
+		return 0, fmt.Errorf("RPM value %v from the output of %s is out of range [0..%d]", rpm, conf.Exec, math.MaxInt32)
+	}
 
 	fan.mu.Lock()
 	fan.Rpm = int(rpm)
@@ -148,6 +153,10 @@ func (fan *CmdFan) GetPwm() (result int, err error) {
 	if err != nil {
 		ui.Warning("Unable to read int from command output: %s", conf.Exec)
 		return 0, err
+	}
+	// a value out of this range is not a PWM value, and int() of a huge value is arbitrary too
+	if pwm < MinPwmValue || pwm > MaxPwmValue {
+		return 0, fmt.Errorf("PWM value %v from the output of %s is out of range [%d..%d]", pwm, conf.Exec, MinPwmValue, MaxPwmValue)
 	}
 
 	fan.mu.Lock()

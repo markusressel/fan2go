@@ -1,6 +1,7 @@
 package fans
 
 import (
+	"math"
 	"os/exec"
 	"testing"
 	"time"
@@ -537,5 +538,42 @@ func TestCmdFan_GetRpmAndGetPwm_NonFiniteOutputIsAnError(t *testing.T) {
 		assert.Equal(t, 0, rpm, output)
 		assert.ErrorIs(t, pwmErr, util.ErrNotFinite, output)
 		assert.Equal(t, 0, pwm, output)
+	}
+}
+
+// A value out of range is a failed read: int() of a huge value is arbitrary (e.g. math.MinInt64 for 1e20).
+func TestCmdFan_GetRpmAndGetPwm_OutOfRangeOutputIsAnError(t *testing.T) {
+	newFan := func(rpmOutput, pwmOutput string) Fan {
+		config := configuration.FanConfig{
+			Cmd: &configuration.CmdFanConfig{
+				GetRpm: &configuration.ExecConfig{Exec: getEchoPath(), Args: []string{rpmOutput}},
+				GetPwm: &configuration.ExecConfig{Exec: getEchoPath(), Args: []string{pwmOutput}},
+			},
+		}
+		fan, _ := NewFan(config)
+		return fan
+	}
+
+	for _, output := range []string{"-1", "2147483648", "1e20", "-1e20"} {
+		rpm, err := newFan(output, "0").GetRpm()
+		assert.Error(t, err, output)
+		assert.Equal(t, 0, rpm, output)
+	}
+	for _, output := range []string{"-1", "256", "1e20", "-1e20"} {
+		pwm, err := newFan("0", output).GetPwm()
+		assert.Error(t, err, output)
+		assert.Equal(t, 0, pwm, output)
+	}
+
+	// the bounds are valid
+	for output, expected := range map[string]int{"0": 0, "2147483647": math.MaxInt32} {
+		rpm, err := newFan(output, "0").GetRpm()
+		assert.NoError(t, err, output)
+		assert.Equal(t, expected, rpm, output)
+	}
+	for output, expected := range map[string]int{"0": 0, "255": 255} {
+		pwm, err := newFan("0", output).GetPwm()
+		assert.NoError(t, err, output)
+		assert.Equal(t, expected, pwm, output)
 	}
 }

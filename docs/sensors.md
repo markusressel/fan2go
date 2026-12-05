@@ -106,7 +106,8 @@ reading"). `initializeSensors` only seeds the average and the last reading if th
 
 A value that is NaN or infinite is a failed read too. `strconv.ParseFloat` accepts `nan`, `inf` and `-inf`, so a cmd
 sensor (and the RPM and PWM readback of a cmd fan) parses its output with `util.ParseFiniteFloat`, which rejects
-them. As a safety net for every sensor type, `updateSensor` records any non-finite value as a failed reading
+them. A cmd fan also rejects an RPM value outside `[0..math.MaxInt32]` and a PWM value outside `[0..255]`, because
+converting a huge value to `int` gives an arbitrary result. As a safety net for every sensor type, `updateSensor` records any non-finite value as a failed reading
 (wrapping `util.ErrNotFinite`), and starts the moving average over from the current value if it ever became
 non-finite. Before, a single NaN stayed in the moving average forever (`x + (NaN - x)/n` is NaN), but the reading
 still counted as fresh, so the sensor never became stale and `onSensorFailure` never applied. The curves returned NaN,
