@@ -1195,6 +1195,10 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "staircase curve step NaN", curves: "  - id: curve\n    staircase:\n      sensor: sensor\n      steps:\n        - 40: NaN\n        - 80: 255", wantErr: "invalid curve step value 'NaN'"},
 		{name: "pid curve setPoint NaN", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: .nan\n      p: -0.05\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: setPoint must be a finite number, got NaN"},
 		{name: "pid curve setPoint Inf", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: .inf\n      p: -0.05\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: setPoint must be a finite number, got +Inf"},
+		{name: "pid curve p NaN", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: .nan\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: pid.p must be a finite number, got NaN"},
+		{name: "pid curve p -Inf", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: -.inf\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: pid.p must be a finite number, got -Inf"},
+		{name: "pid curve i Inf", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: -0.05\n      i: .inf\n      d: -0.005", wantErr: "curve curve: pid.i must be a finite number, got +Inf"},
+		{name: "pid curve d NaN", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: -0.05\n      i: -0.005\n      d: .nan", wantErr: "curve curve: pid.d must be a finite number, got NaN"},
 	}
 
 	for _, tt := range tests {

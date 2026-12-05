@@ -459,6 +459,14 @@ func validateCurves(config *Configuration) error {
 			if math.IsNaN(pidConfig.SetPoint) || math.IsInf(pidConfig.SetPoint, 0) {
 				return fmt.Errorf("curve %s: setPoint must be a finite number, got %v", curveConfig.ID, pidConfig.SetPoint)
 			}
+			for _, gain := range []struct {
+				name  string
+				value float64
+			}{{"p", pidConfig.P}, {"i", pidConfig.I}, {"d", pidConfig.D}} {
+				if math.IsNaN(gain.value) || math.IsInf(gain.value, 0) {
+					return fmt.Errorf("curve %s: pid.%s must be a finite number, got %v", curveConfig.ID, gain.name, gain.value)
+				}
+			}
 			if pidConfig.P == 0 && pidConfig.I == 0 && pidConfig.D == 0 {
 				return fmt.Errorf("curve %s: all PID constants are zero", curveConfig.ID)
 			}

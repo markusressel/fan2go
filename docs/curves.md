@@ -226,7 +226,9 @@ result is NaN or infinite. The error wraps `sensors.ErrSensorStale` or `util.Err
 non-finite checks are a safety net: the sensor monitor never records such a value (see [sensors.md](sensors.md)).
 `getSensorReading` checks the last reading and the moving average, and every curve type stores a non-finite result
 as an error (`checkFiniteResult` in `storeResult`). A PID curve whose loop returns a non-finite value also resets
-its loop. A `function` curve fails if **any** of its sub-curves failed in this
+its loop and forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more
+often than sensors are read) steps the loop again and fails again, instead of returning the previous value. The
+config validation rejects non-finite `pid.setPoint`, `pid.p`, `pid.i` and `pid.d`. A `function` curve fails if **any** of its sub-curves failed in this
 cycle, for every function type, including `minimum`. On error, the curve keeps its last successful value, but stores
 the error. The fan controller doesn't use the value then. It applies the fan's `onSensorFailure` action (`max` by
 default) and tries again on the next cycle.
@@ -364,7 +366,7 @@ Curve definitions (under `curves:`):
 | `staircase.hysteresis.down`      | `0`     | Degrees.                                                               |
 | `pid.sensor`                     | -       | Required.                                                              |
 | `pid.setPoint`                   | `0`     | Degrees, must be finite.                                               |
-| `pid.p`, `pid.i`, `pid.d`        | `0`     | Not all three may be `0`. Negative gains cool; all positive: warning.  |
+| `pid.p`, `pid.i`, `pid.d`        | `0`     | Must be finite, not all three `0`. Negative gains cool; all positive: warning. |
 | `function.type`                  | -       | `minimum`, `maximum`, `average`, `delta`, `sum`, `difference`.         |
 | `function.curves`                | -       | At least 2 curve ids, no self-reference, no cycles.                    |
 

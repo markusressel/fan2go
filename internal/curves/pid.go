@@ -86,12 +86,15 @@ func (c *PidSpeedCurve) evaluate(now time.Time) (value float64, err error) {
 
 	loopValue := c.pidLoop.LoopAt(reading.Time, pidTarget, measured/1000.0)
 	curveValue := loopValue
-	c.lastStepReadingTime = reading.Time
 	if !util.IsFinite(curveValue) {
-		// the state of the pid loop is broken: start over with the next reading
+		// the state of the pid loop is broken: start over. lastStepReadingTime is cleared too, so the next
+		// evaluation steps the loop again (and fails again if it is still broken), even with the same reading,
+		// instead of returning the previous value without an error.
 		c.pidLoop.Reset()
+		c.lastStepReadingTime = time.Time{}
 		return 0, fmt.Errorf("curve %s: pid loop: %w: %v", c.Config.ID, util.ErrNotFinite, curveValue)
 	}
+	c.lastStepReadingTime = reading.Time
 
 	ui.Debug("Evaluating curve '%s'. Sensor '%s' temp '%.0f°'. Desired speed: %.2f", c.Config.ID, sensor.GetId(), measured/1000, curveValue)
 	return curveValue, nil

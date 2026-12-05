@@ -80,22 +80,36 @@ func TestCurves_NonFiniteResult_IsStoredAsError(t *testing.T) {
 	}
 }
 
-// A PID curve whose loop returns NaN (here: a NaN gain, which the config validation rejects) fails, and
-// starts its loop over.
+// A PID curve whose loop returns a non-finite value (here: a non-finite gain, which the config validation
+// rejects) fails on every evaluation and starts its loop over: with a new reading each time, and also if it is
+// evaluated more often than the sensor is read (the same reading again). Before, the second evaluation with the
+// same reading returned the previous value (0 at first) without an error.
+// An infinite gain is not tested here: the pid loop clamps its output, so it saturates at 0 or 255 instead.
 func TestPidCurve_NonFiniteLoopValue_IsAnError(t *testing.T) {
-	setUpStaleTimeout(t, 10*time.Second)
-	clock := util.NewFakeClock(time.Unix(1000, 0))
-	sensor := &MockSensor{ID: "sensor", MovingAvg: 70000, ReadingTime: clock.Now}
-	reg := NewMockRegistry()
-	reg.RegisterSensor(sensor)
-	curve, err := NewSpeedCurve(createPidCurveConfig("pid", sensor.GetId(), 60, math.NaN(), 0, 0))
-	require.NoError(t, err)
-	curve.(*PidSpeedCurve).SetClock(clock)
-	reg.RegisterCurve(curve)
+	for name, gain := range map[string]float64{"NaN": math.NaN()} {
+		for _, newReadings := range []bool{true, false} {
+			setUpStaleTimeout(t, 10*time.Second)
+			clock := util.NewFakeClock(time.Unix(1000, 0))
+			readingTime := clock.Now()
+			sensor := &MockSensor{ID: "sensor", MovingAvg: 70000, ReadingTime: func() time.Time {
+				if newReadings {
+					return clock.Now()
+				}
+				return readingTime
+			}}
+			reg := NewMockRegistry()
+			reg.RegisterSensor(sensor)
+			curve, err := NewSpeedCurve(createPidCurveConfig("pid", sensor.GetId(), 60, gain, 0, 0))
+			require.NoError(t, err)
+			curve.(*PidSpeedCurve).SetClock(clock)
+			reg.RegisterCurve(curve)
 
-	for i := 0; i < 3; i++ {
-		_, err = curve.Evaluate()
-		assert.ErrorIs(t, err, util.ErrNotFinite, "evaluation %d", i)
-		clock.Advance(time.Second)
+			for i := 0; i < 3; i++ {
+				_, err = curve.Evaluate()
+				assert.ErrorIs(t, err, util.ErrNotFinite, "%s, new readings: %v, evaluation %d", name, newReadings, i)
+				assert.ErrorIs(t, curve.CurrentResult().Err, util.ErrNotFinite, "%s, new readings: %v, evaluation %d", name, newReadings, i)
+				clock.Advance(time.Second)
+			}
+		}
 	}
 }
