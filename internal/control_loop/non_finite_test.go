@@ -66,6 +66,36 @@ func TestDirect_PresetNonFinite_ContinuesFrom255(t *testing.T) {
 	}
 }
 
+// A non-finite internal state (unreachable through Cycle and Preset) returns 255 and starts over from there,
+// instead of freezing the output: a NaN step counts as within the deadband.
+func TestDirect_NonFiniteState_Returns255AndRecovers(t *testing.T) {
+	for name, value := range nonFiniteValues {
+		for _, field := range []string{"filtered", "lastOutput"} {
+			now := time.Unix(1000, 0)
+			loop := NewDirectControlLoopWithOptions(directLoopOptions["default"])
+			loop.Cycle(now, 50)
+			if field == "filtered" {
+				loop.filtered = value
+			} else if !math.IsNaN(value) {
+				// a NaN lastOutput means "first cycle", which applies the target
+				loop.lastOutput = value
+			} else {
+				continue
+			}
+
+			now = now.Add(time.Second)
+			assert.Equal(t, 255.0, loop.Cycle(now, 30), "%s %s", field, name)
+
+			var out float64
+			for i := 0; i < 100; i++ {
+				now = now.Add(300 * time.Millisecond)
+				out = loop.Cycle(now, 30)
+			}
+			assert.InDelta(t, 30.0, out, 2.55, "%s %s", field, name)
+		}
+	}
+}
+
 func TestPidControlLoop_NonFiniteTarget_Returns255(t *testing.T) {
 	for name, value := range nonFiniteValues {
 		loop, clock := newDefaultPidLoopWithFakeClock()

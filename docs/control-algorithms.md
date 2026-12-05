@@ -290,7 +290,8 @@ output can move by the whole pause's worth at once.
 **Decision**: a target that is NaN or infinite makes `Cycle` return 255 (full speed), for `direct` and `pid`. The
 loop continues from 255 afterwards, like after `Preset(255)`, so it comes down with the configured smoothing once the
 target is valid again. `Preset` with a non-finite value counts as 255. If the state of a loop becomes non-finite
-anyway (e.g. NaN gains, which the validation rejects), `Cycle` returns 255 and starts over from there. The fan
+anyway (e.g. NaN gains, which the validation rejects), `Cycle` returns 255 and starts over from there. `direct`
+checks its state before the deadband, which would treat a NaN step as within the band. The fan
 controller never passes such a target (it treats it as a curve failure, see [fan-controller.md](fan-controller.md)),
 so this is a safety net.
 

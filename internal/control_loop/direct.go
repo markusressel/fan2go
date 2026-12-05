@@ -83,10 +83,19 @@ func (l *DirectControlLoop) Cycle(now time.Time, target float64) float64 {
 		return l.lastOutput
 	}
 
+	if !util.IsFinite(l.lastOutput) || !util.IsFinite(l.filtered) {
+		// unreachable with finite targets, but a broken state would freeze the output (a NaN step counts
+		// as within the deadband)
+		return l.failSafe()
+	}
+
 	dt := l.elapsed(now)
 	l.lastCycleTime = now
 
 	l.filtered = l.lowPass(target, dt)
+	if !util.IsFinite(l.filtered) {
+		return l.failSafe()
+	}
 
 	step := l.filtered - l.lastOutput
 	if step == 0 || l.isWithinDeadband(step) {
@@ -102,9 +111,7 @@ func (l *DirectControlLoop) Cycle(now time.Time, target float64) float64 {
 		// exactly the filtered value (lastOutput + step may differ in the last bits)
 		l.lastOutput = l.filtered
 	}
-	if !util.IsFinite(l.lastOutput) || !util.IsFinite(l.filtered) {
-		// unreachable with a finite target, but a broken state would freeze the output (every step
-		// counts as within the deadband)
+	if !util.IsFinite(l.lastOutput) {
 		return l.failSafe()
 	}
 	return l.lastOutput
