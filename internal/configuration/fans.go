@@ -126,7 +126,7 @@ type FanConfig struct {
 	// Quirks configures the built-in known hardware quirks for this fan (hwmon fans only).
 	Quirks *QuirksConfig `json:"quirks,omitempty"`
 	// OnSensorFailure defines what fan2go does with the fan while its curve can't be evaluated
-	// (e.g. because a sensor can't be read or its value is stale). Defaults to max.
+	// (e.g. because a sensor can't be read or its value is stale). Defaults to restore.
 	OnSensorFailure OnSensorFailureAction `json:"onSensorFailure,omitempty"`
 	// KickStart configures the kick that starts the fan from standstill (see KickStartConfig).
 	// nil means the defaults (mode auto).
@@ -146,9 +146,11 @@ type FanConfig struct {
 type OnSensorFailureAction string
 
 const (
-	// OnSensorFailureMax drives the fan to its maxPwm (the default).
+	// OnSensorFailureMax drives the fan to its maxPwm.
 	OnSensorFailureMax OnSensorFailureAction = "max"
-	// OnSensorFailureRestore hands the fan back like on exit (see controlMode.onExit).
+	// OnSensorFailureRestore hands the fan back like on exit (see controlMode.onExit), the default.
+	// If that doesn't hand the fan over to a control mode other than manual PWM, the fan is driven
+	// to its maxPwm like with OnSensorFailureMax.
 	OnSensorFailureRestore OnSensorFailureAction = "restore"
 )
 
@@ -223,10 +225,10 @@ func (c FanConfig) UsesSaturationMaxPwm() bool {
 	return c.MaxPwmRule == MaxPwmSaturation && c.MaxPwm == nil && (c.HwMon != nil || c.Nvidia != nil)
 }
 
-// GetOnSensorFailure returns the configured onSensorFailure action, or OnSensorFailureMax if it is not set.
+// GetOnSensorFailure returns the configured onSensorFailure action, or OnSensorFailureRestore if it is not set.
 func (c FanConfig) GetOnSensorFailure() OnSensorFailureAction {
 	if c.OnSensorFailure == "" {
-		return OnSensorFailureMax
+		return OnSensorFailureRestore
 	}
 	return c.OnSensorFailure
 }
