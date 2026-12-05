@@ -417,7 +417,7 @@ func TestRunInitializationIfNeeded_FirstAnalysis_StillRunsInParallel(t *testing.
 	// THEN: runFanInitializationInParallel applies, the analysis didn't wait
 	require.NoError(t, awaitError(t, done))
 	assert.Empty(t, waiting)
-	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2, MaxPwmRule: fans.MaxPwmRulePeakRatio}, p.analysisInfos["fan"])
 }
 
 // rpmSensorQuirkTestFan is a quirkInitTestFan with an RPM sensor.
@@ -534,7 +534,7 @@ func TestRunInitializationIfNeeded_NoAnalysisInfoAndNoCurve_Analyzes(t *testing.
 
 	// THEN: the fan is analyzed, as without the entry, and the stale map is gone
 	require.NoError(t, err)
-	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2, MaxPwmRule: fans.MaxPwmRulePeakRatio}, p.analysisInfos["fan"])
 	assert.NotContains(t, p.setPwmToGetPwmMaps, "fan")
 }
 
@@ -594,7 +594,7 @@ func TestRunInitialization_AssumePwmMapIdentity_SavesTheEntryFingerprint(t *test
 	// THEN: the identity was used for this run, but the record is the entry's,
 	// so the daemon (which uses the formula) keeps the data
 	assert.Equal(t, 64, initController.setPwmToGetPwmMap[64])
-	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2}, p.analysisInfos["fan"])
+	assert.Equal(t, persistence.FanAnalysisInfo{Quirk: "testdevice", QuirkVersion: 2, MaxPwmRule: fans.MaxPwmRulePeakRatio}, p.analysisInfos["fan"])
 	savedCurve := p.rpmData["fan"]
 	daemonController := newInitTestController(p, fan)
 	_, err = daemonController.runInitializationIfNeeded(context.Background())

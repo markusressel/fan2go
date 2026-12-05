@@ -3,7 +3,9 @@ package controller
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"time"
 
@@ -39,6 +41,13 @@ type FanCurveAnalyzer struct {
 	fanController *DefaultFanController
 	// settleSampleInterval is the time between two RPM readings in waitForFanToSettle
 	settleSampleInterval time.Duration
+	// maxPwmRule is how maxPwm is derived from the measured RPM curve (set by rpmCurveMeasurementCleanup)
+	maxPwmRule fans.MaxPwmRule
+	// rpmOutliers are the PWM values of the samples rpmCurveMeasurementCleanup ignored (see removeRpmOutliers)
+	rpmOutliers []int
+	// slowsDownAtTop is whether the verified samples at the top of the curve show a fan that gets slower at high
+	// PWM values (set by cleanUpAndVerifyCurveTop, see isSlowingDownAtTop)
+	slowsDownAtTop bool
 }
 
 func NewFanCurveAnalyzer(
@@ -47,6 +56,7 @@ func NewFanCurveAnalyzer(
 	return &FanCurveAnalyzer{
 		fanController:        fanController,
 		settleSampleInterval: defaultSettleSampleInterval,
+		maxPwmRule:           fans.MaxPwmRulePeakRatio,
 	}
 }
 
@@ -116,9 +126,23 @@ func (f *FanCurveAnalyzer) RunInitializationSequence(ctx context.Context) (rpmCu
 	}
 	ui.Info("Fan %s: Interior coarse sampling finished in %s", fan.GetId(), clock.Now().Sub(interiorStarted).Round(time.Millisecond))
 
-	curveData, err = f.rpmCurveMeasurementCleanup(curveData)
+	curveData, err = f.cleanUpAndVerifyCurveTop(ctx, fan, curveData)
 	if err != nil {
 		return nil, err
+	}
+	if len(f.rpmOutliers) > 0 {
+		ui.Warning("Fan %s: Ignoring the RPM samples at PWM %v: they are faster than the fan at higher PWM values",
+			fan.GetId(), f.rpmOutliers)
+	}
+	if f.maxPwmRule == fans.MaxPwmRuleFullRange {
+		if f.slowsDownAtTop {
+			// a new analysis gives the same result
+			ui.Warning("Fan %s: The fan slows down at high PWM values, using the full range as maxPwm. "+
+				"Set maxPwm in the fan config to limit it", fan.GetId())
+		} else {
+			ui.Warning("Fan %s: The top of the RPM curve is implausible, using the full range as maxPwm. "+
+				"Run 'fan2go fan --id %s init' again, or set maxPwm in the fan config", fan.GetId(), fan.GetId())
+		}
 	}
 
 	ui.Info("Fan %s: RPM curve analysis finished in %s", fan.GetId(), clock.Now().Sub(initStarted).Round(time.Millisecond))
@@ -390,6 +414,199 @@ func (f *FanCurveAnalyzer) sampleInteriorCoarse(
 	return curveData, nil
 }
 
+const (
+	// maxCurveTopVerificationRounds is the number of rounds of cleanUpAndVerifyCurveTop that measure values again.
+	// If the top of the curve still needs verification after that, the fan uses the full range.
+	maxCurveTopVerificationRounds = 4
+	// curveTopVerificationSampleCount is the number of RPM readings per value measured again by
+	// cleanUpAndVerifyCurveTop (median)
+	curveTopVerificationSampleCount = 3
+	// curveTopVerificationSampleDelay is the minimum time between these readings. It is longer than drivers cache
+	// the RPM value (it87: about 1.5 s), so each reading is a new one.
+	curveTopVerificationSampleDelay = 2 * time.Second
+	// curveTopVerificationMinPwmDifference is how far the derived maxPwm has to be below the highest measured PWM
+	// value for cleanUpAndVerifyCurveTop to measure the samples again: a bad reading that lowers maxPwm by at most
+	// this many values isn't worth the time (the same threshold as legacyMaxPwmHintMinDifference).
+	curveTopVerificationMinPwmDifference = 8
+)
+
+// cleanUpAndVerifyCurveTop cleans up the measured samples (see rpmCurveMeasurementCleanup) and verifies the samples
+// that decide the derived maxPwm: it measures them again (see curveTopValuesToVerify) with readings that can't come
+// from a driver cache, and cleans up again, until the derived maxPwm rests on verified samples only. The new
+// measurement always replaces the sample; rpmContradicts only decides whether the change is logged. Each value is
+// measured again at most once.
+// The fan uses the full range (fans.MaxPwmRuleFullRange) if that takes more than maxCurveTopVerificationRounds
+// rounds, if a value can't be measured again (the fan doesn't report the PWM value), or if the fan still doesn't spin
+// at the highest measured PWM value after it was measured again (see isTopSampleSuspect, isTopSampleStopped).
+// It also sets slowsDownAtTop (see isSlowingDownAtTop).
+func (f *FanCurveAnalyzer) cleanUpAndVerifyCurveTop(ctx context.Context, fan fans.Fan, samples map[int]float64) (map[int]float64, error) {
+	samples = maps.Clone(samples)
+	verified := map[int]bool{}
+	unverifiable := false
+	for round := 0; ; round++ {
+		curveData, err := f.rpmCurveMeasurementCleanup(maps.Clone(samples))
+		if err != nil {
+			return nil, err
+		}
+		toVerify := curveTopValuesToVerify(samples, curveData, f.maxPwmRule, f.rpmOutliers, verified)
+		if len(toVerify) == 0 {
+			f.slowsDownAtTop = isSlowingDownAtTop(samples, verified)
+			// a suspect top sample has been measured again here: only a stopped fan is still implausible
+			if unverifiable || isTopSampleStopped(samples) {
+				ui.Warning("Fan %s: Unable to verify the top of the RPM curve: the fan doesn't report the PWM value, or doesn't spin at the highest one", fan.GetId())
+				f.maxPwmRule = fans.MaxPwmRuleFullRange
+			}
+			return curveData, nil
+		}
+		if round >= maxCurveTopVerificationRounds {
+			ui.Warning("Fan %s: The top of the RPM curve is still inconsistent after measuring it again %d times", fan.GetId(), round)
+			f.maxPwmRule = fans.MaxPwmRuleFullRange
+			return curveData, nil
+		}
+
+		ui.Info("Fan %s: Verifying the top of the RPM curve, measuring PWM %v again", fan.GetId(), toVerify)
+		sampleDelay := curveTopVerificationSampleDelay
+		if delay := f.fanController.observedReadbackDelay; delay != nil && *delay > sampleDelay {
+			sampleDelay = *delay
+		}
+		for _, pwm := range toVerify {
+			rpm, err := f.measureAtPwmWithSamples(ctx, fan, pwm, configuration.CurrentConfig.Analysis.SettleTimeout,
+				curveTopVerificationSampleCount, sampleDelay)
+			if err != nil {
+				return nil, err
+			}
+			verified[pwm] = true
+			if rpm < 0 {
+				unverifiable = true
+				continue
+			}
+			if rpmContradicts(samples[pwm], rpm) {
+				ui.Info("Fan %s: PWM %d measured again: %.0f RPM instead of %.0f RPM", fan.GetId(), pwm, rpm, samples[pwm])
+			}
+			// its readings are independent of each other, unlike those of the first measurement
+			samples[pwm] = rpm
+		}
+	}
+}
+
+// curveTopValuesToVerify returns the measured PWM values (ascending) that cleanUpAndVerifyCurveTop has to measure
+// again and hasn't yet: if the derived maxPwm of the cleaned-up curve is more than
+// curveTopVerificationMinPwmDifference below the highest measured PWM value (or below it at all, if the cleanup gave
+// the given rule fans.MaxPwmRuleFullRange), every
+// measured value from the highest one at or below maxPwm up to the highest one, starting lower if a sample below it
+// (except the outliers removeRpmOutliers removed) is close to the RPM at maxPwm: making the curve monotonic lifts
+// the values above it, so it can decide maxPwm. And the highest one if its sample is suspect (see
+// isTopSampleSuspect).
+func curveTopValuesToVerify(samples map[int]float64, curveData map[int]float64, rule fans.MaxPwmRule, outliers []int,
+	verified map[int]bool) []int {
+	pwms := util.SortedKeys(samples)
+	if len(pwms) == 0 {
+		return nil
+	}
+	top := pwms[len(pwms)-1]
+	_, maxPwm := fans.ComputePwmBoundariesFromCurveData(curveData, fans.MaxPwmValue)
+
+	minPwmDifference := curveTopVerificationMinPwmDifference
+	if rule == fans.MaxPwmRuleFullRange {
+		// measuring again may give a plateau the full range isn't needed for
+		minPwmDifference = 0
+	}
+
+	var result []int
+	if maxPwm < top-minPwmDifference {
+		peakRpm := 0.0
+		for _, rpm := range curveData {
+			peakRpm = math.Max(peakRpm, rpm)
+		}
+		closeToMaxPwmRpm := curveTopTolerance * fans.MaxPwmRpmRatio * peakRpm
+		from := pwms[0]
+		for _, pwm := range pwms {
+			if pwm <= maxPwm {
+				from = pwm
+			}
+		}
+		for _, pwm := range pwms {
+			if pwm < from && samples[pwm] >= closeToMaxPwmRpm && !slices.Contains(outliers, pwm) {
+				from = pwm
+				break
+			}
+		}
+		for _, pwm := range pwms {
+			if pwm >= from && !verified[pwm] {
+				result = append(result, pwm)
+			}
+		}
+	} else if isTopSampleSuspect(samples) && !verified[top] {
+		result = append(result, top)
+	}
+	return result
+}
+
+// isTopSampleSuspect returns whether the sample at the highest measured PWM value is implausible: not spinning
+// although lower values spin, or slower than curveTopTolerance times the median of the (up to)
+// rpmOutlierLocalSamples spinning samples below it. The cleanup lifts it to the samples below, so the derived maxPwm
+// would ignore a fan that only gets fast at full speed.
+func isTopSampleSuspect(samples map[int]float64) bool {
+	pwms := util.SortedKeys(samples)
+	if len(pwms) < 2 {
+		return false
+	}
+	top := pwms[len(pwms)-1]
+	var below []float64
+	for i := len(pwms) - 2; i >= 0 && len(below) < rpmOutlierLocalSamples; i-- {
+		if rpm := samples[pwms[i]]; fans.IsRpmLikelySpinning(rpm) {
+			below = append(below, rpm)
+		}
+	}
+	if len(below) == 0 {
+		return false
+	}
+	return samples[top] < curveTopTolerance*util.MedianFloat64(below)
+}
+
+// isSlowingDownAtTop returns whether the fan gets slower at high PWM values: the median of the verified samples at
+// the (up to) slowingDownSamples highest verified PWM values is slower than slowingDownRatio times the median of the
+// (up to) slowingDownSamples fastest verified samples. The sample at the highest measured PWM value has to be
+// verified. Only verified samples count, so a bad reading the verification didn't measure again can't make it true.
+// The medians and the ratio allow for tach noise on the flat top of a saturating fan.
+func isSlowingDownAtTop(samples map[int]float64, verified map[int]bool) bool {
+	pwms := util.SortedKeys(samples)
+	if len(pwms) == 0 || !verified[pwms[len(pwms)-1]] {
+		return false
+	}
+	var byPwm []float64
+	for _, pwm := range pwms {
+		if verified[pwm] {
+			byPwm = append(byPwm, samples[pwm])
+		}
+	}
+	top := byPwm[max(0, len(byPwm)-slowingDownSamples):]
+	byRpm := slices.Sorted(slices.Values(byPwm))
+	fastest := byRpm[max(0, len(byRpm)-slowingDownSamples):]
+	return util.MedianFloat64(top) < slowingDownRatio*util.MedianFloat64(fastest)
+}
+
+// isTopSampleStopped returns whether the sample at the highest measured PWM value doesn't spin, although a lower one
+// does.
+func isTopSampleStopped(samples map[int]float64) bool {
+	pwms := util.SortedKeys(samples)
+	if len(pwms) == 0 || fans.IsRpmLikelySpinning(samples[pwms[len(pwms)-1]]) {
+		return false
+	}
+	for _, rpm := range samples {
+		if fans.IsRpmLikelySpinning(rpm) {
+			return true
+		}
+	}
+	return false
+}
+
+// rpmContradicts returns whether a new measurement contradicts the sample: they differ by more than the tolerance
+// of curveTopTolerance.
+func rpmContradicts(sample float64, measured float64) bool {
+	return math.Min(sample, measured) < curveTopTolerance*math.Max(sample, measured)
+}
+
 func settleTimeoutForPwmJump(previousPwm int, targetPwm int, fullSettleTimeout time.Duration) time.Duration {
 	if util.Abs(targetPwm-previousPwm) >= 8 {
 		return fullSettleTimeout
@@ -400,6 +617,15 @@ func settleTimeoutForPwmJump(previousPwm int, targetPwm int, fullSettleTimeout t
 func (f *FanCurveAnalyzer) rpmCurveMeasurementCleanup(curveData map[int]float64) (interpolatedCurveData map[int]float64, err error) {
 	if len(curveData) == 0 {
 		return nil, fmt.Errorf("cannot clean up empty fan curve data")
+	}
+
+	// before the curve is made monotonic, which would lift every higher value to an outlier
+	f.rpmOutliers = removeRpmOutliers(curveData)
+	samples := map[int]float64{}
+	for pwm, rpm := range curveData {
+		if fans.IsRpmLikelySpinning(rpm) {
+			samples[pwm] = rpm
+		}
 	}
 
 	firstNonZeroPwm := -1
@@ -452,7 +678,109 @@ func (f *FanCurveAnalyzer) rpmCurveMeasurementCleanup(curveData map[int]float64)
 		interpolatedCurveData = util.SmoothMapValuesKalman(interpolatedCurveData, interiorStart, interiorStop, util.DefaultKalmanConfig)
 	}
 
+	f.maxPwmRule = maxPwmRuleOfCurve(interpolatedCurveData, samples)
 	return interpolatedCurveData, nil
+}
+
+const (
+	// minHigherSamplesForOutlierCheck is the number of samples at higher PWM values that a sample needs to be
+	// checked by removeRpmOutliers.
+	minHigherSamplesForOutlierCheck = 2
+	// rpmOutlierRatio is the tolerance of removeRpmOutliers: a sample is an outlier if its RPM times this ratio is
+	// above the RPM of the samples at higher PWM values (see rpmOutlierReference). It allows for tach noise: with a
+	// lower tolerance, the filter removes the fast samples of the noisy flat top of a saturating fan, except the top
+	// ones, which raises the derived maxPwm. Outliers within the tolerance are left to cleanUpAndVerifyCurveTop.
+	rpmOutlierRatio = 0.95
+	// curveTopTolerance is the tolerance of cleanUpAndVerifyCurveTop: the RPM difference (as a ratio) that it
+	// treats as a contradiction, and that makes a sample decide the derived maxPwm (see curveTopValuesToVerify,
+	// isTopSampleSuspect).
+	curveTopTolerance = 0.98
+	// slowingDownRatio and slowingDownSamples decide when isSlowingDownAtTop reports a fan that gets slower at high
+	// PWM values (see there). The ratio is above the tach noise, which can make the top samples of a saturating fan
+	// a few percent slower than the fastest ones.
+	slowingDownRatio   = 0.95
+	slowingDownSamples = 3
+	// rpmOutlierLocalSamples is the number of the next higher samples of the local reference of removeRpmOutliers
+	rpmOutlierLocalSamples = 3
+)
+
+// removeRpmOutliers deletes the spinning samples from the measured curve data that are faster than the fan at
+// higher PWM values, and returns their PWM values (ascending). A fan doesn't slow down when the PWM value rises, so
+// a sample is an outlier if its RPM times rpmOutlierRatio is above the RPM of the spinning samples at higher PWM
+// values (rpmOutlierReference; e.g. a garbage tach reading). Making the curve monotonic would lift every higher
+// value to such a sample, and the derived maxPwm would drop to it. Samples with fewer than
+// minHigherSamplesForOutlierCheck spinning samples above them are kept, so the top sample always is. Slow samples
+// are not removed: the curve is made monotonic.
+// The filter can't catch every outlier: a reading close to the speed of the fan at higher PWM values passes, and
+// still can lower the derived maxPwm. cleanUpAndVerifyCurveTop measures the top of the curve again for this.
+func removeRpmOutliers(curveData map[int]float64) (removed []int) {
+	var spinning []int
+	for _, pwm := range util.SortedKeys(curveData) {
+		if fans.IsRpmLikelySpinning(curveData[pwm]) {
+			spinning = append(spinning, pwm)
+		}
+	}
+	for i, pwm := range spinning {
+		higher := spinning[i+1:]
+		if len(higher) < minHigherSamplesForOutlierCheck {
+			break
+		}
+		higherRpms := make([]float64, len(higher))
+		for j, higherPwm := range higher {
+			higherRpms[j] = curveData[higherPwm]
+		}
+		if curveData[pwm]*rpmOutlierRatio > rpmOutlierReference(higherRpms) {
+			removed = append(removed, pwm)
+		}
+	}
+	for _, pwm := range removed {
+		delete(curveData, pwm)
+	}
+	return removed
+}
+
+// rpmOutlierReference returns the RPM removeRpmOutliers compares a sample with, given the RPM values of the spinning
+// samples at higher PWM values (ascending by PWM): the lower of their median and the median of the next
+// rpmOutlierLocalSamples of them. The local median catches a sample that is as fast as the flat top of a saturating
+// fan, but far below it.
+func rpmOutlierReference(higherRpms []float64) float64 {
+	local := higherRpms[:min(len(higherRpms), rpmOutlierLocalSamples)]
+	return math.Min(util.MedianFloat64(higherRpms), util.MedianFloat64(local))
+}
+
+// maxPwmRuleOfCurve returns how maxPwm is derived from the cleaned-up curve: fans.MaxPwmRuleFullRange if the top of
+// the curve (the RPM values with at least fans.MaxPwmRpmRatio of the peak) is backed by a single spinning sample
+// below the highest sampled PWM value, else fans.MaxPwmRulePeakRatio. It backs up removeRpmOutliers and
+// cleanUpAndVerifyCurveTop.
+// samples are the spinning samples the curve was made from (without outliers).
+func maxPwmRuleOfCurve(curveData map[int]float64, samples map[int]float64) fans.MaxPwmRule {
+	if _, maxPwm := fans.ComputePwmBoundariesFromCurveData(curveData, fans.MaxPwmValue); maxPwm >= fans.MaxPwmValue {
+		return fans.MaxPwmRulePeakRatio
+	}
+	peakRpm := 0.0
+	for _, rpm := range curveData {
+		peakRpm = math.Max(peakRpm, rpm)
+	}
+	threshold := peakRpm * fans.MaxPwmRpmRatio
+	topPwm := -1
+	for pwm := range samples {
+		topPwm = max(topPwm, pwm)
+	}
+	backing := 0
+	for pwm, rpm := range samples {
+		if rpm < threshold {
+			continue
+		}
+		if pwm == topPwm {
+			// the top sample reaches it: the curve rises up to the highest sampled value
+			return fans.MaxPwmRulePeakRatio
+		}
+		backing++
+	}
+	if backing >= 2 {
+		return fans.MaxPwmRulePeakRatio
+	}
+	return fans.MaxPwmRuleFullRange
 }
 
 // measureAtPwm sets the fan to the given target PWM value, optionally waits for it to settle,
@@ -464,6 +792,13 @@ func (f *FanCurveAnalyzer) rpmCurveMeasurementCleanup(curveData map[int]float64)
 // If settleTimeout > 0, waitForFanToSettle is called with that timeout (used for large PWM steps).
 // If settleTimeout == 0, a plain FanResponseDelay sleep is used instead (sufficient for small steps).
 func (f *FanCurveAnalyzer) measureAtPwm(ctx context.Context, fan fans.Fan, pwm int, settleTimeout time.Duration) (float64, error) {
+	return f.measureAtPwmWithSamples(ctx, fan, pwm, settleTimeout,
+		configuration.CurrentConfig.Analysis.SampleCount, configuration.CurrentConfig.Analysis.SampleDelay)
+}
+
+// measureAtPwmWithSamples is measureAtPwm with the given number of RPM samples and time between them.
+func (f *FanCurveAnalyzer) measureAtPwmWithSamples(ctx context.Context, fan fans.Fan, pwm int, settleTimeout time.Duration,
+	sampleCount int, sampleDelay time.Duration) (float64, error) {
 	// pwm is a target value (pre-pwmMap). setTargetPwm applies the pwmMap itself, so the mapped
 	// raw value is only used to compute the expected readback and for log messages.
 	actualPwm := f.fanController.applyPwmMapToTarget(pwm)
@@ -514,11 +849,9 @@ func (f *FanCurveAnalyzer) measureAtPwm(ctx context.Context, fan fans.Fan, pwm i
 		}
 	}
 
-	sampleCount := configuration.CurrentConfig.Analysis.SampleCount
 	if sampleCount <= 0 {
 		sampleCount = 1
 	}
-	sampleDelay := configuration.CurrentConfig.Analysis.SampleDelay
 	samples := make([]float64, 0, sampleCount)
 	for i := 0; i < sampleCount; i++ {
 		if i > 0 {

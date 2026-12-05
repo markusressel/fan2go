@@ -28,10 +28,11 @@ Run
  │        │         pwmMap:            config | db | one value per level  │
  │        │      FanCurveAnalyzer.RunInitializationSequence              │
  │        │         start boundary ─► breakaway (kickStart auto) ─►      │
- │        │         max boundary ─► interior ─► cleanup                  │
+ │        │         max boundary ─► interior ─► cleanup + verification   │
  │        │      AttachFanRpmCurveData, SaveFanRpmData,                  │
  │        │      SaveFanAnalysisInfo (quirk, readback delay, breakaway,  │
- │        │                     tach interval, spin-up, coast-down)      │
+ │        │                     tach interval, spin-up, coast-down,      │
+ │        │                     maxPwm rule)                             │
  │        ├─ missing (file, cmd fan) ─► save the fixed linear curve      │
  │        └─ other error (e.g. db locked) ─► stop with an error          │
  ├─ AttachFanRpmCurveData  ◄────────────────────────────────────────────┘
@@ -39,7 +40,8 @@ Run
  ├─ computeFanSpecificMappings   (loads the saved mappings; sweeps again if
  │                                 setPwmToGetPwmMap is missing or corrupt,
  │                                 except for neverStop fans: error before)
- ├─ alignDerivedMaxPwmWithOutputLevels, loadReadbackDelay, loadKickStartInfo
+ ├─ alignDerivedMaxPwmWithOutputLevels, applyMaxPwmRule, loadReadbackDelay,
+ │  loadKickStartInfo
  └─ takeManualControl, control loop  (see fan-controller.md)
 ```
 
@@ -79,11 +81,19 @@ it switches the fan to manual mode (`takeManualControl`; if that fails, the anal
 3. **Interior** (`sampleInteriorCoarse`): measures every `max(2 * analysis.coarseStep, 8)`-th distinct value between
    the two boundaries, with settle waits for jumps of 8 or more target values (in practice always, since the step is
    at least 8 distinct values).
-4. **Cleanup** (`rpmCurveMeasurementCleanup`): sets every sample below the noise threshold, and everything below the
-   first spinning sample, to 0, adds anchors at PWM 0 and 255, fills the range below the start PWM with step
-   interpolation and the rest with linear interpolation, makes the curve monotonically increasing, and smooths the range
-   between the derived start PWM and 255 (both exclusive) with a Kalman filter. The start PWM and PWM 255 keep their
-   values.
+4. **Cleanup** (`rpmCurveMeasurementCleanup`): first drops the samples that are faster than the fan at higher PWM
+   values (`removeRpmOutliers`, see
+   [Ignore samples that are faster than the fan at higher PWM values](#ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values)).
+   Then it sets every sample below the noise threshold, and everything below the first spinning sample, to 0, adds
+   anchors at PWM 0 and 255, fills the range below the start PWM with step interpolation and the rest with linear
+   interpolation, makes the curve monotonically increasing, and smooths the range between the derived start PWM and
+   255 (both exclusive) with a Kalman filter. The start PWM and PWM 255 keep their values. Finally it decides the
+   maxPwm rule of the curve (`maxPwmRuleOfCurve`, see "How the result is used"), which is saved in the analysis
+   info.
+5. **Verification of the curve top** (`cleanUpAndVerifyCurveTop`): if the derived `maxPwm` of the cleaned curve is
+   more than 8 values below the highest measured target value (or below it at all, if the cleanup gave the full
+   range), or the sample at the highest one is suspect, the samples that decide `maxPwm` are measured again, with readings that can't come from a driver cache, and the cleanup runs again. See
+   [Ignore samples that are faster than the fan at higher PWM values](#ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values).
 
 Each point is measured by `measureAtPwm`:
 
@@ -107,7 +117,9 @@ so as settled). It needs 3 stable checks in a row. If
 
 - `startPwm`: the lowest target value with at least 50 RPM.
 - `maxPwm`: the lowest target value (at or above `startPwm`) with at least 98% of the peak RPM
-  (`fans.MaxPwmRpmRatio`), 255 if there is none.
+  (`fans.MaxPwmRpmRatio`), 255 if there is none. The maxPwm rule that the analysis saved in the `fanAnalysisInfo`
+  record (`maxPwmRule`, `fans.MaxPwmRule`) can raise it once the PWM mappings are known (`applyMaxPwmRule`, see
+  below).
 - `minPwm`: set to `startPwm`.
 - The breakaway PWM value is not a boundary: it is stored in the `fanAnalysisInfo` record and only used for the kick
   start (see [fan-controller.md](fan-controller.md#kick-start-from-standstill)).
@@ -125,6 +137,42 @@ levels of the fan: target values whose raw values read back the same are one lev
 points is interpolated, so inside a level it can reach 98% although the level doesn't (8 levels: the curve reaches
 98% inside level 6, which runs at 89%). The curve value at the first target value of a level counts for the whole
 level, and `maxPwm` is raised to the first level that reaches 98% (255 if none).
+
+Then `applyMaxPwmRule` applies the saved maxPwm rule (`fans.ApplyMaxPwmRule`; it only raises `maxPwm`) and logs
+which rule the fan uses, once per start of the fan controller. For data of an older version, it also suggests
+`fan2go fan --id <id> init` if the new rule would give a `maxPwm` more than 8 values lower
+(`legacyMaxPwmHintMinDifference`), so fans that don't saturate don't log the hint at every start:
+
+| `maxPwmRule` | Saved by | Derived `maxPwm` |
+|---|---|---|
+| `peakRatio` | an analysis of 1.0.0 or newer | the lowest target value with 98% of the peak RPM (above) |
+| `fullRange` | an analysis of 1.0.0 or newer that found no `maxPwm` it could rely on (below) | the full range (255; nvidia: 100); the analysis logs the reason as a warning, the start of the fan controller logs it as info |
+| missing | fan2go 0.16 and older (no `fanAnalysisInfo` record), or a record without the field | the highest target value with 95% of the peak RPM (`fans.LegacyMaxPwmFromCurveData`), at least the `peakRatio` value: the rule of 0.16 |
+| unknown (e.g. a newer version) | | the full range, logged as a warning |
+
+The analysis saves `fullRange` if:
+
+- the RPM values with at least 98% of the peak are backed by a single sample below the highest measured target value
+  (a plateau of one sample, `maxPwmRuleOfCurve`). A plateau needs two samples, or the highest sample reaching 98% of
+  the peak (a fan that doesn't saturate);
+- the verification of the curve top can't measure a value again (the fan doesn't report the PWM value), or still
+  needs to measure values after `maxCurveTopVerificationRounds` (4) rounds;
+- the fan still doesn't spin at the highest measured target value after it was measured again, although it spins
+  below.
+
+A fan can get slower at high PWM values. The monotonic step lifts the top of the curve to the fastest sample, so
+the curve can rest on a single sample and get `fullRange`. If the median of the verified samples at the three highest
+verified target values is more than 5% slower than the median of the three fastest verified samples
+(`isSlowingDownAtTop`; the sample at the highest measured value has to be verified), the analysis says that the fan
+slows down at high PWM values and that `maxPwm` in the fan config limits it, instead of suggesting a new analysis,
+which would give the same result. The medians and the 5% keep tach noise from triggering the message: a fan that
+saturates early can get `fullRange` from a single fast sample of its noisy flat top. In a simulation with 3% noise
+on every reading (1000 analyses of a fan saturating at PWM 150, 75 of them `fullRange`), 3 runs got the message
+(with a single top sample compared to the fastest one and 2%: 17 of 200). A fan that slows down by less than about 5%
+gets the general message, which also suggests `maxPwm`.
+
+`fan2go fan curve` applies the saved rule too. If the analysis info can't be loaded (other than missing or corrupt),
+both the daemon and `fan2go fan curve` use the full range.
 
 Values configured in the fan config (`minPwm`, `startPwm`, `maxPwm`) always win. The control loop maps curve values
 1..255 to `minPwm..maxPwm` (see [Fan controller](fan-controller.md)). The curve itself is also
@@ -231,18 +279,26 @@ the configured `maxPwm`, or full speed (255; nvidia: 100) without one (`fans.Fai
 **Why**: Before 1.0.0, `maxPwm` was the *highest* value with 95% of the peak. The cleanup makes the curve monotonic,
 so that was always 255, and a fan that saturates at PWM 150 used the upper 40% of the curve range for no change in
 speed. The ratio was chosen with a simulation of the full analysis (`RunInitializationSequence` with median of 3
-samples, interpolation, monotonic fill and Kalman smoothing), 30 runs per fan model and tach noise of 1% and 3%:
+samples, interpolation, monotonic fill and Kalman smoothing), 30 runs per fan model and tach noise of 1% and 3%.
+The continuous models were simulated again with the outlier filter and the verification of the curve top (the test
+fan of the analysis tests, Gaussian noise on every reading, a fixed seed). The quantized models are from the first
+simulation, before both:
 
-| Fan model, noise | 95%: RPM at `maxPwm` (worst) | 98%: RPM at `maxPwm` (worst) | 98%: `maxPwm` (median) |
-|---|---|---|---|
-| linear, 1% | 95.1% | 98.8% | 255 |
-| linear, 3% | 93.5% | 96.7% | 255 |
-| concave (`pwm^0.6`), 3% | 93.1% | 96.3% | 255 |
-| saturates at PWM 150, 1% | 100% | 100% | 168 |
-| saturates at PWM 150, 3% | 100% | 100% | 179 |
-| soft saturation (`1-e^(-pwm/35)`), 3% | 95.5% | 97.8% | 214 |
-| 101 levels (Corsair formula), 3% | 91.9% | 95.9% | 255 |
-| 8 levels, with level alignment | 89.3% (without alignment) | 100% | 255 (top level from 224) |
+| Fan model, noise | 95%: RPM at `maxPwm` (worst) | 98%: RPM at `maxPwm` (worst) | 98%: `maxPwm` (median) | 98%: `maxPwm` (median), first simulation |
+|---|---|---|---|---|
+| linear, 1% | 95.3% | 98.3% | 255 | 255 |
+| linear, 3% | 94.0% | 97.9% | 255 | 255 |
+| concave (`pwm^0.6`), 3% | 95.2% | 97.6% | 255 | 255 |
+| saturates at PWM 150, 1% | 96.5% | 100% | 158 | 168 |
+| saturates at PWM 150, 3% | 96.0% | 98.5% | 213 | 179 |
+| soft saturation (`1-e^(-pwm/35)`), 3% | 95.6% | 98.4% | 237 | 214 |
+| 101 levels (Corsair formula), 3% (first simulation) | 91.9% | 95.9% | 255 | 255 |
+| 8 levels, with level alignment (first simulation) | 89.3% (without alignment) | 100% | 255 (top level from 224) | 255 |
+
+The 95% column is the lowest target value with 95% of the peak of the same curves. With 3% noise, the verification
+raises the median `maxPwm` of a fan that saturates at PWM 150 from 179 to 213: it measures the samples that decide
+`maxPwm` again, and a sample that reached 98% of the noisy peak only by its noise usually doesn't the second time.
+That is the safe direction.
 
 With 95%, fans that don't saturate lose up to 5-7% of their top speed at the highest curve value, about twice the
 tach noise. 98% keeps that loss within the noise (1-3%) and still cuts off most of the flat top of a saturating fan.
@@ -257,14 +313,99 @@ and the stall check shouldn't give up below full speed.
 full speed again, independent of the measurement.
 
 **Alternatives considered**: 95% (the old constant): loses too much top speed on linear fans. 99%: the threshold is within the
-noise, so the result varies much more (fan saturating at 150, 3% noise: 169 to 255, median 199). Measuring `maxPwm` separately (a slow descent from 255): slower, and the
+noise, so the result varies much more (first simulation, fan saturating at 150, 3% noise: 169 to 255, median 199). Measuring `maxPwm` separately (a slow descent from 255): slower, and the
 boundary search already measures the top range.
 
 **Trade-offs**: At the highest curve value, a fan that doesn't saturate runs up to about 2-3% slower than before
-(the measured 98% plus noise). Saved curves are kept, so the new `maxPwm` applies on the next start without a new
-analysis. A fan whose output is quantized but whose readback isn't (the levels are unknown) can still get a
+(the measured 98% plus noise). The rule only applies to data of a new analysis: see
+[Keep the `maxPwm` of data from older versions](#keep-the-maxpwm-of-data-from-older-versions). A fan whose output is quantized but whose readback isn't (the levels are unknown) can still get a
 `maxPwm` inside its second highest level; set `maxPwm` for such a fan. `fan2go fan curve` shows the value derived
 from the curve, before the level alignment.
+
+### Keep the `maxPwm` of data from older versions
+
+**Decision**: The analysis saves the maxPwm rule it used in the `fanAnalysisInfo` record (`maxPwmRule`). Data without
+it (analyzed by 0.16 or older, which wrote no record, or by a development version before the field existed) keeps the
+rule of 0.16: the highest target value with 95% of the peak RPM. `fan2go fan --id <id> init` (or a configured
+`maxPwm`) switches a fan to the new rule. Every start of the fan controller logs which rule the fan uses and how to
+switch (the hint only if the new rule would give a `maxPwm` more than 8 values lower).
+
+**Why**: The saved curves of 0.16 are monotonic and have their peak at PWM 255, so 0.16 always ran these fans up to
+full speed. The new rule would change that silently on the first start after the upgrade: a fan that saturates at
+PWM 150 would run curve value 128 at PWM 89 instead of 143 (about 1040 instead of 1800 RPM). The old curves were
+also measured without the outlier filter and the verification (below), so one bad sample in them could cap the
+fan.
+
+**Alternatives considered**: Plain 255 for old data: the same result for every curve 0.16 saved (the old rule gives
+255 for a monotonic curve with the peak at 255), but the old rule also reproduces 0.16 for any other curve.
+Analyzing old data again on the first start: makes every upgrade measure all fans, which takes minutes per fan.
+
+**Trade-offs**: Fans analyzed by an older version don't get the benefit of the new rule until they are analyzed
+again.
+
+### Ignore samples that are faster than the fan at higher PWM values
+
+**Decision**: The analysis keeps a single bad RPM reading from lowering the derived `maxPwm` in three steps:
+
+1. **Outlier filter** (`removeRpmOutliers`): before the cleanup makes the curve monotonic, it drops every spinning
+   sample whose RPM times `rpmOutlierRatio` (95%) is above a reference: the lower of the median RPM of all spinning
+   samples at higher target values and the median of the next three of them (`rpmOutlierReference`). Samples with
+   fewer than two spinning samples above them are kept (so the highest one always is). Slow samples are kept: the
+   monotonic step lifts them. The analysis logs the dropped samples as a warning.
+2. **Verification of the curve top** (`cleanUpAndVerifyCurveTop`): the analysis still controls the fan at this point.
+   If the derived `maxPwm` is more than 8 values below the highest measured target value
+   (`curveTopVerificationMinPwmDifference`, the same threshold as the hint for data of older versions), or below it
+   at all if the cleanup gave the full range, it measures again every measured value from
+   the highest one at or below `maxPwm` up to the highest one, starting lower if a lower sample (except the dropped
+   outliers) reaches 98% of the RPM at `maxPwm` (`curveTopValuesToVerify`). It also measures the highest value again
+   if its sample is suspect: not spinning, or more than 2% slower than the median of the three spinning samples
+   below it (`isTopSampleSuspect`). Each value is measured once more, with a settle wait and 3 readings at least 2 s
+   apart (longer than the measured readback delay, if that is longer). Their median replaces the sample; changes of
+   more than 2% are logged. Then the cleanup runs again, until `maxPwm` rests on verified samples only.
+3. **Fallback**: the fan uses the full range (`maxPwmRule: fullRange`, see "How the result is used") if the top of
+   the cleaned curve rests on a single sample (this includes a fan that gets slower at high PWM values), if a value
+   can't be measured again, if the verification needs more than 4 rounds, or if the fan still doesn't spin at the
+   highest measured value.
+
+**Why**: A fan doesn't get slower when the PWM value rises, so such a sample is a bad reading. Each point is the
+median of `analysis.sampleCount` samples taken `analysis.sampleDelay` apart, but drivers that cache the RPM value
+(e.g. `it87`, about 1.5 s) report the same reading for all of them, so one garbage reading becomes the point. The
+monotonic step then lifts every higher value to it, and the derived `maxPwm` drops to it: a reading of 2100 RPM at
+PWM 64 on a fan that runs at 400-2000 RPM gave a `maxPwm` of 73, about 29% duty at the highest curve value.
+
+A filter alone can't tell a bad reading close to the top speed from noise. A reading of e.g. the speed of another
+fan at full speed (a channel mix-up of a Super I/O chip) passes it, and the monotonic step lifts the curve to it:
+1990 RPM at PWM 82 and 114 on a fan that saturates at PWM 150 with 2000 RPM gave a `maxPwm` of 89 instead of 154.
+Only measuring again tells them apart. The readings of the verification are further apart than a driver caches the
+value, so a bad reading can't repeat from the cache, and their median ignores one bad reading among them. A slow bad
+reading at the highest value hides a fan that only gets fast at full speed (2500 RPM at 255 and 1500 RPM at 254
+gave a `maxPwm` of 252), so it is measured again too.
+
+A simulation with the test fan of the analysis tests (one bad reading of 90-110% of the peak RPM at a random
+measured value, cached for 1.5 s, 5000 runs per fan model) gave a `maxPwm` more than 8 values below the one without
+the bad reading in 154 (linear), 325 (saturating at PWM 150) and 339 (soft saturation) runs without the filter and
+the verification, in 111/97/163 runs with the filter only, and in none with both. With two bad readings (1000 runs
+per model): 56/121/143 without, 36/44/71 with the filter only, none with both.
+
+**Alternatives considered**: A Hampel filter (median and MAD of the neighbours): it needs a tolerance for the
+legitimate jumps of quantized fans, and it can lower the top sample of a fan that jumps to full speed at 255. A
+filter tolerance of 98% instead of 95%: it drops the fast samples of the noisy flat top of a saturating fan, except
+the two highest ones, which raises the peak and so `maxPwm` of saturating fans (a test pins this,
+`TestRpmCurveMeasurementCleanup_NoisyFlatTop_KeepsTheFastSamples`). Measuring every value twice: doubles the analysis time; the verification only measures the values
+that decide `maxPwm`.
+
+**Trade-offs**: The verification makes the analysis longer: each value measured again takes a settle wait and
+about 4 s of readings. A fan that doesn't saturate usually isn't measured again, because its `maxPwm` is within 8
+values of the top. A fan that saturates early has every measured value of its flat top measured again (with a step of
+16, e.g. the 8 values 146-255 of a fan that saturates at PWM 150, so roughly 1 minute). A bad reading that lowers
+`maxPwm` by at most 8 values isn't measured again. With tach
+noise, `maxPwm` of saturating fans is higher than without the verification (see the simulation above).
+
+The protection has limits. A bad reading below the verified range that stays below 98% of the RPM at `maxPwm` is
+not measured again; it can only move `maxPwm` as far as the Kalman smoothing does. The verification doesn't help if
+the bad readings repeat for longer than its readings are apart (2 s, or the measured readback delay), or if two of
+its three readings at a value are bad. The filter misses a bad point only if more than half of all samples above
+it are bad and two of the next three above it are bad too.
 
 ### Measure the readback delay
 
@@ -463,7 +604,7 @@ Data format: five buckets, keyed by fan `id`, values are JSON:
 | `fanSetPwmToGetPwmMap` | set PWM to reported PWM                  | `{"0":0,"1":1,...}`           |
 | `fanPwmMapping`        | `pwmMap`, an array of exactly 256 values | `[0,1,2,...,255]`             |
 | `fanOriginalState`     | state before fan2go took control, only while it controls the fan | `{"hardware":"hwmon:nct6798/0/pwm1","controlMode":2,"automaticControlMode":5,"pwm":120,"fan":{"version":1,"hwMon":{"platform":"nct6798","index":1,"rpmChannel":1,"pwmChannel":1,"hwmonName":"nct6798",...}}}` |
-| `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500}` |
+| `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time, and the maxPwm rule of the curve | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio"}` |
 
 A fan without an RPM sensor stores `null` in `fans`: it counts as "analyzed, no curve" as long as the fan has no
 RPM sensor. If a hwmon or nvidia fan has one later (a fixed `rpmChannel`, a driver that was loaded late), the `null`
@@ -592,6 +733,12 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
 - Saved `pwmMap`s from before 1.0.0 are kept; quantized drivers get the grouped map only after a new analysis.
 - The readback delay is measured only during an analysis; data from older versions has none until `fan init`.
 - The derived `maxPwm` cuts off the top 2% of the speed of fans that don't saturate.
+- Data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed) until `fan init`.
+- The verification of the curve top makes the analysis of a fan that saturates early longer (roughly 1 minute).
+  Its constants (3 readings, 2 s apart, 4 rounds, the threshold of 8 values) are hard-coded.
+- A fan that gets slower at high PWM values uses the full range until `maxPwm` is set in the fan config. The
+  analysis only says why if the fan slows down by more than 5%; with heavy tach noise, it rarely says so for a fan
+  that doesn't.
 - A running daemon doesn't pick up data written by `fan init` until restart or reload; it has to be stopped for
   `fan init` anyway.
 - A shutdown cancels a running analysis. The fan is handed back and no RPM curve is saved, so the next start measures

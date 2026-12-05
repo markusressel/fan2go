@@ -678,6 +678,7 @@ func (f *DefaultFanController) Run(ctx context.Context) (err error) {
 		return err
 	}
 	f.alignDerivedMaxPwmWithOutputLevels()
+	f.applyMaxPwmRule()
 	f.loadReadbackDelay()
 	f.loadKickStartInfo()
 	// explains a derived maxPwm of 255 (the curve data gives no speed range)
@@ -1224,7 +1225,8 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 		return nil, err
 	}
 
-	rawStartPwm, rawMaxPwm := fans.ComputeFanPwmBoundariesFromCurveData(fan, curveData, fans.MaxPwmValue)
+	rawStartPwm, _ := fans.ComputeFanPwmBoundariesFromCurveData(fan, curveData, fans.MaxPwmValue)
+	rawMaxPwm := fans.DeriveMaxPwm(fan, curveData, fanAnalyzer.maxPwmRule)
 	ui.Info("Fan %s: Analysis boundaries detected (before config overrides): Start %d, Max %d", fan.GetId(), rawStartPwm, rawMaxPwm)
 
 	err = fan.AttachFanRpmCurveData(&curveData)
@@ -1241,7 +1243,7 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 	var info *persistence.FanAnalysisInfo
 	if config := fan.GetConfig(); config.HwMon != nil || config.Nvidia != nil {
 		id, version := f.analysisQuirkFingerprint()
-		info = &persistence.FanAnalysisInfo{Quirk: id, QuirkVersion: version}
+		info = &persistence.FanAnalysisInfo{Quirk: id, QuirkVersion: version, MaxPwmRule: fanAnalyzer.maxPwmRule}
 		if f.observedReadbackDelay != nil {
 			millis := f.observedReadbackDelay.Milliseconds()
 			if time.Duration(millis)*time.Millisecond < *f.observedReadbackDelay {
@@ -1294,6 +1296,60 @@ func (f *DefaultFanController) replaceSavedAnalysisData(curveData map[int]float6
 	// the restore uses the saved maps during a fresh analysis (see restorePwmMap)
 	f.savedPwmMaps = persistence.SavedPwmMaps{PwmMap: data.PwmMap, SetPwmToGetPwmMap: data.SetPwmToGetPwmMap}
 	return nil
+}
+
+// legacyMaxPwmHintMinDifference is the difference between the maxPwm of fans.MaxPwmRuleLegacy and the one of
+// fans.MaxPwmRulePeakRatio above which applyMaxPwmRule suggests a new analysis.
+const legacyMaxPwmHintMinDifference = 8
+
+// applyMaxPwmRule applies the maxPwm rule saved by the analysis of the fan (see fans.MaxPwmRule) to its derived
+// maxPwm, and logs which rule is used. Data analyzed before the rule was saved keeps the maxPwm of fan2go 0.16 and
+// older (the full range) until the fan is analyzed again. A configured maxPwm and fans without an RPM curve are not
+// changed. If the analysis info can't be loaded, the full range is used, like `fan2go fan curve` does. Must be called
+// after alignDerivedMaxPwmWithOutputLevels.
+func (f *DefaultFanController) applyMaxPwmRule() {
+	fan := f.fan
+	config := fan.GetConfig()
+	if config.HwMon == nil && config.Nvidia == nil {
+		return
+	}
+	if config.MaxPwm != nil {
+		ui.Debug("Fan %s: Using the configured maxPwm %d", fan.GetId(), *config.MaxPwm)
+		return
+	}
+	curveData := fan.GetFanRpmCurveData()
+	if curveData == nil || len(*curveData) == 0 {
+		return
+	}
+	info, err := f.persistence.LoadFanAnalysisInfo(fan.GetId())
+	if err != nil && !persistence.IsMissingOrCorrupt(err) {
+		// the safe choice: the rule that gives the highest maxPwm
+		ui.Warning("Fan %s: unable to load the analysis info, using the full range as maxPwm: %v", fan.GetId(), err)
+		info.MaxPwmRule = fans.MaxPwmRuleFullRange
+	}
+	fans.ApplyMaxPwmRule(fan, info.MaxPwmRule)
+
+	switch info.MaxPwmRule {
+	case fans.MaxPwmRulePeakRatio:
+		ui.Info("Fan %s: Derived maxPwm %d: the lowest PWM value with %.0f%% of the peak RPM",
+			fan.GetId(), fan.GetMaxPwm(), fans.MaxPwmRpmRatio*100)
+	case fans.MaxPwmRuleLegacy:
+		ui.Info("Fan %s: Derived maxPwm %d: the RPM curve was measured by an older version of fan2go, so maxPwm "+
+			"is the highest PWM value with %.0f%% of the peak RPM, like before",
+			fan.GetId(), fan.GetMaxPwm(), fans.LegacyMaxPwmRpmRatio*100)
+		if peakRatioMaxPwm := fans.DeriveMaxPwm(fan, *curveData, fans.MaxPwmRulePeakRatio); fan.GetMaxPwm()-peakRatioMaxPwm > legacyMaxPwmHintMinDifference {
+			ui.Info("Fan %s: With the lowest PWM value with %.0f%% of the peak RPM, maxPwm would be about %d. "+
+				"To use it, run 'fan2go fan --id %s init', or set maxPwm in the fan config",
+				fan.GetId(), fans.MaxPwmRpmRatio*100, peakRatioMaxPwm, fan.GetId())
+		}
+	case fans.MaxPwmRuleFullRange:
+		// the analysis logged why: the curve top is implausible, or the fan slows down at high PWM values
+		ui.Info("Fan %s: Derived maxPwm %d: the full range, the analysis found no lower one it could rely on. "+
+			"Set maxPwm in the fan config to use a lower one", fan.GetId(), fan.GetMaxPwm())
+	default:
+		ui.Warning("Fan %s: Derived maxPwm %d: the full range, the saved maxPwm rule %q is unknown",
+			fan.GetId(), fan.GetMaxPwm(), info.MaxPwmRule)
+	}
 }
 
 // loadReadbackDelay loads the readback delay measured by the analysis of the fan (see FanAnalysisInfo).

@@ -44,15 +44,11 @@ var curveCmd = &cobra.Command{
 			}
 
 			pwmData, fanCurveErr := persistence.LoadFanRpmData(fan)
+			var savedCurveData *map[int]float64
 			if fanCurveErr == nil {
-				_ = fan.AttachFanRpmCurveData(&pwmData)
+				savedCurveData = &pwmData
 			}
-
-			measuredStartPwm := "-"
-			measuredMaxPwm := "-"
-			if fanCurveErr == nil {
-				measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, pwmData)
-			}
+			rows := pwmSettingsRows(fan, savedCurveData, savedMaxPwmRule(persistence, fan))
 
 			if idx > 0 {
 				ui.Printfln("")
@@ -63,13 +59,7 @@ var curveCmd = &cobra.Command{
 			ui.Println(fan.GetId())
 			tab := table.Table{
 				Headers: []string{"", ""},
-				Rows: [][]string{
-					{"Min PWM", strconv.Itoa(fan.GetMinPwm())},
-					{"Start PWM", strconv.Itoa(fan.GetStartPwm())},
-					{"Max PWM", strconv.Itoa(fan.GetMaxPwm())},
-					{"Measured Start PWM", measuredStartPwm},
-					{"Measured Max PWM", measuredMaxPwm},
-				},
+				Rows:    rows,
 			}
 			var buf bytes.Buffer
 			tableErr := tab.WriteTable(&buf, &table.Config{
@@ -163,15 +153,48 @@ func analyzeCurveDataQuality(pwmData map[int]float64) []string {
 	return warnings
 }
 
-// measuredPwmBoundaries returns the start and max PWM derived from the given curve data of the fan, without config
-// overrides ("-" if there is no data). The max PWM of a flat curve is the full range (see
-// fans.ComputeFanPwmBoundariesFromCurveData).
-func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64) (startPwm string, maxPwm string) {
+// savedMaxPwmRule returns the maxPwm rule saved by the analysis of the fan (see fans.MaxPwmRule), like the daemon
+// uses it: fans.MaxPwmRuleLegacy if none is saved (data of an older version), and fans.MaxPwmRuleFullRange if it
+// can't be loaded. Fans that aren't analyzed (file, cmd) use fans.MaxPwmRulePeakRatio.
+func savedMaxPwmRule(p persistence.Persistence, fan fans.Fan) fans.MaxPwmRule {
+	if config := fan.GetConfig(); config.HwMon == nil && config.Nvidia == nil {
+		return fans.MaxPwmRulePeakRatio
+	}
+	info, err := p.LoadFanAnalysisInfo(fan.GetId())
+	if err != nil && !persistence.IsMissingOrCorrupt(err) {
+		ui.Warning("Fan %s: unable to load the analysis info, using the full range as maxPwm: %v", fan.GetId(), err)
+		return fans.MaxPwmRuleFullRange
+	}
+	return info.MaxPwmRule
+}
+
+// pwmSettingsRows attaches the given saved curve data (nil if there is none) to the fan, applies the maxPwm rule,
+// and returns the rows of the PWM settings table of the fan.
+func pwmSettingsRows(fan fans.Fan, curveData *map[int]float64, maxPwmRule fans.MaxPwmRule) [][]string {
+	measuredStartPwm, measuredMaxPwm := "-", "-"
+	if curveData != nil {
+		_ = fan.AttachFanRpmCurveData(curveData)
+		fans.ApplyMaxPwmRule(fan, maxPwmRule)
+		measuredStartPwm, measuredMaxPwm = measuredPwmBoundaries(fan, *curveData, maxPwmRule)
+	}
+	return [][]string{
+		{"Min PWM", strconv.Itoa(fan.GetMinPwm())},
+		{"Start PWM", strconv.Itoa(fan.GetStartPwm())},
+		{"Max PWM", strconv.Itoa(fan.GetMaxPwm())},
+		{"Measured Start PWM", measuredStartPwm},
+		{"Measured Max PWM", measuredMaxPwm},
+	}
+}
+
+// measuredPwmBoundaries returns the start and max PWM derived from the given curve data of the fan with the given
+// maxPwm rule, without config overrides ("-" if there is no data). The max PWM of a flat curve is the full range
+// (see fans.ComputeFanPwmBoundariesFromCurveData and fans.DeriveMaxPwm).
+func measuredPwmBoundaries(fan fans.Fan, pwmData map[int]float64, rule fans.MaxPwmRule) (startPwm string, maxPwm string) {
 	if len(pwmData) == 0 {
 		return "-", "-"
 	}
-	start, end := fans.ComputeFanPwmBoundariesFromCurveData(fan, pwmData, fans.MaxPwmValue)
-	return strconv.Itoa(start), strconv.Itoa(end)
+	start, _ := fans.ComputeFanPwmBoundariesFromCurveData(fan, pwmData, fans.MaxPwmValue)
+	return strconv.Itoa(start), strconv.Itoa(fans.DeriveMaxPwm(fan, pwmData, rule))
 }
 
 func init() {

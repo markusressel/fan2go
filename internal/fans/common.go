@@ -351,6 +351,79 @@ func ComputePwmBoundariesFromCurveData(pwmRpmMap map[int]float64, userStartPwm i
 	return startPwm, maxPwm
 }
 
+// LegacyMaxPwmRpmRatio is the ratio of MaxPwmRuleLegacy: maxPwm is the highest PWM value whose RPM is at least
+// this fraction of the peak RPM.
+const LegacyMaxPwmRpmRatio = 0.95
+
+// MaxPwmRule says how the maxPwm of a fan without a configured maxPwm is derived from its RPM curve. The analysis
+// saves it in the analysis info of the fan (see persistence.FanAnalysisInfo).
+type MaxPwmRule string
+
+const (
+	// MaxPwmRuleLegacy is the rule of analysis data saved before the rule was saved (fan2go 0.16 and older):
+	// maxPwm is the highest PWM value with at least LegacyMaxPwmRpmRatio of the peak RPM, like these versions
+	// derived it (see LegacyMaxPwmFromCurveData). Their saved curves are monotonic and have the peak at PWM 255,
+	// so it is the full range.
+	MaxPwmRuleLegacy MaxPwmRule = ""
+	// MaxPwmRulePeakRatio derives maxPwm with ComputePwmBoundariesFromCurveData: the lowest PWM value with at
+	// least MaxPwmRpmRatio of the peak RPM.
+	MaxPwmRulePeakRatio MaxPwmRule = "peakRatio"
+	// MaxPwmRuleFullRange uses the full range (see FullRangeMaxPwm): the analysis found the top of the RPM curve
+	// implausible (e.g. a plateau backed by a single sample).
+	MaxPwmRuleFullRange MaxPwmRule = "fullRange"
+)
+
+// LegacyMaxPwmFromCurveData returns the maxPwm fan2go 0.16 and older derived from the given curve data: the
+// highest PWM value whose RPM is at least LegacyMaxPwmRpmRatio of the peak RPM, 255 if there is none.
+func LegacyMaxPwmFromCurveData(pwmRpmMap map[int]float64) int {
+	peakRpm := 0.0
+	for _, rpm := range pwmRpmMap {
+		peakRpm = math.Max(peakRpm, rpm)
+	}
+	maxPwm := -1
+	for pwm, rpm := range pwmRpmMap {
+		if rpm >= peakRpm*LegacyMaxPwmRpmRatio && pwm > maxPwm {
+			maxPwm = pwm
+		}
+	}
+	if maxPwm < 0 {
+		return MaxPwmValue
+	}
+	return maxPwm
+}
+
+// DeriveMaxPwm returns the maxPwm of the fan for the given curve data and rule (see MaxPwmRule), ignoring a
+// configured maxPwm. The legacy rule never gives less than the peak ratio rule; an unknown rule (e.g. data saved
+// by a newer version) gives the full range.
+func DeriveMaxPwm(fan Fan, curveData map[int]float64, rule MaxPwmRule) int {
+	_, peakRatioMaxPwm := ComputeFanPwmBoundariesFromCurveData(fan, curveData, MaxPwmValue)
+	switch rule {
+	case MaxPwmRulePeakRatio:
+		return peakRatioMaxPwm
+	case MaxPwmRuleLegacy:
+		// the curve keys can be above the highest value of the fan (nvidia: 100)
+		return min(max(peakRatioMaxPwm, LegacyMaxPwmFromCurveData(curveData)), FullRangeMaxPwm(fan))
+	default:
+		return FullRangeMaxPwm(fan)
+	}
+}
+
+// ApplyMaxPwmRule raises the derived maxPwm of the fan to the one of the given rule (see DeriveMaxPwm), and returns
+// whether it changed it. The curve data attached to the fan derives maxPwm with MaxPwmRulePeakRatio, so the other
+// rules can only raise it. A configured maxPwm and fans without curve data are not changed.
+func ApplyMaxPwmRule(fan Fan, rule MaxPwmRule) bool {
+	curveData := fan.GetFanRpmCurveData()
+	if fan.GetConfig().MaxPwm != nil || curveData == nil || len(*curveData) == 0 {
+		return false
+	}
+	maxPwm := DeriveMaxPwm(fan, *curveData, rule)
+	if maxPwm <= fan.GetMaxPwm() {
+		return false
+	}
+	fan.SetMaxPwm(maxPwm, false)
+	return true
+}
+
 // FailSafeMaxPwm returns the PWM value (pre-pwmMap) fan2go uses when it sets a fan to full speed for safety
 // (onSensorFailure: max, and a fan that stalls at its maximum): the configured maxPwm, or else the highest value
 // of the fan (255; 100 for nvidia fans, whose values are percent). It never uses the maxPwm derived from the

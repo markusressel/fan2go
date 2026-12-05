@@ -471,6 +471,8 @@ fans:
     # (Optional) Override for the PWM value the highest curve value is mapped to.
     # If not set, it is derived from the measured fan curve: the lowest PWM value
     # at which the fan reaches 98% of its peak RPM (higher values hardly make it faster).
+    # Curves measured by fan2go 0.16 or older keep their old maxPwm (full speed)
+    # until the fan is analyzed again (`fan2go fan --id <id> init`).
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
     # value if it is set, and full speed (255; nvidia: 100) otherwise.
     # Note: you can also use this to limit the max speed of a fan.
