@@ -1266,9 +1266,9 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 
 	f.ensureNoThirdPartyIsMessingWithUs()
 
-	// ensure target value is within bounds of possible values (NaN fails high, like any other invalid value;
-	// calculateTargetSpeed doesn't return it). This also keeps the conversions to int below in range.
-	if math.IsNaN(target) || target > fans.MaxPwmValue {
+	// ensure target value is within bounds of possible values (NaN and ±Inf fail high, like any other invalid
+	// value; calculateTargetSpeed doesn't return them). This also keeps the conversions to int below in range.
+	if !util.IsFinite(target) || target > fans.MaxPwmValue {
 		ui.Warning("Tried to set out-of-bounds PWM value %.2f on fan %s", target, fan.GetId())
 		target = fans.MaxPwmValue
 	} else if target < fans.MinPwmValue {

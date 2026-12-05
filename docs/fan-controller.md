@@ -93,7 +93,7 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
 
 **Decision**: `UpdateFanSpeed` turns the control loop output into a raw PWM value in fixed steps:
 
-1. Clamp the output to `[0..255]` (logs a warning if it was out of range). NaN becomes 255. This is a safety net:
+1. Clamp the output to `[0..255]` (logs a warning if it was out of range). NaN and ±Inf become 255. This is a safety net:
    `calculateTargetSpeed` already treats a curve value or a control loop output that is NaN or infinite as a curve
    failure (wrapping `util.ErrNotFinite`), so `onSensorFailure` applies, and resets the control loop in the second
    case. The clamp also keeps the conversions to `int` below in range: `int(math.Round(NaN))` is `math.MinInt64` on
