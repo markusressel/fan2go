@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/markusressel/fan2go/internal/fans"
@@ -23,8 +22,10 @@ const nvidiaLegacyPwmRange = 100
 // daemon starts. The conversion keeps every measured point at the same fan speed (percent), so the fan behaves as
 // before, except for configured PWM values that were meant as percent.
 //
-// Data that has no analysis info is from an older version (fan2go 0.16 and older didn't save one). If the analysis
-// info is corrupt, the range of the data is unknown and it isn't changed.
+// Data that has no analysis info is from an older version (fan2go 0.16 and older didn't save one). A corrupt analysis
+// info counts as missing: loading it deletes it, so the next start would see it missing anyway. If the data was in
+// the PWM range already, the conversion moves the curve to higher PWM values, so the fan runs faster, not slower.
+// The analysis saves its info before the curve (see RunInitialization), so a new curve never lacks it.
 func (f *DefaultFanController) migrateSavedNvidiaPercentData() error {
 	fan := f.fan
 	if fan.GetConfig().Nvidia == nil {
@@ -36,9 +37,8 @@ func (f *DefaultFanController) migrateSavedNvidiaPercentData() error {
 		if info.PwmRange != 0 {
 			return nil
 		}
-	case errors.Is(err, persistence.ErrCorruptData):
-		return nil
 	case persistence.IsMissingOrCorrupt(err):
+		// a corrupt record is deleted when it is loaded, so it counts as missing (on this and every later start)
 		info = persistence.FanAnalysisInfo{}
 	default:
 		return fmt.Errorf("unable to load the analysis info of fan %s: %w", fan.GetId(), err)

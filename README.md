@@ -420,7 +420,9 @@ PWM values of nvidia fans (`minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `con
 values of the driver (rounded up, so only `0` is 0 % and `255` is 100 %). Before 1.0.0, nvidia fans took percent
 values (`maxPwm: 100` was full speed): multiply such values by 2.55 (e.g. `maxPwm: 100` becomes `255`, or remove it).
 The same applies to curve values with `useUnscaledCurveValues: true`: a plain `50` is 20 % now, write `127` or `50%`.
-fan2go converts the saved analysis data of nvidia fans on the first start.
+Unscaled percent values (`50%`) used to be clamped (from `40%` on, the fan ran at full speed) and now give the speed
+they name, so such fans run slower above 39 %. fan2go converts the saved analysis data of nvidia fans on the first
+start.
 
 #### File
 

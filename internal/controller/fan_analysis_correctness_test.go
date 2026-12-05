@@ -398,8 +398,10 @@ func TestRunInitialization_Daemon_SaveRpmDataFails_ReturnsTheError(t *testing.T)
 
 	_, err := controller.RunInitialization(context.Background())
 
+	// the analysis info is saved first, without a curve the next start analyzes the fan again
 	assert.ErrorContains(t, err, "disk full")
-	assert.NotContains(t, p.analysisInfos, "fan")
+	assert.NotContains(t, p.rpmData, "fan")
+	assert.Equal(t, fans.MaxPwmValue, p.analysisInfos["fan"].PwmRange)
 }
 
 func TestLoadReadbackDelay_OutOfRange_IsClamped(t *testing.T) {

@@ -226,7 +226,11 @@ pre-release), `migrateSavedNvidiaPercentData` converts it once, in one transacti
 `breakawayPwm` with `NvidiaPercentToPwm` (curve keys above 100 were written as 100 %: the lowest of them becomes 255
 if there is no key 100, the others are dropped). The saved `setPwmToGetPwmMap` and `pwmMap` are deleted; nvidia fans
 have no PWM sensor, so they are computed again (the identity) without writing to the fan. A warning says that the
-config values are 0..255 now. If the analysis info is corrupt, the range is unknown, and the data is used as is.
+config values are 0..255 now. A corrupt analysis info counts as missing (loading it deletes it, so every later start
+would see it missing too), and the data is converted: if it was in the PWM range already, its curve moves to higher
+PWM values, so the fan runs faster, not slower. The analysis saves its info before the curve (in two writes when the
+daemon analyzes a fan for the first time), so a curve saved by 1.0.0 never lacks it: if saving the curve fails, the
+next start analyzes the fan again.
 
 **Why convert instead of analyzing again**: the analysis stops the fan, and nobody watches it when the daemon starts
 (see [Persistence](hardware-quirks.md#persistence) for the same reasoning). The conversion keeps every measured point
@@ -234,10 +238,15 @@ at the same fan speed in percent, so the fan behaves as before, apart from confi
 
 **Trade-offs**: Configured PWM values of nvidia fans change their meaning: `maxPwm: 100` was full speed and is 40 %
 now. Unscaled curve values (`useUnscaledCurveValues`) change the same way: a plain `50` was 50 % and is 20 % now.
-Validation warns about a configured `maxPwm` of 100 or less on an nvidia fan (`warnAboutNvidiaPercentMaxPwm`) and
-about `useUnscaledCurveValues` on an nvidia fan (`warnAboutNvidiaUnscaledCurveValues`); the other keys can't be told
-apart from intended low values, so they are only covered by the upgrade notes. A value
-can't be written as "exactly 37 %" anymore (it is 95 or 94); percent curves cover that.
+Unscaled percent values (`"50%"` is 127) were clamped to 100 % from `"40%"` on, and now give the speed they name
+(`"50%"` is 51 %), so these fans run slower above 39 % too. A `pwmMap` whose values were percent now ends at 40 %.
+Validation warns about a configured `maxPwm` of 100 or less (`warnAboutNvidiaPercentMaxPwm`), a configured `pwmMap`
+whose highest value is 100 or less (`warnAboutNvidiaPercentPwmMap`) and `useUnscaledCurveValues`
+(`warnAboutNvidiaUnscaledCurveValues`) on an nvidia fan; the other keys can't be told apart from intended low values,
+so they are only covered by the upgrade notes. Values that count in PWM steps have finer steps on nvidia fans now,
+like on hwmon fans: e.g. the `neverStop` stall check raises `minPwmOffset` by about 0.4 % per step instead of 1 %.
+Every percent value is still reachable (e.g. 37 % is 92..94), but a percent value written as a plain number has to
+be converted; percent curves do that.
 
 ### Skip writes that would not change anything, and check what the fan reports
 

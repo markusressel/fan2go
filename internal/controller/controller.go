@@ -1291,14 +1291,17 @@ func (f *DefaultFanController) runInitialization(ctx context.Context) (map[int]f
 		}
 		return curveData, nil
 	}
-	err = f.persistence.SaveFanRpmData(fan)
-	if err != nil {
-		return nil, fmt.Errorf("unable to save the fan curve data of fan %s: %w", fan.GetId(), err)
-	}
+	// the analysis info first: if saving the curve fails, the next start finds no curve and analyzes the fan again.
+	// The other way round, the next start would find a curve without analysis info, which counts as data of an older
+	// version (e.g. the percent values of an nvidia fan, see migrateSavedNvidiaPercentData).
 	if info != nil {
 		if err := f.persistence.SaveFanAnalysisInfo(fan.GetId(), *info); err != nil {
 			return nil, fmt.Errorf("unable to save the analysis info of fan %s: %w", fan.GetId(), err)
 		}
+	}
+	err = f.persistence.SaveFanRpmData(fan)
+	if err != nil {
+		return nil, fmt.Errorf("unable to save the fan curve data of fan %s: %w", fan.GetId(), err)
 	}
 
 	return curveData, nil

@@ -2,12 +2,18 @@ package controller
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/persistence"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	bolt "go.etcd.io/bbolt"
 )
 
 // savedNvidiaPercentData saves analysis data of an nvidia fan in percent, as fan2go saved it before 1.0.0.
@@ -94,17 +100,12 @@ func TestMigrateSavedNvidiaPercentData_ConvertsOnce(t *testing.T) {
 
 func TestMigrateSavedNvidiaPercentData_KeepsData(t *testing.T) {
 	tests := map[string]struct {
-		fan     fans.Fan
-		info    *persistence.FanAnalysisInfo
-		infoErr error
+		fan  fans.Fan
+		info *persistence.FanAnalysisInfo
 	}{
 		"saved in the PWM range": {
 			fan:  &nvidiaConfigFan{MockFan: MockFan{ID: "gpu"}},
 			info: &persistence.FanAnalysisInfo{PwmRange: fans.MaxPwmValue},
-		},
-		"analysis info is corrupt, the range is unknown": {
-			fan:     &nvidiaConfigFan{MockFan: MockFan{ID: "gpu"}},
-			infoErr: persistence.ErrCorruptData,
 		},
 		"not an nvidia fan": {
 			fan: &MockFan{ID: "gpu"},
@@ -115,9 +116,6 @@ func TestMigrateSavedNvidiaPercentData_KeepsData(t *testing.T) {
 			// GIVEN
 			p := newFakePersistence()
 			savedNvidiaPercentData(p, tt.info)
-			if tt.infoErr != nil {
-				p.loadAnalysisInfoErrors = []error{tt.infoErr}
-			}
 			curve := p.rpmData["gpu"]
 			controller := newInitTestController(p, tt.fan)
 
@@ -145,4 +143,127 @@ func TestMigrateSavedNvidiaPercentData_NoSavedCurve_NothingToConvert(t *testing.
 	require.NoError(t, err)
 	assert.NotContains(t, p.rpmData, "gpu")
 	assert.NotContains(t, p.analysisInfos, "gpu")
+}
+
+func TestMigrateSavedNvidiaPercentData_ForgetsSavedPwmMapsForRestore(t *testing.T) {
+	// GIVEN: the saved maps were loaded for the restore before the conversion
+	p := newFakePersistence()
+	savedNvidiaPercentData(p, nil)
+	controller := newInitTestController(p, &nvidiaConfigFan{MockFan: MockFan{ID: "gpu"}})
+	controller.savedPwmMaps = persistence.SavedPwmMaps{PwmMap: p.pwmMaps["gpu"], SetPwmToGetPwmMap: p.setPwmToGetPwmMaps["gpu"]}
+
+	// WHEN
+	require.NoError(t, controller.migrateSavedNvidiaPercentData())
+
+	// THEN: they were deleted from the database, so the restore doesn't use them either
+	assert.Equal(t, persistence.SavedPwmMaps{}, controller.savedPwmMaps)
+}
+
+// newBoltPersistence returns a real persistence in a temporary database file.
+func newBoltPersistence(t *testing.T) (persistence.Persistence, string) {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "fan2go.db")
+	p := persistence.NewPersistence(dbPath)
+	require.NoError(t, p.Init())
+	return p, dbPath
+}
+
+func TestMigrateSavedNvidiaPercentData_CorruptAnalysisInfo_ConvertsOnceAcrossStarts(t *testing.T) {
+	// GIVEN: percent data whose analysis info is corrupt
+	p, dbPath := newBoltPersistence(t)
+	percentCurve := map[int]float64{0: 0, 30: 800, 50: 1500, 100: 3000}
+	require.NoError(t, p.ReplaceFanAnalysisData("gpu", persistence.FanAnalysisData{RpmCurve: percentCurve}))
+	db, err := bolt.Open(dbPath, 0600, nil)
+	require.NoError(t, err)
+	require.NoError(t, db.Update(func(tx *bolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists([]byte(persistence.BucketFanAnalysisInfo))
+		if err != nil {
+			return err
+		}
+		return b.Put([]byte("gpu"), []byte("{not json"))
+	}))
+	require.NoError(t, db.Close())
+	want := map[int]float64{0: 0, 76: 800, 127: 1500, 255: 3000}
+
+	for start := 1; start <= 2; start++ {
+		// WHEN: the fan controller starts
+		controller := newInitTestController(p, &nvidiaConfigFan{MockFan: MockFan{ID: "gpu"}})
+		curve, err := controller.runInitializationIfNeeded(context.Background())
+
+		// THEN: the corrupt record counts as missing: the data is converted on the first start, and only then
+		require.NoError(t, err)
+		assert.Equal(t, want, curve, "start %d", start)
+		info, err := p.LoadFanAnalysisInfo("gpu")
+		require.NoError(t, err)
+		assert.Equal(t, fans.MaxPwmValue, info.PwmRange)
+	}
+}
+
+// nvidiaAnalysisTestFan is an analysisTestFan configured as an nvidia fan.
+type nvidiaAnalysisTestFan struct {
+	*analysisTestFan
+}
+
+func (fan *nvidiaAnalysisTestFan) GetConfig() configuration.FanConfig {
+	config := fan.analysisTestFan.GetConfig()
+	config.HwMon = nil
+	config.Nvidia = &configuration.NvidiaFanConfig{}
+	return config
+}
+
+// failingSavePersistence fails SaveFanAnalysisInfo or SaveFanRpmData.
+type failingSavePersistence struct {
+	persistence.Persistence
+	failInfo  bool
+	failCurve bool
+}
+
+func (p *failingSavePersistence) SaveFanAnalysisInfo(fanId string, info persistence.FanAnalysisInfo) error {
+	if p.failInfo {
+		return errors.New("disk full")
+	}
+	return p.Persistence.SaveFanAnalysisInfo(fanId, info)
+}
+
+func (p *failingSavePersistence) SaveFanRpmData(fan fans.Fan) error {
+	if p.failCurve {
+		return errors.New("disk full")
+	}
+	return p.Persistence.SaveFanRpmData(fan)
+}
+
+func TestRunInitializationIfNeeded_NvidiaFan_FailedSaveOfFirstAnalysis_AnalyzesAgainWithoutConversion(t *testing.T) {
+	for name, failing := range map[string]failingSavePersistence{
+		"saving the analysis info fails": {failInfo: true},
+		"saving the curve fails":         {failCurve: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setUpAnalysisTestConfig(t)
+			clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
+			p, _ := newBoltPersistence(t)
+
+			// GIVEN: the first analysis of the daemon can't save all of its data
+			failing.Persistence = p
+			fan := &nvidiaAnalysisTestFan{newAnalysisTestFan(clock)}
+			_, err := newAnalysisTestController(&failing, fan, clock).runInitializationIfNeeded(context.Background())
+			require.Error(t, err)
+
+			// WHEN: the daemon starts again
+			fan = &nvidiaAnalysisTestFan{newAnalysisTestFan(clock)}
+			controller := newAnalysisTestController(p, fan, clock)
+			var curve map[int]float64
+			log := captureLog(t, func() {
+				curve, err = controller.runInitializationIfNeeded(context.Background())
+			})
+
+			// THEN: the fan is analyzed again, its data isn't taken for percent data of an older version
+			require.NoError(t, err)
+			assert.NotContains(t, log, "converted the saved analysis data")
+			assert.NotEmpty(t, fan.writes)
+			assert.Contains(t, curve, fans.MaxPwmValue)
+			info, err := p.LoadFanAnalysisInfo(fan.GetId())
+			require.NoError(t, err)
+			assert.Equal(t, fans.MaxPwmValue, info.PwmRange)
+		})
+	}
 }
