@@ -44,6 +44,7 @@ func (c *StaircaseSpeedCurve) GetId() string {
 func (c *StaircaseSpeedCurve) Evaluate() (value float64, err error) {
 	now := getClock(c.clock).Now()
 	value, targetTemp, err := c.evaluate(now)
+	err = checkFiniteResult(c.Config.ID, value, err)
 	if err != nil {
 		return c.storeResult(0, err, now)
 	}
@@ -90,6 +91,7 @@ func (c *StaircaseSpeedCurve) evaluate(now time.Time) (value float64, targetTemp
 }
 
 func (c *StaircaseSpeedCurve) storeResult(value float64, err error, now time.Time) (float64, error) {
+	err = checkFiniteResult(c.Config.ID, value, err)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err == nil {

@@ -3,6 +3,7 @@ package fans
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,19 +75,22 @@ func (fan *CmdFan) GetIndex() int {
 	return 1
 }
 
+// GetStartPwm returns the configured startPwm (see unanalyzedStartPwm).
 func (fan *CmdFan) GetStartPwm() int {
-	return 1
+	return unanalyzedStartPwm(fan.GetConfig())
 }
 
 func (fan *CmdFan) SetStartPwm(pwm int, force bool) {
+	// not supported: the fan isn't analyzed, only a configured startPwm is used
 }
 
+// GetMinPwm returns the configured minPwm (see unanalyzedMinPwm).
 func (fan *CmdFan) GetMinPwm() int {
-	return MinPwmValue
+	return unanalyzedMinPwm(fan.GetConfig())
 }
 
 func (fan *CmdFan) SetMinPwm(pwm int, force bool) {
-	// not supported
+	// not supported: the fan isn't analyzed, only a configured minPwm is used
 }
 
 func (fan *CmdFan) GetMaxPwm() int {
@@ -109,10 +113,15 @@ func (fan *CmdFan) GetRpm() (int, error) {
 		return 0, err
 	}
 
-	rpm, err := strconv.ParseFloat(result, 64)
+	// rejects "NaN" and "Inf" too, which int() would turn into an arbitrary value
+	rpm, err := util.ParseFiniteFloat(result)
 	if err != nil {
 		ui.Warning("Unable to read int from command output: %s", conf.Exec)
 		return 0, err
+	}
+	// a value out of this range is not an RPM value, and int() of a huge value is arbitrary too
+	if rpm < 0 || rpm > math.MaxInt32 {
+		return 0, fmt.Errorf("RPM value %v from the output of %s is out of range [0..%d]", rpm, conf.Exec, math.MaxInt32)
 	}
 
 	fan.mu.Lock()
@@ -142,10 +151,15 @@ func (fan *CmdFan) GetPwm() (result int, err error) {
 		return 0, err
 	}
 
-	pwm, err := strconv.ParseFloat(output, 64)
+	// rejects "NaN" and "Inf" too, which int() would turn into an arbitrary value
+	pwm, err := util.ParseFiniteFloat(output)
 	if err != nil {
 		ui.Warning("Unable to read int from command output: %s", conf.Exec)
 		return 0, err
+	}
+	// a value out of this range is not a PWM value, and int() of a huge value is arbitrary too
+	if pwm < MinPwmValue || pwm > MaxPwmValue {
+		return 0, fmt.Errorf("PWM value %v from the output of %s is out of range [%d..%d]", pwm, conf.Exec, MinPwmValue, MaxPwmValue)
 	}
 
 	fan.mu.Lock()

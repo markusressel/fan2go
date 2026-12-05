@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -29,6 +30,27 @@ func Coerce[T Number](value T, min T, max T) T {
 		return min
 	}
 	return value
+}
+
+// ErrNotFinite is returned (wrapped) for a value that is NaN or infinite.
+var ErrNotFinite = errors.New("value is not a finite number")
+
+// IsFinite returns true if value is neither NaN nor infinite.
+func IsFinite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+// ParseFiniteFloat parses text like strconv.ParseFloat, but returns an error wrapping ErrNotFinite
+// for "NaN", "Inf" and "-Inf" (which strconv.ParseFloat accepts).
+func ParseFiniteFloat(text string) (float64, error) {
+	value, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return 0, err
+	}
+	if !IsFinite(value) {
+		return 0, fmt.Errorf("%w: %q", ErrNotFinite, text)
+	}
+	return value, nil
 }
 
 // Avg calculates the average of all values in the given array

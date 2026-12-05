@@ -136,8 +136,9 @@ type AutomaticControlModeKeeper interface {
 	// read from (or written to) the fan, nil if none is known.
 	GetLastKnownAutomaticControlMode() *int
 	// SetLastKnownAutomaticControlMode sets the driver value to write for ControlModeAutomatic,
-	// e.g. the one saved before fan2go took control of the fan in an earlier run.
-	SetLastKnownAutomaticControlMode(value int)
+	// e.g. the one saved before fan2go took control of the fan in an earlier run, or the one known before a read
+	// that turned out to be a glitch. nil forgets it.
+	SetLastKnownAutomaticControlMode(value *int)
 }
 
 func NewFan(config configuration.FanConfig) (Fan, error) {
@@ -261,6 +262,25 @@ func clampDerivedPwmBoundaries(fan Fan) {
 				fan.GetId(), startPwm, maxPwm)
 		}
 	}
+}
+
+// unanalyzedMinPwm returns the minPwm of a fan whose PWM boundaries aren't derived from an analysis (file and cmd
+// fans): the configured minPwm, else MinPwmValue. Unlike for hwmon fans, a configured startPwm doesn't become the
+// minPwm, so a fan with only startPwm configured keeps the full range down to MinPwmValue.
+func unanalyzedMinPwm(config configuration.FanConfig) int {
+	if config.MinPwm != nil {
+		return *config.MinPwm
+	}
+	return MinPwmValue
+}
+
+// unanalyzedStartPwm returns the startPwm of a fan whose PWM boundaries aren't derived from an analysis (file and
+// cmd fans): the configured startPwm, else the minPwm, at least 1.
+func unanalyzedStartPwm(config configuration.FanConfig) int {
+	if config.StartPwm != nil {
+		return *config.StartPwm
+	}
+	return max(1, unanalyzedMinPwm(config))
 }
 
 // configuredStartPwm returns the startPwm the user configured for the fan, or MaxPwmValue if there is none

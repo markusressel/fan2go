@@ -12,6 +12,7 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateDuplicateFanId(t *testing.T) {
@@ -1182,7 +1183,6 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "kickStart pwm with mode auto is allowed", fanExtra: "    kickStart:\n      pwm: 120"},
 		{name: "kickStart pwm with mode off is only a warning", fanExtra: "    kickStart:\n      mode: off\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm has no effect with kickStart.mode: off"},
 		{name: "kickStart pwm not above minPwm is only a warning", fanExtra: "    minPwm: 130\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above minPwm (130), so the fan is never kicked"},
-		{name: "kickStart pwm not above startPwm is only a warning", fanExtra: "    startPwm: 120\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm, so the fan is never kicked"},
 		{name: "kickStart duration below the minimum is only a warning", fanExtra: "    kickStart:\n      duration: 200ms", wantWarning: "fan fan: kickStart.duration (200ms) is shorter than 1s, a kick is held for 1s"},
 		{name: "kickStart duration negative", fanExtra: "    kickStart:\n      duration: -1s", wantErr: "fan fan: kickStart.duration must be >= 0, got -1s"},
 		{name: "kickStart duration too long", fanExtra: "    kickStart:\n      duration: 2m", wantErr: "fan fan: kickStart.duration must be <= 1m0s, got 2m0s"},
@@ -1195,6 +1195,10 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "staircase curve step NaN", curves: "  - id: curve\n    staircase:\n      sensor: sensor\n      steps:\n        - 40: NaN\n        - 80: 255", wantErr: "invalid curve step value 'NaN'"},
 		{name: "pid curve setPoint NaN", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: .nan\n      p: -0.05\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: setPoint must be a finite number, got NaN"},
 		{name: "pid curve setPoint Inf", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: .inf\n      p: -0.05\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: setPoint must be a finite number, got +Inf"},
+		{name: "pid curve p NaN", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: .nan\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: pid.p must be a finite number, got NaN"},
+		{name: "pid curve p -Inf", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: -.inf\n      i: -0.005\n      d: -0.005", wantErr: "curve curve: pid.p must be a finite number, got -Inf"},
+		{name: "pid curve i Inf", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: -0.05\n      i: .inf\n      d: -0.005", wantErr: "curve curve: pid.i must be a finite number, got +Inf"},
+		{name: "pid curve d NaN", curves: "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n      p: -0.05\n      i: -0.005\n      d: .nan", wantErr: "curve curve: pid.d must be a finite number, got NaN"},
 	}
 
 	for _, tt := range tests {
@@ -1216,6 +1220,132 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 			} else {
 				assert.NotContains(t, warnings.String(), "suspicious pwm config")
 				assert.NotContains(t, warnings.String(), "without neverStop")
+			}
+		})
+	}
+}
+
+// A configured startPwm without minPwm becomes the minPwm of hwmon fans (derived by the analysis), so a
+// kickStart.pwm not above it never kicks them. File and cmd fans don't derive minPwm: it is 0 without a configured
+// one, and the kick still happens.
+func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
+	tests := []struct {
+		name        string
+		fanConfig   FanConfig
+		wantWarning bool
+	}{
+		{name: "hwmon", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, wantWarning: true},
+		{name: "file", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
+		{name: "cmd", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var warnings bytes.Buffer
+			oldWarning := pterm.Warning
+			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
+			t.Cleanup(func() { pterm.Warning = oldWarning })
+
+			startPwm, kickPwm := 120, 120
+			tt.fanConfig.StartPwm = &startPwm
+			tt.fanConfig.KickStart = &KickStartConfig{Mode: KickStartFixed, Pwm: &kickPwm}
+
+			assert.NoError(t, validateKickStart(tt.fanConfig))
+			if tt.wantWarning {
+				assert.Contains(t, warnings.String(),
+					"fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm, so the fan is never kicked")
+			} else {
+				assert.NotContains(t, warnings.String(), "never kicked")
+			}
+		})
+	}
+}
+
+// File and cmd fans always scale curve values to minPwm..255: a configured maxPwm only limits the fail-safe value
+// and the kick start, so fan2go warns about it. hwmon fans scale to the configured maxPwm and get no warning.
+func TestValidateFanPwmLimits_MaxPwmFileAndCmdFans(t *testing.T) {
+	tests := []struct {
+		name        string
+		fanConfig   FanConfig
+		maxPwm      bool
+		wantWarning bool
+	}{
+		{name: "hwmon with maxPwm", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, maxPwm: true},
+		{name: "file with maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, maxPwm: true, wantWarning: true},
+		{name: "cmd with maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, maxPwm: true, wantWarning: true},
+		{name: "file without maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
+		{name: "cmd without maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var warnings bytes.Buffer
+			oldWarning := pterm.Warning
+			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
+			t.Cleanup(func() { pterm.Warning = oldWarning })
+
+			if tt.maxPwm {
+				maxPwm := 200
+				tt.fanConfig.MaxPwm = &maxPwm
+			}
+
+			assert.NoError(t, validateFanPwmLimits(tt.fanConfig))
+			const warning = "fan fan: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, not the curve scaling"
+			if tt.wantWarning {
+				assert.Contains(t, warnings.String(), warning)
+			} else {
+				assert.NotContains(t, warnings.String(), "maxPwm only limits")
+			}
+		})
+	}
+}
+
+func TestValidateConfig_OnExitSpeedWarnings(t *testing.T) {
+	onExitSpeed := func(speed int) string {
+		return fmt.Sprintf("    controlMode:\n      onExit:\n        speed: %d", speed)
+	}
+	stepPwmMap := "    pwmMap:\n      values:\n        0: 0\n        128: 3\n        255: 6"
+	linearPwmMap := "    pwmMap:\n      linear:\n        0: 0\n        255: 100"
+	tests := []struct {
+		name     string
+		fanExtra string
+		// wantWarning is a substring of the expected warning about onExit.speed, empty means none is expected
+		wantWarning string
+	}{
+		{name: "speed 0 with the autodetected pwmMap", fanExtra: onExitSpeed(0), wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan may stop when fan2go exits"},
+		{name: "speed 0 mapped to 0 by the pwmMap", fanExtra: onExitSpeed(0) + "\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed is 0, so the fan stops when fan2go exits"},
+		{name: "speed 0 mapped above 0 by the pwmMap", fanExtra: onExitSpeed(0) + "\n    pwmMap:\n      linear:\n        0: 60\n        255: 255"},
+		{name: "speed mapped to 0 by the step pwmMap", fanExtra: onExitSpeed(100) + "\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, so the fan stops when fan2go exits"},
+		{name: "speed mapped to 0 by the linear pwmMap", fanExtra: onExitSpeed(1) + "\n" + linearPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (1) is mapped to 0 by the pwmMap"},
+		{name: "speed mapped to 0 with mode auto", fanExtra: "    controlMode:\n      onExit:\n        mode: auto\n        speed: 100\n" + stepPwmMap,
+			wantWarning: "fan fan: controlMode.onExit.speed (100) is mapped to 0 by the pwmMap, so the fan may stop (unless it ignores the speed in controlMode.onExit.mode auto) when fan2go exits"},
+		{name: "speed mapped to the value of speed 0, which isn't 0", fanExtra: onExitSpeed(100) + "\n    pwmMap:\n      values:\n        0: 2\n        128: 3\n        255: 6"},
+		{name: "speed mapped above 0", fanExtra: onExitSpeed(128) + "\n" + stepPwmMap},
+		{name: "speed below minPwm", fanExtra: onExitSpeed(50) + "\n    minPwm: 80\n    neverStop: true",
+			wantWarning: "fan fan: controlMode.onExit.speed (50) is below minPwm (80), so the fan may stop when fan2go exits"},
+		{name: "speed below startPwm", fanExtra: onExitSpeed(90) + "\n    minPwm: 80\n    startPwm: 120",
+			wantWarning: "fan fan: controlMode.onExit.speed (90) is below startPwm (120), so a fan that is stopped when fan2go exits may not start again"},
+		{name: "speed at minPwm and startPwm", fanExtra: onExitSpeed(120) + "\n    minPwm: 80\n    startPwm: 120"},
+		{name: "speed with autodetected pwmMap", fanExtra: onExitSpeed(100)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var warnings bytes.Buffer
+			oldWarning := pterm.Warning
+			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
+			t.Cleanup(func() { pterm.Warning = oldWarning })
+
+			err := loadAndValidateYaml(t, validationGapsYaml("", tt.fanExtra, ""))
+
+			// only a warning, never an error
+			require.NoError(t, err)
+			if tt.wantWarning != "" {
+				assert.Contains(t, warnings.String(), tt.wantWarning)
+				assert.Equal(t, 1, strings.Count(warnings.String(), "controlMode.onExit.speed"), warnings.String())
+			} else {
+				assert.NotContains(t, warnings.String(), "controlMode.onExit.speed")
 			}
 		})
 	}

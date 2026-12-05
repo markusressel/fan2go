@@ -482,15 +482,15 @@ func (fan *HwMonFan) GetLastKnownAutomaticControlMode() *int {
 	return copyIntPtr(fan.lastKnownAutomaticControlMode)
 }
 
-// SetLastKnownAutomaticControlMode sets the pwm_enable value to write for ControlModeAutomatic.
+// SetLastKnownAutomaticControlMode sets the pwm_enable value to write for ControlModeAutomatic, nil forgets it.
 // Values < 2 are ignored, since they aren't automatic modes.
-func (fan *HwMonFan) SetLastKnownAutomaticControlMode(value int) {
-	if value < 2 {
+func (fan *HwMonFan) SetLastKnownAutomaticControlMode(value *int) {
+	if value != nil && *value < 2 {
 		return
 	}
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
-	fan.lastKnownAutomaticControlMode = &value
+	fan.lastKnownAutomaticControlMode = copyIntPtr(value)
 }
 
 func (fan *HwMonFan) GetConfig() configuration.FanConfig {

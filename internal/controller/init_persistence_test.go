@@ -33,6 +33,10 @@ type fakePersistence struct {
 	loadRpmDataErrors           []error
 	loadSetPwmToGetPwmMapErrors []error
 	loadPwmMapErrors            []error
+	// errors for the next LoadFanSavedPwmMaps calls (nil: load the stored data)
+	loadSavedPwmMapsErrors []error
+	// number of LoadFanSavedPwmMaps calls
+	savedPwmMapsLoads int
 	// original state: errors for the next Load, Save or Delete call (nil: no error)
 	loadOriginalStateErrors   []error
 	saveOriginalStateErrors   []error
@@ -132,6 +136,16 @@ func (p *fakePersistence) LoadFanPwmMap(fanId string) ([]int, error) {
 		return nil, os.ErrNotExist
 	}
 	return data, nil
+}
+
+func (p *fakePersistence) LoadFanSavedPwmMaps(fanId string) (persistence.SavedPwmMaps, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.savedPwmMapsLoads++
+	if err := popError(&p.loadSavedPwmMapsErrors); err != nil {
+		return persistence.SavedPwmMaps{}, err
+	}
+	return persistence.SavedPwmMaps{PwmMap: p.pwmMaps[fanId], SetPwmToGetPwmMap: p.setPwmToGetPwmMaps[fanId]}, nil
 }
 
 func (p *fakePersistence) SaveFanPwmMap(fanId string, pwmMapping []int) error {

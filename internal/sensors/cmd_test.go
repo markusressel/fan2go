@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/markusressel/fan2go/internal/configuration"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -53,4 +54,31 @@ func TestCmdSensor_GetValue_Timeout(t *testing.T) {
 	// THEN: the configured timeout is used instead of the 2 s default
 	assert.Error(t, err)
 	assert.Less(t, time.Since(start), 1*time.Second)
+}
+
+// strconv.ParseFloat accepts "NaN" and "Inf", which are failed readings, not temperatures.
+func TestCmdSensor_GetValue_NonFiniteOutputIsAnError(t *testing.T) {
+	echo, err := exec.LookPath("echo")
+	if err != nil {
+		t.Skip("echo not found")
+	}
+	for _, output := range []string{"NaN", "nan", "Inf", "+Inf", "-Inf", "infinity"} {
+		// GIVEN
+		sensor := &CmdSensor{
+			Config: configuration.SensorConfig{
+				ID: "cmd",
+				Cmd: &configuration.CmdSensorConfig{
+					Exec: echo,
+					Args: []string{output},
+				},
+			},
+		}
+
+		// WHEN
+		value, err := sensor.GetValue()
+
+		// THEN
+		assert.ErrorIs(t, err, util.ErrNotFinite, output)
+		assert.Equal(t, 0.0, value, output)
+	}
 }

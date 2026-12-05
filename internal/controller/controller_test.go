@@ -509,6 +509,14 @@ func (p mockPersistence) LoadFanPwmMap(fanId string) ([]int, error) {
 		return nil, fmt.Errorf("no pwm map found: %w", os.ErrNotExist)
 	}
 }
+func (p mockPersistence) LoadFanSavedPwmMaps(fanId string) (persistence.SavedPwmMaps, error) {
+	var saved persistence.SavedPwmMaps
+	if p.hasPwmMap {
+		saved.PwmMap, _ = p.LoadFanPwmMap(fanId)
+		saved.SetPwmToGetPwmMap, _ = p.LoadFanSetPwmToGetPwmMap(fanId)
+	}
+	return saved, nil
+}
 func (p mockPersistence) SaveFanPwmMap(fanId string, pwmMap []int) (err error) { return nil }
 func (p mockPersistence) DeleteFanPwmMap(fanId string) (err error)             { return nil }
 
@@ -1521,7 +1529,7 @@ func TestFanController_AlwaysSetPwmMode(t *testing.T) {
 	assertControlMode(t, fans.ControlModeAutomatic, controller.fan)
 
 	// UpdateFanSpeed() should reset the control mode to manual/ControlModePWM
-	// because sanityCheckFanModeChangedByThirdPartyEnabled is true, once a second read confirms the change
+	// because sanityCheckFanModeChangedByThirdPartyEnabled is true, once a second read shows the change too
 	tryUpdateFanSpeed(t, &controller)
 	assertControlMode(t, fans.ControlModeAutomatic, controller.fan)
 	clock.Advance(minThirdPartyConfirmationDelay)
@@ -2082,6 +2090,7 @@ func (f *mockFanForRestore) GetConfig() configuration.FanConfig {
 	return configuration.FanConfig{
 		ID:          f.ID,
 		ControlMode: f.ControlModeConfig,
+		PwmMap:      f.PwmMap,
 	}
 }
 
@@ -2167,6 +2176,8 @@ func TestRestoreControlMode_ExplicitSpeed(t *testing.T) {
 			ControlModeConfig: &configuration.ControlModeConfig{
 				OnExit: &configuration.OnExitConfig{Speed: &speed},
 			},
+			// the pwmMap is known (configured), so the speed is mapped through it
+			PwmMap: &configuration.PwmMapConfig{Identity: &configuration.PwmMapIdentityConfig{}},
 		},
 		supportsControlMode: true,
 	}
@@ -2195,6 +2206,8 @@ func TestRestoreControlMode_ExplicitControlModeAndSpeed(t *testing.T) {
 			ControlModeConfig: &configuration.ControlModeConfig{
 				OnExit: &configuration.OnExitConfig{ControlMode: &exitMode, Speed: &speed},
 			},
+			// the pwmMap is known (configured), so the speed is mapped through it
+			PwmMap: &configuration.PwmMapConfig{Identity: &configuration.PwmMapIdentityConfig{}},
 		},
 		supportsControlMode: true,
 	}

@@ -245,12 +245,12 @@ func TestFanController_ThirdPartyPwmChange_IsCountedOnEveryCycle(t *testing.T) {
 	controller, clock := newPwmWriteFailureTestController(fan, &curveValue)
 	require.NoError(t, controller.UpdateFanSpeed())
 
-	// WHEN a third party changes the PWM value again after each restore (each change is confirmed by a second read
+	// WHEN a third party raises the PWM value again after each restore (each change is confirmed by a second read
 	// on the next update, after the confirmation delay)
 	log := captureLog(t, func() {
 		for i := 0; i < 2*failureLogInterval; i++ {
 			fan.mu.Lock()
-			fan.PWM = 50
+			fan.PWM = 150
 			fan.mu.Unlock()
 			require.NoError(t, controller.UpdateFanSpeed())
 			clock.Advance(minThirdPartyConfirmationDelay)
