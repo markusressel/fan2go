@@ -147,8 +147,10 @@ Minimal container images (e.g. the `ubuntu` Docker image) exclude `/usr/share/do
 download [fan2go.yaml](/fan2go.yaml) from the repository instead. Upgrades restart a running service, so it runs the
 new version. Before that, the upgrade checks the service's config with `fan2go config validate`. If the new version
 rejects it, the service is not restarted: the old version keeps running, and the upgrade prints a warning with the
-error. Fix the config, then run `sudo systemctl restart fan2go`. Removing the package stops and disables the service. Desktop notifications need `notify-send`
-(`libnotify-bin` on Debian/Ubuntu, `libnotify` on Fedora/openSUSE).
+error. Fix the config, then run `sudo systemctl restart fan2go`. The check covers only the config file, not whether
+the `dbPath` is writable or the configured hardware can be found. Removing the package stops and disables the
+service. Desktop notifications need `notify-send` (`libnotify-bin` on Debian/Ubuntu, `libnotify` on
+Fedora/openSUSE).
 
 ### Binary
 
@@ -1077,6 +1079,10 @@ The unit restricts what fan2go can access. Two restrictions can affect your conf
 To lift one of them, add a drop-in with `sudo systemctl edit fan2go`, for example:
 
 ```ini
+[Unit]
+# a custom dbPath on another file system: start fan2go after it is mounted
+RequiresMountsFor=/srv/fan2go
+
 [Service]
 # allow remote Prometheus scrapes and API clients from the local network
 # (statistics.host / api.host must be set to 0.0.0.0 or that interface's address, too)
@@ -1084,6 +1090,9 @@ IPAddressAllow=192.168.1.0/24
 # make a custom dbPath writable
 ReadWritePaths=/srv/fan2go
 ```
+
+A directory in `ReadWritePaths=` must exist: create it first (e.g. `sudo mkdir -p /srv/fan2go`). Otherwise systemd
+can't set up the sandbox, and the start fails with `status=226/NAMESPACE` before fan2go runs, every 10 seconds.
 
 Then restart fan2go with `sudo systemctl restart fan2go`.
 
@@ -1093,11 +1102,16 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 a script that works in a shell may fail under the unit. These restrictions may affect them:
 
 - `PrivateTmp=true` gives fan2go its own, empty `/tmp`, and `ProtectHome=true` hides `/home`, `/root` and
-  `/run/user`. Scripts that need the X server (e.g. `nvidia-settings`, which needs `/tmp/.X11-unix` and an `.Xauthority` file) or files in a home
-  directory may fail.
+  `/run/user`. Scripts that need the X server (e.g. `nvidia-settings`, which needs `/tmp/.X11-unix` and an
+  `.Xauthority` file) or files in a home directory may fail.
 - Device access is limited to the devices the unit allows (`DeviceAllow=`). Tools that talk to USB or HID devices,
   e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
+  `ipmitool` on the local BMC (in-band, `/dev/ipmi0`) needs `DeviceAllow=char-ipmidev rw`.
 - The network restriction above applies to commands, too, e.g. to `ipmitool -I lanplus`.
+- `NoNewPrivileges=true` and the limited capabilities (`CapabilityBoundingSet=`) keep commands from gaining
+  privileges: `sudo`, `su` or `runuser` don't work in scripts.
+- The system call filter (`SystemCallFilter=`) and `MemoryDenyWriteExecute=true` may break some tools, e.g. runtimes
+  with a JIT compiler or code that uses libffi closures.
 - The system is read-only except for the paths above, and `MemoryMax=256M` and `TasksMax=512` include the commands.
 
 Lift what your commands need with the same kind of drop-in (`sudo systemctl edit fan2go`), not by editing the unit
@@ -1110,6 +1124,8 @@ ProtectHome=false
 # liquidctl
 DeviceAllow=char-hidraw rw
 DeviceAllow=char-usb_device rw
+# ipmitool on the local BMC
+DeviceAllow=char-ipmidev rw
 ```
 
 Then restart fan2go with `sudo systemctl restart fan2go`.
@@ -1120,7 +1136,7 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 |------|------------------------------------------------------------------------------------------------------------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded                       |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line                         |
-| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the directory of `dbPath` isn't writable |
+| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the `dbPath` directory isn't writable |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
 invalid config. fan2go isn't restarted by systemd after a config error, since a restart can't fix it. "No fan could be

@@ -233,8 +233,8 @@ Errors caused by the config are marked as `configuration.ConfigError` (`InitConf
 `ValidateConfig`, and the curve and curve evaluator creation in `RunDaemon`; sensors and fans that can't be created
 are skipped there). A database directory or lock file that can't be created because of permissions or a read-only
 file system is one too (`databaseAccessError`): a restart can't fix it, the `dbPath`, the permissions or the unit have
-to be changed. Other database errors (e.g. a full disk) exit with 1. An error registering the Prometheus collectors (`statistics.ReplaceAll` in
-`initializeFanControllers`) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
+to be changed. Other database errors (e.g. a full disk) exit with 1. An error registering the Prometheus collectors
+(`statistics.ReplaceAll` in `initializeFanControllers`) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
 `fan2go fan curve`); an error there exits with 1. Every command returns its errors to cobra (`RunE`); `cmd.Execute` prints
 errors that weren't logged yet and maps them to the exit code (`exitCode`); `main` shuts NVML down and calls `os.Exit`.
 No other code calls `os.Exit` or a panicking log function. The codes are the same for all commands, e.g.
@@ -367,14 +367,18 @@ failed unit and the error.
 fan found) are still retried every 10 s forever. The unit's `IPAddressAllow=localhost` blocks remote Prometheus
 scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; users need a drop-in override with
 `IPAddressAllow=`. A `dbPath` outside `/var/lib/fan2go` is read-only under `ProtectSystem=strict` and needs
-`ReadWritePaths=`; without it, fan2go doesn't start (exit code 78). Both are documented in the README ("As a Service"). NVIDIA access needed manual overrides in the past
-(#472, #510). The unit now allows the NVIDIA device groups (`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`,
-`char-nvidia-uvm`, `char-nvidia-caps`), which cover every GPU and device nodes created after the start. systemd resolves
-them when the unit starts, though: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it
-is restarted. The unit is ordered after `nvidia-persistenced.service` for this reason. `TasksMax=` counts fan2go's threads and the processes of
-`cmd` fans and sensors. The Go runtime aborts the process when it can't create a thread, so the limit is set well
-above what fan2go needs (about one thread per CPU core under load, plus one thread and one process per running
-command). The earlier `TasksMax=50` could be reached on machines with many cores.
+`ReadWritePaths=` (and the directory must exist); without it, fan2go doesn't start (exit code 78). Both are documented
+in the README ("As a Service").
+
+NVIDIA access needed manual overrides in the past (#472, #510). The unit allows the NVIDIA device groups
+(`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`, `char-nvidia-uvm`, `char-nvidia-caps`), which cover every
+GPU and device nodes created after the start, plus the device paths of the first four GPUs. systemd resolves both when
+the unit starts: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it is restarted. The
+unit is ordered after `nvidia-persistenced.service`, which loads the driver; this only helps if that unit is enabled.
+
+`TasksMax=` counts fan2go's threads and the processes of `cmd` fans and sensors. The Go runtime aborts the process
+when it can't create a thread, so the limit (512) is far above what fan2go needs: about one thread per CPU core under
+load, plus one thread and one process per running command. A limit of 50 can be reached on machines with many cores.
 
 ### Concurrency: leaf locks, one writer per fan, `-race` in CI
 

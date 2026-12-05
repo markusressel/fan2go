@@ -4,7 +4,7 @@ Documentation=https://github.com/markusressel/fan2go
 # lm-sensors.service (Debian/Ubuntu) and lm_sensors.service (Arch, Fedora, openSUSE) load the hwmon modules
 # found by sensors-detect, systemd-modules-load.service those in /etc/modules-load.d. Units that don't exist are ignored.
 After=lm-sensors.service lm_sensors.service systemd-modules-load.service
-# nvidia-persistenced.service loads the NVIDIA driver and creates its device nodes
+# nvidia-persistenced.service loads the NVIDIA driver and creates its device nodes (only if it is enabled)
 After=nvidia-persistenced.service
 
 [Service]
