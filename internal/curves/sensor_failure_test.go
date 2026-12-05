@@ -16,7 +16,8 @@ import (
 func setUpStaleTimeout(t *testing.T, timeout time.Duration) {
 	originalConfig := configuration.CurrentConfig
 	t.Cleanup(func() { configuration.CurrentConfig = originalConfig })
-	configuration.CurrentConfig.SensorStaleTimeout = &timeout
+	staleTimeout := configuration.UnitDuration(timeout)
+	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 }
 
 // newSensorBoundCurves creates one curve of each sensor based type for the given sensor,

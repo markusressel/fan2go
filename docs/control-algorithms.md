@@ -502,7 +502,7 @@ fans:
 | Key | Default | Notes |
 |---|---|---|
 | `controlAlgorithm` | `direct` with `timeConstant: 2s`, `deadband: 1%` | String (`pid`, `direct`) or object. The string `direct` has no options. |
-| `controlAlgorithm.direct.timeConstant` | `0` (off) | Duration (`2s`, `500ms`; a plain number is seconds, like `fanResponseDelay`). Must be `>= 0`; warning below `100ms` (except `0`) and above `1m`. |
+| `controlAlgorithm.direct.timeConstant` | `0` (off) | Duration (`2s`, `500ms`). A unit is required, a plain number other than `0` is rejected. Must be `>= 0`; warning below `100ms` (except `0`) and above `1m`. |
 | `controlAlgorithm.direct.rampUp`, `.rampDown` | `0` (no limit) | Curve units per second, or `"N%"` (= `N x 2.55`). Must be `>= 0` and finite. Warning if a full increase takes more than 60 s. |
 | `controlAlgorithm.direct.deadband` | `0` (off) | Curve units or `"N%"`. Must be `>= 0`, finite and `< 255`; warning above 10 %. |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | not set (no limit) | Deprecated (warning with the per-second equivalent). Must be `> 0`. In curve value units per cycle. Can't be combined with `rampUp`/`rampDown`. |

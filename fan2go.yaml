@@ -11,6 +11,8 @@ maxRpmDiffForSettledFan: 20
 # The time to wait before checking that a fan has responded to a control change.
 # Either a plain number of seconds (e.g. 2 or 0.5) or a duration (e.g. 500ms).
 # Unlike other duration options, a plain number means seconds here.
+# Best write every duration with a unit (e.g. 500ms, 10s): some options read a plain number as
+# milliseconds, and newer options require a unit (see the README, "Durations").
 # Note: This parameter is only used for initial analysis of fan curve
 #       and has no effect during normal operation
 fanResponseDelay: 2
@@ -21,9 +23,9 @@ tempSensorPollingRate: 200ms
 # moves the average by 1/tempRollingWindowSize towards it (larger = smoother, but slower)
 tempRollingWindowSize: 10
 # (Optional) The time after the last successful reading of a temperature sensor after which its value
-# is considered stale (must be > 0). Curves using a stale sensor can't be evaluated, and the fans
-# using them are handled according to their onSensorFailure option.
-# Default: 10 x tempSensorPollingRate, but at least 10s
+# is considered stale (must be longer than tempSensorPollingRate). Curves using a stale sensor can't be
+# evaluated, and the fans using them are handled according to their onSensorFailure option.
+# A unit is required. Default: 10 x tempSensorPollingRate, but at least 10s
 #sensorStaleTimeout: 10s
 
 # The rate to poll fan RPM input sensors at (must be > 0)

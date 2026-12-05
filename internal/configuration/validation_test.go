@@ -1153,6 +1153,10 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "sensorStaleTimeout zero", globals: "sensorStaleTimeout: 0s", wantErr: "sensorStaleTimeout must be > 0, got 0s"},
 		{name: "sensorStaleTimeout negative", globals: "sensorStaleTimeout: -1s", wantErr: "sensorStaleTimeout must be > 0, got -1s"},
 		{name: "sensorStaleTimeout positive is allowed", globals: "sensorStaleTimeout: 30s"},
+		{name: "sensorStaleTimeout below tempSensorPollingRate", globals: "sensorStaleTimeout: 10ms", wantErr: "sensorStaleTimeout (10ms) must be longer than tempSensorPollingRate (200ms), otherwise sensor values are stale between two readings"},
+		{name: "sensorStaleTimeout equal to tempSensorPollingRate", globals: "tempSensorPollingRate: 1s\nsensorStaleTimeout: 1s", wantErr: "sensorStaleTimeout (1s) must be longer than tempSensorPollingRate (1s)"},
+		{name: "sensorStaleTimeout below 2 x tempSensorPollingRate is only a warning", globals: "tempSensorPollingRate: 1s\nsensorStaleTimeout: 1500ms", wantWarning: "sensorStaleTimeout (1.5s) is shorter than 2 x tempSensorPollingRate (1s): a single late or failed reading makes the sensor values stale"},
+		{name: "sensorStaleTimeout of 2 x tempSensorPollingRate is allowed", globals: "tempSensorPollingRate: 1s\nsensorStaleTimeout: 2s"},
 		{name: "onSensorFailure max is allowed", fanExtra: "    onSensorFailure: max"},
 		{name: "onSensorFailure restore is allowed", fanExtra: "    onSensorFailure: restore"},
 		{name: "onSensorFailure invalid", fanExtra: "    onSensorFailure: stop", wantErr: "fan fan: invalid onSensorFailure \"stop\", must be one of: max | restore"},
@@ -1173,7 +1177,7 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "minPwm < startPwm without neverStop and kickStart off is only a warning", fanExtra: "    minPwm: 50\n    startPwm: 100\n    kickStart:\n      mode: off", wantWarning: "fan fan: minPwm (50) < startPwm (100) without neverStop"},
 		{name: "minPwm < startPwm without neverStop is allowed with kickStart (default auto)", fanExtra: "    minPwm: 50\n    startPwm: 100"},
 		{name: "minPwm < startPwm with neverStop is allowed", fanExtra: "    minPwm: 50\n    startPwm: 100\n    neverStop: true\n    kickStart:\n      mode: off"},
-		{name: "kickStart auto is allowed", fanExtra: "    kickStart:\n      mode: auto\n      duration: 3"},
+		{name: "kickStart auto is allowed", fanExtra: "    kickStart:\n      mode: auto\n      duration: 3s"},
 		{name: "kickStart off is allowed", fanExtra: "    kickStart:\n      mode: off"},
 		{name: "kickStart fixed is allowed", fanExtra: "    kickStart:\n      mode: fixed\n      pwm: 120\n      duration: 2s"},
 		{name: "kickStart invalid mode", fanExtra: "    kickStart:\n      mode: always", wantErr: "fan fan: invalid kickStart.mode \"always\", must be one of: auto | fixed | off"},
@@ -1543,16 +1547,16 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 }
 
 func TestWarnAboutCmdSensorTimeouts(t *testing.T) {
-	staleTimeout := 10 * time.Second
+	staleTimeout := UnitDuration(10 * time.Second)
 	tests := []struct {
 		name        string
-		timeout     time.Duration
+		timeout     UnitDuration
 		wantWarning bool
 	}{
 		{name: "default timeout", timeout: 0},
-		{name: "shorter than sensorStaleTimeout", timeout: 9 * time.Second},
-		{name: "equal to sensorStaleTimeout", timeout: 10 * time.Second, wantWarning: true},
-		{name: "longer than sensorStaleTimeout", timeout: 30 * time.Second, wantWarning: true},
+		{name: "shorter than sensorStaleTimeout", timeout: UnitDuration(9 * time.Second)},
+		{name: "equal to sensorStaleTimeout", timeout: UnitDuration(10 * time.Second), wantWarning: true},
+		{name: "longer than sensorStaleTimeout", timeout: UnitDuration(30 * time.Second), wantWarning: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1588,14 +1592,14 @@ func TestWarnAboutCmdSensorTimeouts_UsesTheDefaultSensorStaleTimeout(t *testing.
 	config := Configuration{
 		TempSensorPollingRate: 2 * time.Second,
 		Sensors: []SensorConfig{
-			{ID: "cmd_sensor", Cmd: &CmdSensorConfig{Exec: "/bin/true", Timeout: 15 * time.Second}},
+			{ID: "cmd_sensor", Cmd: &CmdSensorConfig{Exec: "/bin/true", Timeout: UnitDuration(15 * time.Second)}},
 		},
 	}
 
 	warnAboutCmdSensorTimeouts(&config)
 	assert.Empty(t, warnings.String())
 
-	config.Sensors[0].Cmd.Timeout = 20 * time.Second
+	config.Sensors[0].Cmd.Timeout = UnitDuration(20 * time.Second)
 	warnAboutCmdSensorTimeouts(&config)
 	assert.Contains(t, warnings.String(), "sensor cmd_sensor: cmd.timeout (20s) is not shorter than sensorStaleTimeout (20s)")
 }

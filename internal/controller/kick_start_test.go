@@ -686,7 +686,7 @@ func TestKickStart_SlowTachAndSpinUp_NoFalseFailure(t *testing.T) {
 func TestKickStart_ShortDuration_NoFalseFailure(t *testing.T) {
 	fan := newKickTestFan(116, 32)
 	fan.spinUpDelay = 2500 * time.Millisecond
-	fan.kickStart = &configuration.KickStartConfig{Duration: configuration.SecondsOrDuration(time.Second)}
+	fan.kickStart = &configuration.KickStartConfig{Duration: configuration.UnitDuration(time.Second)}
 	test := newKickTest(t, fan, nil).withBreakaway(116)
 	test.setSlowestSpeed()
 
@@ -1096,7 +1096,7 @@ func TestKickStart_NoRpmSensor_ModeFixed_TimedKick(t *testing.T) {
 	fan := newKickTestFan(116, 32)
 	fan.noRpmSensor = true
 	fan.kickStart = &configuration.KickStartConfig{Mode: configuration.KickStartFixed, Pwm: intPtr(150),
-		Duration: configuration.SecondsOrDuration(2 * time.Second)}
+		Duration: configuration.UnitDuration(2 * time.Second)}
 	test := newKickTest(t, fan, nil)
 	test.setSlowestSpeed()
 
