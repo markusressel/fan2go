@@ -89,6 +89,8 @@ fans:
     #   pid: uses a PID loop with default tuning variables
     #        (object form: pid: {p, i, d}, an omitted value takes its default p: 0.05, i: 0.4, d: 0.01)
     # Default (if omitted): direct with timeConstant: 2s and deadband: 1%
+    # If you comment out all options of direct, write "controlAlgorithm: direct" (no smoothing)
+    # or remove controlAlgorithm (the default): a "direct:" without a value is rejected.
     controlAlgorithm:
       direct:
         # (Optional) low-pass filter on the curve value, default: 0 (off)
@@ -104,8 +106,10 @@ fans:
     minPwm: 30
     # (Optional) Override for the lowest PWM value at which the
     # fan will still be able to start rotating.
-    # Note: Settings this to a value that is too small
-    #       may damage your fans. Use at your own risk!
+    # With kickStart.mode: auto (default), a stopped fan is kicked at this value
+    # (instead of the value measured by the fan analysis).
+    # Note: With a value that is too small, the fan may not start from standstill, and
+    #       (without a configured minPwm) may stop at low curve values.
     startPwm: 30
     # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
     # If not set, it is full speed (255), see maxPwmRule.
@@ -128,17 +132,22 @@ fans:
     # Modes: auto (default) | fixed (requires pwm) | off (e.g. for pumps)
     # kickStart:
     #   mode: auto
-    #   pwm: 120
-    #   duration: 3s
+    #   # (Optional) PWM value of the kick, required for fixed. With auto, the first kick value
+    #   # (default: startPwm if configured, else the value measured by the fan analysis).
+    #   # pwm: 120
+    #   # (Optional) A unit is required. Default: derived (see README)
+    #   # duration: 3s
     # (Optional) Configure how fan2go maps the internal [0..255] PWM range to
     # hardware-specific PWM values. If omitted, fan2go auto-detects this during
     # fan initialization.
     # Modes: autodetect | identity | linear | values
-    pwmMap:
-      values:
-        0: 0
-        64: 128
-        192: 255
+    # values: only for fans that support a few discrete PWM values, e.g.:
+    # pwmMap:
+    #   values:
+    #     0: 0
+    #     64: 128
+    #     192: 255
+    pwmMap: autodetect
     # (Optional) Configure how fan2go determines the mapping from a PWM value it
     # sets to the value the fan hardware reports back. If omitted, fan2go
     # auto-detects this during fan initialization. For devices with known hardware quirks
