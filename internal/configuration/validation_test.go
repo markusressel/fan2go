@@ -1767,3 +1767,96 @@ func TestValidateConfig_PidStringFormHasNoOmittedGainsHint(t *testing.T) {
 	require.ErrorContains(t, err, "is unstable with fanController.adjustmentTickRate 10ms")
 	assert.NotContains(t, err.Error(), "omitted")
 }
+
+// A file or cmd fan isn't analyzed, so its neverStop floor is the configured minPwm, else the configured startPwm,
+// else 0. The floor is a value before the pwmMap: validation rejects it if it is written as raw PWM 0 (the floor
+// itself without a configured pwmMap, else the value the pwmMap maps it to), because a curve value of 0 then stops
+// the fan. hwmon fans get their minPwm from the analysis at runtime and aren't checked.
+func TestValidateNeverStopFloor(t *testing.T) {
+	const wantErr = "fan fan: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm) that the pwmMap " +
+		"doesn't map to 0, otherwise a curve value of 0 writes raw PWM 0 and stops the fan: set minPwm (a value " +
+		"before the pwmMap) to the lowest value that keeps the fan spinning"
+	file := func() FanConfig { return FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}} }
+	cmd := func() FanConfig { return FanConfig{ID: "fan", Cmd: &CmdFanConfig{}} }
+	hwmon := func() FanConfig { return FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}} }
+	// maps every value below 37 to raw 0
+	lowMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 0, 255: 7}}
+	// maps 0 to a spinning raw value
+	raisedMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 40, 255: 255}}
+	stepMap := &PwmMapConfig{Values: &PwmMapValuesConfig{0: 0, 20: 0, 30: 60, 255: 255}}
+	identityMap := &PwmMapConfig{Identity: &PwmMapIdentityConfig{}}
+	autodetectMap := &PwmMapConfig{Autodetect: &PwmMapAutodetectConfig{}}
+	tests := []struct {
+		name      string
+		fanConfig FanConfig
+		neverStop bool
+		minPwm    *int
+		startPwm  *int
+		pwmMap    *PwmMapConfig
+		wantError bool
+	}{
+		{name: "file, neverStop, no minPwm or startPwm", fanConfig: file(), neverStop: true, wantError: true},
+		{name: "cmd, neverStop, no minPwm or startPwm", fanConfig: cmd(), neverStop: true, wantError: true},
+		{name: "file, neverStop, minPwm 0", fanConfig: file(), neverStop: true, minPwm: new(0), wantError: true},
+		{name: "cmd, neverStop, startPwm 0", fanConfig: cmd(), neverStop: true, startPwm: new(0), wantError: true},
+		{name: "file, neverStop, minPwm 0 wins over startPwm", fanConfig: file(), neverStop: true, minPwm: new(0),
+			startPwm: new(30), wantError: true},
+		{name: "file, neverStop, minPwm", fanConfig: file(), neverStop: true, minPwm: new(30)},
+		{name: "cmd, neverStop, startPwm", fanConfig: cmd(), neverStop: true, startPwm: new(30)},
+		{name: "file, without neverStop", fanConfig: file()},
+		{name: "cmd, without neverStop, minPwm 0", fanConfig: cmd(), minPwm: new(0)},
+		{name: "hwmon, neverStop, no minPwm or startPwm", fanConfig: hwmon(), neverStop: true},
+		{name: "cmd, neverStop, minPwm mapped to raw 0", fanConfig: cmd(), neverStop: true, minPwm: new(10),
+			pwmMap: lowMap, wantError: true},
+		{name: "file, neverStop, startPwm mapped to raw 0", fanConfig: file(), neverStop: true, startPwm: new(30),
+			pwmMap: lowMap, wantError: true},
+		{name: "cmd, neverStop, minPwm mapped above raw 0", fanConfig: cmd(), neverStop: true, minPwm: new(40),
+			pwmMap: lowMap},
+		{name: "file, neverStop, values pwmMap maps minPwm to raw 0", fanConfig: file(), neverStop: true,
+			minPwm: new(25), pwmMap: stepMap, wantError: true},
+		{name: "file, neverStop, values pwmMap maps minPwm above raw 0", fanConfig: file(), neverStop: true,
+			minPwm: new(30), pwmMap: stepMap},
+		{name: "file, neverStop, no minPwm, pwmMap maps 0 to a spinning value", fanConfig: file(), neverStop: true,
+			pwmMap: raisedMap},
+		{name: "cmd, neverStop, identity pwmMap, no minPwm", fanConfig: cmd(), neverStop: true, pwmMap: identityMap,
+			wantError: true},
+		{name: "cmd, neverStop, autodetect pwmMap, no minPwm", fanConfig: cmd(), neverStop: true,
+			pwmMap: autodetectMap, wantError: true},
+		{name: "cmd, neverStop, autodetect pwmMap, minPwm", fanConfig: cmd(), neverStop: true, minPwm: new(30),
+			pwmMap: autodetectMap},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.fanConfig.NeverStop = tt.neverStop
+			tt.fanConfig.MinPwm = tt.minPwm
+			tt.fanConfig.StartPwm = tt.startPwm
+			tt.fanConfig.PwmMap = tt.pwmMap
+
+			err := validateNeverStopFloor(tt.fanConfig)
+
+			if tt.wantError {
+				assert.EqualError(t, err, wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+// The neverStop floor check is part of the config validation, so `fan2go config validate` and the daemon reject
+// such a config.
+func TestValidateConfig_NeverStopFileFanWithoutFloor(t *testing.T) {
+	err := loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true", ""))
+	assert.ErrorContains(t, err, "fan fan: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm)")
+
+	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true\n    minPwm: 30", "")))
+	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true\n    startPwm: 30", "")))
+
+	// the floor is checked after the pwmMap: minPwm 10 is written as raw PWM 0
+	lowMap := "\n    pwmMap:\n      linear:\n        0: 0\n        255: 7"
+	err = loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true\n    minPwm: 10"+lowMap, ""))
+	assert.ErrorContains(t, err, "fan fan: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm)")
+	// a pwmMap that maps 0 to a spinning value keeps the fan spinning without minPwm
+	raisedMap := "\n    pwmMap:\n      linear:\n        0: 40\n        255: 255"
+	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true"+raisedMap, "")))
+}

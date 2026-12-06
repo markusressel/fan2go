@@ -160,6 +160,13 @@ configured from it (see above); file and cmd fans aren't analyzed, and hwmon/nvi
 
 - `minPwm`: the configured value, else the configured `startPwm`, else 0. This is the rule of the analysis too,
   whose `minPwm` is the (configured, else measured) `startPwm`. A configured `minPwm` always wins.
+  With `neverStop`, this is the floor of the fan. Validation (`validateNeverStopFloor`) rejects a file or cmd fan
+  with `neverStop` whose floor is written as raw PWM 0: with a configured `pwmMap` (`identity`, `linear`, `values`),
+  the value it maps the floor to, else the floor itself (no `minPwm` or `startPwm`, or a configured 0; the
+  autodetected `pwmMap` is only known at runtime). A curve value of 0 would write raw PWM 0 and stop the fan. A
+  `pwmMap` that maps 0 to a spinning value is accepted without `minPwm`. Most of these fans have no RPM sensor that would notice, and with one, the stall
+  detection only reacts after the fan stopped. hwmon and nvidia fans aren't checked: whether the analysis gives
+  them a `minPwm` depends on their RPM sensor, which is only known at runtime.
 - `startPwm` (file and cmd fans): the configured value, else `minPwm`, at least 1.
 - `maxPwm`: the configured value, else full speed (255). A configured `maxPwm` is the top of the
   scaling, the fail-safe speed and the kick cap. It is a target value, before the `pwmMap`: with a `pwmMap` from
@@ -201,7 +208,8 @@ would then stop at values they ran at before, and most of them have no RPM senso
 values at a configured `maxPwm`: this mode is meant for exact values, so a cap would be a new rule, not a fix.
 
 **Trade-offs**: A fan that ran fine below its `startPwm` (without RPM curve data) now runs faster at low curve values.
-Setting `minPwm` explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan.
+Setting `minPwm` explicitly (e.g. `minPwm: 0`) restores the old range, and a `startPwm` above it still kicks the fan
+(not for a file or cmd fan with `neverStop`, whose floor must not be written as raw PWM 0).
 An unscaled curve that used values between 1 and `minPwm` as "off" now runs the fan at `minPwm`; such a curve has to
 use 0 for "off". A file or cmd fan with a configured `maxPwm` now runs slower at every curve value above 1, and
 at most at `maxPwm`, which is what the setting asks for.
@@ -1174,7 +1182,7 @@ fan2go's own state).
 | `rpmRollingWindowSize` | `10` | n of the RPM moving average (α = 1/n). |
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |
 | `sensorStaleTimeout` | max(10s, 10 x `tempSensorPollingRate`) | When a sensor counts as stale, so when `onSensorFailure` applies. See [sensors.md](sensors.md). |
-| `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. |
+| `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. Validation rejects it on a file or cmd fan whose `minPwm` (else `startPwm`, else 0) is written as raw PWM 0 (directly or through the configured `pwmMap`). |
 | `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range); without RPM curve data `minPwm` = configured `startPwm`, else 0 | Range for scaling, for every fan type (target values, before the `pwmMap`); validation requires `minPwm`, `startPwm` <= `maxPwm` if set and warns about a `maxPwm` that looks like a raw value of the `pwmMap`; derived values are clamped. |
 | `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
 | `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. Values between 1 and `minPwm` are raised to `minPwm`, a configured `maxPwm` doesn't cap them. |
@@ -1216,6 +1224,9 @@ at the target.
   was interrupted, at most 2 interrupted ones (with `kickStart.mode: off`, or after 2 interruptions: the step-by-step
   raise instead, up to the hand-back). If the tach still reads 0, the floor is never raised: fan2go
   can't keep the fan from stopping, like a fan without an RPM sensor, and warns once.
+- A hwmon or nvidia fan with `neverStop`, without an RPM sensor and without a configured `minPwm` or `startPwm`
+  has a floor of 0: a curve value of 0 stops it, and nothing notices. Validation can't reject it, because whether the fan has an RPM sensor is only known at runtime; fan2go only warns that it
+  can't guarantee `neverStop`. The same applies to a configured `minPwm: 0`.
 - The `neverStop` stall detection only runs while the target doesn't change between two updates. A fan whose
   target keeps changing (e.g. PID jitter, a ramp) can stand still without a `minPwm` raise, and without being counted
   in `StallCount`.

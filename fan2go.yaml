@@ -80,6 +80,9 @@ fans:
     # Indicates whether this fan should never stop rotating, regardless of
     # how low the curve value is. An analysis of a fan with an RPM sensor stops
     # it anyway, see "Fans that must never stop" in the README.
+    # File and cmd fans with neverStop need minPwm or startPwm, which the pwmMap must not
+    # map to raw PWM 0: they aren't analyzed, so without one their floor is 0 and a curve
+    # value of 0 stops them.
     neverStop: true
     # The curve ID (defined above) that should be used to determine the
     # speed of this fan
