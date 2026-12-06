@@ -397,9 +397,11 @@ func TestFanController_NeverStop_TachNeverSeenWorking_CheckStartsTheFan(t *testi
 	assert.Equal(t, 0, controller.GetStatistics().IncreasedMinPwmCount)
 }
 
-// With kickStart.mode: off, a fan with neverStop whose tach was never seen working gets no burst at the highest PWM
-// value, and its minPwm isn't raised.
-func TestFanController_NeverStop_TachNeverSeenWorking_KickStartOff_NoCheck(t *testing.T) {
+// With kickStart.mode: off (e.g. a pump), a fan with neverStop whose tach was never seen working gets no burst at the
+// highest PWM value: its floor is raised step by step, as for a fan whose tach works, so a fan that doesn't start at
+// its floor isn't left stopped.
+func TestFanController_NeverStop_TachNeverSeenWorking_KickStartOff_RaisesTheFloor(t *testing.T) {
+	// GIVEN a file fan with neverStop and kickStart.mode: off that stands still at its floor
 	setupStallTestConfig(t)
 	s := newStallTestFileFan(t)
 	config := s.fan.GetConfig()
@@ -407,12 +409,71 @@ func TestFanController_NeverStop_TachNeverSeenWorking_KickStartOff_NoCheck(t *te
 	s.fan.SetConfig(config)
 	controller, clock := newStallTestController(t, s.fan)
 
-	for i := 0; i < 500; i++ {
+	// WHEN it had time to react to its floor, and to two raises
+	for i := 0; i < 1+3*minPwmIncreaseRpmPollingPeriods; i++ {
 		require.NoError(t, pollAndUpdate(t, controller, clock))
-		require.Equal(t, fans.MinPwmValue, s.pwm(t))
+		// THEN no burst
+		require.Less(t, s.pwm(t), 255)
 	}
-	assert.Equal(t, 0, controller.GetStatistics().IncreasedMinPwmCount)
-	assert.True(t, controller.neverStopNoTach)
+
+	// THEN its floor was raised by 1 each time
+	assert.Equal(t, fans.MinPwmValue+3, s.pwm(t))
+	assert.Equal(t, 3, controller.GetStatistics().IncreasedMinPwmCount)
+	assert.False(t, controller.neverStopNoTach)
+
+	// WHEN it starts spinning
+	s.setRpm(t, "800")
+	pollAndUpdateN(t, controller, clock, 30)
+
+	// THEN the floor isn't raised anymore
+	assert.Equal(t, 3, controller.GetStatistics().IncreasedMinPwmCount)
+	assert.Equal(t, fans.MinPwmValue+3, s.pwm(t))
+}
+
+// The fan gets its reaction period again when the probe ends: the stall detection doesn't act on the RPM average of
+// the probe.
+func TestFanController_NeverStop_TachProbeEndRestartsTheReactionPeriod(t *testing.T) {
+	setupStallTestConfig(t)
+	s := newStallTestFileFan(t)
+	controller, clock := newStallTestController(t, s.fan)
+	pollAndUpdateN(t, controller, clock, 1+minPwmIncreaseRpmPollingPeriods)
+	require.Equal(t, 255, s.pwm(t))
+	probeStart := controller.pwmFloorSetAt
+
+	// WHEN the probe ends without a spinning reading
+	pollAndUpdateN(t, controller, clock, int(controller.kickStartTimeout()/stallTestRpmPollingRate))
+	require.Equal(t, fans.MinPwmValue, s.pwm(t))
+
+	// THEN the reaction period starts at the end of the probe
+	assert.Equal(t, clock.Now(), controller.pwmFloorSetAt)
+	assert.True(t, controller.pwmFloorSetAt.After(probeStart))
+}
+
+// A probe interrupted by a curve failure ends without a verdict: it runs again once the fan had time to react.
+func TestFanController_NeverStop_TachProbeInterrupted_RunsAgain(t *testing.T) {
+	// GIVEN a probe at full speed
+	setupStallTestConfig(t)
+	s := newStallTestFileFan(t)
+	controller, clock := newStallTestController(t, s.fan)
+	pollAndUpdateN(t, controller, clock, 1+minPwmIncreaseRpmPollingPeriods)
+	require.Equal(t, 255, s.pwm(t))
+
+	// WHEN the curve fails until the probe would have ended, then recovers
+	curve := controller.getCurve().(MockCurve)
+	curve.Err = errors.New("sensor stale")
+	controller.UpdateCurve(curve)
+	for i := 0; i < 10; i++ {
+		clock.Advance(stallTestRpmPollingRate)
+		controller.measureRpm(controller.fan)
+		require.Error(t, controller.UpdateFanSpeed())
+	}
+	curve.Err = nil
+	controller.UpdateCurve(curve)
+
+	// THEN no verdict, and the probe runs again after the reaction period
+	assert.False(t, controller.neverStopNoTach)
+	pollAndUpdateN(t, controller, clock, 2+minPwmIncreaseRpmPollingPeriods)
+	assert.Equal(t, 255, s.pwm(t))
 }
 
 // A failed RPM reading isn't a 0 RPM reading.

@@ -1657,11 +1657,14 @@ increased during it (see [Statistics](#statistics)).
 This only applies once the fan's RPM sensor has been seen working (at least 50 RPM in the measured curve data of a
 hwmon or nvidia fan, or since fan2go started controlling the fan or reloaded its config). If a fan reads 0 RPM and its
 RPM sensor hasn't been seen working (e.g. a file or cmd fan, or a fan header without a tach signal), fan2go can't tell
-a stopped fan from a missing tach signal. It sets the fan's configured `maxPwm` (full speed without one) once, for a
-few seconds: a stopped fan starts, and its RPM sensor counts as working from then on. If the RPM sensor still reads 0,
-fan2go logs a warning and doesn't raise the minimum PWM of this fan until it restarts or reloads its config (or the
-sensor shows the fan spinning), instead of ramping it up to full speed and handing it back. With
-`kickStart.mode: off`, the fan doesn't get the few seconds at `maxPwm` either.
+a stopped fan from a missing tach signal. It sets the fan's configured `maxPwm` (full speed without one) once, for the
+kick timeout (see [Kick start from standstill](#kick-start-from-standstill): at least 4 s, 5 s with the defaults,
+longer with a slower `rpmPollingRate`, e.g. about 17 s at `5s`), or until the fan reads as spinning: a stopped fan
+starts, and its RPM sensor counts as working from then on. If the RPM sensor still reads 0, fan2go logs a warning and
+doesn't raise the minimum PWM of this fan until it restarts or reloads its config (or the sensor shows the fan
+spinning), instead of ramping it up to full speed and handing it back. If the check is interrupted (e.g. the curve
+fails), it runs again later. With `kickStart.mode: off` (e.g. a pump), there is no such burst: the minimum PWM is
+raised step by step as described above, also while the RPM sensor hasn't been seen working.
 
 For a fan without `neverStop` that has an RPM sensor, fan2go warns and sends a notification once when the fan doesn't
 spin (RPM average and last reading below 50 RPM), although fan2go has set a PWM value of at least the fan's `minPwm`
@@ -1695,7 +1698,9 @@ else the PWM value the fan analysis measured to start the fan from standstill, p
 `startPwm` at or below `minPwm` can't be a kick (the target is at least `minPwm`), so the measured value is used then.
 If the kick value isn't above the target, the target is tried first, and the fan is kicked above it only if it doesn't
 start. If a kick doesn't start the fan within a few seconds (derived from how fast the fan and its RPM sensor responded
-during the analysis, at least 4 s), fan2go raises it by 1/8 of the range and tries again, up to full speed (or a
+during the analysis, at least 4 s, and longer with a slower `rpmPollingRate`; for a cmd or file fan whose RPM value
+updates less often, set `rpmPollingRate` to at least that interval), fan2go raises it by 1/8 of the range and tries
+again, up to full speed (or a
 configured `maxPwm`), and keeps the raised value until it restarts or reloads its config. If even full speed doesn't
 start the fan, it logs a warning and stops kicking it. A fan with `neverStop: true` is kicked first; its minimum PWM is
 only raised if the kicks didn't start it. Fans analyzed by an older version of fan2go have no measured value: their

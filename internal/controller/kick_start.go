@@ -515,6 +515,7 @@ func (f *DefaultFanController) finishKickStart(now time.Time) {
 
 // abortKickStart ends the supervision without judging it, e.g. when the curve fails or kickStart is off.
 func (f *DefaultFanController) abortKickStart() {
+	f.abortNeverStopTachProbe()
 	f.kick.phase = kickPhaseNone
 	f.kick.pending = kickPhaseNone
 	f.kick.pendingRetry = false
