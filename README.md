@@ -1673,9 +1673,11 @@ kick timeout (see [Kick start from standstill](#kick-start-from-standstill): at 
 longer with a slower `rpmPollingRate`, e.g. about 17 s at `5s`), or until the fan reads as spinning: a stopped fan
 starts, and its RPM sensor counts as working from then on. If the RPM sensor still reads 0, fan2go logs a warning and
 doesn't raise the minimum PWM of this fan until it restarts or reloads its config (or the sensor shows the fan
-spinning), instead of ramping it up to full speed and handing it back. If the check is interrupted (e.g. the curve
-fails), it runs again later. With `kickStart.mode: off` (e.g. a pump), there is no such burst: the minimum PWM is
-raised step by step as described above, also while the RPM sensor hasn't been seen working.
+spinning), instead of ramping it up to full speed and handing it back. If the check is interrupted (the curve fails,
+or a kick start takes over), it runs again later; after 2 interrupted checks, fan2go logs a warning and raises the
+minimum PWM step by step instead, as described above. With `kickStart.mode: off` (e.g. a pump), there is no such burst:
+the minimum PWM is raised step by step, also while the RPM sensor hasn't been seen working. So with `kickStart.mode:
+off`, a fan without a tach signal still ends at `maxPwm` and is handed back, as described above.
 
 For a fan without `neverStop` that has an RPM sensor, fan2go warns and sends a notification once when the fan doesn't
 spin (RPM average and last reading below 50 RPM), although fan2go has set a PWM value of at least the fan's `minPwm`

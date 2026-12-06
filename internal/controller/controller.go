@@ -348,6 +348,10 @@ type DefaultFanController struct {
 	// startNeverStopTachProbe). Only used by the update loop.
 	neverStopProbeUntil time.Time
 	neverStopNoTach     bool
+	// neverStopProbeAborts counts the probes that were interrupted in this Run (see abortNeverStopTachProbe); after
+	// maxNeverStopProbeAborts, the fan gets the step-by-step floor raise instead (neverStopProbeGaveUp)
+	neverStopProbeAborts int
+	neverStopProbeGaveUp bool
 	// lastRpmReading is the last successful RPM reading of the RPM monitor, and rpmSpinSeen is set once a
 	// reading showed the fan spinning in this Run (written by the RPM monitor, read by the update loop)
 	lastRpmReading atomic.Int64
@@ -446,6 +450,9 @@ const (
 	// gets to react to an increased PWM value, before the stall detection increases it again
 	// (or stops controlling the fan at maxPwm).
 	minPwmIncreaseRpmPollingPeriods = 3
+	// maxNeverStopProbeAborts is the number of interrupted neverStop tach probes in a Run after which the fan gets the
+	// step-by-step floor raise instead (see abortNeverStopTachProbe)
+	maxNeverStopProbeAborts = 2
 	// pwmWriteFailureTimeout is the time after which the update loop gives up, if setting the PWM value
 	// of the fan fails on every update. The fan settings are restored then, and the controller stops.
 	pwmWriteFailureTimeout = 10 * time.Second
@@ -888,6 +895,8 @@ func (f *DefaultFanController) resetRuntimeState() {
 	f.neverStopStallCounted = false
 	// like kick.disabled: no full-speed probe after every error restart of the controller
 	f.neverStopProbeUntil = time.Time{}
+	f.neverStopProbeAborts = 0
+	f.neverStopProbeGaveUp = false
 	f.lastRpmReading.Store(0)
 	f.rpmSpinSeen.Store(false)
 	f.rpmSample.Store(nil)
@@ -1639,7 +1648,12 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 
 	// a fan that has to start from standstill is supervised until it spins, and kicked if needed (see kickStart).
 	// The stall checks are skipped meanwhile, and give it the full reaction period afterwards.
-	if kickTarget, kicking := f.kickStart(speedTarget); kicking {
+	kickTarget, kicking := f.kickStart(speedTarget)
+	if kicking || f.kickStartSupervising() {
+		// the kick start decides the PWM value now: a neverStop tach probe ends without a verdict
+		f.abortNeverStopTachProbe()
+	}
+	if kicking {
 		err = f.setTargetPwm(kickTarget)
 		f.kickStartAfterWrite(err == nil)
 		return f.handlePwmWriteResult(err)
@@ -1655,10 +1669,7 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 			f.pwmFloorSetAt = f.getClock().Now()
 		}
 		probing := false
-		if shouldNeverStop && supervising {
-			// the kick start sets the PWM value now: a probe is interrupted, it runs again if still needed
-			f.abortNeverStopTachProbe()
-		} else if shouldNeverStop {
+		if shouldNeverStop && !supervising {
 			speedTarget, probing = f.continueNeverStopTachProbe(speedTarget)
 		}
 		if f.lastTarget != nil && !probing {
@@ -1676,7 +1687,8 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 				stalled := !fans.IsRpmLikelySpinning(avgRpm) && f.hadTimeToReactToPwmFloor(now)
 				// with kickStart.mode: off (e.g. a pump), there is no burst at a higher PWM value: the floor is raised
 				// step by step, like for a fan whose tach was seen working
-				probeAllowed := fan.GetConfig().GetKickStart().Mode != configuration.KickStartOff
+				// (also after maxNeverStopProbeAborts interrupted probes)
+				probeAllowed := fan.GetConfig().GetKickStart().Mode != configuration.KickStartOff && !f.neverStopProbeGaveUp
 				if stalled && !f.tachIsCredible() && probeAllowed {
 					// a fan header without a tach signal always reads 0 RPM: raising the floor would ramp the fan to
 					// full speed and hand it back. Check once whether the fan or its RPM sensor stands still.
@@ -1779,11 +1791,9 @@ func (f *DefaultFanController) checkStall(target int, minPwm int, written bool) 
 }
 
 // restartStallReactionPeriod makes the stall check give the fan the full reaction period again from its next
-// update, e.g. after something else may have stopped it. A running neverStop tach probe ends without a verdict (see
-// abortNeverStopTachProbe).
+// update, e.g. after something else may have stopped it.
 func (f *DefaultFanController) restartStallReactionPeriod() {
 	f.stallCheckSince = time.Time{}
-	f.abortNeverStopTachProbe()
 }
 
 // tachIsCredible returns whether the RPM sensor of the fan has been seen working: its curve data contains a
@@ -2006,6 +2016,9 @@ func (f *DefaultFanController) stopAfterUpdateError(err error) {
 //     the control mode can't be written or is unknown), fall back to max: a fixed PWM value is not fail-safe.
 func (f *DefaultFanController) handleCurveFailure(err error) {
 	fan := f.fan
+	// the onSensorFailure action decides the PWM value now (and may hand the fan back): a neverStop tach probe ends
+	// without a verdict
+	f.abortNeverStopTachProbe()
 	// the fan may be handed back or set to max: after the failure, it gets the full reaction period again
 	f.restartStallReactionPeriod()
 	if f.sensorFailureAction == configuration.OnSensorFailureMax {
@@ -3346,15 +3359,25 @@ func (f *DefaultFanController) continueNeverStopTachProbe(speedTarget int) (int,
 	return speedTarget, false
 }
 
-// abortNeverStopTachProbe ends a running probe (see startNeverStopTachProbe) without a verdict, e.g. when the curve
-// fails, a third party changes the fan, or the kick start takes over: it runs again if the fan still reads 0 RPM after
-// its reaction period.
+// abortNeverStopTachProbe ends a running probe (see startNeverStopTachProbe) without a verdict, when something else
+// decides the PWM value: a curve failure (the onSensorFailure action, which may hand the fan back and take it over
+// again) or the kick start. The fan gets its reaction period, and the probe runs again if the fan still reads 0 RPM.
+// A third party that changes the PWM value doesn't abort it: fan2go writes the probe value again on the next update.
+// After maxNeverStopProbeAborts interrupted probes in a Run, the fan gets the step-by-step floor raise instead, so an
+// interruption that repeats can't keep the fan without a verdict and without a raise.
 func (f *DefaultFanController) abortNeverStopTachProbe() {
 	if f.neverStopProbeUntil.IsZero() {
 		return
 	}
 	f.neverStopProbeUntil = time.Time{}
 	f.pwmFloorSetAt = f.getClock().Now()
+	f.neverStopProbeAborts++
+	if f.neverStopProbeAborts >= maxNeverStopProbeAborts && !f.neverStopProbeGaveUp {
+		f.neverStopProbeGaveUp = true
+		ui.Warning("Fan %s: the check at a higher PWM value whether the fan or its RPM sensor stands still was "+
+			"interrupted %d times, raising its minimum PWM value (neverStop) step by step instead while it reads 0 RPM",
+			f.fan.GetId(), f.neverStopProbeAborts)
+	}
 }
 
 // concludeNeverStopNoTach warns once that fan2go can't keep a fan with neverStop from stopping, because its RPM sensor
