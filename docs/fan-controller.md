@@ -591,7 +591,7 @@ controller (one more database access, skipped if the `pwmMap` is configured).
   paths of `file` fans are only used if the database file and its directory are owned by root or the user fan2go runs
   as, and not writable by group or others.
 - Corrupt entries (unparsable, PWM outside 0..255, control mode other than 0, 1, 2) are deleted and ignored.
-- `controlMode.onExit.controlMode` that can't be parsed counts as an incomplete restore. A fan that can't write
+- A `controlMode.onExit.mode` that can't be parsed counts as an incomplete restore. A fan that can't write
   its control mode counts as complete (nothing more can be done).
 - Entries of fans that are no longer configured are handed back at daemon start, then deleted. If the device
   can't be found, or the entry was saved by an older version without the fan config, they are logged once and
@@ -659,8 +659,10 @@ left all fans in manual mode.
 
 **Who benefits**: People running fan2go headless under systemd; `cmd` fan and sensor users.
 
-**Trade-offs**: SIGKILL, OOM kills and power loss still leave the fan at its last PWM until the next run restores
-it on its exit (see above). Ctrl-C twice still waits for the restore. A stopped controller stays stopped until restart or reload.
+**Trade-offs**: SIGKILL and OOM kills still leave the fan at its last PWM until the next start hands it back (see
+above, and "Hand back the fans of an earlier run" in [daemon.md](daemon.md)). After a power loss, the firmware resets
+the fan; the next start still finds the saved state of the run that was interrupted and handles it the same way.
+Ctrl-C twice still waits for the restore. A stopped controller stays stopped until restart or reload.
 
 ### Sensor and curve failures: `restore` by default, `max` on request
 
@@ -1218,5 +1220,5 @@ at the target.
 - Saved analysis data of an nvidia fan in percent (0.16 and older) is converted when its fan controller starts.
   Until then, `fan2go fan curve` shows the RPM curve with percent keys.
 - Also see the trade-offs above: `minPwmOffset` is not persisted, stall detection skips alternating targets and
-  steps before the `pwmMap`, a fan left behind by SIGKILL is only restored on the next exit, one global update
+  steps before the `pwmMap`, a fan left behind by SIGKILL is only handed back by the next start, one global update
   rate, a ~3.2 s handback on every reload.
