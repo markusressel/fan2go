@@ -691,10 +691,6 @@ func validateFans(config *Configuration) error {
 			return err
 		}
 
-		if err := validateNeverStopFloor(fanConfig); err != nil {
-			return err
-		}
-
 		if fanConfig.Quirks != nil && fanConfig.HwMon == nil {
 			return fmt.Errorf("fan %s: quirks can only be configured for hwmon fans", fanConfig.ID)
 		}
@@ -895,6 +891,11 @@ func validateFans(config *Configuration) error {
 			}
 		}
 
+		// after the pwmMap checks: the floor is checked with the configured pwmMap
+		if err := validateNeverStopFloor(fanConfig); err != nil {
+			return err
+		}
+
 		if fanConfig.File != nil {
 			if len(fanConfig.File.Path) <= 0 {
 				return fmt.Errorf("fan %s: no file path provided", fanConfig.ID)
@@ -986,11 +987,13 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	return nil
 }
 
-// validateNeverStopFloor rejects a file or cmd fan with neverStop whose PWM floor would be 0. These fans aren't
-// analyzed, so their minPwm is the configured minPwm, else the configured startPwm, else 0 (see
-// fans.unanalyzedMinPwm). With a floor of 0, a curve value of 0 writes PWM 0 and stops the fan despite neverStop.
-// Most of these fans have no RPM sensor that would notice, and with one, the neverStop stall detection only reacts
-// after the fan stopped.
+// validateNeverStopFloor rejects a file or cmd fan with neverStop whose PWM floor is written as raw PWM 0. These fans
+// aren't analyzed, so their floor is the configured minPwm, else the configured startPwm, else 0 (see
+// fans.unanalyzedMinPwm). It is a target value, before the pwmMap: with a configured pwmMap, the raw value it maps
+// the floor to is checked (a pwmMap that maps 0 to a spinning value keeps the fan spinning); without one (or with
+// the autodetected pwmMap, which is only known at runtime), the floor itself. If it is 0, a curve value of 0 stops the
+// fan despite neverStop. Most of these fans have no RPM sensor that would notice, and with one, the neverStop stall
+// detection only reacts after the fan stopped.
 // hwmon and nvidia fans aren't checked here: whether they get a minPwm from an analysis depends on their RPM sensor,
 // which is only known at runtime.
 func validateNeverStopFloor(fanConfig FanConfig) error {
@@ -1003,12 +1006,16 @@ func validateNeverStopFloor(fanConfig FanConfig) error {
 	} else if fanConfig.StartPwm != nil {
 		floor = *fanConfig.StartPwm
 	}
-	if floor > 0 {
+	raw := floor
+	if pwmMap := configuredPwmMapValues(fanConfig.PwmMap); pwmMap != nil {
+		raw = pwmMap[floor]
+	}
+	if raw > 0 {
 		return nil
 	}
-	return fmt.Errorf("fan %s: neverStop on a file or cmd fan needs minPwm or startPwm above 0, otherwise a curve "+
-		"value of 0 writes PWM 0 and stops the fan: set minPwm to the lowest PWM value that keeps the fan spinning",
-		fanConfig.ID)
+	return fmt.Errorf("fan %s: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm) that the pwmMap "+
+		"doesn't map to 0, otherwise a curve value of 0 writes raw PWM 0 and stops the fan: set minPwm (a value "+
+		"before the pwmMap) to the lowest value that keeps the fan spinning", fanConfig.ID)
 }
 
 // warnAboutNvidiaPercentMaxPwm warns if an nvidia fan has a configured maxPwm of 100 or less. Before fan2go 1.0.0,
