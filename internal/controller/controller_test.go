@@ -103,6 +103,9 @@ type MockFan struct {
 	PwmSetDelay                                  *time.Duration
 	setPwmAlwaysFails                            bool
 	onSensorFailure                              configuration.OnSensorFailureAction
+	// spinningRpmReads is the number of RPM reads that return 60 RPM (a slowly spinning fan) instead of RPM, so the
+	// tach of the fan has been seen working (see tachIsCredible)
+	spinningRpmReads int
 	// sanity checks disabled at runtime via DisableSanityCheck
 	disabledSanityChecks []fans.SanityCheck
 
@@ -158,6 +161,10 @@ func (fan *MockFan) SetMaxPwm(pwm int, force bool) {
 func (fan *MockFan) GetRpm() (int, error) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
+	if fan.spinningRpmReads > 0 {
+		fan.spinningRpmReads--
+		return 60, nil
+	}
 	return fan.RPM, nil
 }
 
@@ -993,6 +1000,8 @@ func TestFanController_RunStopsOnFanStallError(t *testing.T) {
 		shouldNeverStop:        true,
 		useUnscaledCurveValues: true,
 		speedCurve:             &map[int]float64{100: 0},
+		// the tach works: the fan spins slowly at first, then stops
+		spinningRpmReads: 2,
 	}
 
 	curveValue := 100.0

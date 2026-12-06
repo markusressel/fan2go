@@ -26,7 +26,8 @@ const (
 	// 1/kickStartMarginDivisor of the full range (8 of 255), since starting can take more power on some days
 	kickStartMarginDivisor = 32
 	// kickStartFallbackDivisor: without a measured breakaway PWM value, mode auto kicks at startPwm plus
-	// 1/kickStartFallbackDivisor of the range between startPwm and the highest kick PWM value
+	// 1/kickStartFallbackDivisor of the range between startPwm and the highest kick PWM value (only after the target
+	// didn't start the fan, see kickStartState.levelGuessed)
 	kickStartFallbackDivisor = 4
 	// kickStartStepDownAfter is the number of kicks in a row that started the fan at the first attempt after which
 	// a kick PWM value raised at runtime is lowered by half a step again (never to a value that failed in this run)
@@ -55,7 +56,8 @@ const (
 	// unjudged after this many kick timeouts, and the fan gets its target
 	kickStartGiveUpTimeouts = 3
 	// defaultTimedKickDuration is the time a kick of a fan whose RPM can't be checked is held, if
-	// kickStart.duration isn't set
+	// kickStart.duration isn't set (with a working RPM sensor, a kick is held until the fan spins, see
+	// kickStartTimeout)
 	defaultTimedKickDuration = 3 * time.Second
 )
 
@@ -100,6 +102,9 @@ type kickStartState struct {
 	baseLevel   int
 	levelSource string
 	levelLogged bool
+	// levelGuessed is true if the kick PWM value of mode auto is the fallback: neither configured nor measured. A
+	// start is then always watched at its target first, and the fan is kicked only if it doesn't start there.
+	levelGuessed bool
 	// failedLevel is the highest kick value that failed in this run (0: none): the step down never returns to it
 	failedLevel int
 	// successStreak counts the kicks in a row that started the fan at the first attempt
@@ -223,8 +228,9 @@ func (f *DefaultFanController) kickStart(speedTarget int) (target int, kicking b
 }
 
 // beginStartSupervision starts the supervision of a start from standstill: a kick right away if a fresh RPM reading
-// shows the fan standing still and the kick value is above the target, else the target, watched for a while (the
-// reading may be stale or show a coasting fan, or the target may not be enough to start the fan).
+// shows the fan standing still and the kick value is above the target and configured or measured, else the target,
+// watched for a while (the reading may be stale or show a coasting fan, or the target may not be enough to start the
+// fan). A guessed kick value (see kickStartState.levelGuessed) is only used once the target didn't start the fan.
 func (f *DefaultFanController) beginStartSupervision(config configuration.KickStartConfig, speedTarget int) (int, bool) {
 	f.kick.kicked = false
 	f.kick.kickLevel = 0
@@ -241,7 +247,7 @@ func (f *DefaultFanController) beginStartSupervision(config configuration.KickSt
 	} else {
 		ui.Debug("Fan %s: can't read its RPM to check for standstill, watching its start: %v", f.fan.GetId(), err)
 	}
-	if level := f.kickStartLevel(config); standstill && level > speedTarget {
+	if level := f.kickStartLevel(config); standstill && level > speedTarget && !f.kick.levelGuessed {
 		f.kick.pending = kickPhaseKicking
 		f.kick.pendingLevel = level
 		return level, true
@@ -264,7 +270,7 @@ func (f *DefaultFanController) superviseKick(config configuration.KickStartConfi
 		f.kick.pending = kickPhaseWatching
 		return 0, false
 	}
-	timeout := f.kickStartTimeout(config)
+	timeout := f.kickStartTimeout()
 	elapsed := now.Sub(f.kick.since)
 	if standstill && elapsed >= timeout {
 		f.kickStartFailed(f.kick.kickLevel, timeout)
@@ -329,10 +335,15 @@ func (f *DefaultFanController) retryAfterStopAtTarget(config configuration.KickS
 		f.kick.tooLowTarget = max(f.kick.tooLowTarget, speedTarget)
 		if !f.kick.targetTooLowLogged {
 			f.kick.targetTooLowLogged = true
+			advice := "Raise minPwm, or set neverStop: true"
+			if f.fan.ShouldNeverStop() {
+				advice = "Raise minPwm: until then, fan2go raises the minimum PWM value of this fan (neverStop) by 1 " +
+					"at a time while it doesn't spin"
+			}
 			ui.Warning("Fan %s stops at its target PWM %d after a start from standstill, although a kick at PWM %d "+
 				"made it spin: the target is below the PWM value that keeps the fan spinning. fan2go doesn't kick it "+
-				"at this target again until its config is reloaded or fan2go is restarted. Raise minPwm, or set "+
-				"neverStop: true", fanId, speedTarget, f.kick.kickLevel)
+				"at this target again until its config is reloaded or fan2go is restarted. %s", fanId, speedTarget,
+				f.kick.kickLevel, advice)
 		} else {
 			ui.Debug("Fan %s stopped again at its target %d after a kick at PWM %d", fanId, speedTarget, f.kick.kickLevel)
 		}
@@ -375,8 +386,8 @@ func (f *DefaultFanController) escalateKickStart(config configuration.KickStartC
 					"Raise kickStart.pwm", fanId, speedTarget, f.kickStartLevel(config))
 			}
 		} else {
-			ui.Warning("Fan %s didn't start from standstill with a kick at PWM %d (kickStart.pwm). Raise kickStart.pwm "+
-				"or kickStart.duration, or use kickStart.mode: auto", fanId, f.kick.kickLevel)
+			ui.Warning("Fan %s didn't start from standstill with a kick at PWM %d (kickStart.pwm). Raise kickStart.pwm, "+
+				"or use kickStart.mode: auto", fanId, f.kick.kickLevel)
 		}
 		f.finishKickStart(now)
 		return 0, false
@@ -402,7 +413,8 @@ func (f *DefaultFanController) escalateKickStart(config configuration.KickStartC
 }
 
 // timedKickStart handles a fan whose RPM can't be checked: on a start from standstill (standstill is assumed), it
-// is kicked at an explicitly configured value (kickStart.pwm, or a startPwm above minPwm) for kickStart.duration.
+// is kicked at an explicitly configured value (kickStart.pwm, or a startPwm above minPwm) for kickStart.duration
+// (the only use of kickStart.duration).
 func (f *DefaultFanController) timedKickStart(config configuration.KickStartConfig, speedTarget int, transition bool, now time.Time) (int, bool) {
 	if f.kick.phase == kickPhaseKicking {
 		hold := config.Duration.Duration()
@@ -583,24 +595,26 @@ func (f *DefaultFanController) kickStartLevel(config configuration.KickStartConf
 		return util.Coerce(*config.Pwm, 1, highest)
 	}
 	if f.kick.level == 0 {
-		level, source := f.kickStartBaseLevel(config, highest)
+		level, source, guessed := f.kickStartBaseLevel(config, highest)
 		f.kick.baseLevel = level
 		f.kick.level = level
 		f.kick.levelSource = source
+		f.kick.levelGuessed = guessed
 	}
 	return f.kick.level
 }
 
 // kickStartBaseLevel returns the first kick PWM value (pre-pwmMap) of mode auto, at most highest, and where it
-// comes from: kickStart.pwm, else a configured startPwm, else the breakaway PWM value measured by the analysis plus
-// a margin, else startPwm plus a quarter of the range up to highest.
-func (f *DefaultFanController) kickStartBaseLevel(config configuration.KickStartConfig, highest int) (level int, source string) {
-	if config.Pwm != nil {
-		level = *config.Pwm
+// comes from: kickStart.pwm, else a configured startPwm above minPwm (see explicitKickStartLevel: one at or below
+// minPwm can't be a kick, the target is at least minPwm), else the breakaway PWM value measured by the analysis plus
+// a margin, else startPwm plus a quarter of the range up to highest. guessed is true for the last one.
+func (f *DefaultFanController) kickStartBaseLevel(config configuration.KickStartConfig, highest int) (level int, source string, guessed bool) {
+	if explicit, ok := f.explicitKickStartLevel(config); ok {
+		level = explicit
 		source = "kickStart.pwm"
-	} else if startPwm := f.fan.GetConfig().StartPwm; startPwm != nil {
-		level = *startPwm
-		source = "the configured startPwm"
+		if config.Pwm == nil {
+			source = "the configured startPwm"
+		}
 	} else if f.breakawayPwm != nil {
 		margin := ceilDiv(fans.FullRangeMaxPwm(f.fan), kickStartMarginDivisor)
 		level = *f.breakawayPwm + margin
@@ -609,13 +623,15 @@ func (f *DefaultFanController) kickStartBaseLevel(config configuration.KickStart
 	} else {
 		derivedStartPwm := f.fan.GetStartPwm()
 		level = derivedStartPwm + max(0, highest-derivedStartPwm)/kickStartFallbackDivisor
-		source = fmt.Sprintf("startPwm %d plus a quarter of the range up to %d", derivedStartPwm, highest)
+		guessed = true
+		source = fmt.Sprintf("startPwm %d plus a quarter of the range up to %d, after its target didn't start it",
+			derivedStartPwm, highest)
 		if config := f.fan.GetConfig(); config.HwMon != nil || config.Nvidia != nil {
 			source += fmt.Sprintf(": the breakaway PWM value wasn't measured, run 'fan2go fan --id %s init' to "+
 				"measure it", f.fan.GetId())
 		}
 	}
-	return util.Coerce(level, 1, highest), source
+	return util.Coerce(level, 1, highest), source, guessed
 }
 
 // kickStartStep returns the step by which a failed kick raises the kick PWM value of mode auto.
@@ -673,9 +689,10 @@ func (f *DefaultFanController) kickStartCoastAllowance() time.Duration {
 }
 
 // kickStartTimeout returns the time after which a kick that didn't start the fan counts as failed: the watch window,
-// at least minKickStartTimeout and at least kickStart.duration.
-func (f *DefaultFanController) kickStartTimeout(config configuration.KickStartConfig) time.Duration {
-	return max(f.kickStartWatchWindow(), minKickStartTimeout, config.Duration.Duration())
+// at least minKickStartTimeout. kickStart.duration doesn't change it: it is the hold time of a kick of a fan whose RPM
+// can't be checked (see timedKickStart).
+func (f *DefaultFanController) kickStartTimeout() time.Duration {
+	return max(f.kickStartWatchWindow(), minKickStartTimeout)
 }
 
 // loadKickStartInfo loads the breakaway PWM value, the tach interval, the spin-up delay and the coast-down time measured by the analysis
