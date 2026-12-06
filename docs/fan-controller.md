@@ -659,8 +659,10 @@ left all fans in manual mode.
 
 **Who benefits**: People running fan2go headless under systemd; `cmd` fan and sensor users.
 
-**Trade-offs**: SIGKILL, OOM kills and power loss still leave the fan at its last PWM until the next start hands
-it back (see above, and "Hand back the fans of an earlier run" in [daemon.md](daemon.md)). Ctrl-C twice still waits for the restore. A stopped controller stays stopped until restart or reload.
+**Trade-offs**: SIGKILL and OOM kills still leave the fan at its last PWM until the next start hands it back (see
+above, and "Hand back the fans of an earlier run" in [daemon.md](daemon.md)). After a power loss, the firmware resets
+the fan; the next start still finds the saved state of the run that was interrupted and handles it the same way.
+Ctrl-C twice still waits for the restore. A stopped controller stays stopped until restart or reload.
 
 ### Sensor and curve failures: `restore` by default, `max` on request
 

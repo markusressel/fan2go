@@ -2229,7 +2229,7 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 		} else if onExit.ControlMode != nil {
 			parsedControlMode, err := parseControlModeValue(*onExit.ControlMode)
 			if err != nil {
-				ui.Warning("Fan %s: Error parsing controlMode.onExit.controlMode: %v", f.fan.GetId(), err)
+				ui.Warning("Fan %s: Error parsing controlMode.onExit.mode: %v", f.fan.GetId(), err)
 				complete = false
 			} else {
 				controlModeToSet = &parsedControlMode

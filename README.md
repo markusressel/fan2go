@@ -1032,6 +1032,7 @@ or to validate a specific config file:
 ```shell
 > fan2go -c "./my_config.yaml" config validate
  INFO  Using configuration file at: ./my_config.yaml
+ WARNING  Unused curve configuration: m2_first_ssd_curve
 Error: configuration validation failed: curve m2_ssd_curve: no curve definition with id 'm2_first_ssd_curve123' found
 ```
 
@@ -1588,9 +1589,11 @@ With `maxPwmRule: saturation`, `maxPwm` is the lowest PWM value at which the fan
 that is at full speed at PWM 150 uses the whole curve range up to 150. For fans with a few speed levels it is the
 first value of the level that reaches 98%. To make sure of it, the analysis of such a fan measures the values at the
 top of the curve again (roughly 1 minute for a fan that saturates early). If the analysis finds no saturation point it
-can rely on, the fan uses the full range and fan2go logs why (e.g. `Derived maxPwm 255: the full range, the
-analysis found no lower one it could rely on`). This is normal and not an error: the fan works like with
-`maxPwmRule: fullRange`, curve value 255 is full speed. Set `maxPwm` to use a lower value. A fan analyzed by fan2go
+can rely on, the fan uses the full range and fan2go logs why: the analysis warns that the top of the RPM curve is
+implausible or that the fan slows down at high PWM values, and every start logs
+`Derived maxPwm 255: the full range, the analysis found no lower one it could rely on`. The fan still works safely:
+like with `maxPwmRule: fullRange`, curve value 255 is full speed. For an implausible curve top, running
+`fan2go fan --id <id> init` again may find the saturation point; otherwise set `maxPwm` to use a lower value. A fan analyzed by fan2go
 0.16 or older, or one analyzed without `maxPwmRule: saturation` whose curve top wasn't verified, keeps the full range
 until you run `fan2go fan --id <id> init`; fan2go logs at every start whether that would change it.
 `fan2go fan --id <id> curve` shows which rule a fan uses ("Max PWM Rule") and its saturation point ("Measured Max
