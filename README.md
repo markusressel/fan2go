@@ -367,6 +367,7 @@ fans:
     # Indicates whether this fan should never stop rotating, regardless of
     # how low the curve value is. An analysis of a fan with an RPM sensor stops
     # it anyway, see "Fans that must never stop" in the README.
+    # File and cmd fans with neverStop need minPwm or startPwm (above 0).
     neverStop: true
     # The curve ID that should be used to determine the
     # speed of this fan
@@ -833,7 +834,8 @@ temperature sensors.
 > saturation point (`maxPwmRule: saturation`).
 > Fans without a measured fan curve (file and cmd fans, and fans without an RPM sensor) use the configured `minPwm`
 > (else the configured `startPwm`, else 0) and the configured `maxPwm` (else full speed).
-> - `0` / `0%` → fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`)
+> - `0` / `0%` → fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`; file and cmd fans
+>   with `neverStop` need a `minPwm` or `startPwm` above 0, see [Fans that must never stop](#fans-that-must-never-stop))
 > - `1`..`255` / `1%`..`100%` → linearly mapped to `minPwm`..`maxPwm`
 >
 > To use curve values as raw PWM values without scaling, set `useUnscaledCurveValues: true` in the fan config.
@@ -1616,6 +1618,19 @@ by setting `fanResponseDelay` in the config. The default value is 2 seconds. The
 seconds (e.g. `2` or `0.5`) or a duration (e.g. `500ms`, `3s`); see [Durations](#durations).
 
 ### Fans that must never stop
+
+With `neverStop: true`, fan2go never sets a fan below its `minPwm`, also for a curve value of 0. File and cmd fans
+aren't analyzed, so their `minPwm` is the configured `minPwm`, else the configured `startPwm`, else 0. A floor of 0
+would let a curve value of 0 stop the fan, so config validation rejects a file or cmd fan with `neverStop: true`
+without a `minPwm` or `startPwm` above 0:
+
+```
+fan <id>: neverStop on a file or cmd fan needs minPwm or startPwm above 0, otherwise a curve value of 0 writes PWM 0 and stops the fan: set minPwm to the lowest PWM value that keeps the fan spinning
+```
+
+Set `minPwm` to the lowest PWM value that keeps the fan spinning. A hwmon or nvidia fan gets its `minPwm` from the
+analysis (or from a configured `minPwm` or `startPwm`). Without an RPM sensor and without these values, it has no
+`minPwm` above 0 either, and fan2go can't keep it from stopping: configure `minPwm` for such a fan too.
 
 An analysis of a hwmon or nvidia fan with an RPM sensor stops the fan, also with `neverStop: true` (e.g. a pump):
 measuring the RPM curve needs that. The `setPwmToGetPwmMap` sweep writes 0, the start boundary search writes PWM
