@@ -41,6 +41,8 @@ func TestKnownQuirks_FakeSysfsDevices(t *testing.T) {
 		{"nzxtsmart2", "nzxtsmart2", "nzxtsmart2", true},
 		{"it8665", "it8665", "it87", true},
 		{"nct6798", "nct6798", "", true},
+		// the mainline nct6683 driver has no pwm_enable at all
+		{"nct6686", "nct6686", "nct6683", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.device, func(t *testing.T) {

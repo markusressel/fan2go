@@ -185,6 +185,15 @@ func TestLookup(t *testing.T) {
 	}
 }
 
+func TestRegistry_Nct6683MatchesTheMainlineDriverOnly(t *testing.T) {
+	// the out-of-tree nct6687 driver registers the same hwmon names with another modalias
+	for _, name := range []string{"nct6683", "nct6686", "nct6687"} {
+		assert.Equal(t, "nct6683", Lookup(name, "platform:nct6683").ID, name)
+		assert.Nil(t, Lookup(name, "platform:nct6687"), name)
+		assert.Nil(t, Lookup(name, ""), name+" without a modalias")
+	}
+}
+
 func hwmonFanConfig(name string) configuration.FanConfig {
 	return configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{HwmonName: name}}
 }
