@@ -544,6 +544,7 @@ func (fan *HwMonFan) Supports(feature FeatureFlag) bool {
 		readable := err == nil
 		fan.mu.Lock()
 		fan.pwmReadable = &readable
+		fan.mu.Unlock()
 		return readable
 	case FeatureRpmSensor:
 		_, err := os.Stat(config.RpmInputPath)
