@@ -38,8 +38,9 @@ type HwMonFan struct {
 	// lastKnownAutomaticControlMode. nil if fan2go didn't write such a value.
 	driverSpecificControlMode *int
 
-	// pwmEnableReadable caches whether pwm_enable can be read (probed once on first Supports call).
+	// pwmEnableReadable and pwmReadable cache whether pwm_enable and pwm can be read (probed once on first Supports call).
 	pwmEnableReadable *bool
+	pwmReadable       *bool
 
 	// manualModeUnconfirmed is true if fan2go took pwm_enable 0 with pwm 255 as manual mode, because the known
 	// hardware quirks of the fan say that the driver reports it like that (see fullDutyReadsAsFullSpeed). The next
@@ -533,8 +534,17 @@ func (fan *HwMonFan) Supports(feature FeatureFlag) bool {
 		fan.mu.Unlock()
 		return readable
 	case FeaturePwmSensor:
+		fan.mu.RLock()
+		cached := copyBoolPtr(fan.pwmReadable)
+		fan.mu.RUnlock()
+		if cached != nil {
+			return *cached
+		}
 		_, err := util.ReadIntFromFile(config.PwmPath)
-		return err == nil
+		readable := err == nil
+		fan.mu.Lock()
+		fan.pwmReadable = &readable
+		return readable
 	case FeatureRpmSensor:
 		_, err := os.Stat(config.RpmInputPath)
 		return err == nil
