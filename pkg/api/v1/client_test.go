@@ -1,12 +1,14 @@
 package apiv1
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,6 +67,7 @@ func TestClient_Stream_NotSupported(t *testing.T) {
 
 func TestClient_Stream_StopsOnHandlerError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = fmt.Fprint(w, "event: values\ndata: {}\n\nevent: values\ndata: {}\n\n")
 	}))
 	defer server.Close()
@@ -81,6 +84,7 @@ func TestClient_Stream_StopsOnHandlerError(t *testing.T) {
 
 func TestClient_Stream_ContextCancel(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = fmt.Fprint(w, "event: values\ndata: {}\n\n")
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
@@ -93,4 +97,105 @@ func TestClient_Stream_ContextCancel(t *testing.T) {
 		return nil
 	})
 	assert.ErrorIs(t, err, context.Canceled)
+}
+
+// A response that isn't an event stream (e.g. the error page of a proxy) is an error, not an empty stream.
+func TestClient_Stream_WrongContentType(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = fmt.Fprint(w, "<html>Bad gateway</html>")
+	}))
+	defer server.Close()
+
+	err := (&Client{BaseURL: server.URL}).Stream(context.Background(), StreamOptions{}, func(Event) error {
+		t.Error("unexpected event")
+		return nil
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "text/html")
+}
+
+func parse(t *testing.T, body string) ([]Event, error) {
+	t.Helper()
+	var events []Event
+	err := readEvents(strings.NewReader(body), func(e Event) error {
+		events = append(events, e)
+		return nil
+	})
+	return events, err
+}
+
+// The parser follows the text/event-stream format for the fields it uses.
+func TestReadEvents_Format(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		// expected are "type data" of the events
+		expected []string
+	}{
+		{"LF", "event: a\ndata: 1\n\n", []string{"a 1"}},
+		{"CRLF", "event: a\r\ndata: 1\r\n\r\nevent: b\r\ndata: 2\r\n\r\n", []string{"a 1", "b 2"}},
+		{"CR", "event: a\rdata: 1\r\revent: b\rdata: 2\r\r", []string{"a 1", "b 2"}},
+		{"byte order mark", "\uFEFFevent: a\ndata: 1\n\n", []string{"a 1"}},
+		{"no space after the colon", "event:a\ndata:1\n\n", []string{"a 1"}},
+		{"only the first space is removed", "event: a\ndata:  1\n\n", []string{"a  1"}},
+		{"several data lines", "event: a\ndata: 1\ndata: 2\n\n", []string{"a 1\n2"}},
+		{"default type", "data: 1\n\n", []string{"message 1"}},
+		{"comments and unknown fields", ": ping\n\nevent: a\nid: 7\nretry: 10\nfoo: x\ndata: 1\n\n", []string{"a 1"}},
+		{"no data, no event", "event: a\n\nevent: b\ndata: 2\n\n", []string{"b 2"}},
+		{"an incomplete event at the end is dropped", "event: a\ndata: 1\n\nevent: b\ndata: 2\n", []string{"a 1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			events, err := parse(t, tc.body)
+			require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			var actual []string
+			for _, e := range events {
+				actual = append(actual, e.Type+" "+string(e.Data))
+			}
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+// An event is dispatched as soon as its empty line arrived, also with CR line endings, where the next byte could be
+// an LF that belongs to the same line ending.
+func TestReadEvents_DispatchesWithoutWaitingForMoreData(t *testing.T) {
+	reader, writer := io.Pipe()
+	events := make(chan Event)
+	go func() {
+		_ = readEvents(reader, func(e Event) error {
+			events <- e
+			return nil
+		})
+	}()
+	defer func() { _ = writer.Close() }()
+
+	for _, ending := range []string{"\n", "\r\n", "\r"} {
+		_, err := writer.Write([]byte("event: values\ndata: {}" + ending + ending))
+		require.NoError(t, err)
+		select {
+		case e := <-events:
+			assert.Equal(t, EventValues, e.Type)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the event with the line ending %q was not dispatched", ending)
+		}
+	}
+}
+
+// An event larger than maxEventSize is an error, also if it is split into many data lines.
+func TestReadEvents_MaxEventSize(t *testing.T) {
+	line := "data: " + strings.Repeat("x", 1<<20) + "\n"
+	_, err := parse(t, "event: a\n"+strings.Repeat(line, maxEventSize>>20+1)+"\n")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, io.ErrUnexpectedEOF)
+
+	_, err = parse(t, "event: a\ndata: "+strings.Repeat("x", maxEventSize)+"\n\n")
+	assert.ErrorIs(t, err, bufio.ErrTooLong)
+}
+
+// An invalid event of a known type ends the stream with an error.
+func TestReadEvents_InvalidData(t *testing.T) {
+	_, err := parse(t, "event: values\ndata: {\n\n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid values event")
 }

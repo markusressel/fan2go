@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -56,11 +57,11 @@ type StreamOptions struct {
 // the error that ended the connection (io.ErrUnexpectedEOF if the daemon closed it, e.g. on a config reload). It
 // doesn't reconnect: callers reconnect after a delay and start over with the next snapshot.
 func (c *Client) Stream(ctx context.Context, opts StreamOptions, onEvent func(Event) error) error {
-	streamUrl, err := c.streamUrl(opts)
+	streamURL, err := c.streamURL(opts)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamUrl, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
 	if err != nil {
 		return err
 	}
@@ -85,6 +86,10 @@ func (c *Client) Stream(ctx context.Context, opts StreamOptions, onEvent func(Ev
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("event stream: unexpected status %s", resp.Status)
 	}
+	if mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaType != "text/event-stream" {
+		// e.g. a proxy's error page
+		return fmt.Errorf("event stream: unexpected content type %q", resp.Header.Get("Content-Type"))
+	}
 
 	err = readEvents(resp.Body, onEvent)
 	if ctx.Err() != nil {
@@ -93,7 +98,7 @@ func (c *Client) Stream(ctx context.Context, opts StreamOptions, onEvent func(Ev
 	return err
 }
 
-func (c *Client) streamUrl(opts StreamOptions) (string, error) {
+func (c *Client) streamURL(opts StreamOptions) (string, error) {
 	base, err := url.Parse(strings.TrimSuffix(c.BaseURL, "/"))
 	if err != nil {
 		return "", fmt.Errorf("invalid base URL %q: %w", c.BaseURL, err)
@@ -112,17 +117,24 @@ func (c *Client) streamUrl(opts StreamOptions) (string, error) {
 }
 
 // readEvents parses a text/event-stream body (https://html.spec.whatwg.org/multipage/server-sent-events.html) and
-// calls onEvent for each event with data.
+// calls onEvent for each event with data. Lines end with LF, CRLF or CR. The "id" and "retry" fields are ignored:
+// every connection starts with a snapshot.
 func readEvents(body io.Reader, onEvent func(Event) error) error {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxEventSize)
+	scanner.Split(scanLines())
 
-	eventType := ""
+	first := true
+	var eventType string
 	var data bytes.Buffer
 	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			// end of an event
+		line := scanner.Bytes()
+		if first {
+			line = bytes.TrimPrefix(line, []byte("\uFEFF"))
+			first = false
+		}
+		if len(line) == 0 {
+			// the end of an event
 			if data.Len() > 0 {
 				if eventType == "" {
 					eventType = "message"
@@ -139,25 +151,54 @@ func readEvents(body io.Reader, onEvent func(Event) error) error {
 			data.Reset()
 			continue
 		}
-		if strings.HasPrefix(line, ":") {
-			// comment, e.g. the keep-alive ping
+		if line[0] == ':' {
+			// a comment, e.g. the keep-alive ping
 			continue
 		}
-		field, value, _ := strings.Cut(line, ":")
-		value = strings.TrimPrefix(value, " ")
-		switch field {
+		field, value, _ := bytes.Cut(line, []byte(":"))
+		value = bytes.TrimPrefix(value, []byte(" "))
+		switch string(field) {
 		case "event":
-			eventType = value
+			eventType = string(value)
 		case "data":
-			data.WriteString(value)
+			if data.Len()+len(value) >= maxEventSize {
+				return fmt.Errorf("event stream: event larger than %d bytes", maxEventSize)
+			}
+			data.Write(value)
 			data.WriteByte('\n')
 		}
-		// "id" and "retry" are not used: every connection starts with a snapshot
 	}
 	if err := scanner.Err(); err != nil {
 		return err
 	}
 	return errUnexpectedEOF
+}
+
+// scanLines returns a bufio.SplitFunc that splits at LF, CRLF and CR, the line endings of text/event-stream. A CR is
+// the end of a line right away, so an event isn't held back until the next byte arrives; an LF right after it is
+// skipped then.
+func scanLines() bufio.SplitFunc {
+	skipLF := false
+	return func(data []byte, atEOF bool) (int, []byte, error) {
+		// skipped is the LF of a CRLF whose CR ended the previous line. It is skipped in the same call: a Scanner
+		// reads more data before it calls again after a call without a token.
+		skipped := 0
+		if skipLF && len(data) > 0 {
+			skipLF = false
+			if data[0] == '\n' {
+				skipped = 1
+				data = data[1:]
+			}
+		}
+		if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
+			skipLF = data[i] == '\r'
+			return skipped + i + 1, data[:i], nil
+		}
+		if atEOF && len(data) > 0 {
+			return skipped + len(data), data, nil
+		}
+		return skipped, nil, nil
+	}
 }
 
 var errUnexpectedEOF = fmt.Errorf("event stream ended: %w", io.ErrUnexpectedEOF)

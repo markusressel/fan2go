@@ -40,8 +40,11 @@ type Snapshot struct {
 	// Generation identifies the daemon run and config reload the stream belongs to. A reload ends the stream; after
 	// reconnecting, a different generation means that the items may have changed.
 	Generation string `json:"generation"`
-	// Seq is the number of the control cycle the snapshot was taken in. It counts up within a generation.
-	Seq  uint64    `json:"seq"`
+	// Seq orders the snapshot and the values events of a stream: each values event has a higher Seq than the
+	// snapshot and the values events before it. It counts the control cycles in which a client was connected, so it
+	// isn't the number of all cycles since the start, and it has gaps if a client's interval spans several cycles.
+	Seq uint64 `json:"seq"`
+	// Time is when the snapshot was taken.
 	Time time.Time `json:"time"`
 
 	Fans        map[string]Fan             `json:"fans"`
@@ -128,9 +131,11 @@ type ControllerState struct {
 
 // Values is the data of an EventValues event: the changing values of all items.
 type Values struct {
-	Generation string    `json:"generation"`
-	Seq        uint64    `json:"seq"`
-	Time       time.Time `json:"time"`
+	// Generation and Seq are those of Snapshot.
+	Generation string `json:"generation"`
+	Seq        uint64 `json:"seq"`
+	// Time is when the values were read, at the end of the control cycle Seq.
+	Time time.Time `json:"time"`
 
 	Fans        map[string]FanValues       `json:"fans"`
 	Sensors     map[string]SensorValues    `json:"sensors"`
