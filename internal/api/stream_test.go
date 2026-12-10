@@ -1,0 +1,359 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/labstack/echo/v5"
+	"github.com/markusressel/fan2go/internal/live"
+	"github.com/markusressel/fan2go/internal/registry"
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const streamTestTickRate = 10 * time.Millisecond
+
+// startHub runs a hub for reg (on its own ticker) until the returned cancel function is called.
+func startHub(t *testing.T, reg *registry.Registry) (*live.Hub, context.Context, context.CancelFunc) {
+	t.Helper()
+	hub := live.NewHub(reg, live.Options{Generation: "gen-1", TickRate: streamTestTickRate, SensorStaleTimeout: time.Minute})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hub.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return hub, ctx, cancel
+}
+
+// sseReader reads the events of a text/event-stream body.
+type sseReader struct {
+	scanner *bufio.Scanner
+}
+
+type sseEvent struct {
+	eventType, id, data string
+	comment             bool
+}
+
+func newSseReader(body io.Reader) *sseReader {
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 0, 64<<10), 16<<20)
+	return &sseReader{scanner: scanner}
+}
+
+// next returns the next event or comment, or an error at the end of the stream.
+func (r *sseReader) next() (sseEvent, error) {
+	var e sseEvent
+	for r.scanner.Scan() {
+		line := r.scanner.Text()
+		if line == "" {
+			return e, nil
+		}
+		if strings.HasPrefix(line, ":") {
+			e.comment = true
+			continue
+		}
+		field, value, _ := strings.Cut(line, ": ")
+		switch field {
+		case "event":
+			e.eventType = value
+		case "id":
+			e.id = value
+		case "data":
+			e.data += value
+		}
+	}
+	if err := r.scanner.Err(); err != nil {
+		return e, err
+	}
+	return e, io.EOF
+}
+
+func openStream(t *testing.T, ctx context.Context, url string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
+}
+
+// The stream starts with the snapshot, followed by values events, on the path with and without trailing slash.
+func TestStream_SnapshotFirstThenValues(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub, _, _ := startHub(t, reg)
+	server := httptest.NewServer(CreateRestService(reg, hub))
+	defer server.Close()
+
+	for _, path := range []string{"/stream/", "/stream", "/stream/?interval=20ms"} {
+		t.Run(path, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			resp := openStream(t, ctx, server.URL+path)
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
+			assert.Equal(t, "no-cache", resp.Header.Get("Cache-Control"))
+			assert.Empty(t, resp.Header.Get("Content-Encoding"))
+
+			reader := newSseReader(resp.Body)
+			first, err := reader.next()
+			require.NoError(t, err)
+			assert.Equal(t, apiv1.EventSnapshot, first.eventType)
+			var snapshot apiv1.Snapshot
+			require.NoError(t, json.Unmarshal([]byte(first.data), &snapshot))
+			assert.Equal(t, "gen-1", snapshot.Generation)
+			assert.Len(t, snapshot.Fans, 3)
+			assert.Len(t, snapshot.Sensors, 4)
+			assert.Len(t, snapshot.Curves, 4)
+			assert.Len(t, snapshot.Controllers, 3)
+			assert.Len(t, snapshot.Warnings, 1)
+
+			lastSeq := snapshot.Seq
+			for i := 0; i < 3; i++ {
+				e, err := reader.next()
+				require.NoError(t, err)
+				if e.eventType != apiv1.EventValues {
+					continue
+				}
+				var values apiv1.Values
+				require.NoError(t, json.Unmarshal([]byte(e.data), &values))
+				assert.Greater(t, values.Seq, lastSeq)
+				lastSeq = values.Seq
+				assert.Len(t, values.Fans, 3)
+			}
+		})
+	}
+}
+
+// An invalid interval is rejected with the usual JSON error body.
+func TestStream_InvalidInterval(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub, _, _ := startHub(t, reg)
+	rest := CreateRestService(reg, hub)
+
+	for _, interval := range []string{"abc", "-1s", "5"} {
+		t.Run(interval, func(t *testing.T) {
+			code, body := get(t, rest, "/stream/?interval="+interval)
+			assert.Equal(t, http.StatusBadRequest, code)
+			var result Result
+			require.NoError(t, json.Unmarshal([]byte(body), &result))
+			assert.Equal(t, "Bad request", result.Name)
+			assert.Contains(t, result.Message, interval)
+		})
+	}
+}
+
+// Without a hub, there is no stream (clients fall back to polling).
+func TestStream_NotRegisteredWithoutHub(t *testing.T) {
+	code, _ := get(t, CreateRestService(createTestRegistry(t), nil), "/stream/")
+	assert.Equal(t, http.StatusNotFound, code)
+}
+
+// After the hub stopped, new streams are refused.
+func TestStream_HubStopped(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub, _, cancel := startHub(t, reg)
+	cancel()
+	<-hub.Done()
+	code, _ := get(t, CreateRestService(reg, hub), "/stream/")
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+}
+
+// The stream sends a keep-alive comment while idle.
+func TestStream_Ping(t *testing.T) {
+	previous := streamPingInterval
+	streamPingInterval = 20 * time.Millisecond
+	t.Cleanup(func() { streamPingInterval = previous })
+
+	reg := createTestRegistry(t)
+	hub, _, _ := startHub(t, reg)
+	server := httptest.NewServer(CreateRestService(reg, hub))
+	defer server.Close()
+
+	// an interval much longer than the ping interval
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	resp := openStream(t, ctx, server.URL+"/stream/?interval=1h")
+	reader := newSseReader(resp.Body)
+	first, err := reader.next()
+	require.NoError(t, err)
+	require.Equal(t, apiv1.EventSnapshot, first.eventType)
+	e, err := reader.next()
+	require.NoError(t, err)
+	assert.True(t, e.comment)
+	assert.Empty(t, e.eventType)
+}
+
+// The handler returns when the client disconnects, and when the hub stops (config reload or shutdown).
+func TestStream_HandlerReturns(t *testing.T) {
+	reg := createTestRegistry(t)
+
+	t.Run("client disconnects", func(t *testing.T) {
+		hub, _, _ := startHub(t, reg)
+		rest := CreateRestService(reg, hub)
+		ctx, cancel := context.WithCancel(context.Background())
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/stream/", nil)
+		rec := httptest.NewRecorder()
+		returned := make(chan struct{})
+		go func() {
+			defer close(returned)
+			rest.ServeHTTP(rec, req)
+		}()
+		time.Sleep(3 * streamTestTickRate)
+		cancel()
+		select {
+		case <-returned:
+		case <-time.After(time.Second):
+			t.Fatal("the handler didn't return")
+		}
+		assert.True(t, strings.HasPrefix(rec.Body.String(), "event: snapshot\nid: "), rec.Body.String())
+	})
+
+	t.Run("hub stops", func(t *testing.T) {
+		hub, _, cancelHub := startHub(t, reg)
+		rest := CreateRestService(reg, hub)
+		req := httptest.NewRequest(http.MethodGet, "/stream/", nil)
+		rec := httptest.NewRecorder()
+		returned := make(chan struct{})
+		go func() {
+			defer close(returned)
+			rest.ServeHTTP(rec, req)
+		}()
+		time.Sleep(3 * streamTestTickRate)
+		cancelHub()
+		select {
+		case <-returned:
+		case <-time.After(time.Second):
+			t.Fatal("the handler didn't return")
+		}
+	})
+}
+
+// startEchoServer serves rest like the daemon (graceful shutdown with a timeout of 5s) until ctx is done, and returns
+// its base URL and a channel that is closed when the server has stopped.
+func startEchoServer(t *testing.T, ctx context.Context, rest *echo.Echo) (string, <-chan struct{}) {
+	t.Helper()
+	addresses := make(chan net.Addr, 1)
+	stopped := make(chan struct{})
+	startConfig := echo.StartConfig{
+		Address:          "127.0.0.1:0",
+		HideBanner:       true,
+		HidePort:         true,
+		GracefulTimeout:  5 * time.Second,
+		ListenerAddrFunc: func(addr net.Addr) { addresses <- addr },
+	}
+	go func() {
+		defer close(stopped)
+		_ = startConfig.Start(ctx, rest)
+	}()
+	select {
+	case addr := <-addresses:
+		return "http://" + addr.String(), stopped
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server didn't start")
+		return "", nil
+	}
+}
+
+// On a config reload or shutdown, the server and the hub of the cycle stop with the same context: the server
+// shuts down right away, without waiting for the streams up to its graceful timeout.
+func TestStream_ServerShutdownDoesNotWaitForStreams(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub, cycleCtx, cancelCycle := startHub(t, reg)
+	baseUrl, stopped := startEchoServer(t, cycleCtx, CreateRestService(reg, hub))
+
+	resp := openStream(t, context.Background(), baseUrl+"/stream/")
+	reader := newSseReader(resp.Body)
+	first, err := reader.next()
+	require.NoError(t, err)
+	require.Equal(t, apiv1.EventSnapshot, first.eventType)
+
+	start := time.Now()
+	cancelCycle()
+	select {
+	case <-stopped:
+	case <-time.After(4 * time.Second):
+		t.Fatal("the server waited for the stream")
+	}
+	assert.Less(t, time.Since(start), time.Second)
+
+	// the client sees the end of the stream
+	for {
+		if _, err := reader.next(); err != nil {
+			break
+		}
+	}
+}
+
+// End to end: the client of pkg/api/v1 against the REST server of the daemon.
+func TestStream_EndToEndWithClient(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub, cycleCtx, cancelCycle := startHub(t, reg)
+	baseUrl, _ := startEchoServer(t, cycleCtx, CreateRestService(reg, hub))
+	client := &apiv1.Client{BaseURL: baseUrl}
+
+	t.Run("events until the client stops", func(t *testing.T) {
+		var types []string
+		var snapshot *apiv1.Snapshot
+		var values []*apiv1.Values
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		stopErr := errors.New("enough")
+		err := client.Stream(ctx, apiv1.StreamOptions{Interval: 2 * streamTestTickRate}, func(e apiv1.Event) error {
+			types = append(types, e.Type)
+			switch e.Type {
+			case apiv1.EventSnapshot:
+				snapshot = e.Snapshot
+			case apiv1.EventValues:
+				values = append(values, e.Values)
+				if len(values) == 3 {
+					return stopErr
+				}
+			}
+			return nil
+		})
+		require.ErrorIs(t, err, stopErr)
+		require.Equal(t, apiv1.EventSnapshot, types[0])
+		require.NotNil(t, snapshot)
+		assert.Equal(t, "gen-1", snapshot.Generation)
+		assert.Equal(t, 1234.5, snapshot.Fans["hwmon_fan"].RpmMovingAvg)
+		assert.Equal(t, "running", snapshot.Controllers["hwmon_fan"].State)
+		for i, v := range values {
+			assert.Equal(t, "gen-1", v.Generation)
+			assert.Equal(t, 128, v.Fans["hwmon_fan"].Pwm)
+			if i > 0 {
+				assert.GreaterOrEqual(t, v.Seq-values[i-1].Seq, uint64(2), "interval of 2 cycles")
+			}
+		}
+	})
+
+	t.Run("the daemon ends the stream", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := client.Stream(ctx, apiv1.StreamOptions{}, func(e apiv1.Event) error {
+			if e.Type == apiv1.EventSnapshot {
+				// e.g. a config reload
+				cancelCycle()
+			}
+			return nil
+		})
+		assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		assert.NoError(t, ctx.Err())
+	})
+}

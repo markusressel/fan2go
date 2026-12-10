@@ -154,7 +154,7 @@ func TestStartWebservers_ServeAndShutdown(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// WHEN
-	startWebservers(ctx, reg, &wg)
+	startWebservers(ctx, reg, nil, "test", &wg)
 
 	// THEN
 	apiUrl := fmt.Sprintf("http://127.0.0.1:%d", apiPort)

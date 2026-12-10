@@ -21,12 +21,17 @@ import (
 	"github.com/markusressel/fan2go/internal/controller"
 	"github.com/markusressel/fan2go/internal/curves"
 	"github.com/markusressel/fan2go/internal/fans"
+	"github.com/markusressel/fan2go/internal/live"
 	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/oklog/run"
 )
+
+// processStart is the time the daemon process started, part of the generation of the push API's streams
+// (see live.Generation).
+var processStart = time.Now()
 
 // RunDaemon runs the daemon until it is stopped by SIGINT/SIGTERM (nil) or fails (an error).
 // Errors caused by the config are configuration.ConfigErrors.
@@ -434,6 +439,8 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 
 	// the config the persistence and the profiling webserver were created with (they are not recreated on reload)
 	startupConfig := configuration.CurrentConfig
+	// the number of applied config reloads, part of the generation of the push API's streams
+	reloads := 0
 
 	for {
 		if ctx.Err() != nil {
@@ -442,7 +449,7 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 			return nil
 		}
 		// Run the active cycle. Blocks until app exit or until a reload request yields a valid config.
-		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator)
+		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator, live.Generation(processStart, reloads))
 		if appExiting {
 			return nil
 		}
@@ -460,6 +467,7 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 		reg = newReg
 		fanControllers = newControllers
 		evaluator = newEvaluator
+		reloads++
 		ui.Info("Configuration reloaded successfully. Starting new monitors and controllers...")
 	}
 }
@@ -467,7 +475,8 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 // runOrchestratorCycle manages the localized context for sensors, the curve evaluator, fan controllers and webservers.
 // It returns true if the application is shutting down. Otherwise, it returns the new, valid config once a reload
 // was requested (see waitForReload). All workers of the cycle have stopped when it returns.
-func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (newConfig *configuration.Configuration, appExiting bool) {
+// generation identifies the cycle in the push API (see live.Generation).
+func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, generation string) (newConfig *configuration.Configuration, appExiting bool) {
 	orchestratorCtx, cancelOrchestrator := context.WithCancel(ctx)
 	var orchestratorWg sync.WaitGroup
 	// the curve evaluator is stopped only after the fan controllers, which are driven by its cycles
@@ -486,7 +495,7 @@ func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *re
 	startSensorMonitors(orchestratorCtx, reg, &orchestratorWg)
 	startCurveEvaluator(evaluatorCtx, evaluator, &evaluatorWg)
 	startFanControllers(orchestratorCtx, fanControllers, &orchestratorWg)
-	startWebservers(orchestratorCtx, reg, &orchestratorWg)
+	startWebservers(orchestratorCtx, reg, evaluator, generation, &orchestratorWg)
 	startMissingHwmonWatcher(orchestratorCtx, reg, reloadChan, &orchestratorWg)
 
 	newConfig, appExiting = waitForReload(ctx, reloadChan, fanControllers, util.RealClock)

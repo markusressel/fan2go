@@ -60,6 +60,13 @@ type nvidiaFanJson struct {
 	CanSetControlMode bool
 }
 
+// LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
+func (fan *NvidiaFan) LastReadings() LastReadings {
+	fan.mu.RLock()
+	defer fan.mu.RUnlock()
+	return LastReadings{Pwm: fan.Pwm, Rpm: fan.Rpm, RpmMovingAvg: fan.RpmMovingAvg}
+}
+
 // MarshalJSON serializes a snapshot of the fan that is taken under its lock.
 func (fan *NvidiaFan) MarshalJSON() ([]byte, error) {
 	fan.mu.RLock()

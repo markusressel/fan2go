@@ -5,6 +5,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/markusressel/fan2go/internal/live"
 	"github.com/markusressel/fan2go/internal/registry"
 )
 
@@ -20,7 +21,9 @@ type (
 	}
 )
 
-func CreateRestService(reg *registry.Registry) *echo.Echo {
+// CreateRestService returns the REST API server for the given registry. hub serves the event stream of the push API
+// (apiv1.StreamPath); without it (nil), the server has no event stream.
+func CreateRestService(reg *registry.Registry, hub *live.Hub) *echo.Echo {
 	echoRest := CreateWebserver()
 
 	echoRest.GET("/alive/", isAlive)
@@ -32,7 +35,9 @@ func CreateRestService(reg *registry.Registry) *echo.Echo {
 	registerCurveEndpoints(echoRest, reg)
 	registerControllerEndpoints(echoRest, reg)
 	registerWarningEndpoints(echoRest, reg)
-	//registerWebsocketEndpoint(echoRest)
+	if hub != nil {
+		registerStreamEndpoint(echoRest, hub)
+	}
 
 	return echoRest
 }

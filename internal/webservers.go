@@ -7,12 +7,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/pprof"
+	"runtime/debug"
 	"sync"
 	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/markusressel/fan2go/internal/api"
 	"github.com/markusressel/fan2go/internal/configuration"
+	"github.com/markusressel/fan2go/internal/curves"
+	"github.com/markusressel/fan2go/internal/live"
 	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/statistics"
 	"github.com/markusressel/fan2go/internal/ui"
@@ -67,14 +70,17 @@ func runProfilingWebserver(ctx context.Context, address string) error {
 	return nil
 }
 
-func startWebservers(ctx context.Context, reg *registry.Registry, wg *sync.WaitGroup) {
+// startWebservers starts the REST API and the statistics server (if enabled) for the given registry, until ctx is
+// done. evaluator (may be nil) drives the push API of the REST API, generation identifies the orchestrator cycle in
+// it (see live.Generation).
+func startWebservers(ctx context.Context, reg *registry.Registry, evaluator *curves.CurveEvaluator, generation string, wg *sync.WaitGroup) {
 	if !configuration.CurrentConfig.Api.Enabled && !configuration.CurrentConfig.Statistics.Enabled {
 		return
 	}
 	ui.Info("Starting Webservers...")
 
 	if configuration.CurrentConfig.Api.Enabled {
-		startRestServer(ctx, reg, wg)
+		startRestServer(ctx, reg, evaluator, generation, wg)
 	}
 
 	if configuration.CurrentConfig.Statistics.Enabled {
@@ -82,10 +88,25 @@ func startWebservers(ctx context.Context, reg *registry.Registry, wg *sync.WaitG
 	}
 }
 
-func startRestServer(ctx context.Context, reg *registry.Registry, wg *sync.WaitGroup) {
+func startRestServer(ctx context.Context, reg *registry.Registry, evaluator *curves.CurveEvaluator, generation string, wg *sync.WaitGroup) {
 	ui.Info("Starting REST api server...")
 
-	restServer := api.CreateRestService(reg)
+	// the hub of the push API stops with the cycle, which ends the streams: the server's graceful shutdown
+	// doesn't wait for them
+	hub := newLiveHub(reg, evaluator, generation)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				// the push API is optional: a panic must not stop the daemon
+				ui.Error("Panic in the push API, its streams have stopped: %v\n%s", r, debug.Stack())
+			}
+		}()
+		hub.Run(ctx)
+	}()
+
+	restServer := api.CreateRestService(reg, hub)
 	apiConfig := configuration.CurrentConfig.Api
 	restAddress := webserverAddress(apiConfig.Host, apiConfig.Port)
 
@@ -139,6 +160,20 @@ func runWebserver(ctx context.Context, wg *sync.WaitGroup, name string, server *
 		}
 		ui.Debug("%s stopped", name)
 	}()
+}
+
+// newLiveHub returns the hub of the push API for the given registry. It ticks on the cycles of evaluator, or on its
+// own ticker if evaluator is nil.
+func newLiveHub(reg *registry.Registry, evaluator *curves.CurveEvaluator, generation string) *live.Hub {
+	options := live.Options{
+		Generation:         generation,
+		TickRate:           configuration.CurrentConfig.FanController.AdjustmentTickRate,
+		SensorStaleTimeout: configuration.CurrentConfig.GetSensorStaleTimeout(),
+	}
+	if evaluator != nil {
+		options.Cycles = evaluator.Subscribe()
+	}
+	return live.NewHub(reg, options)
 }
 
 func webserverAddress(host string, port int) string {
