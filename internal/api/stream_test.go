@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -200,49 +202,123 @@ func TestStream_Ping(t *testing.T) {
 	assert.Empty(t, e.eventType)
 }
 
+// serveCounted serves rest and closes the returned channel when the handler of the first request has returned.
+func serveCounted(t *testing.T, rest http.Handler) (*httptest.Server, <-chan struct{}) {
+	t.Helper()
+	returned := make(chan struct{})
+	var once sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer once.Do(func() { close(returned) })
+		rest.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return server, returned
+}
+
+func waitReturned(t *testing.T, returned <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler didn't return")
+	}
+}
+
+// readSnapshot reads the first event of a stream, which must be the snapshot.
+func readSnapshot(t *testing.T, resp *http.Response) *sseReader {
+	t.Helper()
+	reader := newSseReader(resp.Body)
+	first, err := reader.next()
+	require.NoError(t, err)
+	require.Equal(t, apiv1.EventSnapshot, first.eventType)
+	return reader
+}
+
 // The handler returns when the client disconnects, and when the hub stops (config reload or shutdown).
 func TestStream_HandlerReturns(t *testing.T) {
 	reg := createTestRegistry(t)
 
 	t.Run("client disconnects", func(t *testing.T) {
 		hub, _, _ := startHub(t, reg)
-		rest := CreateRestService(reg, hub)
+		server, returned := serveCounted(t, CreateRestService(reg, hub))
 		ctx, cancel := context.WithCancel(context.Background())
-		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/stream/", nil)
-		rec := httptest.NewRecorder()
-		returned := make(chan struct{})
-		go func() {
-			defer close(returned)
-			rest.ServeHTTP(rec, req)
-		}()
-		time.Sleep(3 * streamTestTickRate)
+		readSnapshot(t, openStream(t, ctx, server.URL+"/stream/"))
 		cancel()
-		select {
-		case <-returned:
-		case <-time.After(time.Second):
-			t.Fatal("the handler didn't return")
-		}
-		assert.True(t, strings.HasPrefix(rec.Body.String(), "event: snapshot\nid: "), rec.Body.String())
+		waitReturned(t, returned)
 	})
 
 	t.Run("hub stops", func(t *testing.T) {
 		hub, _, cancelHub := startHub(t, reg)
-		rest := CreateRestService(reg, hub)
-		req := httptest.NewRequest(http.MethodGet, "/stream/", nil)
-		rec := httptest.NewRecorder()
-		returned := make(chan struct{})
-		go func() {
-			defer close(returned)
-			rest.ServeHTTP(rec, req)
-		}()
-		time.Sleep(3 * streamTestTickRate)
+		server, returned := serveCounted(t, CreateRestService(reg, hub))
+		readSnapshot(t, openStream(t, context.Background(), server.URL+"/stream/"))
 		cancelHub()
-		select {
-		case <-returned:
-		case <-time.After(time.Second):
-			t.Fatal("the handler didn't return")
-		}
+		waitReturned(t, returned)
 	})
+}
+
+// stalledWriter is a ResponseWriter of a client that stopped reading: after the first write, writes block until the
+// write deadline.
+type stalledWriter struct {
+	header http.Header
+	// release unblocks the writes without a deadline at the end of the test
+	release  chan struct{}
+	mu       sync.Mutex
+	writes   int
+	deadline time.Time
+}
+
+func (w *stalledWriter) Header() http.Header { return w.header }
+func (w *stalledWriter) WriteHeader(int)     {}
+func (w *stalledWriter) Flush()              {}
+
+func (w *stalledWriter) SetWriteDeadline(deadline time.Time) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.deadline = deadline
+	return nil
+}
+
+func (w *stalledWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.writes++
+	first, deadline := w.writes == 1, w.deadline
+	w.mu.Unlock()
+	if first {
+		return len(p), nil
+	}
+	var expired <-chan time.Time
+	if !deadline.IsZero() {
+		expired = time.After(time.Until(deadline))
+	}
+	select {
+	case <-expired:
+		return 0, os.ErrDeadlineExceeded
+	case <-w.release:
+		return 0, net.ErrClosed
+	}
+}
+
+// Regression: a client that stopped reading blocked its handler in Write forever, even after the hub stopped and
+// the server's graceful shutdown timed out, which kept the registry of the old config alive.
+func TestStream_StalledClientTimesOut(t *testing.T) {
+	previous := streamWriteTimeout
+	streamWriteTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { streamWriteTimeout = previous })
+
+	reg := createTestRegistry(t)
+	hub, _, _ := startHub(t, reg)
+	rest := CreateRestService(reg, hub)
+	writer := &stalledWriter{header: http.Header{}, release: make(chan struct{})}
+	t.Cleanup(func() { close(writer.release) })
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		rest.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/stream/", nil))
+	}()
+	waitReturned(t, returned)
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	assert.Equal(t, 2, writer.writes, "the snapshot, then the blocked values event")
 }
 
 // startEchoServer serves rest like the daemon (graceful shutdown with a timeout of 5s) until ctx is done, and returns

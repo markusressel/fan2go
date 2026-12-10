@@ -644,7 +644,9 @@ another generation knows that the items may have changed. A `: ping` comment eve
 
 **Lifecycle on reload:** the hub and the REST server of a cycle stop with the cycle's context. The hub closes all
 subscriptions then, which ends the stream handlers, so the server's graceful shutdown (5 s timeout) doesn't wait for
-them. New connections after the hub stopped get `503`. The client sees the end of the stream (`apiv1.Client.Stream`
+them. A write to a client may take at most 10 s (`streamWriteTimeout`): a client that stops reading but keeps the
+connection open would otherwise block its handler forever, since the graceful shutdown doesn't close connections when
+it times out, and the handler would keep the old registry alive. New connections after the hub stopped get `503`. The client sees the end of the stream (`apiv1.Client.Stream`
 returns `io.ErrUnexpectedEOF`), reconnects to the new cycle's server and starts over with its snapshot. `Last-Event-ID`
 is not supported: a reconnect always gets a full snapshot.
 

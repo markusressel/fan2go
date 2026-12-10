@@ -15,6 +15,12 @@ import (
 // don't take it for dead (e.g. while a client's interval is long). A variable for tests.
 var streamPingInterval = 15 * time.Second
 
+// streamWriteTimeout is the time a write to the client of a stream may take. A client that stops reading (but keeps
+// the connection open) would otherwise block its handler in Write forever: neither the end of the hub nor the
+// server's graceful shutdown (which doesn't close connections when it times out) would end it, and the handler would
+// keep the registry of its config alive. A variable for tests.
+var streamWriteTimeout = 10 * time.Second
+
 var streamPing = []byte(": ping\n\n")
 
 func registerStreamEndpoint(rest *echo.Echo, hub *live.Hub) {
@@ -60,6 +66,10 @@ func stream(c *echo.Context, hub *live.Hub) error {
 
 	controller := http.NewResponseController(response)
 	write := func(events ...[]byte) error {
+		// not supported by every ResponseWriter (e.g. httptest.ResponseRecorder), which can't block either
+		if err := controller.SetWriteDeadline(time.Now().Add(streamWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return err
+		}
 		for _, event := range events {
 			if _, err := response.Write(event); err != nil {
 				return err
