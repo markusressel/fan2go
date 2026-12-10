@@ -80,6 +80,7 @@ func validateGlobals(config *Configuration) error {
 		value time.Duration
 	}{
 		{"fanController.pwmSetDelay", config.FanController.PwmSetDelay},
+		{"fanController.sensorWaitTimeout", config.FanController.SensorWaitTimeout.Duration()},
 		{"analysis.sampleDelay", config.Analysis.SampleDelay},
 		{"analysis.settleTimeout", config.Analysis.SettleTimeout},
 	}

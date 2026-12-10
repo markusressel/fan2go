@@ -715,6 +715,11 @@ func (f *DefaultFanController) Run(ctx context.Context) (err error) {
 		// cancelled before the fan was touched
 		return err
 	}
+	err = f.waitForCurve(ctx, configuration.CurrentConfig.FanController.SensorWaitTimeout.Duration())
+	if err != nil {
+		// cancelled before the fan was touched
+		return err
+	}
 
 	fanMayBeTouched = true
 	fanPwmData, err := f.runInitializationIfNeeded(ctx)
@@ -3557,5 +3562,63 @@ func (f *DefaultFanController) computeFanSpecificMappings(ctx context.Context) (
 
 	f.updateDistinctPwmValues()
 
+	return nil
+}
+
+// waitForCurve waits until the curve of the fan gives a valid result (e.g. a sensor whose device appears late during
+// boot has a reading), at most timeout, before Run touches the fan. Until then the fan is left as it is, instead of
+// applying onSensorFailure right away. After the timeout, Run goes on: the update loop applies onSensorFailure while
+// the curve fails. Returns an error only if ctx is done.
+func (f *DefaultFanController) waitForCurve(ctx context.Context, timeout time.Duration) error {
+	if timeout <= 0 || f.getCurve() == nil {
+		return nil
+	}
+	curveErr := f.curveError()
+	if curveErr == nil {
+		return nil
+	}
+	fanId := f.fan.GetId()
+	ui.Info("Fan %s: Waiting up to %s for its curve before taking control of the fan: %v", fanId, timeout, curveErr)
+	f.setState(status.StateWaitingForSensors, curveErr)
+	defer f.setState(status.StateInitializing, nil)
+
+	// the curve evaluator stores a new result once per cycle (without an evaluator, check on a ticker)
+	cycles := f.curveCycles
+	var tickC <-chan time.Time
+	if cycles == nil {
+		tick := f.getClock().NewTicker(f.updateRate)
+		defer tick.Stop()
+		tickC = tick.C()
+	}
+	deadline := f.getClock().After(timeout)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline:
+			ui.Warning("Fan %s: Its curve still can't be evaluated after %s (fanController.sensorWaitTimeout), "+
+				"taking control of the fan anyway (onSensorFailure applies): %v", fanId, timeout, f.curveError())
+			return nil
+		case <-cycles:
+		case <-tickC:
+		}
+		if curveErr = f.curveError(); curveErr == nil {
+			ui.Info("Fan %s: Its curve can be evaluated now", fanId)
+			return nil
+		}
+		f.setState(status.StateWaitingForSensors, curveErr)
+	}
+}
+
+// curveError returns why the last result of the curve of the fan can't be used, or nil if it can
+func (f *DefaultFanController) curveError() error {
+	curve := f.getCurve()
+	result := curve.CurrentResult()
+	if result.Err != nil {
+		return result.Err
+	}
+	if !util.IsFinite(result.Value) {
+		return fmt.Errorf("curve %s: %w: %v", curve.GetId(), util.ErrNotFinite, result.Value)
+	}
 	return nil
 }

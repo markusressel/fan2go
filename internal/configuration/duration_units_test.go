@@ -40,6 +40,11 @@ var unitDurationKeys = []struct {
 		get:  func(cfg Configuration) time.Duration { return cfg.SensorStaleTimeout.Duration() },
 	},
 	{
+		key:  "fanController.sensorWaitTimeout",
+		yaml: func(value string) string { return "fanController:\n  sensorWaitTimeout: " + value + "\n" },
+		get:  func(cfg Configuration) time.Duration { return cfg.FanController.SensorWaitTimeout.Duration() },
+	},
+	{
 		key: "sensors[].cmd.timeout",
 		yaml: func(value string) string {
 			return "sensors:\n  - id: sensor\n    cmd:\n      exec: /usr/bin/true\n      timeout: " + value + "\n"
@@ -83,6 +88,13 @@ var unitDurationKeys = []struct {
 			return cfg.Fans[0].ControlAlgorithm.Direct.TimeConstant.Duration()
 		},
 	},
+}
+
+func TestLoadConfig_SensorWaitTimeoutDefault(t *testing.T) {
+	cfg, err := loadConfigFromYamlWithError(t, "dbPath: /tmp/fan2go.db\n")
+
+	require.NoError(t, err)
+	assert.Equal(t, 60*time.Second, cfg.FanController.SensorWaitTimeout.Duration())
 }
 
 func TestLoadConfig_NewDurationKeys_RejectPlainNumbers(t *testing.T) {

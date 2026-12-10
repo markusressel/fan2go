@@ -45,11 +45,14 @@ Details of the individual subsystems are in their own documents:
    of an earlier run"). A panic in `RunDaemon` itself is returned as an error, exit code 1.
 4. **Create the objects** (`InitializeObjects`):
    - `hwmon.GetChips()` scans the hwmon chips once.
-   - Sensors: hwmon sensors are resolved against the scanned chips. A sensor that can't be resolved or created is
-     skipped with a warning and a notification. Every created sensor gets a first reading to seed its moving average;
+   - Sensors: hwmon sensors are resolved against the scanned chips. An hwmon sensor whose device isn't found is
+     created anyway, without an input, with a warning and a notification ("Sensor Not Found"). It has no reading,
+     so it is stale, and it is recorded in the registry (`Registry.AddMissingHwmonSensor`), see "Wait for missing
+     hwmon devices". Any other sensor that can't be created is skipped with a warning and a notification. Every created sensor gets a first reading to seed its moving average;
      if that fails, the sensor stays stale until the sensor monitor reads it.
    - Curves: an error here aborts the startup with exit code 78, like curve evaluator errors in step 5.
-   - Fans: like sensors, a fan that can't be resolved or created is skipped with a warning and a notification.
+   - Fans: like sensors, a fan that can't be resolved or created is skipped with a warning and a notification. An
+     hwmon fan whose device isn't found is recorded too (`Registry.AddMissingHwmonFan`).
    - NVIDIA devices are resolved the same way, through NVML (only in builds with NVML support).
 5. **Create the fan controllers and the curve evaluator** (`initializeFanControllers`). The evaluator gets all curves.
    Each fan gets a `controller.DefaultFanController` that subscribes to the evaluator's cycles. The fan controllers
@@ -169,7 +172,9 @@ RunDaemon (run.Group)
 │     ├── fan controller (1 per fan)
 │     │     ├── RPM monitor                  every rpmPollingRate (fans with an RPM sensor)
 │     │     └── update loop                  one update per evaluator cycle, the only writer to the fan
-│     └── REST API / statistics servers     if enabled
+│     ├── REST API / statistics servers     if enabled
+│     └── missing hwmon watcher             only if an hwmon sensor or fan wasn't found: rescans, resolves sensors in
+│                                            place, requests a reload for fans
 ├── signal handler                           SIGINT/SIGTERM: shut down, SIGHUP: reload
 ├── config file watcher                      content change: reload (watches the config directory)
 └── profiling webserver                      if enabled (pprof)
@@ -220,6 +225,33 @@ inotify limits are reached), stops, or the config directory itself is removed or
 then), it warns and notifies once ("Automatic config reload is disabled"), and the daemon keeps running; `SIGHUP`
 still reloads. The watcher is not set up again until fan2go restarts.
 
+### Wait for missing hwmon devices
+
+Some drivers register their hwmon device only seconds after fan2go started during boot (e.g. amdgpu, while the GPU
+initializes). Each cycle runs `watchMissingHwmonDevices` (`internal/hwmon_watcher.go`) if its registry recorded an
+hwmon sensor or fan whose device wasn't found:
+
+1. It logs "Waiting for the hwmon device of sensor gpu to appear ..." and rescans the hwmon chips
+   (`getHwmonChips`) after 2 s (`missingHwmonFirstCheckDelay`). The interval doubles after each scan that found none
+   of the missing devices, up to 1 min (`missingHwmonMaxCheckInterval`).
+2. A scan resolves copies of the recorded configs, like `InitializeObjects` does.
+   - A sensor whose device appeared is resolved in place (`HwmonSensor.Resolve`: input, label, index, channel, min,
+     max), and logged ("Sensor gpu: its hwmon device appeared, reading ... from now on"). Its sensor monitor reads
+     it on its next poll, so the curves that use it can be evaluated again. No reload, no fan is touched.
+   - A fan whose device appeared needs a fan controller, which only a new cycle creates. The watcher logs "The hwmon
+     device of fan ... appeared, reloading the configuration to control it", requests a reload on the reload channel
+     (like `SIGHUP`; nothing if a reload is already requested) and returns. The reload re-reads the config file and
+     creates all objects again (see "Config reload"); devices that are still missing are watched by the new cycle.
+3. It returns when nothing is missing anymore.
+
+Only sensors and fans whose hwmon device wasn't matched are watched. A fan whose device is found but that can't be
+created (e.g. an unreadable file) isn't recorded, so it doesn't trigger a reload on every scan. A device that already
+appeared between the startup scan and the first rescan is found by the first rescan.
+
+The fan controllers of fans whose curve uses a missing sensor don't apply `onSensorFailure` right away at startup:
+they wait up to `fanController.sensorWaitTimeout` (60 s) for their curve without touching the fan (state
+`waiting_for_sensors`, see "Wait for the curve before taking control" in [fan-controller.md](fan-controller.md)).
+
 ### Shutdown
 
 `SIGINT` or `SIGTERM` makes the signal handler return, which cancels the shared context. Every fan controller stops
@@ -250,9 +282,11 @@ after the fans spun up. Users with changing hardware (removed fan, unplugged dis
 **Alternatives considered:** Ignoring invalid values with defaults was not done: a wrong default for a fan control
 setting is a safety problem. Failing on missing hardware was the old behaviour and was rejected (#70).
 
-**Trade-offs:** A skipped sensor is not retried. A curve that uses it can't be evaluated, so its fans apply their
-`onSensorFailure` action (by default, the fans are handed back to the BIOS). A device that appears late during boot
-(#510) stays skipped until the next reload or restart.
+**Trade-offs:** Until a missing sensor has a reading, a curve that uses it can't be evaluated, so its fans wait up to
+`fanController.sensorWaitTimeout` and then apply their `onSensorFailure` action (by default, the fans are handed back
+to the BIOS). hwmon sensors that appear late during boot are resolved in place; hwmon fans that appear late are picked
+up by a reload, which releases all fans briefly (see "Wait for missing hwmon devices"). NVIDIA devices that appear late
+(#510) stay skipped until the next reload or restart.
 Unknown config keys only produce a warning (`WarnUnknownKeys`), so typos in optional keys load silently with defaults
 apart from that warning. Top-level keys starting with `x-` or `.` get no warning: they hold YAML anchors. Viper splits
 keys on `.`, so a `.templates` section shows up as an unused top-level key with an empty name.
@@ -655,6 +689,7 @@ version is tagged, after they already run the change. The Makefile's `VERSION` d
 | `tempSensorPollingRate` | `200ms` | Sensor monitor interval, also part of the startup warm-up |
 | `rpmPollingRate` | `1s` | RPM monitor interval |
 | `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, i.e. fan update interval |
+| `fanController.sensorWaitTimeout` | `60s` | Longest wait of a fan controller at its start for a valid curve result (e.g. a missing hwmon sensor) before it takes control of the fan; `0` disables the wait. Must be >= 0 and needs a unit (e.g. `60s`). |
 | `controllerAdjustmentTickRate` | unset | Deprecated alias of the above |
 | `fanController.pwmSetDelay` | `5ms` | Minimum wait after a PWM write in the `setPwmToGetPwmMap` sweep and the fan analysis (the measured readback delay is used if longer) |
 | `fanResponseDelay` | `2` (seconds) | Only used by the fan analysis (readback retries, small steps); seconds or a duration |
@@ -701,7 +736,12 @@ checked if it has any, and every executable is checked before it runs.
   next update. The lock is per database, not per fan: a second daemon with another `dbPath` isn't detected.
   Read-only commands (`fan speed` and `fan mode` without a value, `fan rpm`, `fan curve`) don't take it. If the
   directory of `dbPath` doesn't exist, no daemon can run, and `fan speed`/`fan mode` write without the lock.
-- **Skipped hardware is never retried** (#510). A device that appears after startup needs a reload or restart.
+- **Skipped NVIDIA devices are never retried** (#510). An NVIDIA device that appears after startup needs a reload or
+  restart. Missing hwmon devices are watched (see "Wait for missing hwmon devices"). When the device of a missing
+  fan appears, the reload releases all fans briefly, like any reload. If that reload fails (e.g. the config file was
+  changed to an invalid one meanwhile), the watcher doesn't run again until the next successful reload.
+- **No fan at all means exit.** If every fan was skipped, fan2go exits with code 1 instead of waiting for their
+  devices; systemd restarts it.
 - **A killed daemon can't hand the fans back.** After `SIGKILL` or an OOM kill, fans stay in manual mode at their
   last PWM until fan2go starts again; the next start hands them back to the state saved before the killed run took
   over, also if the start fails then (see "Hand back the fans of an earlier run"). Not if the database can't be used

@@ -286,6 +286,7 @@ silently mean 10 milliseconds.
 | `fans[].pwmSetDelay`                                                 | milliseconds                     |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration`     | milliseconds                     |
 | `sensorStaleTimeout`                                                 | not allowed, a unit is required  |
+| `fanController.sensorWaitTimeout`                                   | not allowed, a unit is required  |
 | `sensors[].cmd.timeout`, `fans[].cmd.{setPwm,getPwm,getRpm}.timeout` | not allowed, a unit is required  |
 | `fans[].kickStart.duration`                                          | not allowed, a unit is required  |
 | `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
@@ -1378,7 +1379,8 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
 - `fan2go_controller_increased_minPwm_count`, `fan2go_controller_minPwm_offset`: the number of times fan2go raised
   the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
-  are `initializing`, `running`, `sensor_failure_max` (the curve fails, the fan runs at its max PWM),
+  are `initializing`, `waiting_for_sensors` (the controller waits for its curve before it takes control of the
+  fan, see [Sensor failures](#sensor-failures)), `running`, `sensor_failure_max` (the curve fails, the fan runs at its max PWM),
   `sensor_failure_restored` (the curve fails, the fan was handed back), `stopped_pwm_write_failed`,
   `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`.
 
@@ -1786,6 +1788,12 @@ when its sensor recovers from a stale value. After `max`, the control algorithm 
 comes down gradually (with the default control algorithm, or any other one that smooths: `direct` with a
 `timeConstant` or ramps, or `pid`) instead of jumping to the curve value. After `restore`, it starts at the curve
 value, like on startup.
+
+When a fan controller starts (also after a config reload) and its curve can't be evaluated yet, e.g. because the
+hwmon device of a sensor appears only after fan2go started during boot, it first waits up to
+`fanController.sensorWaitTimeout` (default: `60s`, `0` disables the wait) without touching the fan. It takes control
+as soon as the curve can be evaluated, and only applies `onSensorFailure` if the wait times out. fan2go keeps looking
+for hwmon sensors and fans whose device it didn't find, and uses them once they appear.
 
 ```yaml
 # (Optional) default: 10 x tempSensorPollingRate, but at least 10s. A unit is required.

@@ -154,10 +154,16 @@ func initializeSensors(
 			var err error
 			hwmonSensor, err = hwmon.FindSensorForConfig(controllers, &config)
 			if err != nil {
-				errMsg := fmt.Sprintf("couldn't find sensor for %s: %v. Skipping.", config.ID, err)
+				// its device may appear later, e.g. if its driver is still initializing during boot: the sensor is
+				// created without an input (it has no reading until then), and resolved once the device appeared
+				// (see watchMissingHwmonDevices)
+				errMsg := fmt.Sprintf("couldn't find sensor for %s: %v. Waiting for its device to appear.", config.ID, err)
 				ui.Warning("%s", errMsg)
-				ui.NotifyError("Sensor Skipped", errMsg)
-				continue
+				ui.NotifyError("Sensor Not Found", errMsg)
+				hwMon := *config.HwMon
+				hwMon.TempInput = ""
+				config.HwMon = &hwMon
+				reg.AddMissingHwmonSensor(config)
 			}
 		}
 
@@ -168,7 +174,12 @@ func initializeSensors(
 			ui.NotifyError("Sensor Skipped", errMsg)
 			continue
 		}
-		if s, ok := sensor.(*sensors.HwmonSensor); ok && hwmonSensor != nil {
+		if s, ok := sensor.(*sensors.HwmonSensor); ok {
+			if hwmonSensor == nil {
+				// not found yet, so it has no reading
+				reg.RegisterSensor(sensor)
+				continue
+			}
 			// as detected by hwmon (not part of the config)
 			s.Label = hwmonSensor.Label
 			s.Min = hwmonSensor.Min
@@ -214,9 +225,11 @@ func initializeFans(
 		if config.HwMon != nil {
 			err := hwmon.UpdateFanConfigFromHwMonControllers(controllers, &config)
 			if err != nil {
-				errMsg := fmt.Sprintf("couldn't update fan config from hwmon for %s: %v. Skipping.", config.ID, err)
+				errMsg := fmt.Sprintf("couldn't update fan config from hwmon for %s: %v. Skipping until it appears.", config.ID, err)
 				ui.Warning("%s", errMsg)
 				ui.NotifyError("Fan Skipped", errMsg)
+				// its device may appear later, e.g. if its driver is still initializing during boot
+				reg.AddMissingHwmonFan(config)
 				continue
 			}
 		}
