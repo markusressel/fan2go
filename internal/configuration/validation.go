@@ -80,7 +80,7 @@ func validateGlobals(config *Configuration) error {
 		value time.Duration
 	}{
 		{"fanController.pwmSetDelay", config.FanController.PwmSetDelay},
-		{"fanController.sensorWaitTimeout", config.FanController.SensorWaitTimeout},
+		{"fanController.sensorWaitTimeout", config.FanController.SensorWaitTimeout.Duration()},
 		{"analysis.sampleDelay", config.Analysis.SampleDelay},
 		{"analysis.settleTimeout", config.Analysis.SettleTimeout},
 	}
@@ -90,8 +90,8 @@ func validateGlobals(config *Configuration) error {
 		}
 	}
 
-	if config.SensorStaleTimeout != nil && *config.SensorStaleTimeout <= 0 {
-		return fmt.Errorf("sensorStaleTimeout must be > 0, got %s", *config.SensorStaleTimeout)
+	if err := validateSensorStaleTimeout(config); err != nil {
+		return err
 	}
 
 	if config.FanResponseDelay < 0 {
@@ -119,6 +119,34 @@ func validateGlobals(config *Configuration) error {
 
 	return nil
 }
+
+// validateSensorStaleTimeout checks a configured sensorStaleTimeout against tempSensorPollingRate. The sensor
+// monitors read every tempSensorPollingRate, so a value that is not longer than that makes every sensor stale
+// between two readings, and the fans would run at their onSensorFailure setting most of the time.
+// Must run after tempSensorPollingRate has been checked to be > 0.
+func validateSensorStaleTimeout(config *Configuration) error {
+	if config.SensorStaleTimeout == nil {
+		return nil
+	}
+	staleTimeout := config.SensorStaleTimeout.Duration()
+	if staleTimeout <= 0 {
+		return fmt.Errorf("sensorStaleTimeout must be > 0, got %s", staleTimeout)
+	}
+	pollingRate := config.TempSensorPollingRate
+	if staleTimeout <= pollingRate {
+		return fmt.Errorf("sensorStaleTimeout (%s) must be longer than tempSensorPollingRate (%s), "+
+			"otherwise sensor values are stale between two readings", staleTimeout, pollingRate)
+	}
+	if staleTimeout < minSensorStaleTimeoutPollingPeriods*pollingRate {
+		ui.Warning("sensorStaleTimeout (%s) is shorter than %d x tempSensorPollingRate (%s): a single late or "+
+			"failed reading makes the sensor values stale", staleTimeout, minSensorStaleTimeoutPollingPeriods, pollingRate)
+	}
+	return nil
+}
+
+// minSensorStaleTimeoutPollingPeriods is the number of tempSensorPollingRate periods below which a configured
+// sensorStaleTimeout is warned about
+const minSensorStaleTimeoutPollingPeriods = 2
 
 // validateLinearCurveRange checks how a linear curve is defined: by steps, or by a min/max temperature.
 func validateLinearCurveRange(curveID string, linear *LinearCurveConfig) error {
@@ -150,24 +178,109 @@ func validatePidControlAlgorithmGains(fanID, key string, p, i, d float64) error 
 		}
 	}
 	if i <= 0 {
-		return fmt.Errorf("fan %s: %s.i must be > 0, got %v (omitted values are 0, the defaults are p: %v, i: %v, d: %v)",
+		return fmt.Errorf("fan %s: %s.i must be > 0, got %v (the defaults are p: %v, i: %v, d: %v)",
 			fanID, key, i, control_loop.DefaultPidConfig.P, control_loop.DefaultPidConfig.I, control_loop.DefaultPidConfig.D)
 	}
 	return nil
+}
+
+// removedControlLoopError returns the error for a fan that still uses the controlLoop key, which was removed in
+// 1.0.0. It shows the controlAlgorithm that replaces it:
+//   - for the object form, a controlAlgorithm.pid block with all three gains, 0 for omitted ones: an omitted
+//     controlLoop gain was 0, while an omitted controlAlgorithm.pid gain takes its default. If i is not > 0 (a P or
+//     PD only loop, which controlAlgorithm.pid rejects), the block uses the default i instead, so it validates.
+//   - for a string (e.g. "pid"), controlAlgorithm with that string.
+//
+// If the fan also has a controlAlgorithm, controlLoop took precedence before 1.0.0, so the hint says to replace it.
+func removedControlLoopError(fanConfig FanConfig) error {
+	action := "replace it with"
+	if fanConfig.ControlAlgorithm != nil {
+		action = "remove it and replace your controlAlgorithm with"
+	}
+	if name, ok := fanConfig.RemovedControlLoop.(string); ok {
+		replacement := "controlAlgorithm: pid"
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case string(Direct):
+			replacement = "controlAlgorithm: direct"
+		}
+		return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, %s:\n    %s\n"+
+			"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
+			fanConfig.ID, action, replacement)
+	}
+
+	gains := map[string]interface{}{"p": 0, "i": 0, "d": 0}
+	if values, ok := fanConfig.RemovedControlLoop.(map[string]interface{}); ok {
+		for key, value := range values {
+			if _, isGain := gains[strings.ToLower(key)]; isGain {
+				gains[strings.ToLower(key)] = value
+			}
+		}
+	}
+	note := ""
+	if i, ok := toFloat(gains["i"]); ok && i <= 0 {
+		note = fmt.Sprintf("controlAlgorithm.pid needs i > 0 (a loop with only P or PD is no longer supported: its output "+
+			"settled at a fraction of the curve value), so the example uses the default i: %v. ", control_loop.DefaultPidConfig.I)
+		gains["i"] = control_loop.DefaultPidConfig.I
+	}
+	return fmt.Errorf("fan %s: controlLoop was removed in 1.0.0, %s controlAlgorithm.pid. %se.g.:\n"+
+		"    controlAlgorithm:\n"+
+		"      pid:\n"+
+		"        p: %v\n"+
+		"        i: %v\n"+
+		"        d: %v\n"+
+		"or remove it to use the default control algorithm (direct with timeConstant: 2s and deadband: 1%%)",
+		fanConfig.ID, action, note, gains["p"], gains["i"], gains["d"])
+}
+
+// toFloat converts a number decoded from the config (or a string containing one) to a float64.
+func toFloat(value interface{}) (float64, bool) {
+	switch v := value.(type) {
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case float64:
+		return v, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return f, err == nil
+	}
+	return 0, false
 }
 
 // pidControlAlgorithmGains returns the gains of the pid control algorithm the fan uses, and the config key
 // they come from. ok is false if the fan uses another control algorithm. Mirrors the selection in
 // createControlLoop (internal/factory.go).
 func pidControlAlgorithmGains(fanConfig FanConfig) (p, i, d float64, key string, ok bool) {
-	if controlLoop := fanConfig.ControlLoop; controlLoop != nil { //nolint:all
-		return controlLoop.P, controlLoop.I, controlLoop.D, "controlLoop", true
-	}
 	// without controlAlgorithm, the fan uses the default (direct), see GetControlAlgorithm
 	if algorithm := fanConfig.GetControlAlgorithm(); algorithm.Pid != nil {
 		return algorithm.Pid.P, algorithm.Pid.I, algorithm.Pid.D, "controlAlgorithm.pid", true
 	}
 	return 0, 0, 0, "", false
+}
+
+// defaultedGainsHint returns a hint for the stability messages of a pid control algorithm whose omitted gains
+// were filled with their defaults (empty if none was), e.g.
+// " (d was omitted and defaults to 0.01, before 1.0.0 an omitted gain was 0; set d: 0 to keep the old behaviour)".
+func defaultedGainsHint(fanConfig FanConfig) string {
+	algorithm := fanConfig.GetControlAlgorithm()
+	if algorithm.Pid == nil || len(algorithm.Pid.DefaultedGains) == 0 {
+		return ""
+	}
+	defaults := DefaultPidControlAlgorithmConfig()
+	values := map[string]float64{"p": defaults.P, "i": defaults.I, "d": defaults.D}
+	var omitted, filled, zeros []string
+	for _, gain := range algorithm.Pid.DefaultedGains {
+		omitted = append(omitted, gain)
+		filled = append(filled, fmt.Sprintf("%v", values[gain]))
+		zeros = append(zeros, gain+": 0")
+	}
+	verb, defaultsTo := "was", "defaults to"
+	if len(omitted) > 1 {
+		verb, defaultsTo = "were", "default to"
+	}
+	return fmt.Sprintf(" (%s %s omitted and %s %s, before 1.0.0 an omitted gain was 0; set %s to keep the old behaviour)",
+		strings.Join(omitted, " and "), verb, defaultsTo, strings.Join(filled, " and "), strings.Join(zeros, " and "))
 }
 
 // validatePidControlAlgorithms checks that the pid control algorithm of each fan is stable with the
@@ -180,6 +293,8 @@ func validatePidControlAlgorithms(config *Configuration) error {
 	type algorithm struct {
 		key     string
 		p, i, d float64
+		// hint explains gains that were filled with their defaults, see defaultedGainsHint
+		hint string
 	}
 	tickRate := config.FanController.AdjustmentTickRate
 	gapDt := control_loop.GapDt(tickRate)
@@ -191,13 +306,13 @@ func validatePidControlAlgorithms(config *Configuration) error {
 		if !ok {
 			continue
 		}
-		a := algorithm{key: key, p: p, i: i, d: d}
+		a := algorithm{key: key, p: p, i: i, d: d, hint: defaultedGainsHint(fanConfig)}
 		if _, seen := fanIds[a]; !seen {
 			if !control_loop.AnalyzePidStability(p, i, d, tickRate).Stable {
 				return fmt.Errorf("fan %s: %s (p: %v, i: %v, d: %v) is unstable with fanController.adjustmentTickRate %s, "+
 					"its output would oscillate between 0 and 255. Lower i (for a slow adjustmentTickRate) or d (for a fast one), "+
-					"change the adjustmentTickRate, or use controlAlgorithm: direct",
-					fanConfig.ID, key, p, i, d, tickRate)
+					"change the adjustmentTickRate, or use controlAlgorithm: direct%s",
+					fanConfig.ID, key, p, i, d, tickRate, a.hint)
 			}
 			algorithms = append(algorithms, a)
 		}
@@ -212,14 +327,14 @@ func validatePidControlAlgorithms(config *Configuration) error {
 		fans := strings.Join(fanIds[a], ", ")
 		if result := control_loop.AnalyzePidStability(a.p, a.i, a.d, tickRate); result.Overshoots() {
 			ui.Warning("%s %s: %s (p: %v, i: %v, d: %v) overshoots a change of the curve value by about %.0f%% with fanController.adjustmentTickRate %s. "+
-				"Lower i or d, or the adjustmentTickRate, to avoid this",
-				label, fans, a.key, a.p, a.i, a.d, result.Overshoot*100, tickRate)
+				"Lower i or d, or the adjustmentTickRate, to avoid this%s",
+				label, fans, a.key, a.p, a.i, a.d, result.Overshoot*100, tickRate, a.hint)
 		}
 		if gapDt != tickRate && !control_loop.AnalyzePidStability(a.p, a.i, a.d, gapDt).Stable {
 			ui.Warning("%s %s: %s (p: %v, i: %v, d: %v) is unstable at a time step of %s. A fan whose updates take longer than "+
 				"the gap threshold (e.g. a slow cmd fan) runs the loop at this step, so its output would oscillate between 0 and 255. "+
-				"Lower i if this applies to your fan",
-				label, fans, a.key, a.p, a.i, a.d, gapDt)
+				"Lower i if this applies to your fan%s",
+				label, fans, a.key, a.p, a.i, a.d, gapDt, a.hint)
 		}
 	}
 	return nil
@@ -445,6 +560,9 @@ func validateCurves(config *Configuration) error {
 			if len(curveConfig.Staircase.InSteps) <= 0 {
 				return fmt.Errorf("curve %s: missing steps", curveConfig.ID)
 			}
+			if down := curveConfig.Staircase.Hysteresis.Down; math.IsNaN(down) || math.IsInf(down, 0) || down < 0 {
+				return fmt.Errorf("curve %s: hysteresis.down must be a finite number >= 0, got %v", curveConfig.ID, down)
+			}
 		}
 
 		if curveConfig.PID != nil {
@@ -547,6 +665,9 @@ func validateFans(config *Configuration) error {
 				if err := validateNvidiaDevice(fanConfig.Nvidia.Device); err != nil {
 					return fmt.Errorf("fan %s: %v", fanConfig.ID, err)
 				}
+				warnAboutNvidiaPercentMaxPwm(fanConfig)
+				warnAboutNvidiaUnscaledCurveValues(fanConfig)
+				warnAboutNvidiaPercentPwmMap(fanConfig)
 			} else {
 				return fmt.Errorf("fan %s: This version of fan2go was built without NVIDIA (nvml) support", fanConfig.ID)
 			}
@@ -590,15 +711,8 @@ func validateFans(config *Configuration) error {
 			return err
 		}
 
-		if fanConfig.ControlLoop != nil { //nolint:all
-			ui.Warning("fan %s: controlLoop is deprecated, use controlAlgorithm.pid instead", fanConfig.ID)
-			if fanConfig.ControlAlgorithm != nil {
-				return fmt.Errorf("fan %s: controlLoop and controlAlgorithm can't be used together, remove the deprecated controlLoop", fanConfig.ID)
-			}
-			controlLoop := fanConfig.ControlLoop //nolint:all
-			if err := validatePidControlAlgorithmGains(fanConfig.ID, "controlLoop", controlLoop.P, controlLoop.I, controlLoop.D); err != nil {
-				return err
-			}
+		if fanConfig.RemovedControlLoop != nil {
+			return removedControlLoopError(fanConfig)
 		}
 
 		if fanConfig.ControlAlgorithm != nil {
@@ -742,7 +856,7 @@ func validateFans(config *Configuration) error {
 			cm := fanConfig.ControlMode
 
 			if cm.Active != nil {
-				if err := validateControlModeValue(fanConfig.ID, "controlMode.active", string(*cm.Active)); err != nil {
+				if err := validateControlModeValue(fanConfig, "controlMode.active", string(*cm.Active)); err != nil {
 					return err
 				}
 			}
@@ -764,7 +878,7 @@ func validateFans(config *Configuration) error {
 				}
 
 				if hasMode {
-					if err := validateControlModeValue(fanConfig.ID, "controlMode.onExit.mode", string(*cm.OnExit.ControlMode)); err != nil {
+					if err := validateControlModeValue(fanConfig, "controlMode.onExit.mode", string(*cm.OnExit.ControlMode)); err != nil {
 						return err
 					}
 				}
@@ -776,6 +890,11 @@ func validateFans(config *Configuration) error {
 					warnAboutOnExitSpeed(fanConfig, cm.OnExit, speed)
 				}
 			}
+		}
+
+		// after the pwmMap checks: the floor is checked with the configured pwmMap
+		if err := validateNeverStopFloor(fanConfig); err != nil {
+			return err
 		}
 
 		if fanConfig.File != nil {
@@ -811,7 +930,7 @@ func validateFans(config *Configuration) error {
 	return nil
 }
 
-// validateFanPwmLimits checks the configured minPwm, startPwm and maxPwm of a fan.
+// validateFanPwmLimits checks the configured minPwm, startPwm, maxPwm and maxPwmRule of a fan.
 // Unset values are detected during fan initialization and can't be checked here.
 func validateFanPwmLimits(fanConfig FanConfig) error {
 	limits := []struct {
@@ -836,11 +955,22 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 		if fanConfig.StartPwm != nil && *fanConfig.StartPwm > maxPwm {
 			return fmt.Errorf("fan %s: startPwm (%d) must be <= maxPwm (%d)", fanConfig.ID, *fanConfig.StartPwm, maxPwm)
 		}
-		if fanConfig.File != nil || fanConfig.Cmd != nil {
-			// file and cmd fans always scale curve values to minPwm..255 (fans.FileFan/CmdFan GetMaxPwm)
-			ui.Warning("fan %s: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, "+
-				"not the curve scaling", fanConfig.ID)
+		warnAboutMaxPwmWithPwmMap(fanConfig, maxPwm)
+	}
+
+	switch fanConfig.MaxPwmRule {
+	case "", MaxPwmFullRange:
+	case MaxPwmSaturation:
+		if fanConfig.MaxPwm != nil {
+			ui.Warning("fan %s: maxPwmRule: %s is ignored, the configured maxPwm (%d) is used", fanConfig.ID,
+				MaxPwmSaturation, *fanConfig.MaxPwm)
+		} else if fanConfig.HwMon == nil && fanConfig.Nvidia == nil {
+			ui.Warning("fan %s: maxPwmRule: %s is ignored, only hwmon and nvidia fans are analyzed", fanConfig.ID,
+				MaxPwmSaturation)
 		}
+	default:
+		return fmt.Errorf("fan %s: invalid maxPwmRule %q, must be one of: %s | %s",
+			fanConfig.ID, fanConfig.MaxPwmRule, MaxPwmFullRange, MaxPwmSaturation)
 	}
 
 	if fanConfig.MinPwm != nil && fanConfig.StartPwm != nil && *fanConfig.MinPwm > *fanConfig.StartPwm {
@@ -856,6 +986,133 @@ func validateFanPwmLimits(fanConfig FanConfig) error {
 	}
 
 	return nil
+}
+
+// validateNeverStopFloor rejects a file or cmd fan with neverStop whose PWM floor is written as raw PWM 0. These fans
+// aren't analyzed, so their floor is the configured minPwm, else the configured startPwm, else 0 (see
+// fans.unanalyzedMinPwm). It is a target value, before the pwmMap: with a configured pwmMap, the raw value it maps
+// the floor to is checked (a pwmMap that maps 0 to a spinning value keeps the fan spinning); without one (or with
+// the autodetected pwmMap, which is only known at runtime), the floor itself. If it is 0, a curve value of 0 stops the
+// fan despite neverStop. Most of these fans have no RPM sensor that would notice, and with one, the neverStop stall
+// detection only reacts after the fan stopped.
+// hwmon and nvidia fans aren't checked here: whether they get a minPwm from an analysis depends on their RPM sensor,
+// which is only known at runtime.
+func validateNeverStopFloor(fanConfig FanConfig) error {
+	if !fanConfig.NeverStop || (fanConfig.File == nil && fanConfig.Cmd == nil) {
+		return nil
+	}
+	floor := 0
+	if fanConfig.MinPwm != nil {
+		floor = *fanConfig.MinPwm
+	} else if fanConfig.StartPwm != nil {
+		floor = *fanConfig.StartPwm
+	}
+	raw := floor
+	if pwmMap := configuredPwmMapValues(fanConfig.PwmMap); pwmMap != nil {
+		raw = pwmMap[floor]
+	}
+	if raw > 0 {
+		return nil
+	}
+	return fmt.Errorf("fan %s: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm) that the pwmMap "+
+		"doesn't map to 0, otherwise a curve value of 0 writes raw PWM 0 and stops the fan: set minPwm (a value "+
+		"before the pwmMap) to the lowest value that keeps the fan spinning", fanConfig.ID)
+}
+
+// warnAboutNvidiaPercentMaxPwm warns if an nvidia fan has a configured maxPwm of 100 or less. Before fan2go 1.0.0,
+// nvidia fans took PWM values in percent, so `maxPwm: 100` meant full speed. Now they use 0..255 like every other fan
+// type, and such a value limits the fan to 40 % or less.
+func warnAboutNvidiaPercentMaxPwm(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || fanConfig.MaxPwm == nil || *fanConfig.MaxPwm > 100 {
+		return
+	}
+	maxPwm := *fanConfig.MaxPwm
+	ui.Warning("fan %s: maxPwm (%d) limits this nvidia fan to %d%%: since fan2go 1.0.0, nvidia fans take PWM values "+
+		"in 0..255 like every other fan type, not in percent. If %d was meant as percent, use %d (or remove maxPwm "+
+		"for full speed); convert minPwm, startPwm, kickStart.pwm, controlMode.onExit.speed and the pwmMap the "+
+		"same way (percent x 2.55)",
+		fanConfig.ID, maxPwm, (maxPwm*100+254)/255, maxPwm, maxPwm*255/100)
+}
+
+// warnAboutNvidiaUnscaledCurveValues warns if an nvidia fan uses unscaled curve values. Before fan2go 1.0.0, they
+// were written to nvidia fans as percent, so a curve with plain numbers written as percent (e.g. 50 for 50 %) runs
+// the fan slower now (50 is 20 %). Percent values in the curve (e.g. "50%") are not affected.
+func warnAboutNvidiaUnscaledCurveValues(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || !fanConfig.UseUnscaledCurveValues {
+		return
+	}
+	ui.Warning("fan %s: useUnscaledCurveValues: since fan2go 1.0.0, the curve values of nvidia fans are PWM values "+
+		"in 0..255 like for every other fan type, not percent (e.g. 50 is 20%%). If the curve has plain numbers that "+
+		"are meant as percent, multiply them by 2.55 or write them as percent values (e.g. \"50%%\"). Percent values "+
+		"run the fan slower than before too: they used to be clamped (from \"40%%\" on, the fan ran at full speed), "+
+		"now \"50%%\" is 51%%", fanConfig.ID)
+}
+
+// warnAboutNvidiaPercentPwmMap warns if an nvidia fan has a configured pwmMap whose highest value is 100 or less.
+// Before fan2go 1.0.0, the values of the pwmMap were written to nvidia fans as percent, so a pwmMap to 0..100 reached
+// full speed. Now they are PWM values in 0..255, and such a pwmMap limits the fan to 40 % or less.
+func warnAboutNvidiaPercentPwmMap(fanConfig FanConfig) {
+	if fanConfig.Nvidia == nil || fanConfig.PwmMap == nil {
+		return
+	}
+	pwmMap := configuredPwmMapValues(fanConfig.PwmMap)
+	if pwmMap == nil {
+		return
+	}
+	highest := 0
+	for _, value := range pwmMap {
+		highest = max(highest, value)
+	}
+	if highest > 100 {
+		return
+	}
+	ui.Warning("fan %s: the highest value of the pwmMap (%d) limits this nvidia fan to %d%%: since fan2go 1.0.0, "+
+		"nvidia fans take PWM values in 0..255 like every other fan type, not in percent. If the values of the pwmMap "+
+		"are meant as percent, multiply them by 2.55 (100 becomes 255)",
+		fanConfig.ID, highest, (highest*100+254)/255)
+}
+
+// warnAboutMaxPwmWithPwmMap warns about a configured maxPwm that doesn't do what the user likely meant. maxPwm is a
+// target value (before the pwmMap), for every fan type:
+//   - maxPwm 0, or a configured pwmMap that maps maxPwm to 0: the fan never spins while fan2go controls it.
+//   - file and cmd fans with a configured pwmMap that changes maxPwm: up to 0.16 their maxPwm didn't limit the curve
+//     scaling, so a maxPwm written in device units (after the pwmMap) limits them more than meant.
+//   - other fans: maxPwm looks like a raw value of the pwmMap. It is at least the highest value the pwmMap writes,
+//     but the pwmMap maps it to a lower one. E.g. with a pwmMap from 0..255 to 0..100 (a device that takes
+//     percent), maxPwm: 100 limits the fan to the value the pwmMap writes for 100 (39), not to 100 %.
+func warnAboutMaxPwmWithPwmMap(fanConfig FanConfig, maxPwm int) {
+	if maxPwm == 0 {
+		ui.Warning("fan %s: maxPwm is 0, so the fan never spins while fan2go controls it", fanConfig.ID)
+		return
+	}
+	pwmMap := configuredPwmMapValues(fanConfig.PwmMap)
+	if pwmMap == nil {
+		return
+	}
+	mapped := pwmMap[maxPwm]
+	if mapped == 0 {
+		ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to 0, so the fan never spins "+
+			"while fan2go controls it", fanConfig.ID, maxPwm)
+		return
+	}
+	if fanConfig.File != nil || fanConfig.Cmd != nil {
+		if mapped != maxPwm {
+			ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to %d, so the fan never gets "+
+				"faster than %d. If maxPwm is meant in the units of the device (after the pwmMap), convert it to a value "+
+				"before the pwmMap, or remove it", fanConfig.ID, maxPwm, mapped, mapped)
+		}
+		return
+	}
+	highestRaw := 0
+	for _, value := range pwmMap {
+		highestRaw = max(highestRaw, value)
+	}
+	if maxPwm >= highestRaw && mapped < highestRaw {
+		ui.Warning("fan %s: maxPwm (%d) is a value before the pwmMap, which maps it to %d, below the highest value "+
+			"the pwmMap writes (%d), so the fan never gets faster than %d. If maxPwm is meant as the highest value "+
+			"of the device, remove it: the pwmMap already limits the values written to the fan",
+			fanConfig.ID, maxPwm, mapped, highestRaw, mapped)
+	}
 }
 
 // warnAboutOnExitSpeed warns if controlMode.onExit.speed (a valid target value) may leave the fan stopped
@@ -980,15 +1237,25 @@ func curveIdExists(curveId string, config *Configuration) bool {
 	return false
 }
 
-func validateControlModeValue(fanID, field, s string) error {
-	if _, err := strconv.Atoi(s); err == nil {
-		return nil // valid integer
+// validateControlModeValue checks a control mode value of the fan fanConfig (in the field field). It rejects negative
+// integers and, on nvidia fans, integers >= 3 (driver specific modes of hwmon fans). hwmon fans reject a negative mode
+// and nvidia fans a mode >= 3 when it is set (on exit: a fallback to full speed and an incomplete restore that warns on
+// every start). On nvidia fans, a negative mode meant automatic control, on cmd and file fans the mode has no effect.
+func validateControlModeValue(fanConfig FanConfig, field, s string) error {
+	if i, err := strconv.Atoi(s); err == nil {
+		if i < 0 {
+			return fmt.Errorf("fan '%s': invalid %s %d: integer control modes must be >= 0 (or use auto, pwm or disabled)", fanConfig.ID, field, i)
+		}
+		if fanConfig.Nvidia != nil && i > 2 {
+			return fmt.Errorf("fan '%s': invalid %s %d: nvidia fans support only auto (2), pwm (1) and disabled (0)", fanConfig.ID, field, i)
+		}
+		return nil
 	}
 	switch strings.ToLower(s) {
 	case "auto", "automatic", "pwm", "manual", "disabled":
 		return nil
 	default:
-		return fmt.Errorf("fan '%s': invalid %s %q (valid: auto, pwm, disabled, or integer)", fanID, field, s)
+		return fmt.Errorf("fan '%s': invalid %s %q (valid: auto, pwm, disabled, or integer)", fanConfig.ID, field, s)
 	}
 }
 

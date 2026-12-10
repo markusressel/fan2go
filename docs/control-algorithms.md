@@ -172,8 +172,7 @@ combinations and warns about overshoot (next decision).
 **Decision** (maintainer decision): Validation rejects a `pid` algorithm whose gains are unstable with the
 configured `adjustmentTickRate`, and warns if it overshoots a change of the curve value by more than 1 %
 (`control_loop.AnalyzePidStability`, called by `validatePidControlAlgorithms` after the global timing checks). It
-checks every fan that uses the `pid` algorithm: `controlAlgorithm.pid`, the string `pid` and the deprecated
-`controlLoop`. Fans without `controlAlgorithm` use `direct` (since 1.0.0) and are not checked. `i` must be `> 0`.
+checks every fan that uses the `pid` algorithm: `controlAlgorithm.pid` and the string `pid`. Fans without `controlAlgorithm` use `direct` (since 1.0.0) and are not checked. `i` must be `> 0`.
 
 **Why**: The algorithm feeds its own output back, so inside `[0..255]` it is a linear discrete system that doesn't
 depend on the fan. With the curve value `r`, the output `y`, the I term `u` and `T = adjustmentTickRate`:
@@ -203,8 +202,40 @@ example, `p: 0.05, i: 1.25` is stable at `200ms` and unstable at `1s`. Configs t
 judgement call (about 2.5 PWM for a full-range step).
 
 **Alternatives considered**: A rule of thumb like `i * adjustmentTickRate < 1`. It ignores `p` and `d`, and misses
-the instability for small tick rates. Filling omitted gains with the defaults instead of rejecting `i: 0`: that
-would silently change working configs that rely on an omitted `p` or `d` being `0`.
+the instability for small tick rates.
+
+### The deprecated `controlLoop` is removed (1.0.0)
+
+**Decision**: the fan key `controlLoop` (a `pid` algorithm with `p`, `i`, `d`, deprecated since 0.9.0 in favour of
+`controlAlgorithm`) is removed. `FanConfig.RemovedControlLoop` only catches the key, and validation rejects a config
+that uses it with the replacement block (`removedControlLoopError`). The example lists all three gains, with `0` for
+the ones the old config omits, because an omitted `controlLoop` gain was `0` while an omitted
+`controlAlgorithm.pid` gain takes its default (next decision).
+
+**Why**: every key that ships in 1.0.0 has to keep working until 2.0.0. `controlLoop` had been deprecated with a
+warning for years. A hard error instead of dropping the key keeps such a config from silently switching to the
+default control algorithm (unknown keys only cause a warning).
+
+**Trade-offs**: a config that still uses `controlLoop` doesn't start until it is changed. The deprecated
+`controllerAdjustmentTickRate` and `maxPwmChangePerCycle` keep working.
+
+### Omitted PID gains take their defaults (1.0.0)
+
+**Decision**: in the object form `controlAlgorithm: {pid: {...}}`, each omitted gain takes its default
+(`DefaultPidControlAlgorithmConfig`, filled in by `pidControlAlgorithmDefaultsHookFunc` while the config is decoded).
+A gain set to `0` stays `0`.
+
+**Why**: before 1.0.0 an omitted gain was `0`: `pid: {i: 0.5}` silently ran with `p: 0, d: 0`, and `pid: {p: 0.1}`
+was rejected because `i` must be `> 0`. Users expect an omitted key to take the documented default, like the string
+form `pid` does.
+
+**Trade-offs**: a config that relied on an omitted `p` or `d` being `0` now gets the default (`0.05` or `0.01`). That
+changes the response, and the stability check runs with the filled-in values, so the result can change in both
+directions: with `adjustmentTickRate: 20ms`, `pid: {p: 0.05, i: 0.4}` was stable with `d: 0` and is rejected with
+`d: 0.01` (`d/T` too large); with `2.5s`, `pid: {i: 0.4}` was rejected with `p: 0, d: 0` and is stable (with a
+warning) with the defaults. The decode hook records the filled gains (`PidControlAlgorithmConfig.DefaultedGains`),
+and the stability error and warnings name them and how to keep the old behaviour (set them to `0`). The object
+form of `direct` is different on purpose: an omitted option there is off, like in the string form `direct`.
 
 ### The PID algorithm starts at the curve value (#552)
 
@@ -251,8 +282,6 @@ users of fans without PWM readback (every output change is a write).
 
 - The deadband leaves a steady offset of less than `deadband` from the curve value (with the default 1 %, below
   what can be heard). Fan off (`0`), full speed (`255`), and starting or stopping a fan are never held back.
-  With `useUnscaledCurveValues`, the fan stops below its `minPwm` instead of below `1`, which the control
-  algorithm doesn't know: there, a start or stop can be delayed until the change reaches the deadband.
   CoolerControl also releases a held value after 30 s; fan2go doesn't, because the offset is bounded and the
   exceptions cover the cases where it matters.
 - The deadband compares the filtered value with the output, not the ramp step, so a ramp that moves less than the
@@ -351,7 +380,7 @@ handle that.
 `calculateTargetSpeed` adjusts the loop before it cycles it (this runs before `recoverFromCurveFailure`):
 
 - `max` (also the `restore` fallback to max): `Preset` at `255`, the curve value that maps to `maxPwm`, or the
-  fail-safe speed itself (the configured `maxPwm`, else 255; nvidia: 100) with `useUnscaledCurveValues`. The `pid` algorithm and `direct` with a time constant or ramps return that
+  fail-safe speed itself (the configured `maxPwm`, else 255) with `useUnscaledCurveValues`. The `pid` algorithm and `direct` with a time constant or ramps return that
   value on the first cycle and smooth down from there (the default algorithm comes down with its time constant of
   2 s). `direct` with `maxPwmChangePerCycle` ramps down from it; without options it applies the target.
 - `restore`: `Reset`. fan2go doesn't know the speed the fan ran at while it was handed back, so the loop starts at
@@ -364,8 +393,9 @@ failure (see "The PID algorithm doesn't integrate over a gap").
 
 **Who benefits**: Users with `onSensorFailure` whose sensors recover: no audible drop or jump of the fan.
 
-**Trade-offs**: With `restore`, if manual control can't be taken back yet, the loop is cycled anyway and its output
-isn't applied. It is reset again on every cycle until manual control is taken back, so this is harmless. If the
+**Trade-offs**: With `restore`, while fan2go waits for the hold time before it takes the fan over again (see
+[fan-controller.md](fan-controller.md)) or manual control can't be taken back yet, the loop is cycled anyway and its
+output isn't applied. It is reset again on every cycle until manual control is taken back, so this is harmless. If the
 max write failed during the failure, the loop still starts at max, which errs on the side of cooling.
 
 ### The PID algorithm doesn't integrate over a gap
@@ -415,9 +445,10 @@ coalesced or slightly delayed stay far below the threshold as long as one update
 
 ### `direct` with a time constant and a deadband is the default (1.0.0)
 
-**Decision**: A fan without `controlAlgorithm` (and without the deprecated `controlLoop`) uses `direct` with
+**Decision**: A fan without `controlAlgorithm` uses `direct` with
 `timeConstant: 2s` and `deadband: 1%` (2.55), no ramps (`DefaultControlAlgorithmConfig`). An explicit
-`controlAlgorithm: direct` (string form, or `direct:` without options) is the pure pass-through, as before.
+`controlAlgorithm: direct` (string form, or `direct: {}`) is the pure pass-through, as before. `direct:` without a
+value is rejected (see below).
 `controlAlgorithm: pid` (string form) uses the default PID values.
 
 **Why**: Before 1.0.0 the default was `pid`, kept since #267 for backwards compatibility. It is a filter with a time
@@ -471,17 +502,16 @@ fans:
 | Key | Default | Notes |
 |---|---|---|
 | `controlAlgorithm` | `direct` with `timeConstant: 2s`, `deadband: 1%` | String (`pid`, `direct`) or object. The string `direct` has no options. |
-| `controlAlgorithm.direct.timeConstant` | `0` (off) | Duration (`2s`, `500ms`; a plain number is seconds, like `fanResponseDelay`). Must be `>= 0`; warning below `100ms` (except `0`) and above `1m`. |
+| `controlAlgorithm.direct.timeConstant` | `0` (off) | Duration (`2s`, `500ms`). A unit is required, a plain number other than `0` is rejected. Must be `>= 0`; warning below `100ms` (except `0`) and above `1m`. |
 | `controlAlgorithm.direct.rampUp`, `.rampDown` | `0` (no limit) | Curve units per second, or `"N%"` (= `N x 2.55`). Must be `>= 0` and finite. Warning if a full increase takes more than 60 s. |
 | `controlAlgorithm.direct.deadband` | `0` (off) | Curve units or `"N%"`. Must be `>= 0`, finite and `< 255`; warning above 10 %. |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | not set (no limit) | Deprecated (warning with the per-second equivalent). Must be `> 0`. In curve value units per cycle. Can't be combined with `rampUp`/`rampDown`. |
-| `controlAlgorithm.pid.p`, `.i`, `.d` | see above; in the object form, omitted keys are `0` | `i` must be `> 0`. Unstable combinations with `adjustmentTickRate` are rejected, overshoot causes a warning. |
-| `controlLoop.p`, `.i`, `.d` | - | Deprecated. Creates a `pid` algorithm, validation logs a warning. Validated like `controlAlgorithm.pid`. |
+| `controlAlgorithm.pid.p`, `.i`, `.d` | see above; in the object form, each omitted key takes its default | `i` must be `> 0`. Unstable combinations with `adjustmentTickRate` are rejected, overshoot causes a warning. |
+| `controlLoop` | - | Removed in 1.0.0 (deprecated since 0.9.0). Validation rejects it and shows the `controlAlgorithm.pid` block that replaces it. |
 | `fanController.adjustmentTickRate` (global) | `200ms` | Sets the cycle rate. Changes the ramp speed of `maxPwmChangePerCycle` and the response of `pid`, not the time-based options of `direct`. |
 
 Validation rejects a `controlAlgorithm` with both `direct` and `pid`, an empty one (e.g. `direct:` without a value,
-which would otherwise get the default instead of the pass-through), and `controlLoop` together with
-`controlAlgorithm`.
+which would otherwise get the default instead of the pass-through), and the removed `controlLoop`.
 
 ## Known limitations and open questions
 

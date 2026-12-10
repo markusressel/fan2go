@@ -1,18 +1,20 @@
 package configuration
 
 import (
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"math"
+	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/creasty/defaults"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/markusressel/fan2go/internal/control_loop"
 
 	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/mitchellh/go-homedir"
@@ -32,7 +34,7 @@ type Configuration struct {
 	// SensorStaleTimeout is the time after the last successful reading of a sensor after which its value
 	// is considered stale, and the curves using it can't be evaluated anymore.
 	// nil means unset, see GetSensorStaleTimeout for the effective value.
-	SensorStaleTimeout *time.Duration `json:"sensorStaleTimeout,omitempty"`
+	SensorStaleTimeout *UnitDuration `json:"sensorStaleTimeout,omitempty"`
 
 	RpmPollingRate       time.Duration `json:"rpmPollingRate"`
 	RpmRollingWindowSize int           `json:"rpmRollingWindowSize"`
@@ -66,12 +68,25 @@ const (
 // max(10s, 10 * tempSensorPollingRate) if it is not set.
 func (c *Configuration) GetSensorStaleTimeout() time.Duration {
 	if c.SensorStaleTimeout != nil {
-		return *c.SensorStaleTimeout
+		return c.SensorStaleTimeout.Duration()
 	}
 	return max(minDefaultSensorStaleTimeout, defaultSensorStaleTimeoutPollingPeriods*c.TempSensorPollingRate)
 }
 
-// InitConfig reads in config file and ENV variables if set.
+// ConfigSearchPaths are the directories that are searched for the config file if none is given with --config, in
+// this order. The first fan2go.yaml found is used (or fan2go with another extension viper reads, e.g. .yml or
+// .json). "$HOME" stands for the home directory of the user.
+var ConfigSearchPaths = []string{".", "$HOME", "/etc/fan2go"}
+
+// ConfigSearchPathsDescription describes ConfigSearchPaths for help texts, e.g. "./, $HOME/ and /etc/fan2go/"
+func ConfigSearchPathsDescription() string {
+	dirs := make([]string, len(ConfigSearchPaths))
+	for i, dir := range ConfigSearchPaths {
+		dirs[i] = dir + "/"
+	}
+	return strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
+}
+
 // InitConfig sets up viper to find the config file. The returned error is a ConfigError.
 func InitConfig(cfgFile string) error {
 	viper.SetConfigName("fan2go")
@@ -86,15 +101,93 @@ func InitConfig(cfgFile string) error {
 			return NewConfigError(fmt.Errorf("couldn't detect home directory: %w", err))
 		}
 
-		viper.AddConfigPath(".")
-		viper.AddConfigPath(home)
-		viper.AddConfigPath("/etc/fan2go/")
+		for _, dir := range ConfigSearchPaths {
+			viper.AddConfigPath(strings.ReplaceAll(dir, "$HOME", home))
+		}
 	}
 
-	viper.AutomaticEnv() // read in environment variables that match
-
+	bindEnvironmentVariables()
+	for _, name := range unprefixedEnvironmentVariables(os.LookupEnv) {
+		ui.Warning("Environment variable %s is ignored, use %s_%s to override the config key", name, EnvPrefix, name)
+	}
 	setDefaultValues()
 	return nil
+}
+
+// unprefixedEnvironmentVariables returns the names of the set environment variables that are named like a top-level
+// config key without the FAN2GO_ prefix (e.g. DBPATH). Up to 0.16 they overrode the key, now they are ignored.
+// Nested keys are left out: 0.16 didn't read them.
+func unprefixedEnvironmentVariables(lookupEnv func(string) (string, bool)) []string {
+	var names []string
+	for _, key := range envKeys(reflect.TypeFor[Configuration](), "") {
+		if strings.Contains(key, ".") {
+			continue
+		}
+		name := strings.ToUpper(key)
+		if _, ok := lookupEnv(name); ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// EnvPrefix is the prefix of the environment variables that override config keys, see bindEnvironmentVariables
+const EnvPrefix = "FAN2GO"
+
+// bindEnvironmentVariables makes every config key with a single value (not a list or map) overridable by an
+// environment variable: FAN2GO_ followed by the key path in upper case, with "_" between the levels, e.g.
+// FAN2GO_DBPATH for dbPath and FAN2GO_API_PORT for api.port. The value is decoded and validated like a value
+// from the config file. The lists (fans, sensors, curves) can't be set this way. Environment variables without
+// the prefix are ignored.
+func bindEnvironmentVariables() {
+	viper.SetEnvPrefix(EnvPrefix)
+	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	for _, key := range envKeys(reflect.TypeFor[Configuration](), "") {
+		// BindEnv only fails without a key
+		_ = viper.BindEnv(key)
+	}
+}
+
+// envLeafStructTypes are struct types that a decode hook reads from a single value, so they are one key, not a
+// nested section
+var envLeafStructTypes = map[reflect.Type]bool{
+	reflect.TypeFor[DefaultTrueBool](): true,
+}
+
+var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+
+// isEnvLeafType reports whether a field of type t is read from a single value although t is a struct
+func isEnvLeafType(t reflect.Type) bool {
+	return envLeafStructTypes[t] || t.Implements(textUnmarshalerType) || reflect.PointerTo(t).Implements(textUnmarshalerType)
+}
+
+// envKeys returns the viper keys of the fields of t that have a single value, recursing into nested structs.
+// Lists and maps are skipped.
+func envKeys(t reflect.Type, prefix string) []string {
+	var keys []string
+	for field := range t.Fields() {
+		if !field.IsExported() {
+			continue
+		}
+		key := prefix + strings.ToLower(field.Name)
+		fieldType := field.Type
+		if fieldType.Kind() == reflect.Pointer {
+			fieldType = fieldType.Elem()
+		}
+		if isEnvLeafType(fieldType) {
+			keys = append(keys, key)
+			continue
+		}
+		switch fieldType.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Map, reflect.Interface, reflect.Func, reflect.Chan:
+			continue
+		case reflect.Struct:
+			keys = append(keys, envKeys(fieldType, key+".")...)
+		default:
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // defaultDbPath is the default of dbPath
@@ -177,7 +270,8 @@ func missingConfigFileHint(err error) string {
 		path = pathErr.Path
 	}
 	return "Create the config file " + path + " for your hardware (`fan2go detect` lists fans and sensors). " +
-		"The .deb and .rpm packages contain an example at /usr/share/doc/fan2go/fan2go.yaml.example, " +
+		"The packages contain an example at /usr/share/doc/fan2go/fan2go.yaml.example (.deb, .rpm) or " +
+		"/usr/share/fan2go/fan2go.yaml (AUR), " +
 		"see also https://github.com/markusressel/fan2go#configuration"
 }
 
@@ -222,6 +316,11 @@ func UnvalidatedDbPath() string {
 	return defaultDbPath
 }
 
+// DefaultDbPath returns the default of dbPath.
+func DefaultDbPath() string {
+	return defaultDbPath
+}
+
 // GetFilePath this is only populated _after_ ReadInConfig()
 func GetFilePath() string {
 	return viper.ConfigFileUsed()
@@ -247,7 +346,9 @@ func loadConfig() (Configuration, error) {
 		viper.DecodeHook(
 			mapstructure.ComposeDecodeHookFunc(
 				pwmMapPointsHookFunc(),
+				pidControlAlgorithmDefaultsHookFunc(),
 				DefaultTrueBoolHookFunc(),
+				unitDurationHookFunc(),
 				secondsOrDurationHookFunc(),
 				durationMillisecondsHookFunc(),
 				mapstructure.StringToTimeDurationHookFunc(),
@@ -405,12 +506,9 @@ func (s *ControlAlgorithmConfig) UnmarshalText(text []byte) error {
 	switch controlAlgorithm {
 	case string(Pid):
 		// default configuration for PID control algorithm
+		pid := DefaultPidControlAlgorithmConfig()
 		*s = ControlAlgorithmConfig{
-			Pid: &PidControlAlgorithmConfig{
-				control_loop.DefaultPidConfig.P,
-				control_loop.DefaultPidConfig.I,
-				control_loop.DefaultPidConfig.D,
-			},
+			Pid: &pid,
 		}
 	case string(Direct):
 		// default configuration for Direct control algorithm: a pass-through (all options off)

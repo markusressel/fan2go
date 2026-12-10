@@ -103,6 +103,9 @@ type MockFan struct {
 	PwmSetDelay                                  *time.Duration
 	setPwmAlwaysFails                            bool
 	onSensorFailure                              configuration.OnSensorFailureAction
+	// spinningRpmReads is the number of RPM reads that return 60 RPM (a slowly spinning fan) instead of RPM, so the
+	// tach of the fan has been seen working (see tachIsCredible)
+	spinningRpmReads int
 	// sanity checks disabled at runtime via DisableSanityCheck
 	disabledSanityChecks []fans.SanityCheck
 
@@ -158,6 +161,10 @@ func (fan *MockFan) SetMaxPwm(pwm int, force bool) {
 func (fan *MockFan) GetRpm() (int, error) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
+	if fan.spinningRpmReads > 0 {
+		fan.spinningRpmReads--
+		return 60, nil
+	}
 	return fan.RPM, nil
 }
 
@@ -993,6 +1000,8 @@ func TestFanController_RunStopsOnFanStallError(t *testing.T) {
 		shouldNeverStop:        true,
 		useUnscaledCurveValues: true,
 		speedCurve:             &map[int]float64{100: 0},
+		// the tach works: the fan spins slowly at first, then stops
+		spinningRpmReads: 2,
 	}
 
 	curveValue := 100.0
@@ -1057,7 +1066,7 @@ func advanceThroughRunStartup(t *testing.T, clock *util.FakeClock) {
 	clock.Advance(defaultStartupUpdateDelay)
 }
 
-// A curve error doesn't stop the controller anymore: with the default onSensorFailure (max),
+// A curve error doesn't stop the controller anymore: with onSensorFailure: max,
 // the fan is set to its maxPwm and the controller keeps running.
 func TestFanController_RunKeepsRunningOnCurveEvaluationError(t *testing.T) {
 	originalConfig := configuration.CurrentConfig
@@ -1082,6 +1091,7 @@ func TestFanController_RunKeepsRunningOnCurveEvaluationError(t *testing.T) {
 		shouldNeverStop:        true,
 		useUnscaledCurveValues: true,
 		speedCurve:             &map[int]float64{100: 0},
+		onSensorFailure:        configuration.OnSensorFailureMax,
 	}
 
 	clock := util.NewFakeClock(time.Unix(1000, 0))
@@ -1355,11 +1365,15 @@ func TestFanController_UseUnscaledCurveValues(t *testing.T) {
 
 	curveValue = 10
 	tryUpdateFanSpeed(t, &controller)
-	assertPwm(t, 0, fan) // 10 < MinPWM (20) so it's set to 0 by UpdateFanSpeed()
+	assertPwm(t, 20, fan) // 10 < MinPWM (20) so it's raised to MinPWM by UpdateFanSpeed()
 
 	curveValue = 12
 	tryUpdateFanSpeed(t, &controller)
-	assertPwm(t, 0, fan) // ... same for 12
+	assertPwm(t, 20, fan) // ... same for 12
+
+	curveValue = 0
+	tryUpdateFanSpeed(t, &controller)
+	assertPwm(t, 0, fan) // only 0 stops the fan
 
 	curveValue = 30
 	tryUpdateFanSpeed(t, &controller)

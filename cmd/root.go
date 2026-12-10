@@ -16,6 +16,7 @@ import (
 	"github.com/markusressel/fan2go/internal"
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/ui"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
@@ -52,24 +53,24 @@ on your computer based on temperature sensors.`,
 		printHeader()
 
 		// on a config error, the daemon doesn't run (and systemd doesn't restart it): hand back the fans an
-		// earlier run didn't (e.g. it was killed) now, with the dbPath of the config if it can be read
+		// earlier run didn't (e.g. it was killed) now, see handBackDbPath
 		configPath, err := configuration.DetectAndReadConfigFile()
 		if err != nil {
 			errorAndNotify("Config Loading Error", "%v", err)
-			handBackFans(configuration.UnvalidatedDbPath(), nil)
+			handBackFans(configuration.DefaultDbPath(), nil)
 			return loggedError{err}
 		}
 		ui.Info("Using configuration file at: %s", configPath)
 		configuration.CurrentConfig, err = configuration.LoadConfig()
 		if err != nil {
 			errorAndNotify("Config Loading Error", "%v", err)
-			handBackFans(configuration.UnvalidatedDbPath(), nil)
+			handBackFans(handBackDbPath(configPath), nil)
 			return loggedError{err}
 		}
 		err = configuration.ValidateConfig(&configuration.CurrentConfig, configPath)
 		if err != nil {
 			errorAndNotify("Config Validation Error", "%v", err)
-			handBackFans(configuration.UnvalidatedDbPath(), nil)
+			handBackFans(handBackDbPath(configPath), nil)
 			return loggedError{err}
 		}
 
@@ -103,6 +104,23 @@ var initConfigErr error
 // runDaemon runs the daemon until it is stopped, replaceable in tests
 var runDaemon = internal.RunDaemon
 
+// handBackDbPath returns the database for the hand back after a config error of the config file at configPath: the
+// dbPath of the config if the config file passes the permission check of a config with cmd fans (owned by root, not
+// writable by group or others: the error is a mistake of the admin), else the default dbPath. A rejected config
+// that others can change must not decide which database fan2go reads the saved fan configs from. The saved configs
+// of cmd and file fans are only used if the database passes its own check (see persistence.CheckDatabaseTrust).
+func handBackDbPath(configPath string) string {
+	if configPath != "" {
+		if _, err := checkConfigPermissions(configPath); err == nil {
+			return configuration.UnvalidatedDbPath()
+		}
+	}
+	return configuration.DefaultDbPath()
+}
+
+// checkConfigPermissions checks the permissions of the config file, replaceable in tests
+var checkConfigPermissions = util.CheckFilePermissionsForExecution
+
 // handBackFans hands back the fans that an earlier run didn't hand back, replaceable in tests
 var handBackFans = internal.HandBackFansOfEarlierRun
 
@@ -119,7 +137,7 @@ func (e loggedError) Unwrap() error {
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVarP(&global.CfgFile, "config", "c", "", "config file (default is $HOME/.fan2go.yaml)")
+	rootCmd.PersistentFlags().StringVarP(&global.CfgFile, "config", "c", "", "config file (default: the first fan2go.yaml found in "+configuration.ConfigSearchPathsDescription()+")")
 	rootCmd.PersistentFlags().BoolVarP(&global.NoColor, "no-color", "", false, "Disable all terminal output coloration")
 	rootCmd.PersistentFlags().BoolVarP(&global.NoStyle, "no-style", "", false, "Disable all terminal output styling")
 	rootCmd.PersistentFlags().BoolVarP(&global.Verbose, "verbose", "v", false, "More verbose output")

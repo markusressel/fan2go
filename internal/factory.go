@@ -119,17 +119,7 @@ func newCurveEvaluator(reg *registry.Registry, tickRate time.Duration) (*curves.
 // createControlLoop creates the control loop of a fan. tickRate is the time between two cycles of the loop
 // (fanController.adjustmentTickRate).
 func createControlLoop(config configuration.FanConfig, tickRate time.Duration) control_loop.ControlLoop {
-	// 1. Check deprecated config first (validation warns about it and rejects it together with controlAlgorithm)
-	if config.ControlLoop != nil { //nolint:all
-		return control_loop.NewPidControlLoop(
-			config.ControlLoop.P, //nolint:all
-			config.ControlLoop.I, //nolint:all
-			config.ControlLoop.D, //nolint:all
-			tickRate,
-		)
-	}
-
-	// 2. Check standard config, 3. fall back to the default
+	// the configured algorithm, or the default
 	algorithm := config.GetControlAlgorithm()
 	if algorithm.Pid != nil {
 		return control_loop.NewPidControlLoop(

@@ -21,7 +21,7 @@ func TestUpdateSensor_NonFiniteValueIsAFailedReading(t *testing.T) {
 	originalConfig := configuration.CurrentConfig
 	t.Cleanup(func() { configuration.CurrentConfig = originalConfig })
 	configuration.CurrentConfig.TempRollingWindowSize = 10
-	staleTimeout := 10 * time.Second
+	staleTimeout := configuration.UnitDuration(10 * time.Second)
 	configuration.CurrentConfig.SensorStaleTimeout = &staleTimeout
 
 	for name, nonFinite := range map[string]float64{"NaN": math.NaN(), "+Inf": math.Inf(1), "-Inf": math.Inf(-1)} {
@@ -45,7 +45,7 @@ func TestUpdateSensor_NonFiniteValueIsAFailedReading(t *testing.T) {
 			assert.Equal(t, 50000.0, status.LastReading.Value)
 			assert.Equal(t, lastGoodReadingTime, status.LastReading.Time)
 			assert.Equal(t, 50000.0, sensor.GetMovingAvg())
-			_, err := sensors.FreshReading(sensor, clock.Now(), staleTimeout)
+			_, err := sensors.FreshReading(sensor, clock.Now(), staleTimeout.Duration())
 			assert.ErrorIs(t, err, sensors.ErrSensorStale)
 
 			// WHEN: the sensor returns a finite value again

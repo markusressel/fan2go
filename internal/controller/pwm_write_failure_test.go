@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/controller/status"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/markusressel/fan2go/internal/util"
@@ -186,7 +187,7 @@ func TestFanController_Run_PersistentWriteFailure_RestoresAndStopsOnce(t *testin
 
 func TestFanController_UpdateFanSpeed_WriteFailuresBeforeCurveFailure_DontCountAfterRecovery(t *testing.T) {
 	// GIVEN a fan whose PWM can't be written for a few seconds
-	fan := &MockFan{ID: "fan", setPwmAlwaysFails: true}
+	fan := &MockFan{ID: "fan", setPwmAlwaysFails: true, onSensorFailure: configuration.OnSensorFailureMax}
 	curveValue := 100.0
 	controller, clock := newPwmWriteFailureTestController(fan, &curveValue)
 	curve := &switchableCurve{value: 100}
@@ -245,17 +246,22 @@ func TestFanController_ThirdPartyPwmChange_IsCountedOnEveryCycle(t *testing.T) {
 	controller, clock := newPwmWriteFailureTestController(fan, &curveValue)
 	require.NoError(t, controller.UpdateFanSpeed())
 
-	// WHEN a third party raises the PWM value again after each restore (each change is confirmed by a second read
-	// on the next update, after the confirmation delay)
+	// WHEN a third party raises the PWM value again before each update (each change is restored at once, and
+	// confirmed by a second read on the next update, after the confirmation delay)
+	raise := func() {
+		fan.mu.Lock()
+		fan.PWM = 150
+		fan.mu.Unlock()
+	}
 	log := captureLog(t, func() {
 		for i := 0; i < 2*failureLogInterval; i++ {
-			fan.mu.Lock()
-			fan.PWM = 150
-			fan.mu.Unlock()
+			raise()
 			require.NoError(t, controller.UpdateFanSpeed())
+			require.Equal(t, 100, fan.PWM, "restored at once")
 			clock.Advance(minThirdPartyConfirmationDelay)
+			raise()
 			require.NoError(t, controller.UpdateFanSpeed())
-			require.Equal(t, 100, fan.PWM, "restored after the confirmation")
+			require.Equal(t, 100, fan.PWM, "restored at once")
 		}
 	})
 

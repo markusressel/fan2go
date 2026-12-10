@@ -57,6 +57,7 @@ func TestFanController_ConcurrentRpmMonitorUpdateAndStatistics_HwMonFan(t *testi
 		NeverStop: true,
 		MinPwm:    &minPwm,
 		MaxPwm:    &maxPwm,
+		KickStart: &configuration.KickStartConfig{Mode: configuration.KickStartOff},
 		HwMon: &configuration.HwMonFanConfig{
 			Index:         1,
 			RpmInputPath:  rpmPath,
@@ -65,6 +66,8 @@ func TestFanController_ConcurrentRpmMonitorUpdateAndStatistics_HwMonFan(t *testi
 		},
 	})
 	require.NoError(t, err)
+	// analyzed: the tach worked
+	require.NoError(t, fan.AttachFanRpmCurveData(&map[int]float64{0: 0, minPwm: 300, maxPwm: 1000}))
 
 	controller := newIdentityMappedController(fan, 0)
 	clock := util.NewFakeClock(time.Unix(1000, 0))
@@ -137,6 +140,8 @@ func TestFanController_Run_ConcurrentRpmMonitorAndStatistics(t *testing.T) {
 		shouldNeverStop:        true,
 		useUnscaledCurveValues: true,
 		speedCurve:             &map[int]float64{100: 0},
+		// the tach works: the fan spins slowly at first, then stops
+		spinningRpmReads: 1,
 	}
 	controller := newIdentityMappedController(fan, 0)
 	clock := util.NewFakeClock(time.Unix(1000, 0))

@@ -1,7 +1,10 @@
 # The path of the database file
 dbPath: "/var/lib/fan2go/fan2go.db"
 
-# Allow the fan initialization sequence to run in parallel for all configured fans
+# Allow the fan initialization sequence to run in parallel for all configured fans.
+# The default is true. This example sets false on purpose: the analysis stops each fan
+# it measures, and analyzing one fan at a time keeps the other fans cooling. Set true
+# (or remove the line) for a faster first start on a system with enough passive cooling.
 runFanInitializationInParallel: false
 # The maximum difference between consecutive RPM measurements to
 # consider a fan speed "settled"
@@ -11,6 +14,8 @@ maxRpmDiffForSettledFan: 20
 # The time to wait before checking that a fan has responded to a control change.
 # Either a plain number of seconds (e.g. 2 or 0.5) or a duration (e.g. 500ms).
 # Unlike other duration options, a plain number means seconds here.
+# Best write every duration with a unit (e.g. 500ms, 10s): some options read a plain number as
+# milliseconds, and newer options require a unit (see the README, "Durations").
 # Note: This parameter is only used for initial analysis of fan curve
 #       and has no effect during normal operation
 fanResponseDelay: 2
@@ -21,9 +26,9 @@ tempSensorPollingRate: 200ms
 # moves the average by 1/tempRollingWindowSize towards it (larger = smoother, but slower)
 tempRollingWindowSize: 10
 # (Optional) The time after the last successful reading of a temperature sensor after which its value
-# is considered stale (must be > 0). Curves using a stale sensor can't be evaluated, and the fans
-# using them are handled according to their onSensorFailure option.
-# Default: 10 x tempSensorPollingRate, but at least 10s
+# is considered stale (must be longer than tempSensorPollingRate). Curves using a stale sensor can't be
+# evaluated, and the fans using them are handled according to their onSensorFailure option.
+# A unit is required. Default: 10 x tempSensorPollingRate, but at least 10s
 #sensorStaleTimeout: 10s
 
 # The rate to poll fan RPM input sensors at (must be > 0)
@@ -78,7 +83,11 @@ fans:
       # The pwm channel that controls this fan; fan2go defaults to same channel number as fan RPM
       pwmChannel: 1
     # Indicates whether this fan should never stop rotating, regardless of
-    # how low the curve value is
+    # how low the curve value is. An analysis of a fan with an RPM sensor stops
+    # it anyway, see "Fans that must never stop" in the README.
+    # File and cmd fans with neverStop need minPwm or startPwm, which the pwmMap must not
+    # map to raw PWM 0: they aren't analyzed, so without one their floor is 0 and a curve
+    # value of 0 stops them.
     neverStop: true
     # The curve ID (defined above) that should be used to determine the
     # speed of this fan
@@ -86,7 +95,10 @@ fans:
     # (Optional) The algorithm how the target speed, determined by the curve is approached.
     #   direct: the target value will be directly applied to the fan (optionally smoothed)
     #   pid: uses a PID loop with default tuning variables
+    #        (object form: pid: {p, i, d}, an omitted value takes its default p: 0.05, i: 0.4, d: 0.01)
     # Default (if omitted): direct with timeConstant: 2s and deadband: 1%
+    # If you comment out all options of direct, write "controlAlgorithm: direct" (no smoothing)
+    # or remove controlAlgorithm (the default): a "direct:" without a value is rejected.
     controlAlgorithm:
       direct:
         # (Optional) low-pass filter on the curve value, default: 0 (off)
@@ -102,35 +114,50 @@ fans:
     minPwm: 30
     # (Optional) Override for the lowest PWM value at which the
     # fan will still be able to start rotating.
-    # Note: Settings this to a value that is too small
-    #       may damage your fans. Use at your own risk!
+    # With kickStart.mode: auto (default), a stopped fan is kicked at this value if it is
+    # above minPwm. At or below minPwm (like here), it can't be a kick, and the kick uses
+    # the value measured by the fan analysis instead.
+    # Note: With a value that is too small, the fan may not start from standstill, and
+    #       (without a configured minPwm) may stop at low curve values.
     startPwm: 30
-    # (Optional) Override for the PWM value the highest curve value is mapped to.
-    # If not set, it is derived from the measured fan curve: the lowest PWM value
-    # at which the fan reaches 98% of its peak RPM (higher values hardly make it faster).
-    # Curves measured by fan2go 0.16 or older keep their old maxPwm (full speed)
-    # until the fan is analyzed again (`fan2go fan --id <id> init`).
+    # (Optional) Override for the PWM value the highest curve value (255, 100%) is mapped to.
+    # If not set, it is full speed (255), see maxPwmRule.
     # Fail-safe paths (onSensorFailure: max, a neverStop fan that stalls) use this
-    # value if it is set, and full speed (255; nvidia: 100) otherwise.
-    # Note: you can also use this to limit the max speed of a fan.
+    # value if it is set, and full speed (255) otherwise.
+    # Note: you can also use this to limit the max speed of a fan (every fan type).
+    #       maxPwm is a value before the pwmMap, like minPwm and startPwm. fan2go warns about
+    #       a maxPwm that looks like a raw value, about one the pwmMap changes on a file or
+    #       cmd fan, and about one that keeps the fan from spinning (0, or mapped to 0).
     maxPwm: 255
+    # (Optional) How fan2go determines maxPwm if it is not set (a configured maxPwm wins):
+    #   fullRange (default): full speed (255), so 100% is full speed.
+    #   saturation: the lowest PWM value at which the fan reaches 98% of its peak RPM,
+    #               derived from the measured fan curve (see README).
+    # maxPwmRule: saturation
     # Note: minPwm, startPwm and maxPwm must be in [0..255], and minPwm and startPwm
-    #       must not be greater than maxPwm.
+    #       must not be greater than maxPwm. Without a configured minPwm, the (configured or
+    #       derived) startPwm is also the minPwm, for every fan type.
     # (Optional) How fan2go starts this fan from standstill (see README, "Kick start from standstill").
     # Modes: auto (default) | fixed (requires pwm) | off (e.g. for pumps)
     # kickStart:
     #   mode: auto
-    #   pwm: 120
-    #   duration: 3s
+    #   # (Optional) PWM value of the kick, required for fixed. With auto, the first kick value
+    #   # (default: startPwm if configured above minPwm, else the value measured by the fan analysis).
+    #   # pwm: 120
+    #   # (Optional) How long a kick is held if fan2go can't read the fan's RPM. A unit is required.
+    #   # Default: 3s
+    #   # duration: 3s
     # (Optional) Configure how fan2go maps the internal [0..255] PWM range to
     # hardware-specific PWM values. If omitted, fan2go auto-detects this during
     # fan initialization.
     # Modes: autodetect | identity | linear | values
-    pwmMap:
-      values:
-        0: 0
-        64: 128
-        192: 255
+    # values: only for fans that support a few discrete PWM values, e.g.:
+    # pwmMap:
+    #   values:
+    #     0: 0
+    #     64: 128
+    #     192: 255
+    pwmMap: autodetect
     # (Optional) Configure how fan2go determines the mapping from a PWM value it
     # sets to the value the fan hardware reports back. If omitted, fan2go
     # auto-detects this during fan initialization. For devices with known hardware quirks
@@ -163,12 +190,14 @@ fans:
     # (Optional) What to do with this fan while its curve can't be evaluated, e.g. because a
     # sensor can't be read or its value is stale (see sensorStaleTimeout).
     # fan2go keeps trying and resumes normal control once the curve can be evaluated again.
-    #   max (default): set the fan to its configured maxPwm, or full speed (255; nvidia: 100) if none is configured
-    #   restore:       hand the fan back like on exit (see controlMode.onExit), and take control
-    #                  again once the curve recovers. If that would leave the fan at a fixed
-    #                  PWM value (e.g. onExit: none, or its original mode was manual), the fan
-    #                  is set like with max instead.
-    # onSensorFailure: max
+    #   restore (default): hand the fan back like on exit (see controlMode.onExit), e.g. to the BIOS,
+    #                      and take control again once the curve has been evaluable for
+    #                      2 x sensorStaleTimeout. If that would leave the fan at a fixed PWM value
+    #                      (e.g. its original mode was manual, a file or cmd fan, or onExit: none),
+    #                      the fan is set like with max instead.
+    #   max:               set the fan to its configured maxPwm, or full speed (255) if
+    #                      none is configured. Use this for full cooling whenever a sensor fails.
+    # onSensorFailure: restore
     # (Optional) Override the global fanController.pwmSetDelay for this specific fan.
     # pwmSetDelay: 10ms
     # (Optional) By default (useUnscaledCurveValues: false) speed values from the curve are scaled
@@ -177,25 +206,25 @@ fans:
     # actually set the speed in the fan's controlling device).
     # If useUnscaledCurveValues is set to true, the values from the curve for a specific temperature
     # are directly mapped with PwmMap, *without* scaling them first.
-    # Note: If neverStop is also set to true, values smaller than MinPwm (incl. 0) are replaced with
-    #   MinPwm, otherwise values smaller than MinPwm are replaced with 0 (the fan wouldn't turn anyway).
-    #   But all values >= MinPwm are used as is if this option is set to true.
+    # Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if neverStop is
+    #   also set to true, 0 is replaced with MinPwm too). All values >= MinPwm are used as is,
+    #   a configured MaxPwm doesn't limit them.
     useUnscaledCurveValues: false
     # (Optional) Configuration options for sanity checks
     sanityCheck:
       # (Optional) Control the behavior of the "pwmValueChangedByThirdParty" sanity check
-      # This check is used to detect if the PWM value of a fan has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so
-      # fan2go will log a warning if this happens.
+      # fan2go writes its PWM value again on the next update if the fan reports another one (right after a write
+      # of fan2go, higher values wait until the driver's measured readback delay has passed), whether this
+      # check is enabled or not. The check only reports it: it logs a warning if the value is still wrong about
+      # 2 seconds later, or if fan2go had to restore it 3 times within 60 seconds. That usually means that an
+      # external program (or the BIOS) is trying to control the fan at the same time as fan2go.
       pwmValueChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true
       # (Optional) Control the behavior of the "fanModeChangedByThirdParty" sanity check
-      # This check is used to detect if the fan mode (automatic/manual) has changed between two consecutive
-      # control loop cycles, which is usually an indication that an external program is trying to control the fan
-      # at the same time as fan2go. This can lead to unexpected behavior and is usually not desired, so
-      # fan2go will reset the desired fan mode and log a warning if this happens.
+      # This check reads the fan mode (automatic/manual) every throttleDuration, and right after a failed PWM write.
+      # If an external program or the BIOS changed it, fan2go sets the expected mode again, once a second read
+      # (after about 1.5 seconds) shows the change too. The restore is only logged at debug level.
       fanModeChangedByThirdParty:
         # (Optional) Whether to enable this check or not
         enabled: true

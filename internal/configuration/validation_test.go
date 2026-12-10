@@ -905,6 +905,28 @@ func TestValidateControlMode_Active_Invalid(t *testing.T) {
 	assert.EqualError(t, err, `fan 'fan': invalid controlMode.active "bogus" (valid: auto, pwm, disabled, or integer)`)
 }
 
+func TestValidateControlMode_NegativeInteger_IsRejected(t *testing.T) {
+	v := ControlModeValue("-1")
+	for _, cm := range []*ControlModeConfig{{Active: &v}, {OnExit: &OnExitConfig{ControlMode: &v}}} {
+		cfg := minimalFanConfigWithControlMode(cm)
+		err := ValidateConfig(&cfg, "")
+		assert.ErrorContains(t, err, "-1: integer control modes must be >= 0")
+	}
+}
+
+func TestValidateControlModeValue_Nvidia(t *testing.T) {
+	nvidiaFan := FanConfig{ID: "gpu", Nvidia: &NvidiaFanConfig{Device: "nvidia-10DE2489-0800", Index: 1}}
+	hwmonFan := FanConfig{ID: "cpu", HwMon: &HwMonFanConfig{Platform: "nct6798", RpmChannel: 1}}
+	for _, s := range []string{"0", "1", "2", "auto", "pwm", "disabled"} {
+		assert.NoError(t, validateControlModeValue(nvidiaFan, "controlMode.active", s), s)
+	}
+	for _, s := range []string{"3", "5"} {
+		assert.EqualError(t, validateControlModeValue(nvidiaFan, "controlMode.onExit.mode", s),
+			"fan 'gpu': invalid controlMode.onExit.mode "+s+": nvidia fans support only auto (2), pwm (1) and disabled (0)")
+		assert.NoError(t, validateControlModeValue(hwmonFan, "controlMode.onExit.mode", s), "a driver specific mode of an hwmon fan")
+	}
+}
+
 func TestValidateControlMode_OnExit_Restore(t *testing.T) {
 	cfg := minimalFanConfigWithControlMode(&ControlModeConfig{
 		OnExit: &OnExitConfig{Restore: &OnExitRestoreConfig{}},
@@ -1153,6 +1175,10 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "sensorStaleTimeout zero", globals: "sensorStaleTimeout: 0s", wantErr: "sensorStaleTimeout must be > 0, got 0s"},
 		{name: "sensorStaleTimeout negative", globals: "sensorStaleTimeout: -1s", wantErr: "sensorStaleTimeout must be > 0, got -1s"},
 		{name: "sensorStaleTimeout positive is allowed", globals: "sensorStaleTimeout: 30s"},
+		{name: "sensorStaleTimeout below tempSensorPollingRate", globals: "sensorStaleTimeout: 10ms", wantErr: "sensorStaleTimeout (10ms) must be longer than tempSensorPollingRate (200ms), otherwise sensor values are stale between two readings"},
+		{name: "sensorStaleTimeout equal to tempSensorPollingRate", globals: "tempSensorPollingRate: 1s\nsensorStaleTimeout: 1s", wantErr: "sensorStaleTimeout (1s) must be longer than tempSensorPollingRate (1s)"},
+		{name: "sensorStaleTimeout below 2 x tempSensorPollingRate is only a warning", globals: "tempSensorPollingRate: 1s\nsensorStaleTimeout: 1500ms", wantWarning: "sensorStaleTimeout (1.5s) is shorter than 2 x tempSensorPollingRate (1s): a single late or failed reading makes the sensor values stale"},
+		{name: "sensorStaleTimeout of 2 x tempSensorPollingRate is allowed", globals: "tempSensorPollingRate: 1s\nsensorStaleTimeout: 2s"},
 		{name: "onSensorFailure max is allowed", fanExtra: "    onSensorFailure: max"},
 		{name: "onSensorFailure restore is allowed", fanExtra: "    onSensorFailure: restore"},
 		{name: "onSensorFailure invalid", fanExtra: "    onSensorFailure: stop", wantErr: "fan fan: invalid onSensorFailure \"stop\", must be one of: max | restore"},
@@ -1173,7 +1199,7 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "minPwm < startPwm without neverStop and kickStart off is only a warning", fanExtra: "    minPwm: 50\n    startPwm: 100\n    kickStart:\n      mode: off", wantWarning: "fan fan: minPwm (50) < startPwm (100) without neverStop"},
 		{name: "minPwm < startPwm without neverStop is allowed with kickStart (default auto)", fanExtra: "    minPwm: 50\n    startPwm: 100"},
 		{name: "minPwm < startPwm with neverStop is allowed", fanExtra: "    minPwm: 50\n    startPwm: 100\n    neverStop: true\n    kickStart:\n      mode: off"},
-		{name: "kickStart auto is allowed", fanExtra: "    kickStart:\n      mode: auto\n      duration: 3"},
+		{name: "kickStart auto is allowed", fanExtra: "    kickStart:\n      mode: auto\n      duration: 3s"},
 		{name: "kickStart off is allowed", fanExtra: "    kickStart:\n      mode: off"},
 		{name: "kickStart fixed is allowed", fanExtra: "    kickStart:\n      mode: fixed\n      pwm: 120\n      duration: 2s"},
 		{name: "kickStart invalid mode", fanExtra: "    kickStart:\n      mode: always", wantErr: "fan fan: invalid kickStart.mode \"always\", must be one of: auto | fixed | off"},
@@ -1264,20 +1290,56 @@ func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 	}
 }
 
-// File and cmd fans always scale curve values to minPwm..255: a configured maxPwm only limits the fail-safe value
-// and the kick start, so fan2go warns about it. hwmon fans scale to the configured maxPwm and get no warning.
-func TestValidateFanPwmLimits_MaxPwmFileAndCmdFans(t *testing.T) {
+// A configured maxPwm is the top of the curve scaling for every fan type, so no fan type gets a warning for it as
+// such. File and cmd fans get a warning if their configured pwmMap changes maxPwm (up to 0.16 their maxPwm didn't
+// limit the scaling, so it may be meant in device units). Other fans get one if maxPwm looks like a raw value of the
+// configured pwmMap (at least its highest value, but mapped to a lower one). Every fan type gets one if the fan
+// never spins (maxPwm 0, or mapped to 0).
+func TestValidateFanPwmLimits_MaxPwm(t *testing.T) {
+	percentMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 0, 255: 100}}
+	limitingMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 0, 200: 200, 255: 200}}
+	zeroMap := &PwmMapConfig{Values: &PwmMapValuesConfig{0: 0, 100: 100}}
 	tests := []struct {
 		name        string
 		fanConfig   FanConfig
-		maxPwm      bool
-		wantWarning bool
+		maxPwm      int
+		wantWarning string
 	}{
-		{name: "hwmon with maxPwm", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, maxPwm: true},
-		{name: "file with maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, maxPwm: true, wantWarning: true},
-		{name: "cmd with maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, maxPwm: true, wantWarning: true},
-		{name: "file without maxPwm", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}},
-		{name: "cmd without maxPwm", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}},
+		{name: "hwmon", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}}, maxPwm: 200},
+		{name: "nvidia", fanConfig: FanConfig{ID: "fan", Nvidia: &NvidiaFanConfig{}}, maxPwm: 200},
+		{name: "file", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}}, maxPwm: 200},
+		{name: "cmd", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}}, maxPwm: 200},
+		{name: "cmd, identity pwmMap", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{},
+			PwmMap: &PwmMapConfig{Identity: &PwmMapIdentityConfig{}}}, maxPwm: 200},
+		// 100 is the highest value of the pwmMap, but the pwmMap maps 100 to 39
+		// file and cmd fans: every maxPwm that the pwmMap changes (it may be meant in device units)
+		{name: "cmd, percent pwmMap, maxPwm 100", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}, PwmMap: percentMap},
+			maxPwm: 100, wantWarning: "fan fan: maxPwm (100) is a value before the pwmMap, which maps it to 39, so the " +
+				"fan never gets faster than 39. If maxPwm is meant in the units of the device (after the pwmMap), " +
+				"convert it to a value before the pwmMap, or remove it"},
+		{name: "file, percent pwmMap, maxPwm 80", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}, PwmMap: percentMap},
+			maxPwm: 80, wantWarning: "fan fan: maxPwm (80) is a value before the pwmMap, which maps it to 31, so the fan never gets faster than 31"},
+		{name: "cmd, percent pwmMap, maxPwm 50", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}, PwmMap: percentMap},
+			maxPwm: 50, wantWarning: "fan fan: maxPwm (50) is a value before the pwmMap, which maps it to 19"},
+		// the pwmMap doesn't change maxPwm
+		{name: "cmd, limiting pwmMap, maxPwm 200", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}, PwmMap: limitingMap},
+			maxPwm: 200},
+		// other fans: only a maxPwm that looks like the highest raw value of the pwmMap
+		{name: "hwmon, percent pwmMap, maxPwm 100", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}, PwmMap: percentMap},
+			maxPwm: 100, wantWarning: "fan fan: maxPwm (100) is a value before the pwmMap, which maps it to 39, below " +
+				"the highest value the pwmMap writes (100), so the fan never gets faster than 39"},
+		{name: "hwmon, percent pwmMap, maxPwm 50", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}, PwmMap: percentMap},
+			maxPwm: 50},
+		// the fan never spins
+		{name: "hwmon, maxPwm 0", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}},
+			maxPwm: 0, wantWarning: "fan fan: maxPwm is 0, so the fan never spins while fan2go controls it"},
+		{name: "cmd, maxPwm 0", fanConfig: FanConfig{ID: "fan", Cmd: &CmdFanConfig{}},
+			maxPwm: 0, wantWarning: "fan fan: maxPwm is 0, so the fan never spins"},
+		{name: "hwmon, pwmMap maps maxPwm to 0", fanConfig: FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}, PwmMap: zeroMap},
+			maxPwm: 50, wantWarning: "fan fan: maxPwm (50) is a value before the pwmMap, which maps it to 0, so the fan " +
+				"never spins while fan2go controls it"},
+		{name: "file, pwmMap maps maxPwm to 0", fanConfig: FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}, PwmMap: zeroMap},
+			maxPwm: 50, wantWarning: "fan fan: maxPwm (50) is a value before the pwmMap, which maps it to 0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1286,17 +1348,13 @@ func TestValidateFanPwmLimits_MaxPwmFileAndCmdFans(t *testing.T) {
 			pterm.Warning = *pterm.Warning.WithWriter(&warnings)
 			t.Cleanup(func() { pterm.Warning = oldWarning })
 
-			if tt.maxPwm {
-				maxPwm := 200
-				tt.fanConfig.MaxPwm = &maxPwm
-			}
+			tt.fanConfig.MaxPwm = &tt.maxPwm
 
 			assert.NoError(t, validateFanPwmLimits(tt.fanConfig))
-			const warning = "fan fan: maxPwm only limits the fail-safe value and the kick start for file/cmd fans, not the curve scaling"
-			if tt.wantWarning {
-				assert.Contains(t, warnings.String(), warning)
+			if tt.wantWarning != "" {
+				assert.Contains(t, warnings.String(), tt.wantWarning)
 			} else {
-				assert.NotContains(t, warnings.String(), "maxPwm only limits")
+				assert.NotContains(t, warnings.String(), "maxPwm")
 			}
 		})
 	}
@@ -1421,6 +1479,9 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 	linearCurve := func(body string) string {
 		return "  - id: curve\n    linear:\n      sensor: sensor\n" + body
 	}
+	staircaseCurve := func(body string) string {
+		return "  - id: curve\n    staircase:\n      sensor: sensor\n      steps:\n        - 40: 50\n        - 60: 255\n" + body
+	}
 	pidCurve := func(gains string) string {
 		return "  - id: curve\n    pid:\n      sensor: sensor\n      setPoint: 60\n" + gains
 	}
@@ -1453,6 +1514,12 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "linear curve with NaN hysteresis", curves: linearCurve("      min: 40\n      max: 80\n      hysteresis:\n        down: .nan"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got NaN"},
 		{name: "linear curve with steps and min/max", curves: linearCurve("      min: 40\n      max: 80\n      steps:\n        - 40: 0\n        - 80: 255"), wantWarning: "curve curve: both steps and min/max are set, min/max are ignored"},
 
+		// staircase curves
+		{name: "staircase curve with integer hysteresis", curves: staircaseCurve("      hysteresis:\n        down: 6")},
+		{name: "staircase curve with fractional hysteresis", curves: staircaseCurve("      hysteresis:\n        down: 2.5")},
+		{name: "staircase curve with negative hysteresis", curves: staircaseCurve("      hysteresis:\n        down: -3"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got -3"},
+		{name: "staircase curve with NaN hysteresis", curves: staircaseCurve("      hysteresis:\n        down: .nan"), wantErr: "curve curve: hysteresis.down must be a finite number >= 0, got NaN"},
+
 		// pid curves
 		{name: "pid curve with negative gains", curves: pidCurve("      p: -0.05\n      i: -0.005\n      d: -0.005")},
 		{name: "pid curve with mixed gains", curves: pidCurve("      p: -0.05\n      i: 0.005")},
@@ -1462,20 +1529,30 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		// pid control algorithm
 		{name: "pid control algorithm with defaults", fanExtra: "    controlAlgorithm: pid"},
 		{name: "pid control algorithm with custom gains", fanExtra: pidAlgorithm("        p: 0.1\n        i: 0.3\n        d: 0")},
-		{name: "pid control algorithm with i: 0", fanExtra: pidAlgorithm("        p: 0.1\n        i: 0\n        d: 0.01"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got 0 (omitted values are 0, the defaults are p: 0.05, i: 0.4, d: 0.01)"},
-		{name: "pid control algorithm with omitted i", fanExtra: pidAlgorithm("        p: 0.1"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got 0"},
+		{name: "pid control algorithm with i: 0", fanExtra: pidAlgorithm("        p: 0.1\n        i: 0\n        d: 0.01"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got 0 (the defaults are p: 0.05, i: 0.4, d: 0.01)"},
+		// an omitted gain takes its default
+		{name: "pid control algorithm with omitted i", fanExtra: pidAlgorithm("        p: 0.1")},
+		{name: "pid control algorithm with only i", fanExtra: pidAlgorithm("        i: 0.3")},
+		{name: "pid control algorithm with the internal key", fanExtra: pidAlgorithm("        i: 0.3\n        __defaulted_gains: [p]"), wantWarning: "Unknown configuration key in controlAlgorithm.pid: __defaulted_gains (ignored)"},
+		// a filled default can make a config unstable that was stable with the gain at 0 (before 1.0.0), the error says so
+		{name: "pid control algorithm with omitted d is unstable at 20ms", globals: "fanController:\n  adjustmentTickRate: 20ms", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.4"), wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable with fanController.adjustmentTickRate 20ms, its output would oscillate between 0 and 255. Lower i (for a slow adjustmentTickRate) or d (for a fast one), change the adjustmentTickRate, or use controlAlgorithm: direct (d was omitted and defaults to 0.01, before 1.0.0 an omitted gain was 0; set d: 0 to keep the old behaviour)"},
+		{name: "pid control algorithm with explicit d: 0 is stable at 20ms", globals: "fanController:\n  adjustmentTickRate: 20ms", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.4\n        d: 0")},
+		{name: "pid control algorithm with omitted p and d overshoots", globals: "fanController:\n  adjustmentTickRate: 1s", fanExtra: pidAlgorithm("        i: 0.4"), wantWarning: "(p and d were omitted and default to 0.05 and 0.01, before 1.0.0 an omitted gain was 0; set p: 0 and d: 0 to keep the old behaviour)"},
 		{name: "pid control algorithm with negative i", fanExtra: pidAlgorithm("        p: 0.1\n        i: -0.4"), wantErr: "fan fan: controlAlgorithm.pid.i must be > 0, got -0.4"},
 		{name: "pid control algorithm with NaN i", fanExtra: pidAlgorithm("        p: 0.1\n        i: .nan"), wantErr: "fan fan: controlAlgorithm.pid.i must be a finite number, got NaN"},
 		{name: "pid control algorithm with NaN p", fanExtra: pidAlgorithm("        p: .nan\n        i: 0.4"), wantErr: "fan fan: controlAlgorithm.pid.p must be a finite number, got NaN"},
 		{name: "pid control algorithm with Inf d", fanExtra: pidAlgorithm("        i: 0.4\n        d: .inf"), wantErr: "fan fan: controlAlgorithm.pid.d must be a finite number, got +Inf"},
-		{name: "pid control algorithm with all gains 0", fanExtra: pidAlgorithm("        p: 0"), wantErr: "fan fan: all PID constants are zero"},
+		{name: "pid control algorithm with all gains 0", fanExtra: pidAlgorithm("        p: 0\n        i: 0\n        d: 0"), wantErr: "fan fan: all PID constants are zero"},
 		{name: "direct control algorithm", fanExtra: "    controlAlgorithm: direct"},
 		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        maxPwmChangePerCycle: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
 
-		// deprecated controlLoop
-		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantWarning: "fan fan: controlLoop is deprecated, use controlAlgorithm.pid instead"},
-		{name: "controlLoop with i: 0", fanExtra: "    controlLoop:\n      p: 0.1\n      i: 0", wantErr: "fan fan: controlLoop.i must be > 0, got 0"},
-		{name: "controlLoop and controlAlgorithm", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n    controlAlgorithm: direct", wantErr: "fan fan: controlLoop and controlAlgorithm can't be used together, remove the deprecated controlLoop"},
+		// removed controlLoop: an error with the replacement (omitted gains were 0)
+		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid. e.g.:\n    controlAlgorithm:\n      pid:\n        p: 0.05\n        i: 0.4\n        d: 0.01\nor remove it"},
+		{name: "controlLoop with omitted gains", fanExtra: "    controlLoop:\n      i: 0.4", wantErr: "      pid:\n        p: 0\n        i: 0.4\n        d: 0\n"},
+		{name: "controlLoop without i", fanExtra: "    controlLoop:\n      p: 0.1\n      d: 0.01", wantErr: "controlAlgorithm.pid needs i > 0 (a loop with only P or PD is no longer supported: its output settled at a fraction of the curve value), so the example uses the default i: 0.4. e.g.:\n    controlAlgorithm:\n      pid:\n        p: 0.1\n        i: 0.4\n        d: 0.01\n"},
+		{name: "controlLoop with i: 0", fanExtra: "    controlLoop:\n      p: 0.1\n      i: 0", wantErr: "so the example uses the default i: 0.4"},
+		{name: "controlLoop and controlAlgorithm", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n    controlAlgorithm: direct", wantErr: "fan fan: controlLoop was removed in 1.0.0, remove it and replace your controlAlgorithm with controlAlgorithm.pid. e.g.:"},
+		{name: "controlLoop as a string", fanExtra: "    controlLoop: pid", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with:\n    controlAlgorithm: pid\nor remove it"},
 
 		// stability of the pid control algorithm
 		{name: "pid control algorithm with the default gains overshoots at 1s", globals: "fanController:\n  adjustmentTickRate: 1s", fanExtra: "    controlAlgorithm: pid", wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) overshoots a change of the curve value by about 8% with fanController.adjustmentTickRate 1s"},
@@ -1485,17 +1562,16 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "default control algorithm isn't checked for stability at 10ms", globals: "fanController:\n  adjustmentTickRate: 10ms"},
 		{name: "explicit pid control algorithm is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable"},
 		{name: "pid control algorithm with lower i is stable at 3s", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.05\n        d: 0.01")},
-		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
-		{name: "controlLoop is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4", wantErr: "fan fan: controlLoop (p: 0.05, i: 0.4, d: 0) is unstable"},
+		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
 		{name: "deprecated controllerAdjustmentTickRate is used for the stability check", globals: "controllerAdjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "is unstable with fanController.adjustmentTickRate 3s"},
 		// a slow fan runs the loop at a step of max(1s, adjustmentTickRate)
-		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
+		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
 		{name: "pid control algorithm with the default gains is stable at the gap time step", globals: "fanController:\n  adjustmentTickRate: 200ms", fanExtra: "    controlAlgorithm: pid"},
 		{name: "direct control algorithm isn't checked for stability", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: direct"},
 	}
 
 	// warnings that the configs above may log, unrelated to the tested checks
-	unrelatedWarnings := []string{"Unused", "controllerAdjustmentTickRate is deprecated", "controlLoop is deprecated"}
+	unrelatedWarnings := []string{"Unused", "controllerAdjustmentTickRate is deprecated"}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1526,16 +1602,16 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 }
 
 func TestWarnAboutCmdSensorTimeouts(t *testing.T) {
-	staleTimeout := 10 * time.Second
+	staleTimeout := UnitDuration(10 * time.Second)
 	tests := []struct {
 		name        string
-		timeout     time.Duration
+		timeout     UnitDuration
 		wantWarning bool
 	}{
 		{name: "default timeout", timeout: 0},
-		{name: "shorter than sensorStaleTimeout", timeout: 9 * time.Second},
-		{name: "equal to sensorStaleTimeout", timeout: 10 * time.Second, wantWarning: true},
-		{name: "longer than sensorStaleTimeout", timeout: 30 * time.Second, wantWarning: true},
+		{name: "shorter than sensorStaleTimeout", timeout: UnitDuration(9 * time.Second)},
+		{name: "equal to sensorStaleTimeout", timeout: UnitDuration(10 * time.Second), wantWarning: true},
+		{name: "longer than sensorStaleTimeout", timeout: UnitDuration(30 * time.Second), wantWarning: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1571,14 +1647,14 @@ func TestWarnAboutCmdSensorTimeouts_UsesTheDefaultSensorStaleTimeout(t *testing.
 	config := Configuration{
 		TempSensorPollingRate: 2 * time.Second,
 		Sensors: []SensorConfig{
-			{ID: "cmd_sensor", Cmd: &CmdSensorConfig{Exec: "/bin/true", Timeout: 15 * time.Second}},
+			{ID: "cmd_sensor", Cmd: &CmdSensorConfig{Exec: "/bin/true", Timeout: UnitDuration(15 * time.Second)}},
 		},
 	}
 
 	warnAboutCmdSensorTimeouts(&config)
 	assert.Empty(t, warnings.String())
 
-	config.Sensors[0].Cmd.Timeout = 20 * time.Second
+	config.Sensors[0].Cmd.Timeout = UnitDuration(20 * time.Second)
 	warnAboutCmdSensorTimeouts(&config)
 	assert.Contains(t, warnings.String(), "sensor cmd_sensor: cmd.timeout (20s) is not shorter than sensorStaleTimeout (20s)")
 }
@@ -1618,5 +1694,169 @@ func TestValidateConfig_OvershootWarningOncePerAlgorithm(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 2, strings.Count(warnings.String(), "overshoots"), warnings.String())
 	assert.Contains(t, warnings.String(), "fans fan, fan2: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) overshoots")
-	assert.Contains(t, warnings.String(), "fan fan3: controlAlgorithm.pid (p: 0.05, i: 0.6, d: 0) overshoots")
+	assert.Contains(t, warnings.String(), "fan fan3: controlAlgorithm.pid (p: 0.05, i: 0.6, d: 0.01) overshoots")
+}
+
+// staircase hysteresis.down is a float like linear hysteresis.down: a fraction is kept, not truncated,
+// and a plain integer still works.
+func TestLoadConfig_StaircaseHysteresisDown(t *testing.T) {
+	tests := []struct {
+		down string
+		want float64
+	}{
+		{down: "6", want: 6},
+		{down: "2.5", want: 2.5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.down, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			setDefaultValues()
+			viper.SetConfigType("yaml")
+			yaml := validationGapsYaml("", "", "  - id: curve\n    staircase:\n      sensor: sensor\n      hysteresis:\n        down: "+tt.down+"\n      steps:\n        - 40: 50\n        - 60: 255\n")
+			require.NoError(t, viper.ReadConfig(strings.NewReader(yaml)))
+
+			cfg, err := LoadConfig()
+
+			require.NoError(t, err)
+			require.NoError(t, ValidateConfig(&cfg, ""))
+			assert.Equal(t, tt.want, cfg.Curves[0].Staircase.Hysteresis.Down)
+		})
+	}
+}
+
+// In the object form of controlAlgorithm.pid, each omitted gain takes its default, not 0. A gain set to 0 stays 0.
+func TestLoadConfig_PidControlAlgorithmOmittedGains(t *testing.T) {
+	tests := []struct {
+		name  string
+		gains string
+		want  PidControlAlgorithmConfig
+	}{
+		{name: "only i", gains: "        i: 0.5", want: PidControlAlgorithmConfig{P: 0.05, I: 0.5, D: 0.01, DefaultedGains: []string{"p", "d"}}},
+		{name: "only p", gains: "        p: 0.1", want: PidControlAlgorithmConfig{P: 0.1, I: 0.4, D: 0.01, DefaultedGains: []string{"i", "d"}}},
+		{name: "explicit 0", gains: "        p: 0\n        i: 0.3\n        d: 0", want: PidControlAlgorithmConfig{P: 0, I: 0.3, D: 0}},
+		{name: "all set", gains: "        p: 0.2\n        i: 0.1\n        d: 0.02", want: PidControlAlgorithmConfig{P: 0.2, I: 0.1, D: 0.02}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			setDefaultValues()
+			viper.SetConfigType("yaml")
+			yaml := validationGapsYaml("", "    controlAlgorithm:\n      pid:\n"+tt.gains, "")
+			require.NoError(t, viper.ReadConfig(strings.NewReader(yaml)))
+
+			cfg, err := LoadConfig()
+
+			require.NoError(t, err)
+			require.NotNil(t, cfg.Fans[0].ControlAlgorithm)
+			require.NotNil(t, cfg.Fans[0].ControlAlgorithm.Pid)
+			got := *cfg.Fans[0].ControlAlgorithm.Pid
+			if len(got.DefaultedGains) == 0 {
+				got.DefaultedGains = nil
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// The string form pid had the default gains before 1.0.0 too, so its stability error has no hint about omitted gains.
+func TestValidateConfig_PidStringFormHasNoOmittedGainsHint(t *testing.T) {
+	err := loadAndValidateYaml(t, validationGapsYaml("fanController:\n  adjustmentTickRate: 10ms", "    controlAlgorithm: pid", ""))
+
+	require.ErrorContains(t, err, "is unstable with fanController.adjustmentTickRate 10ms")
+	assert.NotContains(t, err.Error(), "omitted")
+}
+
+// A file or cmd fan isn't analyzed, so its neverStop floor is the configured minPwm, else the configured startPwm,
+// else 0. The floor is a value before the pwmMap: validation rejects it if it is written as raw PWM 0 (the floor
+// itself without a configured pwmMap, else the value the pwmMap maps it to), because a curve value of 0 then stops
+// the fan. hwmon fans get their minPwm from the analysis at runtime and aren't checked.
+func TestValidateNeverStopFloor(t *testing.T) {
+	const wantErr = "fan fan: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm) that the pwmMap " +
+		"doesn't map to 0, otherwise a curve value of 0 writes raw PWM 0 and stops the fan: set minPwm (a value " +
+		"before the pwmMap) to the lowest value that keeps the fan spinning"
+	file := func() FanConfig { return FanConfig{ID: "fan", File: &FileFanConfig{Path: "/tmp/fan"}} }
+	cmd := func() FanConfig { return FanConfig{ID: "fan", Cmd: &CmdFanConfig{}} }
+	hwmon := func() FanConfig { return FanConfig{ID: "fan", HwMon: &HwMonFanConfig{}} }
+	// maps every value below 37 to raw 0
+	lowMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 0, 255: 7}}
+	// maps 0 to a spinning raw value
+	raisedMap := &PwmMapConfig{Linear: &PwmMapLinearConfig{0: 40, 255: 255}}
+	stepMap := &PwmMapConfig{Values: &PwmMapValuesConfig{0: 0, 20: 0, 30: 60, 255: 255}}
+	identityMap := &PwmMapConfig{Identity: &PwmMapIdentityConfig{}}
+	autodetectMap := &PwmMapConfig{Autodetect: &PwmMapAutodetectConfig{}}
+	tests := []struct {
+		name      string
+		fanConfig FanConfig
+		neverStop bool
+		minPwm    *int
+		startPwm  *int
+		pwmMap    *PwmMapConfig
+		wantError bool
+	}{
+		{name: "file, neverStop, no minPwm or startPwm", fanConfig: file(), neverStop: true, wantError: true},
+		{name: "cmd, neverStop, no minPwm or startPwm", fanConfig: cmd(), neverStop: true, wantError: true},
+		{name: "file, neverStop, minPwm 0", fanConfig: file(), neverStop: true, minPwm: new(0), wantError: true},
+		{name: "cmd, neverStop, startPwm 0", fanConfig: cmd(), neverStop: true, startPwm: new(0), wantError: true},
+		{name: "file, neverStop, minPwm 0 wins over startPwm", fanConfig: file(), neverStop: true, minPwm: new(0),
+			startPwm: new(30), wantError: true},
+		{name: "file, neverStop, minPwm", fanConfig: file(), neverStop: true, minPwm: new(30)},
+		{name: "cmd, neverStop, startPwm", fanConfig: cmd(), neverStop: true, startPwm: new(30)},
+		{name: "file, without neverStop", fanConfig: file()},
+		{name: "cmd, without neverStop, minPwm 0", fanConfig: cmd(), minPwm: new(0)},
+		{name: "hwmon, neverStop, no minPwm or startPwm", fanConfig: hwmon(), neverStop: true},
+		{name: "cmd, neverStop, minPwm mapped to raw 0", fanConfig: cmd(), neverStop: true, minPwm: new(10),
+			pwmMap: lowMap, wantError: true},
+		{name: "file, neverStop, startPwm mapped to raw 0", fanConfig: file(), neverStop: true, startPwm: new(30),
+			pwmMap: lowMap, wantError: true},
+		{name: "cmd, neverStop, minPwm mapped above raw 0", fanConfig: cmd(), neverStop: true, minPwm: new(40),
+			pwmMap: lowMap},
+		{name: "file, neverStop, values pwmMap maps minPwm to raw 0", fanConfig: file(), neverStop: true,
+			minPwm: new(25), pwmMap: stepMap, wantError: true},
+		{name: "file, neverStop, values pwmMap maps minPwm above raw 0", fanConfig: file(), neverStop: true,
+			minPwm: new(30), pwmMap: stepMap},
+		{name: "file, neverStop, no minPwm, pwmMap maps 0 to a spinning value", fanConfig: file(), neverStop: true,
+			pwmMap: raisedMap},
+		{name: "cmd, neverStop, identity pwmMap, no minPwm", fanConfig: cmd(), neverStop: true, pwmMap: identityMap,
+			wantError: true},
+		{name: "cmd, neverStop, autodetect pwmMap, no minPwm", fanConfig: cmd(), neverStop: true,
+			pwmMap: autodetectMap, wantError: true},
+		{name: "cmd, neverStop, autodetect pwmMap, minPwm", fanConfig: cmd(), neverStop: true, minPwm: new(30),
+			pwmMap: autodetectMap},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.fanConfig.NeverStop = tt.neverStop
+			tt.fanConfig.MinPwm = tt.minPwm
+			tt.fanConfig.StartPwm = tt.startPwm
+			tt.fanConfig.PwmMap = tt.pwmMap
+
+			err := validateNeverStopFloor(tt.fanConfig)
+
+			if tt.wantError {
+				assert.EqualError(t, err, wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+// The neverStop floor check is part of the config validation, so `fan2go config validate` and the daemon reject
+// such a config.
+func TestValidateConfig_NeverStopFileFanWithoutFloor(t *testing.T) {
+	err := loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true", ""))
+	assert.ErrorContains(t, err, "fan fan: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm)")
+
+	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true\n    minPwm: 30", "")))
+	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true\n    startPwm: 30", "")))
+
+	// the floor is checked after the pwmMap: minPwm 10 is written as raw PWM 0
+	lowMap := "\n    pwmMap:\n      linear:\n        0: 0\n        255: 7"
+	err = loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true\n    minPwm: 10"+lowMap, ""))
+	assert.ErrorContains(t, err, "fan fan: neverStop on a file or cmd fan needs a floor (minPwm, else startPwm)")
+	// a pwmMap that maps 0 to a spinning value keeps the fan spinning without minPwm
+	raisedMap := "\n    pwmMap:\n      linear:\n        0: 40\n        255: 255"
+	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true"+raisedMap, "")))
 }

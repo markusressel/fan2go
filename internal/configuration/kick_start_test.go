@@ -19,16 +19,16 @@ func TestFanConfig_GetKickStart_Defaults(t *testing.T) {
 
 	// configured values are kept, the pwm is a copy
 	pwm := 150
-	config := FanConfig{KickStart: &KickStartConfig{Mode: KickStartFixed, Pwm: &pwm, Duration: SecondsOrDuration(2 * time.Second)}}
+	config := FanConfig{KickStart: &KickStartConfig{Mode: KickStartFixed, Pwm: &pwm, Duration: UnitDuration(2 * time.Second)}}
 	kick = config.GetKickStart()
 	assert.Equal(t, KickStartFixed, kick.Mode)
-	assert.Equal(t, SecondsOrDuration(2*time.Second), kick.Duration)
+	assert.Equal(t, UnitDuration(2*time.Second), kick.Duration)
 	*kick.Pwm = 1
 	assert.Equal(t, 150, pwm)
 }
 
 func TestFanConfig_KickStart_IsDecodedFromYaml(t *testing.T) {
-	yaml := validationGapsYaml("", "    kickStart:\n      mode: fixed\n      pwm: 120\n      duration: 2.5", "")
+	yaml := validationGapsYaml("", "    kickStart:\n      mode: fixed\n      pwm: 120\n      duration: 2500ms", "")
 	viper.Reset()
 	t.Cleanup(viper.Reset)
 	setDefaultValues()
@@ -42,5 +42,5 @@ func TestFanConfig_KickStart_IsDecodedFromYaml(t *testing.T) {
 	kick := cfg.Fans[0].GetKickStart()
 	assert.Equal(t, KickStartFixed, kick.Mode)
 	assert.Equal(t, 120, *kick.Pwm)
-	assert.Equal(t, SecondsOrDuration(2500*time.Millisecond), kick.Duration)
+	assert.Equal(t, UnitDuration(2500*time.Millisecond), kick.Duration)
 }

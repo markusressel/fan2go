@@ -206,9 +206,14 @@ func TestFanController_Pid_RecoveryFromRestore_StartsAtTheCurveValue(t *testing.
 	require.Equal(t, fans.ControlModeAutomatic, fan.ControlMode)
 	require.NoError(t, fan.SetPwm(120))
 
-	// WHEN: the curve recovers at a lower value, but manual control can't be taken back at first
-	fan.failNextManualModeWrites(1)
+	// WHEN: the curve recovers at a lower value: the fan stays handed back for sensorFailureRecoveryHold
 	curve.set(50, nil)
+	updateAndTick(t, controller, clock)
+	assert.Equal(t, fans.ControlModeAutomatic, fan.ControlMode)
+	assert.Equal(t, 120, fan.PWM)
+
+	// WHEN: the hold time has passed, but manual control can't be taken back at first
+	fan.failNextManualModeWrites(1)
 	updateAndTick(t, controller, clock)
 
 	// THEN: no PWM value is written while the fan isn't controlled by fan2go

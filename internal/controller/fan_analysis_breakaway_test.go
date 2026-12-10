@@ -248,7 +248,7 @@ func TestLoadKickStartInfo_MissingValues(t *testing.T) {
 	assert.Zero(t, controller.coastDown)
 	assert.Equal(t, defaultCoastDown, controller.kickStartCoastAllowance())
 	// the defaults: 0 + 2s + 1s, plus 2 tach intervals
-	assert.Equal(t, 5*time.Second, controller.kickStartTimeout(configuration.KickStartConfig{}))
+	assert.Equal(t, 5*time.Second, controller.kickStartTimeout())
 }
 
 // scriptedRpmFan is an analysisTestFan whose RPM readings follow a script: read(n, now) returns the RPM of the n-th

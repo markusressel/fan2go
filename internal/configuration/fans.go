@@ -2,6 +2,8 @@ package configuration
 
 import (
 	"time"
+
+	"github.com/markusressel/fan2go/internal/control_loop"
 )
 
 // PwmMapConfig selects how the internal [0..255] PWM range is mapped to hardware PWM values.
@@ -91,8 +93,11 @@ type FanConfig struct {
 	MinPwm *int `json:"minPwm,omitempty"`
 	// StartPwm defines the lowest PWM value where the fans are able to start spinning from a standstill
 	StartPwm *int `json:"startPwm,omitempty"`
-	// MaxPwm defines the highest PWM value that yields an RPM increase
+	// MaxPwm defines the PWM value that curve value 255 (100%) is scaled to. It wins over MaxPwmRule.
 	MaxPwm *int `json:"maxPwm,omitempty"`
+	// MaxPwmRule says how fan2go determines maxPwm if it isn't configured: fullRange (default) or saturation
+	// (see MaxPwmRule). Only hwmon and nvidia fans are analyzed, so it doesn't apply to file and cmd fans.
+	MaxPwmRule MaxPwmRule `json:"maxPwmRule,omitempty"`
 	// PwmMap is used to adapt how the expected [0..255] range is applied to a fan.
 	// Some fans have weird missing sections in their PWM range (e.g. 0, 1, 2, 3, 5, 6, 7, 8, 10, ...),
 	// other fans only support a very limited set of PWM values (e.g. 0, 1, 2, 3).
@@ -109,7 +114,8 @@ type FanConfig struct {
 	// set the speed in the fan's controlling device) - 0(%) is mapped to 0 (unless NeverStop is set).
 	// If UseUnscaledCurveValues is set to true, the values from the curve for a specific temperature
 	// are directly mapped with PwmMap, **without** scaling them first.
-	// Note: If NeverStop is also set to true, values smaller than MinPwm (incl. 0) are replaced with MinPwm
+	// Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if NeverStop is also set to true,
+	// 0 is replaced with MinPwm too). A configured MaxPwm doesn't limit them.
 	UseUnscaledCurveValues bool `json:"useUnscaledCurveValues"`
 	// PwmSetDelay overrides the global fanController.pwmSetDelay for this fan.
 	PwmSetDelay *time.Duration `json:"pwmSetDelay,omitempty"`
@@ -120,7 +126,7 @@ type FanConfig struct {
 	// Quirks configures the built-in known hardware quirks for this fan (hwmon fans only).
 	Quirks *QuirksConfig `json:"quirks,omitempty"`
 	// OnSensorFailure defines what fan2go does with the fan while its curve can't be evaluated
-	// (e.g. because a sensor can't be read or its value is stale). Defaults to max.
+	// (e.g. because a sensor can't be read or its value is stale). Defaults to restore.
 	OnSensorFailure OnSensorFailureAction `json:"onSensorFailure,omitempty"`
 	// KickStart configures the kick that starts the fan from standstill (see KickStartConfig).
 	// nil means the defaults (mode auto).
@@ -131,22 +137,34 @@ type FanConfig struct {
 	File   *FileFanConfig   `json:"file,omitempty"`
 	Cmd    *CmdFanConfig    `json:"cmd,omitempty"`
 
-	// ControlLoop is a configuration for a PID control loop.
-	//
-	// Deprecated: ControlLoop exists for historical compatibility
-	// and should not be used. To change how the fan is controlled
-	// use ControlAlgorithm instead.
-	ControlLoop *ControlLoopConfig `json:"controlLoop,omitempty"`
+	// RemovedControlLoop holds the value of the removed controlLoop key (replaced by ControlAlgorithm in 1.0.0),
+	// so validation can reject a config that still uses it, with a migration hint. It is never used otherwise.
+	RemovedControlLoop interface{} `mapstructure:"controlLoop" json:"-"`
 }
 
 // OnSensorFailureAction is what fan2go does with a fan while its curve can't be evaluated.
 type OnSensorFailureAction string
 
 const (
-	// OnSensorFailureMax drives the fan to its maxPwm (the default).
+	// OnSensorFailureMax drives the fan to its maxPwm.
 	OnSensorFailureMax OnSensorFailureAction = "max"
-	// OnSensorFailureRestore hands the fan back like on exit (see controlMode.onExit).
+	// OnSensorFailureRestore hands the fan back like on exit (see controlMode.onExit), the default.
+	// If that doesn't hand the fan over to a control mode other than manual PWM, the fan is driven
+	// to its maxPwm like with OnSensorFailureMax.
 	OnSensorFailureRestore OnSensorFailureAction = "restore"
+)
+
+// MaxPwmRule says how fan2go determines the maxPwm of a fan that has no configured maxPwm.
+type MaxPwmRule string
+
+const (
+	// MaxPwmFullRange uses the highest value of the fan (255; 100 for nvidia fans) as maxPwm, so curve value
+	// 255 (100%) is full speed. The default.
+	MaxPwmFullRange MaxPwmRule = "fullRange"
+	// MaxPwmSaturation uses the saturation point of the fan as maxPwm: the lowest PWM value at which the fan reaches
+	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/fan-analysis.md). The
+	// fan uses the full range if the analysis found no saturation point it could rely on.
+	MaxPwmSaturation MaxPwmRule = "saturation"
 )
 
 // KickStartMode selects how fan2go starts a fan from standstill.
@@ -165,9 +183,9 @@ const (
 
 const (
 	// MinKickStartDuration is the shortest time a kick is held: a shorter kickStart.duration is raised to it
-	MinKickStartDuration = SecondsOrDuration(time.Second)
+	MinKickStartDuration = UnitDuration(time.Second)
 	// MaxKickStartDuration is the longest kickStart.duration that is accepted
-	MaxKickStartDuration = SecondsOrDuration(60 * time.Second)
+	MaxKickStartDuration = UnitDuration(60 * time.Second)
 )
 
 // KickStartConfig configures the kick that starts a fan from standstill: when fan2go sets a PWM value that
@@ -179,10 +197,11 @@ type KickStartConfig struct {
 	// Pwm is the PWM value (before the pwmMap) of the kick. Required for mode fixed. With mode auto, it is the first
 	// kick value (raised if it doesn't start the fan), and makes auto kick fans without a working RPM sensor.
 	Pwm *int `json:"pwm,omitempty"`
-	// Duration (0: derived) is, with a working RPM sensor, the time after which a kick that didn't start the fan
-	// counts as failed (at least the time derived from the measured timing of the fan, and at least 4s). Without
-	// one, the time a kick is held (default 3s, at least 1s). A plain number is seconds.
-	Duration SecondsOrDuration `json:"duration,omitempty"`
+	// Duration (0: default 3s, at least 1s) is the time a kick is held when fan2go can't read the RPM of the fan (no
+	// RPM sensor, or one that hasn't been seen working). With a working RPM sensor, a kick is held until the fan
+	// spins, and counts as failed after a time derived from the measured timing of the fan: Duration doesn't apply.
+	// Requires a unit.
+	Duration UnitDuration `json:"duration,omitempty"`
 }
 
 // GetKickStart returns the kickStart config of the fan with the default mode filled in.
@@ -201,18 +220,23 @@ func (c FanConfig) GetKickStart() KickStartConfig {
 	return result
 }
 
-// GetOnSensorFailure returns the configured onSensorFailure action, or OnSensorFailureMax if it is not set.
+// UsesSaturationMaxPwm returns whether the maxPwm of the fan is its saturation point (maxPwmRule: saturation, see
+// MaxPwmSaturation): it has no configured maxPwm, which always wins, and is analyzed (hwmon and nvidia fans).
+func (c FanConfig) UsesSaturationMaxPwm() bool {
+	return c.MaxPwmRule == MaxPwmSaturation && c.MaxPwm == nil && (c.HwMon != nil || c.Nvidia != nil)
+}
+
+// GetOnSensorFailure returns the configured onSensorFailure action, or OnSensorFailureRestore if it is not set.
 func (c FanConfig) GetOnSensorFailure() OnSensorFailureAction {
 	if c.OnSensorFailure == "" {
-		return OnSensorFailureMax
+		return OnSensorFailureRestore
 	}
 	return c.OnSensorFailure
 }
 
 // GetControlAlgorithm returns the configured control algorithm (pid takes precedence if both are set,
 // which the validation rejects), or DefaultControlAlgorithmConfig if none is configured.
-// Exactly one of Pid and Direct is set in the result. Doesn't look at the deprecated ControlLoop,
-// which takes precedence over ControlAlgorithm.
+// Exactly one of Pid and Direct is set in the result.
 func (c FanConfig) GetControlAlgorithm() ControlAlgorithmConfig {
 	if c.ControlAlgorithm != nil {
 		if c.ControlAlgorithm.Pid != nil {
@@ -243,8 +267,8 @@ type DirectControlAlgorithmConfig struct {
 	// Deprecated: depends on fanController.adjustmentTickRate, use RampUp and RampDown instead.
 	MaxPwmChangePerCycle *int `json:"maxPwmChangePerCycle,omitempty"`
 	// TimeConstant is the time constant of a first-order low-pass filter on the output (0 = off).
-	// A plain number is seconds.
-	TimeConstant SecondsOrDuration `json:"timeConstant,omitempty"`
+	// Requires a unit.
+	TimeConstant UnitDuration `json:"timeConstant,omitempty"`
 	// RampUp is the maximum increase of the output per second, in curve units (0 = unlimited).
 	RampUp CurveUnits `json:"rampUp,omitempty"`
 	// RampDown is the maximum decrease of the output per second, in curve units (0 = unlimited).
@@ -256,13 +280,13 @@ type DirectControlAlgorithmConfig struct {
 
 const (
 	// DefaultDirectTimeConstant is the timeConstant of the default control algorithm
-	DefaultDirectTimeConstant = SecondsOrDuration(2 * time.Second)
+	DefaultDirectTimeConstant = UnitDuration(2 * time.Second)
 	// DefaultDirectDeadband is the deadband of the default control algorithm: 1%
 	DefaultDirectDeadband CurveUnits = 2.55
 )
 
-// DefaultControlAlgorithmConfig returns the control algorithm of a fan without controlAlgorithm (and without
-// the deprecated controlLoop): direct with a time constant of 2s and a deadband of 1%.
+// DefaultControlAlgorithmConfig returns the control algorithm of a fan without controlAlgorithm:
+// direct with a time constant of 2s and a deadband of 1%.
 func DefaultControlAlgorithmConfig() ControlAlgorithmConfig {
 	return ControlAlgorithmConfig{
 		Direct: &DirectControlAlgorithmConfig{
@@ -272,6 +296,8 @@ func DefaultControlAlgorithmConfig() ControlAlgorithmConfig {
 	}
 }
 
+// PidControlAlgorithmConfig are the gains of the pid control algorithm. In the config, an omitted gain takes its
+// default (see DefaultPidControlAlgorithmConfig and pidControlAlgorithmDefaultsHookFunc).
 type PidControlAlgorithmConfig struct {
 	// P is the proportional gain.
 	P float64 `json:"p"`
@@ -279,6 +305,23 @@ type PidControlAlgorithmConfig struct {
 	I float64 `json:"i"`
 	// D is the derivative gain.
 	D float64 `json:"d"`
+	// DefaultedGains are the names of the gains ("p", "i", "d") that were omitted in the object form of the
+	// config and filled with their defaults (set by pidControlAlgorithmDefaultsHookFunc, not a config key).
+	// Before 1.0.0 an omitted gain was 0, validation uses this to explain errors caused by a filled default.
+	DefaultedGains []string `mapstructure:"__defaulted_gains" json:"-"`
+}
+
+// defaultedGainsKey is the internal key of PidControlAlgorithmConfig.DefaultedGains.
+const defaultedGainsKey = "__defaulted_gains"
+
+// DefaultPidControlAlgorithmConfig returns the default gains of the pid control algorithm, used for the string
+// form "pid" and for each gain omitted in the object form.
+func DefaultPidControlAlgorithmConfig() PidControlAlgorithmConfig {
+	return PidControlAlgorithmConfig{
+		P: control_loop.DefaultPidConfig.P,
+		I: control_loop.DefaultPidConfig.I,
+		D: control_loop.DefaultPidConfig.D,
+	}
 }
 
 type SanityCheckConfig struct {
@@ -295,15 +338,17 @@ type FanStalledConfig struct {
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
 }
 
+// PwmValueChangedByThirdPartyConfig configures the check that reports PWM values that fan2go didn't set.
+// fan2go restores its value whether the check is enabled or not.
 type PwmValueChangedByThirdPartyConfig struct {
+	// Enabled defines whether the check is enabled (default true).
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
 }
 
-// FanModeChangedByThirdPartyConfig (re)sets the PWM mode to manual each cycle.
-// Can be used to work around buggy BIOS and similar that overwrites fan2go's settings.
-// Disabled by default.
+// FanModeChangedByThirdPartyConfig configures the check that sets the control mode (controlMode.active) again when
+// something else changed it. Can be used to work around buggy BIOS and similar that overwrites fan2go's settings.
 type FanModeChangedByThirdPartyConfig struct {
-	// Enabled defines whether the check is enabled.
+	// Enabled defines whether the check is enabled (default true).
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
 
 	// ThrottleDuration defines a duration to wait after each sanity check execution.
@@ -323,18 +368,20 @@ func (c FanConfig) QuirksEnabled() bool {
 }
 
 type HwMonFanConfig struct {
-	Platform      string `json:"platform"`
-	Index         int    `json:"index"`
-	RpmChannel    int    `json:"rpmChannel"`
-	PwmChannel    int    `json:"pwmChannel"`
-	SysfsPath     string
-	RpmInputPath  string
-	PwmPath       string
-	PwmEnablePath string
+	Platform   string `json:"platform"`
+	Index      int    `json:"index"`
+	RpmChannel int    `json:"rpmChannel"`
+	PwmChannel int    `json:"pwmChannel"`
+	// SysfsPath, RpmInputPath, PwmPath and PwmEnablePath are the sysfs paths of the hwmon device and the fan's files
+	// (set by fan2go, not configurable)
+	SysfsPath     string `json:"sysfsPath"`
+	RpmInputPath  string `json:"rpmInputPath"`
+	PwmPath       string `json:"pwmPath"`
+	PwmEnablePath string `json:"pwmEnablePath"`
 	// HwmonName is the content of the name file of the hwmon device (set by fan2go, not configurable)
-	HwmonName string
+	HwmonName string `json:"hwmonName"`
 	// Modalias is the content of the device/modalias file of the hwmon device (set by fan2go, not configurable)
-	Modalias string
+	Modalias string `json:"modalias"`
 }
 
 type NvidiaFanConfig struct {
@@ -363,17 +410,11 @@ type ExecConfig struct {
 	Exec string `json:"exec"`
 	// Args is a list of arguments to pass to the command
 	Args []string `json:"args"`
-	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout)
-	Timeout time.Duration `json:"timeout,omitempty"`
+	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
+	Timeout UnitDuration `json:"timeout,omitempty"`
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
 func (c *ExecConfig) GetTimeout() time.Duration {
 	return cmdTimeoutOrDefault(c.Timeout)
-}
-
-type ControlLoopConfig struct {
-	P float64 `json:"p"`
-	I float64 `json:"i"`
-	D float64 `json:"d"`
 }

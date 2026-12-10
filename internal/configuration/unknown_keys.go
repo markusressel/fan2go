@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/markusressel/fan2go/internal/ui"
@@ -12,9 +13,12 @@ import (
 // WarnUnknownKeys checks unused configuration keys, determines if they are sections,
 // finds suggestions for typos, and prints warnings.
 // Top-level keys starting with "x-" or "." are ignored, see isIgnoredTopLevelKey.
+// The warnings are printed in the order of the sorted keys (the decoder reports them in random order).
 func WarnUnknownKeys(cfg interface{}, unusedKeys []string, getValue func(string) interface{}) {
 	re := regexp.MustCompile(`\[(\d+)\]`)
-	for _, unused := range unusedKeys {
+	sortedKeys := slices.Clone(unusedKeys)
+	slices.Sort(sortedKeys)
+	for _, unused := range sortedKeys {
 		key := strings.ToLower(unused)
 		if isIgnoredTopLevelKey(key) {
 			continue
@@ -149,6 +153,10 @@ func getValidKeys(parentType reflect.Type) []string {
 		}
 		if name == "" {
 			name = strings.ToLower(field.Name)
+		}
+		if strings.HasPrefix(name, "__") {
+			// internal, set while decoding (e.g. PidControlAlgorithmConfig.DefaultedGains), not a config key
+			continue
 		}
 		keys = append(keys, name)
 	}

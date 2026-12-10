@@ -552,18 +552,58 @@ func (fan *configuredFan) GetConfig() configuration.FanConfig {
 	return config
 }
 
-// Without a measured breakaway PWM value (e.g. data from an older version), the first kick is startPwm plus a
-// quarter of the range up to full speed.
+// Without a measured breakaway PWM value (e.g. data from an older version), the target is tried first, also if the
+// fan stands still: the kick value is a guess. Only if the target doesn't start the fan, it is kicked at startPwm
+// plus a quarter of the range up to full speed.
 func TestKickStart_NoMeasuredBreakaway_UsesTheFallback(t *testing.T) {
 	fan := newKickTestFan(116, 32)
 	fan.startPwm = 45
 	test := newKickTest(t, fan, nil)
 	test.setSlowestSpeed()
 
-	test.run(t, 15)
+	test.run(t, 20)
 
-	// 45 + (255-45)/4 = 97: fails, 129 starts it
-	assert.Equal(t, []int{97, 129, 32}, fan.pwmWrites())
+	// the target 32 doesn't start it, 45 + (255-45)/4 = 97 neither, 129 does
+	assert.Equal(t, []int{32, 97, 129, 32}, fan.pwmWrites())
+}
+
+// Without a measured breakaway PWM value, a fan whose target starts it from standstill gets no kick (no guessed burst).
+func TestKickStart_NoMeasuredBreakaway_TargetStartsTheFan_NoKick(t *testing.T) {
+	// GIVEN a stopped fan that starts at its target 32
+	fan := newKickTestFan(32, 32)
+	test := newKickTest(t, fan, nil)
+	test.setSlowestSpeed()
+
+	// WHEN it starts from standstill, at the first update and after a stop
+	test.run(t, 20)
+	*test.curveValue = 0
+	test.run(t, 10)
+	test.setSlowestSpeed()
+	test.run(t, 20)
+
+	// THEN it only ever gets its target
+	assert.True(t, fan.isSpinning())
+	assert.Equal(t, []int{32, 0, 32}, fan.pwmWrites())
+	assert.Equal(t, 0, test.controller.GetStatistics().KickStartCount)
+}
+
+// A configured startPwm at or below minPwm can't be a kick (the target is at least minPwm): the measured breakaway
+// PWM value is used instead, right away.
+func TestKickStart_ConfiguredStartPwmAtMinPwm_UsesTheMeasuredBreakaway(t *testing.T) {
+	// GIVEN minPwm 30 and startPwm 30 configured, a fan that needs 116 to start, measured by the analysis
+	fan := newKickTestFan(116, 30)
+	fan.MinPWM = 30
+	test := newKickTest(t, fan, nil).withBreakaway(116)
+	test.controller.fan = &configuredFan{kickTestFan: fan, minPwm: intPtr(30), startPwm: intPtr(30)}
+	test.setSlowestSpeed()
+
+	// WHEN
+	test.run(t, 10)
+
+	// THEN it is kicked at the breakaway plus the margin, no failed attempts
+	assert.True(t, fan.isSpinning())
+	assert.Equal(t, []int{124, 30}, fan.pwmWrites())
+	assert.Equal(t, 0, test.controller.GetStatistics().FailedKickStartCount)
 }
 
 // With mode auto, a configured startPwm is the first kick.
@@ -679,14 +719,14 @@ func TestKickStart_SlowTachAndSpinUp_NoFalseFailure(t *testing.T) {
 	assert.Equal(t, []int{124, 32}, fan.pwmWrites())
 	assert.Equal(t, 0, test.controller.GetStatistics().FailedKickStartCount)
 	// response delay 0 + 2s + 2s, plus 2 tach intervals
-	assert.Equal(t, 8*time.Second, test.controller.kickStartTimeout(configuration.KickStartConfig{}))
+	assert.Equal(t, 8*time.Second, test.controller.kickStartTimeout())
 }
 
 // A short kickStart.duration doesn't make a kick fail before the readings can show the fan spinning.
 func TestKickStart_ShortDuration_NoFalseFailure(t *testing.T) {
 	fan := newKickTestFan(116, 32)
 	fan.spinUpDelay = 2500 * time.Millisecond
-	fan.kickStart = &configuration.KickStartConfig{Duration: configuration.SecondsOrDuration(time.Second)}
+	fan.kickStart = &configuration.KickStartConfig{Duration: configuration.UnitDuration(time.Second)}
 	test := newKickTest(t, fan, nil).withBreakaway(116)
 	test.setSlowestSpeed()
 
@@ -694,7 +734,25 @@ func TestKickStart_ShortDuration_NoFalseFailure(t *testing.T) {
 
 	assert.Equal(t, []int{124, 32}, fan.pwmWrites())
 	assert.Equal(t, 0, test.controller.GetStatistics().FailedKickStartCount)
-	assert.Equal(t, minKickStartTimeout+time.Second, test.controller.kickStartTimeout(fan.GetConfig().GetKickStart()))
+	assert.Equal(t, minKickStartTimeout+time.Second, test.controller.kickStartTimeout())
+}
+
+// With a working RPM sensor, kickStart.duration doesn't change when a kick counts as failed: it is only the hold time
+// of a kick of a fan whose RPM can't be checked.
+func TestKickStart_DurationDoesNotChangeTheTimeoutWithATach(t *testing.T) {
+	// GIVEN a fan that needs 140 to start, a measured breakaway of 116, and a long kickStart.duration
+	fan := newKickTestFan(140, 32)
+	fan.kickStart = &configuration.KickStartConfig{Duration: configuration.UnitDuration(30 * time.Second)}
+	test := newKickTest(t, fan, nil).withBreakaway(116)
+	test.setSlowestSpeed()
+
+	// WHEN the kick at 124 doesn't start the fan
+	test.run(t, 7)
+
+	// THEN it counts as failed after the derived timeout (5s), not after 30s: the next kick starts the fan
+	assert.Equal(t, 1, test.controller.GetStatistics().FailedKickStartCount)
+	assert.True(t, fan.isSpinning())
+	assert.Equal(t, []int{124, 156}, fan.pwmWrites())
 }
 
 // While reading the RPM fails, a kick isn't judged: no escalation. It isn't held forever either: after 3 kick
@@ -922,8 +980,8 @@ func TestKickStart_NoRpmSensor_FileFanHonoursConfiguredMinPwm(t *testing.T) {
 		{name: "cmd, minPwm 20, startPwm 60", cmd: true, minPwm: intPtr(20), startPwm: intPtr(60), expected: []int{60, 24}},
 		// unchanged: 4, no kick without an explicit value
 		{name: "file, not configured", expected: []int{4}},
-		// an unscaled value below minPwm keeps an hwmon fan stopped (nothing written), but raises a file fan to minPwm
-		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{}},
+		// an unscaled value below minPwm is raised to minPwm, for every fan type
+		{name: "hwmon, unscaled, minPwm 30", hwmon: true, minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		{name: "file, unscaled, minPwm 30", minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		{name: "cmd, unscaled, minPwm 30", cmd: true, minPwm: intPtr(30), unscaled: true, expected: []int{30}},
 		// an unscaled value below a configured startPwm (without minPwm) is raised to it
@@ -1096,7 +1154,7 @@ func TestKickStart_NoRpmSensor_ModeFixed_TimedKick(t *testing.T) {
 	fan := newKickTestFan(116, 32)
 	fan.noRpmSensor = true
 	fan.kickStart = &configuration.KickStartConfig{Mode: configuration.KickStartFixed, Pwm: intPtr(150),
-		Duration: configuration.SecondsOrDuration(2 * time.Second)}
+		Duration: configuration.UnitDuration(2 * time.Second)}
 	test := newKickTest(t, fan, nil)
 	test.setSlowestSpeed()
 
@@ -1147,6 +1205,34 @@ func TestKickStart_NeverStop_KickInsteadOfMinPwmRaise(t *testing.T) {
 	assert.Equal(t, []int{124, 32}, fan.pwmWrites())
 }
 
+// The warning about a target that doesn't keep the fan spinning after a kick only advises neverStop for a fan that
+// doesn't have it.
+func TestKickStart_TargetBelowKeepSpinning_WarningAdvice(t *testing.T) {
+	for _, neverStop := range []bool{false, true} {
+		t.Run(fmt.Sprintf("neverStop=%v", neverStop), func(t *testing.T) {
+			// GIVEN a fan that needs 116 to start and 32 to keep spinning, with minPwm 20
+			fan := newKickTestFan(116, 32)
+			fan.MinPWM = 20
+			fan.coastDown = 2 * time.Second
+			fan.shouldNeverStop = neverStop
+			test := newKickTest(t, fan, nil).withBreakaway(116)
+			test.setSlowestSpeed()
+
+			// WHEN
+			log := captureLog(t, func() { test.run(t, 40) })
+
+			// THEN
+			assert.Contains(t, log, "stops at its target PWM 20")
+			if neverStop {
+				assert.NotContains(t, log, "set neverStop: true")
+				assert.Contains(t, log, "Raise minPwm: until then, fan2go raises the minimum PWM value")
+			} else {
+				assert.Contains(t, log, "Raise minPwm, or set neverStop: true")
+			}
+		})
+	}
+}
+
 // If the kicks fail, a fan with neverStop falls back to raising its minPwm offset, after its reaction period.
 func TestKickStart_NeverStop_FallsBackToMinPwmRaiseWhenKicksFail(t *testing.T) {
 	fan := newKickTestFan(999, 32)
@@ -1174,14 +1260,14 @@ func TestKickStart_FileFan_NeedsTachSeenWorking(t *testing.T) {
 	test.updates(t, 25)
 	assert.Equal(t, 0, test.controller.GetStatistics().KickStartCount)
 
-	// once seen spinning, a later start is kicked
+	// once seen spinning, a later start is supervised: the target doesn't start it, so it is kicked
 	fan.setSpinning(true)
 	test.controller.measureRpm(fan)
 	*test.curveValue = 0
 	test.run(t, 2)
 	test.setSlowestSpeed()
-	test.run(t, 2)
-	assert.Equal(t, 1, test.controller.GetStatistics().KickStartCount)
+	test.run(t, 10)
+	assert.Positive(t, test.controller.GetStatistics().KickStartCount)
 }
 
 type fileLikeFan struct {

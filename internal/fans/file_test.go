@@ -2,11 +2,13 @@ package fans
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFileFan_NewFan(t *testing.T) {
@@ -134,6 +136,36 @@ func TestFileAndCmdFan_ConfiguredMinAndStartPwm(t *testing.T) {
 
 				assert.Equal(t, tt.wantMin, fan.GetMinPwm(), "%s: minPwm", config.ID)
 				assert.Equal(t, tt.wantStart, fan.GetStartPwm(), "%s: startPwm", config.ID)
+			}
+		})
+	}
+}
+
+// File and cmd fans use a configured maxPwm as the top of the curve scaling, like every other fan type. Without
+// one, it is 255. Nothing is derived from an analysis.
+func TestFileAndCmdFan_ConfiguredMaxPwm(t *testing.T) {
+	tests := []struct {
+		name    string
+		maxPwm  *int
+		wantMax int
+	}{
+		{name: "not configured", wantMax: MaxPwmValue},
+		{name: "configured", maxPwm: intPtr(150), wantMax: 150},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, config := range []configuration.FanConfig{
+				{ID: "file", File: &configuration.FileFanConfig{Path: "../../test/file_fan_pwm"}},
+				{ID: "cmd", Cmd: &configuration.CmdFanConfig{}},
+			} {
+				config.MaxPwm = tt.maxPwm
+				fan, err := NewFan(config)
+				assert.NoError(t, err)
+
+				// values derived from an analysis are ignored
+				fan.SetMaxPwm(100, false)
+
+				assert.Equal(t, tt.wantMax, fan.GetMaxPwm(), "%s: maxPwm", config.ID)
 			}
 		})
 	}
@@ -538,4 +570,56 @@ func TestFileFan_Supports_RpmSensor_False(t *testing.T) {
 
 	// THEN
 	assert.Equal(t, false, result)
+}
+
+// useTempHomeDir makes "~" expand to a temporary directory for the duration of the test.
+func useTempHomeDir(t *testing.T) string {
+	t.Helper()
+	homeDir := t.TempDir()
+	original := util.CurrentUserHomeDir
+	util.CurrentUserHomeDir = func() (string, error) { return homeDir, nil }
+	t.Cleanup(func() { util.CurrentUserHomeDir = original })
+	return homeDir
+}
+
+func TestFileFan_HomeDirPath(t *testing.T) {
+	// GIVEN a file fan whose path starts with "~"
+	homeDir := useTempHomeDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(homeDir, "pwm"), []byte("42"), 0644))
+	config := configuration.FanConfig{
+		File: &configuration.FileFanConfig{
+			Path: "~/pwm",
+		},
+	}
+	fan, err := NewFan(config)
+	require.NoError(t, err)
+
+	// THEN its PWM is readable, also for Supports, which decides whether the original PWM is known
+	assert.True(t, fan.Supports(FeaturePwmSensor))
+	pwm, err := fan.GetPwm()
+	require.NoError(t, err)
+	assert.Equal(t, 42, pwm)
+
+	// WHEN a PWM is written
+	require.NoError(t, fan.SetPwm(100))
+
+	// THEN it ends up in the expanded path
+	pwm, err = fan.GetPwm()
+	require.NoError(t, err)
+	assert.Equal(t, 100, pwm)
+}
+
+func TestFileFan_Supports_PwmSensor_MissingHomeDirFile(t *testing.T) {
+	// GIVEN a file fan whose "~" path doesn't exist
+	useTempHomeDir(t)
+	config := configuration.FanConfig{
+		File: &configuration.FileFanConfig{
+			Path: "~/missing",
+		},
+	}
+	fan, err := NewFan(config)
+	require.NoError(t, err)
+
+	// THEN
+	assert.False(t, fan.Supports(FeaturePwmSensor))
 }

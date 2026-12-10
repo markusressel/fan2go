@@ -90,8 +90,8 @@ func TestLoadConfig_FanResponseDelayFromFlagAndEnv(t *testing.T) {
 				assert.NoError(t, flags.Parse([]string{"--fan-response-delay", *tt.flag}))
 			}
 			if tt.env != nil {
-				t.Setenv("FANRESPONSEDELAY", *tt.env)
-				viper.AutomaticEnv()
+				t.Setenv("FAN2GO_FANRESPONSEDELAY", *tt.env)
+				bindEnvironmentVariables()
 			}
 
 			cfg, err := LoadConfig()
@@ -156,7 +156,7 @@ sensors:
   - id: sensor
     cmd:
       exec: /usr/bin/true
-      timeout: 500
+      timeout: 500ms
 `)
 
 	assert.Len(t, cfg.Fans, 1)
@@ -164,14 +164,13 @@ sensors:
 	// not configured: default
 	assert.Equal(t, DefaultCmdTimeout, cfg.Fans[0].Cmd.GetPwm.GetTimeout())
 	assert.Len(t, cfg.Sensors, 1)
-	// plain numbers are milliseconds, like for every other time.Duration option
 	assert.Equal(t, 500*time.Millisecond, cfg.Sensors[0].Cmd.GetTimeout())
 }
 
 func TestValidateSensors_NegativeCmdTimeout(t *testing.T) {
 	config := Configuration{
 		Sensors: []SensorConfig{
-			{ID: "sensor", Cmd: &CmdSensorConfig{Exec: "/usr/bin/true", Timeout: -time.Second}},
+			{ID: "sensor", Cmd: &CmdSensorConfig{Exec: "/usr/bin/true", Timeout: UnitDuration(-time.Second)}},
 		},
 	}
 
@@ -181,7 +180,7 @@ func TestValidateSensors_NegativeCmdTimeout(t *testing.T) {
 }
 
 func TestValidateSensors_CmdTimeoutUnsetOrPositive(t *testing.T) {
-	for _, timeout := range []time.Duration{0, 500 * time.Millisecond} {
+	for _, timeout := range []UnitDuration{0, UnitDuration(500 * time.Millisecond)} {
 		config := Configuration{
 			Sensors: []SensorConfig{
 				{ID: "sensor", Cmd: &CmdSensorConfig{Exec: "/usr/bin/true", Timeout: timeout}},
@@ -200,7 +199,9 @@ func TestValidateFans_NegativeCmdTimeout(t *testing.T) {
 		}
 	}
 	valid := func() *ExecConfig { return &ExecConfig{Exec: "/usr/bin/true"} }
-	negative := func() *ExecConfig { return &ExecConfig{Exec: "/usr/bin/true", Timeout: -time.Millisecond} }
+	negative := func() *ExecConfig {
+		return &ExecConfig{Exec: "/usr/bin/true", Timeout: UnitDuration(-time.Millisecond)}
+	}
 
 	assert.NoError(t, validateFans(newConfig(&CmdFanConfig{SetPwm: valid(), GetPwm: valid(), GetRpm: valid()})))
 	assert.EqualError(t, validateFans(newConfig(&CmdFanConfig{SetPwm: negative()})),
@@ -215,5 +216,5 @@ func TestCmdTimeoutDefault(t *testing.T) {
 	assert.Equal(t, 2*time.Second, DefaultCmdTimeout)
 	assert.Equal(t, DefaultCmdTimeout, (&ExecConfig{}).GetTimeout())
 	assert.Equal(t, DefaultCmdTimeout, (&CmdSensorConfig{}).GetTimeout())
-	assert.Equal(t, time.Second, (&ExecConfig{Timeout: time.Second}).GetTimeout())
+	assert.Equal(t, time.Second, (&ExecConfig{Timeout: UnitDuration(time.Second)}).GetTimeout())
 }

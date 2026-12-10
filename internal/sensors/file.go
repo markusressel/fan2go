@@ -4,9 +4,6 @@ import (
 	"fmt"
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/util"
-	"os/user"
-	"path/filepath"
-	"strings"
 	"sync"
 )
 
@@ -32,15 +29,9 @@ func (sensor *FileSensor) GetConfig() configuration.SensorConfig {
 }
 
 func (sensor *FileSensor) GetValue() (float64, error) {
-	filePath := sensor.Config.File.Path
-	// resolve home dir path
-	if strings.HasPrefix(filePath, "~") {
-		currentUser, err := user.Current()
-		if err != nil {
-			return 0, err
-		}
-
-		filePath = filepath.Join(currentUser.HomeDir, filePath[1:])
+	filePath, err := util.ExpandHomeDir(sensor.Config.File.Path)
+	if err != nil {
+		return 0, err
 	}
 
 	integer, err := util.ReadIntFromFile(filePath)

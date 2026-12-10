@@ -11,5 +11,5 @@ type FanControllerConfig struct {
 	// SensorWaitTimeout is the longest time a fan controller waits after its startup for its curve to give a valid
 	// value (e.g. for a sensor whose device appears late during boot) before it takes control of the fan. 0 disables
 	// the wait: the fan's onSensorFailure action applies right away then.
-	SensorWaitTimeout time.Duration `json:"sensorWaitTimeout"`
+	SensorWaitTimeout UnitDuration `json:"sensorWaitTimeout"`
 }
