@@ -30,7 +30,7 @@ func intPtr(v int) *int { return &v }
 
 // createTestRegistry creates a registry with one fan, sensor and curve of every type
 // (except nvidia, which needs hardware), all in a fixed state.
-func createTestRegistry(t *testing.T) *registry.Registry {
+func createTestRegistry(t testing.TB) *registry.Registry {
 	t.Helper()
 	reg := registry.NewRegistry()
 
