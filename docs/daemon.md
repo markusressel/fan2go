@@ -35,7 +35,7 @@ Details of the individual subsystems are in their own documents:
    directory and take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`). If
    another fan2go process holds it (`fan2go fan init`, `fan reset` or a second daemon), the daemon exits with code 1
    and names its PID. If the directory or the lock file can't be created because of missing permissions or a
-   read-only file system (e.g. a `dbPath` outside `/var/lib/fan2go` under the systemd unit), it exits with code 78
+   read-only file system (e.g. a `dbPath` outside the directories of the systemd unit), it exits with code 78
    and names the directory (`databaseAccessError`). The daemon doesn't run without the lock and the database: the
    lock keeps other fan2go processes away from the fans, and the database holds the original fan states needed for
    the hand-back. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
@@ -438,9 +438,9 @@ failed unit and the error.
 **Trade-offs:** After a config error, the user has to restart the unit once the config is fixed. Other errors (e.g. no
 fan found) are still retried every 10 s forever. The unit's `IPAddressAllow=localhost` blocks remote Prometheus
 scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; users need a drop-in override with
-`IPAddressAllow=`. A `dbPath` outside `/var/lib/fan2go` is read-only under `ProtectSystem=strict` and needs
-`ReadWritePaths=` (and the directory must exist); without it, fan2go doesn't start (exit code 78). Both are documented
-in the README ("As a Service").
+`IPAddressAllow=`. A `dbPath` outside the unit's directories (`/var/lib/fan2go`, `/etc/fan2go`, `/var/log/fan2go`,
+`/run/fan2go`) is read-only under `ProtectSystem=strict` and needs `ReadWritePaths=` (and the directory must exist);
+without it, fan2go doesn't start (exit code 78). Both are documented in the README ("As a Service").
 
 NVIDIA access needed manual overrides in the past (#472, #510). The unit allows the NVIDIA device groups
 (`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`, `char-nvidia-uvm`, `char-nvidia-caps`), which cover every

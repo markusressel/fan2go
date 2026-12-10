@@ -1169,9 +1169,11 @@ The unit restricts what fan2go can access. Two restrictions can affect your conf
   Setting `statistics.host` or `api.host` to `0.0.0.0` is not enough to reach them from another machine; packets from
   other addresses are dropped silently.
 - **Filesystem:** the system is read-only for fan2go (`ProtectSystem=strict`), except for `/sys/class/hwmon`,
-  `/sys/class/thermal`, `/sys/devices` and the directories `/var/lib/fan2go`, `/var/log/fan2go` and `/run/fan2go`.
-  A `dbPath` outside `/var/lib/fan2go` can't be written, so fan2go doesn't start: it needs to write its lock file
-  (`<dbPath>.lock`) and the database. It exits with a config error (exit code 78) that names the directory.
+  `/sys/class/thermal`, `/sys/devices` and the unit's directories `/var/lib/fan2go`, `/etc/fan2go`,
+  `/var/log/fan2go` and `/run/fan2go`. A `dbPath` outside these directories can't be written, so fan2go doesn't
+  start: it needs to write its lock file (`<dbPath>.lock`) and the database. It exits with a config error (exit
+  code 78) that names the directory. Keep the database in `/var/lib/fan2go` (the default): `/run/fan2go` is emptied
+  at every boot.
 
 To lift one of them, add a drop-in with `sudo systemctl edit fan2go`, for example:
 
