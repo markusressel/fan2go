@@ -454,7 +454,8 @@ func TestHub_Run_OwnTicker(t *testing.T) {
 func TestHub_Concurrency(t *testing.T) {
 	reg := createTestRegistry(t)
 	cycles := make(chan struct{})
-	hub := NewHub(reg, Options{Generation: "g", TickRate: time.Millisecond, Cycles: cycles, SensorStaleTimeout: time.Minute})
+	// a check of the static data in every cycle
+	hub := NewHub(reg, Options{Generation: "g", TickRate: staticCheckInterval, Cycles: cycles, SensorStaleTimeout: time.Minute})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go hub.Run(ctx)
@@ -464,6 +465,8 @@ func TestHub_Concurrency(t *testing.T) {
 	go func() {
 		defer close(finished)
 		fan, _ := reg.GetFan("fan")
+		sensor, _ := reg.GetSensor("sensor")
+		curve, _ := reg.GetCurve("curve")
 		for i := 0; ; i++ {
 			select {
 			case <-stop:
@@ -471,7 +474,14 @@ func TestHub_Concurrency(t *testing.T) {
 			case cycles <- struct{}{}:
 			default:
 			}
+			// the writers of everything the hub reads: values, static data, reading status, curve results
 			fan.SetRpmAvg(float64(i))
+			fan.SetMinPwm(i%100, true)
+			_ = fan.AttachFanRpmCurveData(&map[int]float64{0: 0, 255: float64(i)})
+			fan.DisableSanityCheck(fans.SanityCheckPwmValueChangedByThirdParty)
+			sensor.SetMovingAvg(float64(i))
+			sensor.RecordReading(sensors.Reading{Value: float64(i), Time: testStart.Add(time.Duration(i))})
+			curve.(interface{ SetValue(float64) }).SetValue(float64(i % 256))
 			reg.Warnings().Set(warnings.KindFan, "fan", warnings.CodeFlatRpmCurve, strconv.Itoa(i%3))
 		}
 	}()
