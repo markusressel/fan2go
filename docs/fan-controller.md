@@ -394,6 +394,12 @@ after the check reads it.
 controller logs a warning once and calls `fan.DisableSanityCheck`, which sets a runtime override in the fan
 config under the fan lock. The REST API shows the effective value, `"enabled": false`.
 
+For hwmon fans, `Supports` reads `pwm` (and `pwm_enable`) up to 3 times before it reports the feature as missing,
+and remembers a successful read for the lifetime of the fan, so that expensive reads (e.g. over SMBus) don't run
+twice per update. A failed read isn't remembered: the next call tries again, so a transient read error only
+affects that one update (or disables the sanity check). A fan whose `pwm` can't be read at all costs up to 3 reads
+per call.
+
 `fanModeChangedByThirdParty` reads the control mode at most once per `throttleDuration` (default 10 s), and on
 every update while a mismatch is pending. If the mode is not the active one (`controlMode.active`, default pwm; a
 driver specific mode >= 3 reads as automatic and matches), it calls `trySetManualPwm` again, which writes
