@@ -27,6 +27,11 @@ type DiskSensor struct {
 
 	ReadingTracker
 	mu sync.Mutex
+
+	// tempDevice and tempPath are the block device name and its sysfs temp*_input file found by the last read
+	// ("" if none yet, or after a failed read), see GetValue. Protected by mu.
+	tempDevice string
+	tempPath   string
 }
 
 func (s *DiskSensor) GetId() string {
@@ -39,10 +44,6 @@ func (s *DiskSensor) GetLabel() string {
 
 func (s *DiskSensor) GetConfig() configuration.SensorConfig {
 	return s.Config
-}
-
-func resolveDevice(device string) (string, error) {
-	return resolveDeviceAt(device, "/dev", "/dev/disk/by-id")
 }
 
 func resolveDeviceAt(device, devBase, byIdBase string) (string, error) {
@@ -71,20 +72,53 @@ func resolveDeviceAt(device, devBase, byIdBase string) (string, error) {
 	return "", fmt.Errorf("failed to resolve device %s: %w", device, err)
 }
 
+// GetValue reads the temperature of the disk.
+//
+// The device is resolved on every read, so a by-id name follows its disk and a removed disk isn't read anymore.
+// Globbing sysfs for its temp*_input file costs more than the read itself, so the file found for a device is
+// read directly on the next calls for the same device. If that read fails, the file is looked up again right away.
 func (s *DiskSensor) GetValue() (float64, error) {
-	resolved, err := resolveDevice(s.Config.Disk.Device)
+	return s.getValueAt("/sys", "/dev", "/dev/disk/by-id")
+}
+
+func (s *DiskSensor) getValueAt(sysBase, devBase, byIdBase string) (float64, error) {
+	resolved, err := resolveDeviceAt(s.Config.Disk.Device, devBase, byIdBase)
 	if err != nil {
 		return 0, err
 	}
 	deviceName := filepath.Base(resolved)
 
+	s.mu.Lock()
+	cachedPath := ""
+	if s.tempDevice == deviceName {
+		cachedPath = s.tempPath
+	}
+	s.mu.Unlock()
+	if cachedPath != "" {
+		if millidegrees, err := util.ReadIntFromFile(cachedPath); err == nil {
+			return float64(millidegrees), nil
+		}
+	}
+
 	// Primary: sysfs hwmon (drivetemp for SATA, nvme-hwmon for NVMe)
-	if temp, err := readDiskTempFromSysfs(deviceName); err == nil {
+	temp, path, err := readDiskTempFromSysfsAt(sysBase, deviceName)
+	s.setTempPath(deviceName, path)
+	if err == nil {
 		return temp, nil
 	}
 
 	// Fallback: ATA SMART ioctl (SATA/IDE only)
 	return readAtaSmartTemp(resolved)
+}
+
+func (s *DiskSensor) setTempPath(deviceName, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if path == "" {
+		deviceName = ""
+	}
+	s.tempDevice = deviceName
+	s.tempPath = path
 }
 
 func (s *DiskSensor) GetMovingAvg() float64 {
@@ -99,11 +133,9 @@ func (s *DiskSensor) SetMovingAvg(avg float64) {
 	s.MovingAvg = avg
 }
 
-func readDiskTempFromSysfs(deviceName string) (float64, error) {
-	return readDiskTempFromSysfsAt("/sys", deviceName)
-}
-
-func readDiskTempFromSysfsAt(sysBase, deviceName string) (float64, error) {
+// readDiskTempFromSysfsAt returns the temperature of the given block device from its sysfs hwmon, and the
+// temp*_input file it was read from.
+func readDiskTempFromSysfsAt(sysBase, deviceName string) (float64, string, error) {
 	patterns := []string{
 		fmt.Sprintf("%s/class/block/%s/device/hwmon/hwmon*/temp*_input", sysBase, deviceName),
 	}
@@ -126,9 +158,9 @@ func readDiskTempFromSysfsAt(sysBase, deviceName string) (float64, error) {
 		if err != nil {
 			continue
 		}
-		return float64(millidegrees), nil
+		return float64(millidegrees), path, nil
 	}
-	return 0, fmt.Errorf("no sysfs hwmon temperature for %s", deviceName)
+	return 0, "", fmt.Errorf("no sysfs hwmon temperature for %s", deviceName)
 }
 
 // selectTempInput prefers temp1_input (composite/device temperature)
