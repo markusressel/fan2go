@@ -173,6 +173,8 @@ RunDaemon (run.Group)
 │     │     ├── RPM monitor                  every rpmPollingRate (fans with an RPM sensor)
 │     │     └── update loop                  one update per evaluator cycle, the only writer to the fan
 │     ├── REST API / statistics servers     if enabled
+│     ├── push API hub (1)                   with the REST API: samples the registry on each evaluator cycle,
+│     │                                      only while a client is connected to GET /stream
 │     └── missing hwmon watcher             only if an hwmon sensor or fan wasn't found: rescans, resolves sensors in
 │                                            place, requests a reload for fans
 ├── signal handler                           SIGINT/SIGTERM: shut down, SIGHUP: reload
@@ -201,6 +203,8 @@ sensors, curves and, for the REST API, the fan controllers).
    doesn't start the new cycle.
 3. The current cycle is cancelled. The orchestrator waits until all fan controllers, sensor monitors and webservers
    have stopped, then stops the curve evaluator. Every fan controller restores its fan on the way out (`onExit`).
+   The push API's hub stops with the cycle, which ends all event streams (see
+   [Push API](#push-api-an-event-stream-encoded-once-per-cycle)).
 4. `applyConfiguration` makes the validated config the current one and creates new objects from scratch (hwmon
    scan, registry, curves, fans, controllers, evaluator, collectors).
 5. On success, the new cycle starts. A warning is logged for each key that only applies on startup (`dbPath`,
@@ -556,8 +560,9 @@ There are no metrics for failed fan RPM reads or PWM writes yet.
 ### REST API: read-only, local, off by default
 
 **Decision:** The REST API (`api.enabled`, default `127.0.0.1:9001`) serves `GET /alive`, `/fan`, `/fan/<id>`,
-`/sensor`, `/sensor/<id>`, `/curve`, `/curve/<id>`, `/controller`, `/controller/<fan id>` and `/warnings`. It has
-no write endpoints: other methods on these paths get `405 Method Not Allowed`. There is no authentication.
+`/sensor`, `/sensor/<id>`, `/curve`, `/curve/<id>`, `/controller`, `/controller/<fan id>`, `/warnings` and the event
+stream `/stream` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)). It has no write endpoints:
+other methods on these paths get `405 Method Not Allowed`. There is no authentication.
 
 Besides their state, sensors show their reading status (`lastReadingTime`, `consecutiveFailures`, `readFailures`,
 `stale`), curves the result of their last evaluation (`error`, `evaluatedAt`), and `/controller` the state of each
@@ -592,6 +597,73 @@ covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes))
 0.16 fields keep their format and all durations have one unit. `fanResponseDelay` was an integer number of seconds in
 0.16 and serializes as nanoseconds now, but no endpoint returns the global config. The example `fan2go.yaml` and the README show `host: localhost`,
 the code default is `127.0.0.1`.
+
+**Encoding:** The list endpoints (`/fan`, `/sensor`, `/curve`) read the items without copying them (their
+`MarshalJSON` takes a snapshot under their lock) and indent each item right into the response
+(`allItemsJson`, `internal/api/warnings.go`). Before the push API, they deep-copied all items with `reprint`,
+marshalled them, and had echo's `JSONPretty` parse and indent the result again; with a client polling `/fan` every
+500 ms, that was the daemon's biggest allocator. The output is byte-identical (golden files, and `TestAllItemsJson_SameBytesAsJsonPretty`).
+The registry's item maps are read with `IterCb`, not `ConcurrentMap.Items`, which starts a goroutine per shard.
+
+### Push API: an event stream, encoded once per cycle
+
+**Decision:** `GET /stream` on the REST API port is a server-sent events stream (`text/event-stream`) of the state of
+all items. The first event of every connection is a `snapshot` (all fans, sensors, curves, controller states and
+warnings, with their config), followed by `values` events (the values that change during control), `fan` events (a
+fan's config, RPM curve or PWM limits changed) and `warnings` events (all current warnings, after a change). The wire
+types and a Go client are the public package `pkg/api/v1` (`apiv1`); the README documents the protocol.
+
+A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's registry:
+
+- It ticks on the curve evaluator's cycle signal (`CurveEvaluator.Subscribe`), so a `values` event shows the curve
+  results the fan controllers act on in the same cycle. Without an evaluator it uses its own ticker at
+  `fanController.adjustmentTickRate`.
+- It only works while a client is connected. Without one, it doesn't receive the cycle signals (the evaluator drops
+  them, as for any slow subscriber), so the stream costs nothing until it is used.
+- Per cycle, it reads the values through the items' accessors (each takes the item's lock, no I/O, no copies of the
+  items): the last PWM and RPM readings and the RPM moving average of the fans (`fans.LastReadingsOf`), the moving
+  average and reading status of the sensors, the stored curve results and the controller states. It encodes one
+  `apiv1.Values` once, as a complete event, and hands the same bytes to every client whose interval has passed.
+- Each client has an interval (`?interval=`, a Go duration), rounded up to whole cycles; `0` (the default) means every
+  cycle. A client holds at most one pending `values` event: a newer one replaces it (drop oldest). The hub never
+  blocks on a client, and the evaluator never blocks on the hub.
+- About once per second (rounded up to whole cycles), the hub compares the static data of each fan (label, config
+  JSON, `minPwm`/`startPwm`/`maxPwm`, RPM curve data) with what it sent last, and the version of the warnings store
+  (`warnings.Store.Version`, incremented on every change). A change is sent as a `fan` or `warnings` event. These are
+  queued apart from the `values` event, so they are never dropped: a newer `fan` event of the same fan or a newer
+  `warnings` event replaces the pending one, since each carries the full state.
+- A new client gets its snapshot under the hub's lock, between two cycles. The first client's snapshot is the base of
+  the change detection; the hub forgets it when the last client leaves.
+
+The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>` and `/curve/<id>` and
+the `configuration` field of `/sensor/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,
+also as the event `id:`. It counts the cycles the hub was active in, and only goes up within a generation.
+`generation` is `<daemon start in unix nanoseconds>-<number of config reloads>`: a client that reconnects and sees
+another generation knows that the items may have changed. A `: ping` comment every 15 s keeps idle connections
+(long intervals) alive through proxies; the stream also sets `X-Accel-Buffering: no` for nginx.
+
+**Lifecycle on reload:** the hub and the REST server of a cycle stop with the cycle's context. The hub closes all
+subscriptions then, which ends the stream handlers, so the server's graceful shutdown (5 s timeout) doesn't wait for
+them. New connections after the hub stopped get `503`. The client sees the end of the stream (`apiv1.Client.Stream`
+returns `io.ErrUnexpectedEOF`), reconnects to the new cycle's server and starts over with its snapshot. `Last-Event-ID`
+is not supported: a reconnect always gets a full snapshot.
+
+**Why:** UI clients (fan2go-tui) polled `/fan` every 500 ms. Each poll copied and encoded all items, even if the
+values hadn't changed, and the client still saw the values up to one poll late. The stream encodes the values once per
+cycle for all clients, sends only what changes, and shows each cycle's values right away. Server-sent events need no
+dependency and no upgrade handshake, work through HTTP proxies and with `curl`, and fit a one-way stream; the API is
+read-only, so there is nothing to send back. The types are a separate package, independent of the internal
+structures, so that internal refactorings don't change the contract, and clients don't need to import `internal/`.
+
+**Alternatives:** WebSockets (a dependency and a handshake, for a two-way channel that isn't needed). Long polling or
+ETags on the REST endpoints (still one request per update, and every request encodes everything). A diff per cycle
+instead of all values (smaller events, but a client that missed one would need a new snapshot, and the values of a
+handful of fans are small).
+
+**Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters.
+`values` contains all items every time, also those that didn't change. The static data of the fans is compared
+about once per second, so a `fan` event can lag up to a second behind the change. The hub reads the config JSON and
+copies the RPM curve data of every fan for that check while a client is connected.
 
 ### Notifications: tell the desktop user, never block the control path
 
@@ -652,7 +724,9 @@ used the pre-1.0 convention. The public interface is:
   <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
   prints the value as an integer),
 - metric names, labels, types and their documented meaning,
-- the REST API endpoints and the fields documented in the README,
+- the REST API endpoints and the fields documented in the README, including the event stream `GET /stream` (its
+  event types, their fields and the `interval` parameter) and the Go package `pkg/api/v1` (its types and the
+  client),
 - the database format: a new version reads the database of an older one.
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
@@ -754,4 +828,8 @@ checked if it has any, and every executable is checked before it runs.
 - **The current directory comes first in the config search.** Without `-c`, a `fan2go.yaml` in the current
   directory wins over `/etc/fan2go/fan2go.yaml`, e.g. when a CLI command runs in a fan2go source checkout. The
   daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
+- **The event stream has no resume.** A reconnect (e.g. after a config reload) always starts with a full snapshot;
+  `Last-Event-ID` is ignored. A config reload ends all streams.
+- **The event stream shows no PWM or RPM values of NVIDIA fans.** Like the REST API, it shows the values a fan read
+  last, and NVIDIA fans don't keep them (they read NVML on every call), so they are always `0`.
 - **Non-config errors are retried forever** by the systemd unit (every 10 s), e.g. when no configured fan is found.

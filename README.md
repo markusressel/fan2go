@@ -1412,9 +1412,8 @@ When fan2go runs with the provided systemd unit, clients on other machines also 
 
 ### Endpoints
 
-Currently, this API is read-only and only provides REST endpoints. If there is demand for it, this might be expanded to
-also support realtime
-communication via websockets.
+The API is read-only. Besides the REST endpoints below, it has an [event stream](#event-stream) that pushes the
+values to clients as they change, so that they don't need to poll.
 
 #### Fans
 
@@ -1492,13 +1491,45 @@ A curve's `value` is the result of its last evaluation (see [Cycle](#cycle)). On
 `evaluatedAt` contains the time of that evaluation. If the last evaluation failed (e.g. because a sensor value is
 stale), `error` contains the reason, and `value` is the value of the last successful evaluation.
 
+#### Event stream
+
+| Endpoint   | Type | Description                                                                                  |
+|------------|------|----------------------------------------------------------------------------------------------|
+| `/stream`  | GET  | A [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) stream (`text/event-stream`) of the state of all fans, sensors, curves and fan controllers |
+
+The query parameter `interval` (a duration, e.g. `/stream?interval=1s`) sets the minimum time between two `values`
+events. It is rounded up to whole control cycles (`fanController.adjustmentTickRate`); without it, a `values` event
+is sent every cycle. An invalid `interval` is answered with `400 Bad Request`.
+
+Each event has a type (`event:`) and its data as JSON on one line (`data:`):
+
+| Event      | Sent                                                     | Data                                                                                    |
+|------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| `snapshot` | first, once per connection                               | Everything: all fans, sensors, curves, controller states and warnings, with their config |
+| `values`   | every `interval`                                         | The values that change during control: PWM and RPM of the fans, sensor values and reading status, curve results, controller states |
+| `fan`      | when the config, RPM curve or PWM limits of a fan change | The fan's `id` and all its data, as in the snapshot                                     |
+| `warnings` | when a warning is set or cleared                         | All current warnings, as in `/warnings`                                                 |
+
+`snapshot` and `values` events carry the number of the control cycle as `id:` and in `seq`, and the `generation` of
+the daemon run and config reload. A comment line (`: ping`) is sent every 15 seconds to keep the connection alive.
+A config reload or shutdown ends the stream: reconnect after a short delay, and start over with the new snapshot.
+If a client reads slower than the events arrive, it skips `values` events (it always gets the newest), but never `fan`
+or `warnings` events.
+
+The data types and a client for Go are in the package
+[`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values
+are their moving average. Daemons older than the event stream answer `/stream` with `404 Not Found`; clients can fall
+back to polling the REST endpoints then.
+
 ### Stability and formats
 
 From fan2go 1.0.0 on, the endpoints and the fields documented above are covered by
 [semantic versioning](docs/daemon.md#versioning-and-upgrade-notes): they are only removed or renamed in a major
-release. New fields can be added in any release, so clients should ignore fields they don't know.
+release. New fields can be added in any release, so clients should ignore fields they don't know. This includes the
+event stream, its event types and the types of `pkg/api/v1`; clients should ignore event types they don't know.
 
-Fans and curves include their configuration as `config`, sensors as `configuration`. These objects follow the config
+Fans and curves include their configuration as `config`, sensors as `configuration` (in the event stream, all of
+them as `config`). These objects follow the config
 file, plus values fan2go fills in (e.g. the sysfs paths `sysfsPath`, `pwmPath` and `tempInput` of hwmon devices):
 they change with the config keys. All keys are camelCase. Durations are integer nanoseconds (e.g. `2000000000` for
 `2s`), as in fan2go 0.16, whatever unit a plain number has in the config file.
