@@ -88,3 +88,14 @@ func TestNvidiaFan_SetControlModePwm_WritesStartPwmInPercent(t *testing.T) {
 	// THEN
 	assert.Equal(t, []int{100}, *written)
 }
+
+// GetPwm keeps the value it read, so LastReadings (the push API) and the REST API show it without reading NVML.
+func TestNvidiaFan_GetPwm_KeepsLastReading(t *testing.T) {
+	fan, _ := newMockNvidiaFan(30)
+	assert.Equal(t, LastReadings{}, LastReadingsOf(fan))
+
+	pwm, err := fan.GetPwm()
+
+	require.NoError(t, err)
+	assert.Equal(t, LastReadings{Pwm: pwm}, LastReadingsOf(fan))
+}

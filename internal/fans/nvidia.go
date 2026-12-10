@@ -230,8 +230,15 @@ func (fan *NvidiaFan) GetRpm() (int, error) {
 	if !fan.CanReadRPM {
 		return -1, fmt.Errorf("fan %d (%s) doesn't support reading RPM", fan.GetIndex(), fan.GetId())
 	}
-	rpm, err := nvidia_base.NvmlGetFanSpeedRPM(fan.rawDevice, fan.getNvFanIndex())
-	return rpm, nvError(err)
+	rpm, ret := nvidia_base.NvmlGetFanSpeedRPM(fan.rawDevice, fan.getNvFanIndex())
+	if err := nvError(ret); err != nil {
+		return rpm, err
+	}
+	// kept for LastReadings and the REST API, like HwMonFan does
+	fan.mu.Lock()
+	fan.Rpm = rpm
+	fan.mu.Unlock()
+	return rpm, nil
 }
 
 func (fan *NvidiaFan) GetRpmAvg() float64 {
@@ -254,7 +261,12 @@ func (fan *NvidiaFan) GetPwm() (int, error) {
 	if ret != nvml.SUCCESS {
 		return MinPwmValue, nvError(ret) // this is what HwMonFan does
 	}
-	return NvidiaPercentToPwm(int(speed)), nil
+	pwm := NvidiaPercentToPwm(int(speed))
+	// kept for LastReadings and the REST API, like HwMonFan does
+	fan.mu.Lock()
+	fan.Pwm = pwm
+	fan.mu.Unlock()
+	return pwm, nil
 }
 
 // SetPwm sets the fan speed to the given PWM value (0..255), which NVML takes in percent (see NvidiaPwmToPercent:

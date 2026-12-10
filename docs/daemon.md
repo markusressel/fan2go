@@ -830,6 +830,4 @@ checked if it has any, and every executable is checked before it runs.
   daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
 - **The event stream has no resume.** A reconnect (e.g. after a config reload) always starts with a full snapshot;
   `Last-Event-ID` is ignored. A config reload ends all streams.
-- **The event stream shows no PWM or RPM values of NVIDIA fans.** Like the REST API, it shows the values a fan read
-  last, and NVIDIA fans don't keep them (they read NVML on every call), so they are always `0`.
 - **Non-config errors are retried forever** by the systemd unit (every 10 s), e.g. when no configured fan is found.
