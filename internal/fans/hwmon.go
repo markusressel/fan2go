@@ -38,10 +38,6 @@ type HwMonFan struct {
 	// lastKnownAutomaticControlMode. nil if fan2go didn't write such a value.
 	driverSpecificControlMode *int
 
-	// pwmEnableReadable and pwmReadable cache whether pwm_enable and pwm can be read (probed once on first Supports call).
-	pwmEnableReadable *bool
-	pwmReadable       *bool
-
 	// manualModeUnconfirmed is true if fan2go took pwm_enable 0 with pwm 255 as manual mode, because the known
 	// hardware quirks of the fan say that the driver reports it like that (see fullDutyReadsAsFullSpeed). The next
 	// write of a pwm value below 255 confirms it: pwm_enable must read 1 then.
@@ -51,6 +47,11 @@ type HwMonFan struct {
 	// the statistics collector and the REST API access the fan from different goroutines.
 	// It is a leaf lock: no I/O and no calls to other fan methods while holding it.
 	mu sync.RWMutex
+
+	// pwmEnableReadable and pwmReadable remember that pwm_enable and pwm could be read (probed in Supports, with
+	// retries; a failure isn't cached, see util.ProbeCache). They have their own lock, since probing does I/O.
+	pwmEnableReadable util.ProbeCache
+	pwmReadable       util.ProbeCache
 
 	// knownQuirks is the entry of the known hardware quirks registry that applies to this fan (nil if none).
 	// It is set on creation (from the config passed to NewFan) and never changed, so it is read without mu.
@@ -521,31 +522,15 @@ func (fan *HwMonFan) Supports(feature FeatureFlag) bool {
 		_, err := os.Stat(config.PwmEnablePath)
 		return err == nil
 	case FeatureControlModeRead:
-		fan.mu.RLock()
-		cached := copyBoolPtr(fan.pwmEnableReadable)
-		fan.mu.RUnlock()
-		if cached != nil {
-			return *cached
-		}
-		_, err := util.ReadIntFromFile(config.PwmEnablePath)
-		readable := err == nil
-		fan.mu.Lock()
-		fan.pwmEnableReadable = &readable
-		fan.mu.Unlock()
-		return readable
+		return fan.pwmEnableReadable.Get(func() bool {
+			_, err := util.ReadIntFromFile(config.PwmEnablePath)
+			return err == nil
+		})
 	case FeaturePwmSensor:
-		fan.mu.RLock()
-		cached := copyBoolPtr(fan.pwmReadable)
-		fan.mu.RUnlock()
-		if cached != nil {
-			return *cached
-		}
-		_, err := util.ReadIntFromFile(config.PwmPath)
-		readable := err == nil
-		fan.mu.Lock()
-		fan.pwmReadable = &readable
-		fan.mu.Unlock()
-		return readable
+		return fan.pwmReadable.Get(func() bool {
+			_, err := util.ReadIntFromFile(config.PwmPath)
+			return err == nil
+		})
 	case FeatureRpmSensor:
 		_, err := os.Stat(config.RpmInputPath)
 		return err == nil

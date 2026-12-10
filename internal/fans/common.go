@@ -570,14 +570,6 @@ func copyIntPtr(value *int) *int {
 	return &result
 }
 
-func copyBoolPtr(value *bool) *bool {
-	if value == nil {
-		return nil
-	}
-	result := *value
-	return &result
-}
-
 // copyCurveData returns a copy of the given fan curve data, or nil.
 func copyCurveData(curveData *map[int]float64) *map[int]float64 {
 	if curveData == nil {
