@@ -253,14 +253,17 @@ and users whose chips expose several temperature inputs.
 
 **Trade-offs**:
 
-- Resolution happens only at startup and on reload. A chip that appears later (e.g. a module loaded after fan2go
-  started) isn't found until the next reload. If the sysfs path disappears, reads fail and the sensor becomes stale.
+- Resolution happens at startup and on reload. A sensor whose chip isn't found then is watched: when the chip appears
+  (e.g. a module loaded after fan2go started, or amdgpu still initializing during boot), the sensor is resolved in
+  place, without a reload (see "Wait for missing hwmon devices" in [daemon.md](daemon.md)). If the sysfs path disappears, reads
+  fail and the sensor becomes stale; it isn't resolved again (e.g. to a new `hwmonN`) until the next reload.
 - If the regex matches several chips, the first chip (in libsensors order) that has the index or channel wins.
   A broad regex like `nvme` can pick a different drive when the chip order changes. Issue #435 shows that chip
   numbering, e.g. `drivetemp-0-*` vs. `drivetemp-13-*`, can change between boots. The `disk` sensor type exists
   for that case.
-- A sensor that can't be resolved is skipped with a warning and a "Sensor Skipped" notification. The daemon keeps
-  running. Curves that use the sensor then fail with "sensor not found", and their fans apply `onSensorFailure`.
+- A sensor that can't be resolved is created without an input, with a warning and a "Sensor Not Found"
+  notification. Its reads fail with `ErrHwmonDeviceNotFound`, so it is stale until its chip appears. The fans whose
+  curves use it wait up to `fanController.sensorWaitTimeout` without being touched, then apply `onSensorFailure`.
 - libsensors is used only for discovery. fan2go reads the raw sysfs value, so `compute` statements from the
   libsensors config don't apply to it.
 
@@ -426,8 +429,9 @@ The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon (#
 ## Known limitations and open questions
 
 - **One stale timeout for all sensors**, no hysteresis between stale and fresh.
-- **No re-resolution at runtime.** hwmon chips and NVIDIA GPUs that appear after startup need a reload (hwmon) or a
-  restart (NVML).
+- **No re-resolution at runtime for NVIDIA GPUs.** NVIDIA GPUs that appear after startup need a restart (NVML). hwmon
+  sensors whose chip appears later are resolved in place. A sensor whose hwmon path disappears while fan2go runs is
+  not resolved again.
 - **cmd sensors:** only the executable is permission-checked, not a script passed as an argument. Timeouts and
   failures are logged on every poll by `SafeCmdExecution`, despite the log-once policy of the monitor.
 - **File and cmd parsing differ:** a file sensor needs an integer, a cmd sensor accepts a float.

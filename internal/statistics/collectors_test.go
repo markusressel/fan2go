@@ -201,7 +201,7 @@ func TestControllerCollector_ExportsTheStateAsEnum(t *testing.T) {
 
 	// WHEN / THEN: exactly the current state is 1
 	expected := `
-# HELP fan2go_controller_state State of the fan controller: 1 for the current state, 0 for all others (stopped, initializing, running, sensor_failure_max, sensor_failure_restored, stopped_pwm_write_failed, stopped_stalled, stopped_error)
+# HELP fan2go_controller_state State of the fan controller: 1 for the current state, 0 for all others (stopped, initializing, waiting_for_sensors, running, sensor_failure_max, sensor_failure_restored, stopped_pwm_write_failed, stopped_stalled, stopped_error)
 # TYPE fan2go_controller_state gauge
 fan2go_controller_state{id="a",state="initializing"} 0
 fan2go_controller_state{id="a",state="running"} 0
@@ -211,6 +211,7 @@ fan2go_controller_state{id="a",state="stopped"} 0
 fan2go_controller_state{id="a",state="stopped_error"} 0
 fan2go_controller_state{id="a",state="stopped_pwm_write_failed"} 0
 fan2go_controller_state{id="a",state="stopped_stalled"} 0
+fan2go_controller_state{id="a",state="waiting_for_sensors"} 0
 `
 	assert.NoError(t, testutil.CollectAndCompare(collector, strings.NewReader(expected)))
 }

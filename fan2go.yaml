@@ -57,6 +57,11 @@ fanController:
   # Minimum time to wait before reading back a PWM value that was written. fan2go measures how long
   # a fan takes to report a written value during the analysis, and waits for that if it is longer.
   pwmSetDelay: 5ms
+  # The longest time a fan controller waits for valid sensor data before it takes control of its fan,
+  # e.g. for a GPU sensor that appears late during boot. Until then, the fan is left as it is. If the
+  # curve of the fan still can't be evaluated after this time, its onSensorFailure action applies.
+  # 0 disables the wait.
+  sensorWaitTimeout: 60s
 
 # A list of fans to control
 fans:

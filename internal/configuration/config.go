@@ -149,6 +149,7 @@ func setDefaultValues() {
 	viper.SetDefault("ControllerAdjustmentTickRate", 0*time.Millisecond)
 	viper.SetDefault("FanController.AdjustmentTickRate", 200*time.Millisecond)
 	viper.SetDefault("FanController.PwmSetDelay", 5*time.Millisecond)
+	viper.SetDefault("FanController.SensorWaitTimeout", 60*time.Second)
 
 	viper.SetDefault("sensors", []SensorConfig{})
 	viper.SetDefault("fans", []FanConfig{})

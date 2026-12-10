@@ -47,7 +47,8 @@ Main types and state:
 
 Startup timing: `Run` waits `startupSensorWarmup` (2 s) plus one `tempSensorPollingRate`, so the sensor monitors
 have taken a few readings before the fan is touched (each sensor is already seeded once at startup, see
-[sensors.md](sensors.md)). A sensor that keeps failing is still stale after the warm-up. After the setup, the
+[sensors.md](sensors.md)). If the curve still can't be evaluated then, `Run` waits for it up to
+`fanController.sensorWaitTimeout` (see "Wait for the curve before taking control"). After the setup, the
 update loop waits `startupUpdateDelay` (1 s), then updates the fan once per curve evaluator cycle. With the
 defaults, a fan whose analysis is saved is controlled about 3.2 s after start or reload.
 
@@ -572,8 +573,8 @@ it on its exit (see above). Ctrl-C twice still waits for the restore. A stopped 
 ### Sensor and curve failures: `max` by default, `restore` on request
 
 **Decision**: A curve that can't be evaluated does not stop the controller. Causes: a stale sensor (no successful
-reading for `sensorStaleTimeout`, or never read; see [sensors.md](sensors.md)), a sensor that was skipped at startup
-or reload ("sensor not found", until the next reload), a failed sub-curve, a panic in the curve, or a curve value
+reading for `sensorStaleTimeout`, or never read, e.g. an hwmon sensor whose device hasn't appeared yet; see
+[sensors.md](sensors.md)), a sensor that was skipped at startup or reload ("sensor not found", until the next reload), a failed sub-curve, a panic in the curve, or a curve value
 or control loop output that is NaN or infinite.
 `handleCurveFailure` applies `onSensorFailure` and returns `ErrCurveEvaluation`, which the update loop ignores; the
 next cycle tries again.
@@ -613,6 +614,29 @@ PWM value (not fail-safe, so `restore` falls back to `max`). A hysteresis for fl
 
 **Trade-offs**: `max` is loud. A sensor that flaps between stale and fresh notifies on every flap and, with
 `restore`, switches the control mode back and forth.
+
+### Wait for the curve before taking control
+
+**Decision**: After the sensor warm-up, `Run` checks the result of the fan's curve (`waitForCurve`). If it can't be
+used (an error, or not finite), the controller waits on the curve evaluator's cycles until it can, at most
+`fanController.sensorWaitTimeout` (default 60 s), before it touches the fan: before the analysis, the `pwmMap`
+detection and taking manual control. The state is `waiting_for_sensors` with the curve error. When the curve
+recovers, `Run` goes on as usual. After the timeout, it logs a warning and goes on too: the first update then applies
+`onSensorFailure`. A stop while it waits returns without touching the fan. `0` disables the wait.
+
+**Why**: A sensor whose driver is still initializing during boot (amdgpu registered its hwmon device 2 s after
+fan2go started) made `onSensorFailure: max` run the fan at full speed, although nothing was wrong: the fan was
+under the control of its firmware until then, and could just stay there a few seconds longer. Together with the
+in-place resolution of missing hwmon sensors (see [daemon.md](daemon.md)), the fan is taken over only once the
+sensor has a reading.
+
+**Alternatives considered**: Applying `onSensorFailure` right away (the old behaviour: loud, and with `restore` it
+takes and hands back the fan for nothing). Waiting forever (a sensor that never appears would leave the fan
+uncontrolled by fan2go without a failure state).
+
+**Trade-offs**: Only at the start of `Run` (startup and reload). A sensor that fails later applies `onSensorFailure`
+right away, as before. While it waits, the fan runs as its firmware (or the previous owner) left it; if that is a
+fixed low PWM, the fan stays there for up to the timeout.
 
 ### Persistent PWM write failures: restore and stop after 10 s and 3 attempts
 
@@ -907,6 +931,7 @@ and the REST API (`/controller`, `/controller/<fan id>`) show it.
 |---|---|
 | `stopped` | Not started yet, or stopped cleanly (shutdown, reload, cancelled during startup) |
 | `initializing` | `Run` started: sensor warm-up, fan initialization, `setPwm -> getPwm` detection, until the first update |
+| `waiting_for_sensors` | `Run` waits for its curve before touching the fan (up to `fanController.sensorWaitTimeout`), with the curve error |
 | `running` | Normal control (set by the first update that could evaluate the curve) |
 | `sensor_failure_max` | The curve fails, the fan is held at `maxPwm` (`onSensorFailure: max`, or `restore` that couldn't hand the fan over) |
 | `sensor_failure_restored` | The curve fails, the fan was handed back (`onSensorFailure: restore`) |
@@ -979,6 +1004,7 @@ fan2go's own state).
 | `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, so the fan update rate. Must be > 0. |
 | `controllerAdjustmentTickRate` | unset | Deprecated alias, copied to `fanController.adjustmentTickRate` with a warning. |
 | `fanController.pwmSetDelay` | `5ms` | Minimum wait between set and read-back during PWM map detection and the analysis; the measured readback delay is used if longer ([fan-analysis.md](fan-analysis.md)). |
+| `fanController.sensorWaitTimeout` | `60s` | Longest wait at the start of `Run` for a valid curve result before the fan is touched; `0` disables it. See "Wait for the curve before taking control". |
 | `rpmPollingRate` | `1s` | RPM monitor rate; also the unit of the stall reaction period (3 periods). |
 | `rpmRollingWindowSize` | `10` | n of the RPM moving average (α = 1/n). |
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |

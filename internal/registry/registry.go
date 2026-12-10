@@ -1,9 +1,12 @@
 package registry
 
 import (
+	"sync"
+
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/qdm12/reprint"
 
+	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/controller/status"
 	"github.com/markusressel/fan2go/internal/curves"
 	"github.com/markusressel/fan2go/internal/fans"
@@ -27,6 +30,11 @@ type Registry struct {
 	fanControllers cmap.ConcurrentMap[string, FanController]
 	// warnings of the fans, sensors and curves of this registry
 	warnings *warnings.Store
+
+	// configs of the hwmon sensors and fans that were skipped because their hwmon device wasn't found (yet)
+	missingMu           sync.Mutex
+	missingHwmonSensors []configuration.SensorConfig
+	missingHwmonFans    []configuration.FanConfig
 }
 
 func NewRegistry() *Registry {
@@ -110,4 +118,64 @@ func (r *Registry) GetFanController(fanId string) (FanController, bool) {
 // SnapshotFanControllers returns all fan controllers by the id of the fan they control.
 func (r *Registry) SnapshotFanControllers() map[string]FanController {
 	return r.fanControllers.Items()
+}
+
+// Missing hwmon devices
+
+// AddMissingHwmonSensor records a sensor that was skipped because no hwmon sensor matched its config. The config is
+// copied, so lookups on the recorded config don't change the given one.
+func (r *Registry) AddMissingHwmonSensor(config configuration.SensorConfig) {
+	r.missingMu.Lock()
+	defer r.missingMu.Unlock()
+	r.missingHwmonSensors = append(r.missingHwmonSensors, copySensorConfig(config))
+}
+
+// AddMissingHwmonFan records a fan that was skipped because no hwmon fan matched its config. The config is copied,
+// so lookups on the recorded config don't change the given one.
+func (r *Registry) AddMissingHwmonFan(config configuration.FanConfig) {
+	r.missingMu.Lock()
+	defer r.missingMu.Unlock()
+	r.missingHwmonFans = append(r.missingHwmonFans, copyFanConfig(config))
+}
+
+// MissingHwmonSensors returns copies of the configs of the sensors that were skipped because no hwmon sensor
+// matched them (see AddMissingHwmonSensor).
+func (r *Registry) MissingHwmonSensors() []configuration.SensorConfig {
+	r.missingMu.Lock()
+	defer r.missingMu.Unlock()
+	result := make([]configuration.SensorConfig, 0, len(r.missingHwmonSensors))
+	for _, config := range r.missingHwmonSensors {
+		result = append(result, copySensorConfig(config))
+	}
+	return result
+}
+
+// MissingHwmonFans returns copies of the configs of the fans that were skipped because no hwmon fan matched them
+// (see AddMissingHwmonFan).
+func (r *Registry) MissingHwmonFans() []configuration.FanConfig {
+	r.missingMu.Lock()
+	defer r.missingMu.Unlock()
+	result := make([]configuration.FanConfig, 0, len(r.missingHwmonFans))
+	for _, config := range r.missingHwmonFans {
+		result = append(result, copyFanConfig(config))
+	}
+	return result
+}
+
+// copySensorConfig copies config deep enough that a hwmon lookup on the copy doesn't change config
+func copySensorConfig(config configuration.SensorConfig) configuration.SensorConfig {
+	if config.HwMon != nil {
+		hwMon := *config.HwMon
+		config.HwMon = &hwMon
+	}
+	return config
+}
+
+// copyFanConfig copies config deep enough that a hwmon lookup on the copy doesn't change config
+func copyFanConfig(config configuration.FanConfig) configuration.FanConfig {
+	if config.HwMon != nil {
+		hwMon := *config.HwMon
+		config.HwMon = &hwMon
+	}
+	return config
 }

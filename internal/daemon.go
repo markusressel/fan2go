@@ -379,7 +379,7 @@ func checkProcessOwner() {
 // runOrchestrator runs the cycles of the fan controllers, sensor monitors and webservers until ctx is done, and
 // applies config reloads. A panic in it (e.g. while a reload creates the new objects) is returned as an error, after
 // the fan controllers of the current cycle have stopped and handed back their fans (see runOrchestratorCycle).
-func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persistence.Persistence, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (err error) {
+func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persistence.Persistence, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			ui.Error("Panic in orchestrator, exiting: %v\n%s", r, debug.Stack())
@@ -426,7 +426,7 @@ func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persi
 // runOrchestratorCycle manages the localized context for sensors, the curve evaluator, fan controllers and webservers.
 // It returns true if the application is shutting down. Otherwise, it returns the new, valid config once a reload
 // was requested (see waitForReload). All workers of the cycle have stopped when it returns.
-func runOrchestratorCycle(ctx context.Context, reloadChan <-chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (newConfig *configuration.Configuration, appExiting bool) {
+func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (newConfig *configuration.Configuration, appExiting bool) {
 	orchestratorCtx, cancelOrchestrator := context.WithCancel(ctx)
 	var orchestratorWg sync.WaitGroup
 	// the curve evaluator is stopped only after the fan controllers, which are driven by its cycles
@@ -446,6 +446,7 @@ func runOrchestratorCycle(ctx context.Context, reloadChan <-chan struct{}, reg *
 	startCurveEvaluator(evaluatorCtx, evaluator, &evaluatorWg)
 	startFanControllers(orchestratorCtx, fanControllers, &orchestratorWg)
 	startWebservers(orchestratorCtx, reg, &orchestratorWg)
+	startMissingHwmonWatcher(orchestratorCtx, reg, reloadChan, &orchestratorWg)
 
 	newConfig, appExiting = waitForReload(ctx, reloadChan, fanControllers, util.RealClock)
 	if !appExiting {
@@ -689,6 +690,21 @@ func startSensorMonitors(ctx context.Context, reg *registry.Registry, wg *sync.W
 			}
 		}()
 	}
+}
+
+// startMissingHwmonWatcher runs watchMissingHwmonDevices until ctx is done
+func startMissingHwmonWatcher(ctx context.Context, reg *registry.Registry, reloadChan chan<- struct{}, wg *sync.WaitGroup) {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			// the watcher is optional: a panic must not stop the daemon, the device is then found on the next reload
+			if r := recover(); r != nil {
+				ui.Error("Panic in the watcher for missing hwmon devices: %v\n%s", r, debug.Stack())
+			}
+		}()
+		watchMissingHwmonDevices(ctx, reg, reloadChan, util.RealClock)
+	}()
 }
 
 // curveEvaluatorRestartDelay is the time to wait before restarting the curve evaluator after a panic
