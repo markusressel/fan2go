@@ -167,8 +167,6 @@ func TestComputeFanPwmBoundariesFromCurveData(t *testing.T) {
 
 func intPtr(v int) *int { return &v }
 
-func floatPtr(v float64) *float64 { return &v }
-
 func TestWarnIfFlatRpmCurve(t *testing.T) {
 	const fullRange = "fan2go keeps controlling it with the full PWM range."
 	tests := map[string]struct {
