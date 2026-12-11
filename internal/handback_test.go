@@ -19,6 +19,7 @@ import (
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	bolt "go.etcd.io/bbolt"
 )
 
 // fileFanState returns the path of the PWM file of a file fan, which contains pwm, and the saved original state of
@@ -738,6 +739,35 @@ func TestRunDaemon_DatabaseLockedByAnotherProcess(t *testing.T) {
 	assert.ErrorAs(t, err, &locked)
 	assert.Contains(t, err.Error(), "stop it first")
 	assert.False(t, configuration.IsConfigError(err), "%v", err)
+	assert.Equal(t, "80", readFile(t, fanPath))
+}
+
+// The database was written by a newer fan2go (a newer format version): the daemon doesn't start and doesn't touch the
+// fans or the database. A restart can't help, so it is a config error (systemd doesn't restart fan2go).
+func TestRunDaemon_NewerDatabaseFormat_IsAConfigError(t *testing.T) {
+	// GIVEN
+	fanPath := filepath.Join(t.TempDir(), "fan_pwm")
+	writeFile(t, fanPath, "80")
+	dbPath := filepath.Join(t.TempDir(), "fan2go.db")
+	useValidDaemonConfig(t, dbPath, fanPath)
+	db, err := bolt.Open(dbPath, 0600, nil)
+	require.NoError(t, err)
+	require.NoError(t, db.Update(func(tx *bolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists([]byte(persistence.BucketMeta))
+		if err != nil {
+			return err
+		}
+		return b.Put([]byte("formatVersion"), []byte("999"))
+	}))
+	require.NoError(t, db.Close())
+
+	// WHEN
+	err = runDaemon(context.Background(), fakeSignals())
+
+	// THEN
+	require.Error(t, err)
+	assert.ErrorIs(t, err, persistence.ErrUnsupportedFormat)
+	assert.True(t, configuration.IsConfigError(err), "%v", err)
 	assert.Equal(t, "80", readFile(t, fanPath))
 }
 
