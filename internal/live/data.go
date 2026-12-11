@@ -144,13 +144,13 @@ func (h *Hub) buildSnapshot(now time.Time) (apiv1.Snapshot, map[string]fanStatic
 		Controllers: make(map[string]apiv1.ControllerState, len(allControllers)),
 		Warnings:    warningEntries(h.reg.Warnings().All()),
 	}
-	statics := make(map[string]fanStatic, len(allFans))
+	fanStatics := make(map[string]fanStatic, len(allFans))
 	for id, fan := range allFans {
 		static, err := readFanStatic(fan)
 		if err != nil {
 			continue
 		}
-		statics[id] = static
+		fanStatics[id] = static
 		snapshot.Fans[id] = static.toApi(fanValues(fan))
 	}
 	for id, sensor := range allSensors {
@@ -174,7 +174,7 @@ func (h *Hub) buildSnapshot(now time.Time) (apiv1.Snapshot, map[string]fanStatic
 	for id, fanController := range allControllers {
 		snapshot.Controllers[id] = controllerState(fanController.GetStatus())
 	}
-	return snapshot, statics
+	return snapshot, fanStatics
 }
 
 // readValues reads the values of all items into h.values. Must be called with workMu held.

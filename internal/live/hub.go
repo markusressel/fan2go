@@ -264,7 +264,7 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 
 	// read before the snapshot: a change in between is sent again as an event, but never lost
 	warningsVersion := h.reg.Warnings().Version()
-	snapshot, statics := h.buildSnapshot(h.opts.Clock.Now())
+	snapshot, fanStatics := h.buildSnapshot(h.opts.Clock.Now())
 	frame, err := encodeEvent(apiv1.EventSnapshot, &snapshot.Seq, snapshot, 0)
 	if err != nil {
 		return nil, nil, err
@@ -301,7 +301,7 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 	}
 	if len(h.subscribers) == 0 {
 		// the first subscriber: the static data it got is the base of the change detection
-		h.fanStatic = statics
+		h.fanStatic = fanStatics
 		h.warningsVersion = warningsVersion
 	}
 	h.subscribers[s] = struct{}{}
