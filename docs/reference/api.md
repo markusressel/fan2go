@@ -1,10 +1,25 @@
 # fan2go API
 
 fan2go has a read-only HTTP API for tools that show the state of fans, sensors and curves, like
-[fan2go-tui](https://github.com/markusressel/fan2go-tui). How to turn it on is in the
-[README](../README.md#api).
+[fan2go-tui](https://github.com/markusressel/fan2go-tui). It is off by default; the `api` section turns it on:
 
-Applications should use the [event stream](#event-stream) through the Go package [`pkg/api/v1`](../pkg/api/v1). It
+```yaml
+api:
+  # Whether to enable the API or not
+  enabled: false
+  # The host to listen for connections
+  host: 127.0.0.1
+  # The port to listen for connections
+  port: 9001
+  # (Optional) default: 10. The maximum number of clients of the event stream (/stream) at the same time.
+  # More are answered with 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.
+  maxStreamClients: 10
+```
+
+When fan2go runs with the provided systemd unit, clients on other machines also need a drop-in that allows them, see
+[As a Service](../guides/service.md#systemd).
+
+Applications should use the [event stream](#event-stream) through the Go package [`pkg/api/v1`](https://github.com/markusressel/fan2go/tree/master/pkg/api/v1). It
 has typed data and pushes every change, so there's nothing to poll. The REST endpoints are there for scripts and older
 clients.
 
@@ -30,8 +45,8 @@ All endpoints are `GET`.
 
 A fan has the same fields as in the event stream, whatever its type: `label`, `config`, `minPwm`, `startPwm`,
 `maxPwm`, `fanCurveData`, `pwm`, `targetPwm`, `rpm` and `rpmMovingAvg` (see the
-[glossary](daemon.md#glossary)). On top of that it has `quirks` (the applied
-[hardware quirks](how-it-works.md#known-hardware-quirks) entry, `null` if none) and `warnings`. A value the fan doesn't
+[glossary](../development/daemon.md#glossary)). On top of that it has `quirks` (the applied
+[hardware quirks](../how-it-works.md#known-hardware-quirks) entry, `null` if none) and `warnings`. A value the fan doesn't
 have is `null`, e.g. `rpm` of a fan without an RPM sensor.
 
 ### Sensors
@@ -42,7 +57,7 @@ first successful reading. The reading status is in `lastReadingTime` (`null` unt
 
 ### Curves
 
-`value` is the result of the last evaluation, 0-255 (see [Cycle](how-it-works.md#cycle)), and `evaluatedAt` is when
+`value` is the result of the last evaluation, 0-255 (see [Cycle](../how-it-works.md#cycle)), and `evaluatedAt` is when
 that happened. If the last evaluation failed (e.g. a stale sensor), `error` says why, and `value` keeps the last good
 result.
 
@@ -87,7 +102,7 @@ New releases can add kinds and codes, and `id` can be empty for a warning that i
 
 | Code           | Kind | Meaning                                                                        |
 |----------------|------|--------------------------------------------------------------------------------|
-| `flatRpmCurve` | fan  | The RPM doesn't change with PWM ([details](fan-analysis.md#how-the-result-is-used)) |
+| `flatRpmCurve` | fan  | The RPM doesn't change with PWM ([details](../development/fan-analysis.md#how-the-result-is-used)) |
 
 ## Event stream
 
@@ -140,7 +155,7 @@ it all.
 
 ### Data types and the Go client
 
-The types and a client are in [`github.com/markusressel/fan2go/pkg/api/v1`](../pkg/api/v1). Units are the same as in
+The types and a client are in [`github.com/markusressel/fan2go/pkg/api/v1`](https://github.com/markusressel/fan2go/tree/master/pkg/api/v1). Units are the same as in
 the REST endpoints (see [below](#units)).
 
 - The PWM limits, the keys of `fanCurveData` and `targetPwm` are target values, before the `pwmMap`. `pwm` is the raw
@@ -157,7 +172,7 @@ the REST endpoints (see [below](#units)).
 ## Stability and formats
 
 From fan2go 1.0.0 on, the event stream and the types of `pkg/api/v1` follow
-[semantic versioning](daemon.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed in
+[semantic versioning](../development/daemon.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed in
 a major release. Any release can add new ones. The REST endpoints, their status codes and the fields documented here
 are covered too. Anything else in the REST bodies (e.g. sensor fields besides `config`, `value` and the reading
 status) mirrors internal structures and can change in any release.
@@ -169,7 +184,7 @@ config file. Points in time (`since`, `lastReadingTime`, `evaluatedAt`) are RFC 
 
 ### Units
 
-The same in the REST endpoints and the event stream (see the [glossary](daemon.md#glossary)):
+The same in the REST endpoints and the event stream (see the [glossary](../development/daemon.md#glossary)):
 
 | Field | Unit |
 |---|---|

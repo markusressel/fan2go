@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := build
-.PHONY: help test build build-no-nvml build-cross build-cross-no-nvml deploy run clean
+.PHONY: help test build build-no-nvml build-cross build-cross-no-nvml deploy run clean docs docs-serve docs-at cold-read
 
 GO_FLAGS   ?=
 NAME       := fan2go
@@ -61,3 +61,23 @@ deploy: build
 clean:
 	go clean
 	rm -f "${OUTPUT_BIN}"
+
+# The documentation site (zensical.toml), with the Zensical version of .github/workflows/docs.yml. Needs uv.
+ZENSICAL   ?= uvx zensical@0.1.6
+DOCS_PORT  ?= 8001
+
+docs: ## Build the documentation site into site/ (a broken link or anchor fails)
+	${ZENSICAL} build --clean --strict
+
+docs-serve: ## Serve the documentation on http://localhost:$(DOCS_PORT), rebuilt on changes
+	${ZENSICAL} serve --dev-addr localhost:${DOCS_PORT}
+
+docs-at: ## Serve the documentation of a commit, tag or branch: make docs-at REF=1.0.0
+	@test -n "${REF}" || { echo "usage: make docs-at REF=<commit|tag|branch>"; exit 2; }
+	dir="$$(mktemp -d)" && git worktree add --detach "$$dir" "${REF}" && \
+		trap 'git worktree remove --force "$$dir"' EXIT && \
+		cd "$$dir" && ${ZENSICAL} serve --dev-addr localhost:${DOCS_PORT}
+
+cold-read: ## A cold read of a documentation page: make cold-read PAGE=docs/getting-started/first-steps.md
+	@test -n "${PAGE}" || { echo "usage: make cold-read PAGE=docs/<page>.md [REPORT=<file>]"; exit 2; }
+	scripts/cold-read.sh "${PAGE}" ${REPORT}

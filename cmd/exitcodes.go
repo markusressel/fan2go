@@ -7,7 +7,7 @@ import (
 	"github.com/markusressel/fan2go/internal/configuration"
 )
 
-// Exit codes of fan2go. They are documented in the README ("Exit codes") and in docs/daemon.md.
+// Exit codes of fan2go. They are documented in docs/reference/cli.md ("Exit codes") and in docs/development/daemon.md.
 const (
 	// ExitCodeOk is used when fan2go stopped normally, e.g. after SIGINT or SIGTERM.
 	ExitCodeOk = 0

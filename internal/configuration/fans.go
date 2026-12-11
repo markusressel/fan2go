@@ -162,7 +162,7 @@ const (
 	// speed. The default.
 	MaxPwmFullRange MaxPwmRule = "fullRange"
 	// MaxPwmSaturation uses the saturation point of the fan as maxPwm: the lowest PWM value at which the fan reaches
-	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/fan-analysis.md). The
+	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/development/fan-analysis.md). The
 	// fan uses the full range if the analysis found no saturation point it could rely on.
 	MaxPwmSaturation MaxPwmRule = "saturation"
 )
@@ -190,7 +190,7 @@ const (
 
 // KickStartConfig configures the kick that starts a fan from standstill: when fan2go sets a PWM value that
 // should make a stopped fan spin, it first sets a higher PWM value (the kick), because a fan needs more power
-// to start than to keep spinning (see docs/fan-controller.md).
+// to start than to keep spinning (see docs/development/fan-controller.md).
 type KickStartConfig struct {
 	// Mode is auto (default), fixed or off.
 	Mode KickStartMode `json:"mode,omitempty"`
@@ -356,7 +356,7 @@ type FanModeChangedByThirdPartyConfig struct {
 	ThrottleDuration time.Duration `json:"throttleDuration,omitempty" default:"10s"`
 }
 
-// QuirksConfig configures the built-in known hardware quirks of a fan (see docs/hardware-quirks.md).
+// QuirksConfig configures the built-in known hardware quirks of a fan (see docs/reference/hardware-quirks.md).
 type QuirksConfig struct {
 	// Enabled defines whether the built-in known quirks of the device are applied to the fan (default true).
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`

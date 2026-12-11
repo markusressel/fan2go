@@ -231,7 +231,7 @@ reading (#551) avoids starting from 0.
 **Who benefits**: Users who want quiet, smooth fan changes. Linear and staircase curves use the average.
 
 **Alternatives considered**: A real sliding window over the last n readings. The name `tempRollingWindowSize`
-suggests that, but the code uses an EMA. The README explains that older readings still count with decreasing
+suggests that, but the code uses an EMA. [Monitoring](../how-it-works.md#monitoring) explains that older readings still count with decreasing
 weight. The reason for an EMA isn't documented; likely simplicity and no buffer per sensor.
 
 **Trade-offs**:
@@ -364,12 +364,12 @@ scripts). Safety: a hanging script can't block fan2go beyond its timeout.
 
 **Trade-offs**:
 
-- Only `exec` is checked. A script passed as an argument to an interpreter (as in the README example with
+- Only `exec` is checked. A script passed as an argument to an interpreter (as in the example of [Sensors](../configuration/sensors.md#cmd) with
   `/usr/bin/bash` and a script path) isn't checked.
 - At the default polling rate, the command runs 5 times per second. Long-running commands cause skipped polls.
   If a command needs longer than `sensorStaleTimeout` between successful runs, its sensor becomes stale.
   Validation warns if `cmd.timeout` (incl. the default) is not shorter than the effective `sensorStaleTimeout`.
-- Side effects of frequent runs (e.g. `nvidia-settings` waking a dGPU) are documented in the README.
+- Side effects of frequent runs (e.g. `nvidia-settings` waking a dGPU) are documented in [External commands](../guides/external-commands.md#side-effects).
 
 ### disk sensors: stable device paths, sysfs first, SMART fallback
 

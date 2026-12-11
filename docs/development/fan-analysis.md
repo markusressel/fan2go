@@ -218,7 +218,7 @@ mappings and boundaries come from the config, but the RPM curve is still measure
 
 **Trade-offs**: The data is keyed by the fan `id` only. It goes stale if the hardware behind an `id` changes (other
 hwmon index, new fan) or if the `pwmMap` config changes. The user has to run `fan2go fan --id <id> init` (or `reset`)
-then. A change of the [known hardware quirks](hardware-quirks.md#persistence) entry of a hwmon fan doesn't delete
+then. A change of the [known hardware quirks](../reference/hardware-quirks.md#persistence) entry of a hwmon fan doesn't delete
 usable data either: fan2go keeps it and logs a warning that recommends `fan init`.
 
 ### Re-analyze only on missing or corrupt data
@@ -266,7 +266,7 @@ mark existed has no mark: its map was measured.
 
 The daemon analyzes a hwmon or nvidia fan with an RPM sensor if it has no usable saved RPM curve: on its first start,
 after the saved curve was lost or deleted as corrupt (#549), if it was saved without an RPM sensor and the fan has one
-now (`errAnalyzedWithoutRpmSensor`), or after a change of its [known hardware quirks](hardware-quirks.md#persistence)
+now (`errAnalyzedWithoutRpmSensor`), or after a change of its [known hardware quirks](../reference/hardware-quirks.md#persistence)
 left no usable data.
 
 | Fan | No usable saved RPM curve (first start, curve lost or corrupt, RPM sensor appeared, quirks change) | Usable saved curve, map missing or corrupt | Saved map is assumed |
@@ -323,7 +323,7 @@ database.
 
 In `autodetect` mode:
 
-- `setPwmToGetPwmMap`: if the fan has a [known hardware quirks](hardware-quirks.md) entry with a readback formula
+- `setPwmToGetPwmMap`: if the fan has a [known hardware quirks](../reference/hardware-quirks.md) entry with a readback formula
   (and `quirks.enabled` is not `false`), the map comes from that formula, without a
   sweep and without the database. Otherwise `computeSetPwmToGetPwmMapAutomatically` measures the readback delay
   (`probeReadbackDelay`, see below), then writes every value 0..255 and reads `pwm` back until it changes, for up to
@@ -336,7 +336,7 @@ In `autodetect` mode:
   group it uses the value that reads back as itself, else the lowest one, and spreads these values evenly over
   0..255 as steps (`util.ExpandMapToFullRange`). If the driver accepts and reports all values, this is the identity.
   If it only accepts e.g. 0..100, or has 8 levels, the target range 0..255 is divided between those values. For a
-  [known hardware quirks](hardware-quirks.md) formula, the groups are the entry's `OutputLevels()`. The grouping is
+  [known hardware quirks](../reference/hardware-quirks.md) formula, the groups are the entry's `OutputLevels()`. The grouping is
   not used (every accepted value is used, like before) if the readback decreases somewhere or has fewer than two
   levels.
 
@@ -541,7 +541,7 @@ it are bad and two of the next three above it are bad too.
 - `measureAtPwm` polls until the readback matches (see above) and records the time.
 
 The longest delay observed (capped at 2 s, rounded up to ms) is saved as `readbackDelayMillis` in the `fanAnalysisInfo`
-record ([details](hardware-quirks.md#persistence)), for fans whose PWM can be read back (not nvidia fans: fan2go
+record ([details](../reference/hardware-quirks.md#persistence)), for fans whose PWM can be read back (not nvidia fans: fan2go
 doesn't use their reported value). A delay of 0 means the first read
 after `pwmSetDelay` already showed the new value. The daemon loads it (`loadReadbackDelay`). While it controls the
 fan, for `max(readbackDelay, pwmSetDelay)` after a write (`readbackMayBeStale`):
@@ -556,7 +556,7 @@ Without a measured delay (0, or a record without the field), all of this behaves
 driver cache register values for 1 s (#272, #358), and `pwmSetDelay: 200ms` helped a user with an unknown driver
 (#378). With a fixed 5 ms wait, the sweep recorded the previous value for every write, and the control loop reported
 third-party changes that were its own writes. The hwmon name doesn't tell old and new driver versions apart, so a
-[known hardware quirks](hardware-quirks.md) entry can't describe it.
+[known hardware quirks](../reference/hardware-quirks.md) entry can't describe it.
 
 **Who benefits**: Users of drivers with a slow or cached readback: a correct `setPwmToGetPwmMap` and `pwmMap`, no
 false warnings, no lost writes. Users of fast drivers: no change, the sweep still takes about 1.3 s.
@@ -701,7 +701,7 @@ fan: the whole `RunInitialization` and the `setPwmToGetPwmMap` sweep. The lock i
 data is saved don't take the lock, unless their `setPwmToGetPwmMap` is missing and the sweep runs
 again. A fan with `neverStop` and saved data is never swept like this: its controller stops with an error before it
 writes to the fan (see "Re-analyze only on missing or corrupt data"). The default is `true` (parallel). A sweep that is needed because the
-[known hardware quirks](hardware-quirks.md#persistence) entry of a fan doesn't apply anymore always takes the lock
+[known hardware quirks](../reference/hardware-quirks.md#persistence) entry of a fan doesn't apply anymore always takes the lock
 (`initializeSequentially`), so only one such fan at a time is swept. A first analysis of another fan doesn't take
 the lock in parallel mode, so it can run at the same time.
 
@@ -731,7 +731,7 @@ database (see [Database format version](#database-format-version-refuse-a-newer-
 | `fanSetPwmToGetPwmMap` | set PWM to reported PWM                  | `{"0":0,"1":1,...}`           |
 | `fanPwmMapping`        | `pwmMap`, an array of exactly 256 values | `[0,1,2,...,255]`             |
 | `fanOriginalState`     | state before fan2go took control, only while it controls the fan | `{"hardware":"hwmon:nct6798/1/pwm1","controlMode":2,"automaticControlMode":5,"pwm":120,"fan":{"version":1,"hwMon":{"platform":"nct6798","index":1,"rpmChannel":1,"pwmChannel":1,"hwmonName":"nct6798",...}}}` |
-| `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time, the saturation rule of the curve, and whether the saved `setPwmToGetPwmMap` was assumed for a `neverStop` fan (`assumedSetPwmToGetPwmMap`, also for file and cmd fans; see [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended)), and the range of the saved PWM values (`pwmRange`, 255; a record without it has nvidia values in percent, converted on start, see [fan-controller.md](fan-controller.md#nvidia-fans-use-0255-like-every-other-fan-type)) | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio","pwmRange":255}` |
+| `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](../reference/hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time, the saturation rule of the curve, and whether the saved `setPwmToGetPwmMap` was assumed for a `neverStop` fan (`assumedSetPwmToGetPwmMap`, also for file and cmd fans; see [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended)), and the range of the saved PWM values (`pwmRange`, 255; a record without it has nvidia values in percent, converted on start, see [fan-controller.md](fan-controller.md#nvidia-fans-use-0255-like-every-other-fan-type)) | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio","pwmRange":255}` |
 
 A fan without an RPM sensor stores `null` in `fans`: it counts as "analyzed, no curve" as long as the fan has no
 RPM sensor. If a hwmon or nvidia fan has one later (a fixed `rpmChannel`, a driver that was loaded late), the `null`
@@ -832,7 +832,7 @@ arbitrary speed, and the old data survives a failed run.
 The daemon (which analyzes only fans without usable data) saves the analysis info and then the curve, in two
 transactions; if it is killed in between, the curve is missing, and the next start analyzes the fan again. The other
 order would leave a curve without its record, which counts as data of an older version (see
-[Persistence](hardware-quirks.md#persistence)).
+[Persistence](../reference/hardware-quirks.md#persistence)).
 
 ### No continuous re-analysis at runtime
 
@@ -877,7 +877,7 @@ Per-fan keys:
 | `minPwm`, `startPwm`, `maxPwm` | measured (`maxPwm`: full range) | override the values derived from the curve |
 | `maxPwmRule`        | `fullRange`  | `saturation` uses the saturation point as `maxPwm` and verifies the curve top during the analysis |
 | `pwmSetDelay`       | global value | per-fan override of `fanController.pwmSetDelay`                   |
-| `quirks.enabled`    | `true`       | `false` doesn't apply the [known hardware quirks](hardware-quirks.md) of the device |
+| `quirks.enabled`    | `true`       | `false` doesn't apply the [known hardware quirks](../reference/hardware-quirks.md) of the device |
 | `kickStart.mode`    | `auto`       | only `auto` measures the breakaway PWM value, tach interval and spin-up delay ([fan-controller.md](fan-controller.md#kick-start-from-standstill)) |
 
 CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map-identity]`,
@@ -895,7 +895,7 @@ CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map
   gets an assumed 1:1 `setPwmToGetPwmMap` until `fan init` measures it (or `neverStop` is removed).
 - A fan that spins at PWM 0 gets RPM 0 stored for PWM 0 anyway, and its `startPwm` becomes the next measured value.
 - Saved data is keyed by fan `id` and not invalidated when the hardware, the `pwmMap` config or the known hardware
-  quirks entry changes (for the entry, fan2go warns, see [Persistence](hardware-quirks.md#persistence)).
+  quirks entry changes (for the entry, fan2go warns, see [Persistence](../reference/hardware-quirks.md#persistence)).
 - A fan whose output is quantized but whose readback isn't gets an identity `pwmMap`, and with `maxPwmRule:
   saturation` its saturation point can be inside its second highest level. Set `maxPwm` (and a `pwmMap`) for such a
   fan.

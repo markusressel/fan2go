@@ -281,7 +281,7 @@ func missingConfigFileHint(err error) string {
 	return "Create the config file " + path + " for your hardware (`fan2go detect` lists fans and sensors). " +
 		"The packages contain an example at /usr/share/doc/fan2go/fan2go.yaml.example (.deb, .rpm) or " +
 		"/usr/share/fan2go/fan2go.yaml (AUR), " +
-		"see also https://github.com/markusressel/fan2go#configuration"
+		"see also https://markusressel.github.io/fan2go/getting-started/first-steps/"
 }
 
 // isConfigFileMissing reports whether err means that no config file was found (searched paths) or that the given

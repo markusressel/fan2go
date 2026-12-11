@@ -242,7 +242,7 @@ daemon analyzes a fan for the first time), so a curve saved by 1.0.0 never lacks
 next start analyzes the fan again.
 
 **Why convert instead of analyzing again**: the analysis stops the fan, and nobody watches it when the daemon starts
-(see [Persistence](hardware-quirks.md#persistence) for the same reasoning). The conversion keeps every measured point
+(see [Persistence](../reference/hardware-quirks.md#persistence) for the same reasoning). The conversion keeps every measured point
 at the same fan speed in percent, so the fan behaves as before, apart from config values that were meant as percent.
 
 **Trade-offs**: Configured PWM values of nvidia fans change their meaning: `maxPwm: 100` was full speed and is 40 %
@@ -354,7 +354,7 @@ other than disabled, `trySetManualPwm` writes `controlMode.active`, before the c
 most drivers) is only restored after the confirmation. A restored mode is logged at debug level. Only a confirmed
 automatic mode replaces the automatic mode fan2go writes to hand the fan back (hwmon: the last known `pwm_enable`
 value >= 2); a glitched read doesn't.
-The it87 quirk (`pwm_enable` reads 0 at PWM 255, see [hardware-quirks.md](hardware-quirks.md)) is resolved by the
+The it87 quirk (`pwm_enable` reads 0 at PWM 255, see [hardware-quirks.md](../reference/hardware-quirks.md)) is resolved by the
 fan before the check sees the mode: manual mode at full duty reads as manual PWM, and 0 at any other PWM reads as
 disabled. Handing the fan back (`onSensorFailure: restore`) and a new run drop pending mismatches and restore
 episodes.
@@ -436,7 +436,7 @@ as manual PWM (e.g. a read-only `pwm_enable` that is 1 already), the error is ig
 `onSensorFailure: restore` can't take manual control again, the fan stays handed back (see "Controller state"). The fan analysis and the
 set→get PWM sweep take manual control the same way and fail with that error instead of measuring a fan that fan2go
 doesn't control. Fans that cannot write a control mode (file, cmd, hwmon without `pwm_enable`) skip this step. If
-the fan has a [known hardware quirks](hardware-quirks.md) entry with a hint (e.g. `thinkpad_acpi fan_control=1`), the
+the fan has a [known hardware quirks](../reference/hardware-quirks.md) entry with a hint (e.g. `thinkpad_acpi fan_control=1`), the
 hint is added to the error.
 
 On hwmon, `SetControlMode` reads `pwm_enable` back to verify it. Any value `>= 2` counts as automatic; the last
@@ -447,7 +447,7 @@ mode `>= 3` when it is set; on exit that meant full speed and an incomplete rest
 start. On nvidia fans a negative mode meant automatic control (use `auto`), on `cmd` and `file` fans the mode has no
 effect. A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is
 accepted without verification. Many `it87` chips report manual mode at `pwm` 255 as `pwm_enable` 0; for them, the
-[`it87` known hardware quirks entry](hardware-quirks.md#it87-pwm_enable-0-at-full-duty) makes 0 with `pwm` 255 count
+[`it87` known hardware quirks entry](../reference/hardware-quirks.md#it87-pwm_enable-0-at-full-duty) makes 0 with `pwm` 255 count
 as manual mode (also in the `fanModeChangedByThirdParty` sanity check).
 
 **Why**: fan2go cannot set the speed unless the driver is in manual mode. Up to 0.16.0, a failed write of `pwm`
@@ -539,7 +539,7 @@ the controller stops (`restorePwmMap` in `internal/controller/restore_pwm_map.go
 The restore doesn't access the database: the saved `pwmMap` and set -> get PWM map are loaded once when the
 controller starts (`loadSavedPwmMapsForRestore`, with the short lock timeout of the original state functions, 5 s),
 kept in the controller, and dropped when they are deleted because the known hardware quirks changed and the saved
-RPM curve isn't usable (see [Persistence](hardware-quirks.md#persistence); usable data is kept). The map is
+RPM curve isn't usable (see [Persistence](../reference/hardware-quirks.md#persistence); usable data is kept). The map is
 resolved at most once per restore. `ResolveRestorePwmMap` and `LoadRestorePwmMap` (which loads the saved maps with
 the same short timeout) can also be used to map `onExit.speed` without a running controller.
 
@@ -1017,7 +1017,7 @@ The kick value (before the `pwmMap`):
   kicked.
 - Every kick is at most `fans.FailSafeMaxPwm` (the configured `maxPwm`, else full speed). The target is written
   instead of the kick value if it rises above it. On it87 chips that report `pwm_enable` 0 at PWM 255 (see
-  [hardware-quirks.md](hardware-quirks.md)), a kick at full speed is not mistaken for a third party.
+  [hardware-quirks.md](../reference/hardware-quirks.md)), a kick at full speed is not mistaken for a third party.
 
 When a start fails:
 

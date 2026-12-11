@@ -9,7 +9,7 @@ device it identifies exactly. It never guesses from observed behaviour.
 1. `hwmon.GetChips` reads the raw `name` file of every hwmon device (`HwMonController.HwmonName`, e.g.
    `corsaircpro`) and its `device/modalias`. `UpdateFanConfigFromHwMonControllers` copies both into the runtime
    part of the fan config (`HwMonFanConfig.HwmonName`, `Modalias`). The config file can't set them (a validation
-   error, see [daemon.md](daemon.md#fail-early-on-config-errors-but-skip-missing-hardware)), so a config can't select
+   error, see [daemon.md](../development/daemon.md#fail-early-on-config-errors-but-skip-missing-hardware)), so a config can't select
    the entry of another device.
 2. `fans.NewFan` looks up the entry for a hwmon fan (`quirks.ForFan`) and stores it in the fan.
    `fans.KnownQuirksOf(fan)` returns it, or nil for no entry and for non-hwmon fans.
@@ -81,7 +81,7 @@ For a fan of a listed chip and channel, fan2go treats `pwm_enable` 0 as manual m
    write errors. Afterwards `pwm` isn't 255, so the sanity check sees `pwm_enable` 0 as disabled again and switches
    the fan to manual mode, which fails with `PWM mode stuck to 0` if the channel really is in on/off mode.
 4. fan2go keeps writing 255. It doesn't write 254 to keep `pwm_enable` at 1. This includes a kick at full speed
-   when a fan starts from standstill (see [fan-controller.md](fan-controller.md#kick-start-from-standstill)): the
+   when a fan starts from standstill (see [fan-controller.md](../development/fan-controller.md#kick-start-from-standstill)): the
    `pwm_enable` 0 it reads during the kick is taken as manual mode, and the write of the target after it confirms it.
 
 fan2go already switches a fan to manual mode before it writes `pwm` (`takeManualControl` before the analysis and the
@@ -152,7 +152,7 @@ since the identity readback has 256 levels) were measured together, so the saved
 uses the formula again.
 
 The record also stores the readback delay measured during the analysis (`readbackDelayMillis`, see
-[Fan analysis](fan-analysis.md)), also for hwmon fans without an entry. Fans whose PWM can't be read back (e.g.
+[Fan analysis](../development/fan-analysis.md)), also for hwmon fans without an entry. Fans whose PWM can't be read back (e.g.
 nvidia fans) have no measured delay. It is optional: records
 written before it existed have no such field, which means "not measured", and they stay valid. The readback delay
 is not compared: a different delay doesn't make fan2go analyze the fan again.
@@ -178,11 +178,11 @@ counts as `("", 0)` and is used as before. If the values differ, there are two c
      after a killed run. The error recommends `fan2go fan --id <id> init` or `setPwmToGetPwmMap: identity` (or
      `linear`/`values`). The same applies to every fan with `neverStop` and an RPM sensor that has usable saved data
      but no saved set→get map, also without an entry (e.g. the saved map was deleted as corrupt; see
-     [Fan analysis](fan-analysis.md#re-analyze-only-on-missing-or-corrupt-data)). A fan without saved data is
+     [Fan analysis](../development/fan-analysis.md#re-analyze-only-on-missing-or-corrupt-data)). A fan without saved data is
      analyzed as before.
    - a fan with `neverStop: true` and without an RPM sensor isn't swept either: fan2go assumes a 1:1 set→get map
      and warns, like on its first start (see
-     [Fan analysis](fan-analysis.md#neverstop-fans-arent-swept-unattended)).
+     [Fan analysis](../development/fan-analysis.md#neverstop-fans-arent-swept-unattended)).
    - other fans are swept, but the sweep takes the initialization lock (`initializeSequentially`), also with
      `runFanInitializationInParallel: true`, so only one fan at a time runs it.
 2. **No usable saved data** (no RPM curve, or an empty one although the fan has an RPM sensor): the fan is analyzed
@@ -249,7 +249,7 @@ handled with the regular config:
 - **Out-of-tree NCT6687D driver** (`nct6687`): older versions cached register values for 1 s (#272, #358). The
   current driver reads the PWM register back right after a write, and the mainline `nct6683` driver uses the same
   hwmon name. fan2go measures the readback delay during the analysis and waits for it (see
-  [Fan analysis](fan-analysis.md)). If you still see stale values, set `pwmSetDelay` and `setPwmToGetPwmMap: identity`.
+  [Fan analysis](../development/fan-analysis.md)). If you still see stale values, set `pwmSetDelay` and `setPwmToGetPwmMap: identity`.
 - **Mainline `nct6683`**: `pwm` is read-only, except on MiTAC boards. Use the out-of-tree driver for fan control.
 
 ## Adding an entry

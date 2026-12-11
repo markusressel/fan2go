@@ -6,7 +6,7 @@ import "sort"
 const linuxSource = "https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/"
 
 // registry holds all known entries. Every behaviour of an entry must be backed by a primary source
-// (kernel docs or driver source), linked in Sources. See docs/hardware-quirks.md.
+// (kernel docs or driver source), linked in Sources. See docs/reference/hardware-quirks.md.
 var registry = []*Entry{
 	{
 		ID:          "corsaircpro",

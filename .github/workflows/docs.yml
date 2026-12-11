@@ -1,0 +1,94 @@
+# Builds the documentation site (zensical.toml) on every pull request that changes it: --strict fails on a broken
+# link or anchor. Publishes it a version at a time with mike (Zensical's fork, until Zensical versions documentation
+# itself) to the branch gh-pages, which GitHub Pages serves (Settings > Pages > Source: Deploy from a branch,
+# gh-pages, / (root)). master is the version "dev"; a tag X.Y.Z is the version X.Y.Z, also as "latest", which the
+# root of the site redirects to once a release exists (before that: dev). Each run builds only its own version: the
+# others stay as they were built, with the Zensical of their time.
+name: Documentation
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - '*.*.*'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'zensical.toml'
+      - 'pages/**'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+# one deployment at a time: each one commits to gh-pages
+concurrency:
+  group: docs-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ZENSICAL: zensical==0.1.6
+  MIKE: mike @ git+https://github.com/squidfunk/mike.git@2d4ad799442f4592db8ad53b179bfb33db8c69ac
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.x
+      - run: pip install "$ZENSICAL"
+      - run: zensical build --clean --strict
+
+  deploy:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.x
+      - run: pip install "$ZENSICAL" "$MIKE"
+      # --strict: a broken link or anchor fails the build (mike builds without it)
+      - run: zensical build --clean --strict
+      - name: Prepare gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # the versions deployed so far; none before the first deployment
+          git fetch origin gh-pages --depth=1 || true
+      - name: Deploy dev
+        if: github.ref_type == 'branch'
+        run: |
+          mike deploy --push dev
+          if ! mike list latest > /dev/null 2>&1; then
+            mike set-default --push dev
+          fi
+      - name: Deploy the release
+        if: github.ref_type == 'tag'
+        run: |
+          # a pre-release (e.g. 1.0.0-rc.1) gets its own version, but doesn't become "latest"
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            mike deploy --push "$GITHUB_REF_NAME"
+          else
+            mike deploy --push --update-aliases "$GITHUB_REF_NAME" latest
+            mike set-default --push latest
+          fi
+      # GitHub Pages has no redirects: its 404 page forwards an address without a version (or of a version not
+      # deployed) to the version the root shows (see pages/404.html)
+      - name: Forward addresses without a version
+        run: |
+          git fetch origin gh-pages --depth=1
+          git worktree add --detach "$RUNNER_TEMP/pages" origin/gh-pages
+          cp pages/404.html "$RUNNER_TEMP/pages/404.html"
+          cd "$RUNNER_TEMP/pages"
+          git add 404.html
+          if ! git diff --cached --quiet; then
+            git commit -m "404.html: forward addresses without a version"
+            git push origin HEAD:gh-pages
+          fi

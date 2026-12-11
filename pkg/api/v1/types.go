@@ -3,7 +3,7 @@
 //
 // The types are part of fan2go's semantic versioning: fields are only removed or renamed in a major release, new
 // fields can be added in any release. They are independent of fan2go's internal structures. Config objects are passed
-// on as raw JSON: they follow the config file keys (see docs/api.md, "Stability and formats").
+// on as raw JSON: they follow the config file keys (see docs/reference/api.md, "Stability and formats").
 //
 // Clients must ignore what they don't know: fields, event types, and values of the open sets (WarningEntry.Kind
 // and Code, ControllerState.State).

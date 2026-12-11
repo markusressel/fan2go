@@ -21,7 +21,7 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
 - metric names, labels, types and their documented meaning,
 - the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
   stream `GET /stream` (its event types, their fields and parameters),
-- the REST API endpoints, their status codes and the few fields documented in the README (everything else in the
+- the REST API endpoints, their status codes and the few fields documented in [docs/reference/api.md](docs/reference/api.md) (everything else in the
   REST bodies is best effort and can change in any release),
 - the database format: a new version reads the database of an older one (see "Database format and downgrades" below).
 
@@ -34,7 +34,7 @@ option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log line
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
-the release notes. See [docs/daemon.md](docs/daemon.md#versioning-and-upgrade-notes) for the reasons.
+the release notes. See [docs/development/daemon.md](docs/development/daemon.md#versioning-and-upgrade-notes) for the reasons.
 
 For a breaking change:
 
@@ -84,9 +84,10 @@ they can't parse.
    pacman shows these lines when a user upgrades across that version (both `fan2go` and `fan2go-git`). Keep each
    entry short and actionable; link to the release notes for details. Merge this change before publishing the release.
 
-3. **Sync the design docs with the code.** Check that the documents in [`docs/`](docs/README.md) still describe the
-   code that is being released: decisions, defaults, config keys and known limitations. Fix any drift in a PR and
-   merge it before publishing the release.
+3. **Sync the docs with the code.** Check that the pages in [`docs/`](docs/index.md) still describe the code that is
+   being released: options and defaults on the user pages, decisions and known limitations in the design documents.
+   Fix any drift in a PR and merge it before publishing the release: the site keeps the docs of each release as they
+   were at its tag.
 
 4. **Update the Makefile default version** (`VERSION ?=` in the [`Makefile`](Makefile)) to the new version, so local
    builds from the tag report it. CI and the Arch packages pass the version explicitly, so release artifacts are
@@ -104,7 +105,7 @@ they can't parse.
      version from the tag) and attaches the assets to the published release (a few minutes later), keeping its title
      and notes. The assets are the binaries (`fan2go-linux-<arch>[-no-nvml]`), the `.deb` and `.rpm` packages, a source
      archive with vendored Go modules, `SHA256SUMS` and the attestation bundle `fan2go-<version>.sigstore.json`.
-     Every asset gets a signed build provenance attestation (see "Verify a download" in [docs/install.md](docs/install.md#verify-a-download)).
+     Every asset gets a signed build provenance attestation (see "Verify a download" in [docs/getting-started/install.md](docs/getting-started/install.md#verify-a-download)).
      The workflow sets the release title to the tag and marks the release as a pre-release exactly if the tag has a
      pre-release suffix (e.g. `1.0.0-rc.1`), so edit neither in the draft. If no published release exists for the
      tag (e.g. the tag was pushed by hand), the workflow fails without uploading anything: publish the draft for the
@@ -116,6 +117,9 @@ they can't parse.
      are attached after publishing, which an immutable release doesn't allow.
    - the [AUR Packages workflow](.github/workflows/aur-packages.yml): test-builds the `fan2go` (from the tag's source
      tarball) and `fan2go-git` packages from [`packaging/aur`](packaging/aur). It doesn't publish anything.
+   - the [Documentation workflow](.github/workflows/docs.yml): publishes the docs of the tag as their own version on
+     https://markusressel.github.io/fan2go/. A release also becomes `latest`, which the root of the site shows; a
+     pre-release (e.g. `1.0.0-rc.1`) gets its version without `latest`.
 
 6. **Publish the AUR packages** once the AUR Packages workflow for the tag has passed. On an Arch Linux machine with
    your AUR SSH key:

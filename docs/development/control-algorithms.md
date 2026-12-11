@@ -111,7 +111,7 @@ If `dt <= 0`, the last output is returned unchanged.
 **Why**: The goal is to avoid abrupt speed changes when the curve value jumps (for example, a CPU temperature that
 spikes for a second). With the measured value equal to the previous output, the loop is a discrete low-pass filter:
 at steady state the output comes from the I term alone, and a change of the curve value is followed with a time
-constant of about `1/i` seconds. The README describes it this way since #554. Before #554 it listed wrong default
+constant of about `1/i` seconds. [How it works](../how-it-works.md#pid-control-algorithm) describes it this way since #554. Before #554 it listed wrong default
 values (`P=0.3, I=0.02, D=0.005`), which the code hasn't used since the loop rewrite in #361.
 
 The quantity a fan controller could measure is RPM, but RPM and PWM are in different units, the relation between
@@ -164,7 +164,7 @@ approaches 1, one cycle overcorrects. The D term acts as `d / dt` on the change 
 **Who benefits**: Users on the default `200ms` cycle get a smooth, overshoot-free response.
 
 **Trade-offs**: Users who raise `adjustmentTickRate` (for example, to reduce CPU wakeups) change the behaviour of
-every fan that uses the `pid` algorithm. The README says to lower `i` accordingly. Validation rejects unstable
+every fan that uses the `pid` algorithm. [How it works](../how-it-works.md#pid-control-algorithm) says to lower `i` accordingly. Validation rejects unstable
 combinations and warns about overshoot (next decision).
 
 ### Validation computes the stability of the PID algorithm
@@ -470,7 +470,7 @@ slower tick rates, fewer writes.
   second-order one (it settles a step of 150 to within 2 units in about 9 s, before about 10 s at `200ms`), and the
   output stays within 1 % of the curve value instead of reaching it exactly. `controlAlgorithm: pid` restores the
   old behaviour.
-- The string form `direct` and the omitted case behave differently. The README and the example config say so.
+- The string form `direct` and the omitted case behave differently. [How it works](../how-it-works.md#direct-control-algorithm) and the example config say so.
 - No per-hardware defaults.
 
 ## Configuration
