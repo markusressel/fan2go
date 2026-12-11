@@ -1212,7 +1212,7 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "kickStart pwm above maxPwm", fanExtra: "    maxPwm: 100\n    kickStart:\n      mode: fixed\n      pwm: 120", wantErr: "fan fan: kickStart.pwm (120) must be <= maxPwm (100)"},
 		{name: "kickStart pwm with mode auto is allowed", fanExtra: "    kickStart:\n      pwm: 120"},
 		{name: "kickStart pwm with mode off is only a warning", fanExtra: "    kickStart:\n      mode: off\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm has no effect with kickStart.mode: off"},
-		{name: "kickStart pwm not above minPwm is only a warning", fanExtra: "    minPwm: 130\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above minPwm (130), so the fan is never kicked"},
+		{name: "kickStart pwm not above minPwm is only a warning", fanExtra: "    minPwm: 130\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above minPwm (130): with kickStart.mode: fixed or without a working RPM sensor, the fan is never kicked"},
 		{name: "kickStart duration below the minimum is only a warning", fanExtra: "    kickStart:\n      duration: 200ms", wantWarning: "fan fan: kickStart.duration (200ms) is shorter than 1s, a kick is held for 1s"},
 		{name: "kickStart duration negative", fanExtra: "    kickStart:\n      duration: -1s", wantErr: "fan fan: kickStart.duration must be >= 0, got -1s"},
 		{name: "kickStart duration too long", fanExtra: "    kickStart:\n      duration: 2m", wantErr: "fan fan: kickStart.duration must be <= 1m0s, got 2m0s"},
@@ -1286,7 +1286,8 @@ func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 			assert.NoError(t, validateKickStart(tt.fanConfig))
 			if tt.wantWarning {
 				assert.Contains(t, warnings.String(),
-					"fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm, so the fan is never kicked")
+					"fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm: with kickStart.mode: fixed "+
+						"or without a working RPM sensor, the fan is never kicked")
 			} else {
 				assert.NotContains(t, warnings.String(), "never kicked")
 			}

@@ -281,7 +281,7 @@ func TestValidateDirectControlAlgorithm_Warnings(t *testing.T) {
 		warning string
 	}{
 		{"tiny timeConstant", DirectControlAlgorithmConfig{TimeConstant: UnitDuration(2 * time.Millisecond)},
-			`fan fan: controlAlgorithm.direct.timeConstant is 2ms, which smooths almost nothing (a plain number is seconds, e.g. 2 or "2s")`},
+			`fan fan: controlAlgorithm.direct.timeConstant is 2ms, which smooths almost nothing (did you mean e.g. "2s"?)`},
 		{"slow timeConstant", DirectControlAlgorithmConfig{TimeConstant: UnitDuration(2 * time.Minute)},
 			"fan fan: controlAlgorithm.direct.timeConstant is 2m0s, the fan will react very slowly to temperature changes"},
 		{"slow rampUp", DirectControlAlgorithmConfig{RampUp: 2},

@@ -1297,10 +1297,12 @@ func validateKickStart(fanConfig FanConfig) error {
 		// the scaled target is at least minPwm (without a configured one: startPwm, for all fan types), and only a
 		// kick above the target is sent
 		if floor := fanConfig.MinPwm; floor != nil && pwm <= *floor {
-			ui.Warning("fan %s: kickStart.pwm (%d) is not above minPwm (%d), so the fan is never kicked", fanConfig.ID, pwm, *floor)
+			ui.Warning("fan %s: kickStart.pwm (%d) is not above minPwm (%d): with kickStart.mode: %s or without a working "+
+				"RPM sensor, the fan is never kicked", fanConfig.ID, pwm, *floor, KickStartFixed)
 		} else if floor := fanConfig.StartPwm; fanConfig.MinPwm == nil && floor != nil && pwm <= *floor {
-			ui.Warning("fan %s: kickStart.pwm (%d) is not above startPwm (%d), which is also minPwm, so the fan is "+
-				"never kicked", fanConfig.ID, pwm, *floor)
+			ui.Warning("fan %s: kickStart.pwm (%d) is not above startPwm (%d), which is also minPwm: with "+
+				"kickStart.mode: %s or without a working RPM sensor, the fan is never kicked", fanConfig.ID, pwm, *floor,
+				KickStartFixed)
 		}
 	} else if kick.Mode == KickStartFixed {
 		return fmt.Errorf("fan %s: kickStart.mode: %s requires kickStart.pwm", fanConfig.ID, KickStartFixed)
@@ -1372,8 +1374,8 @@ func validateDirectControlAlgorithm(fanID string, direct DirectControlAlgorithmC
 		return fmt.Errorf("fan %s: %s.timeConstant must be >= 0, got %s", fanID, key, timeConstant)
 	}
 	if timeConstant > 0 && timeConstant < minReasonableTimeConstant {
-		ui.Warning("fan %s: %s.timeConstant is %s, which smooths almost nothing (a plain number is seconds, "+
-			"e.g. 2 or \"2s\")", fanID, key, timeConstant)
+		ui.Warning("fan %s: %s.timeConstant is %s, which smooths almost nothing (did you mean e.g. "+
+			"\"2s\"?)", fanID, key, timeConstant)
 	}
 	if timeConstant > maxReasonableTimeConstant {
 		ui.Warning("fan %s: %s.timeConstant is %s, the fan will react very slowly to temperature changes",
