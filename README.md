@@ -34,7 +34,7 @@
     * [x] minimum and maximum PWM
 * [x] Error notifications
 * [x] Prometheus exporter
-* [x] (optional) REST Api
+* [x] (optional) REST API and event stream
 
 # UI
 
@@ -293,6 +293,52 @@ silently mean 10 milliseconds.
 A quoted number (`"10"`) and an environment variable (`FAN2GO_TEMPSENSORPOLLINGRATE=10`) mean the same as the plain
 number. A number too large for a duration (more than about 292 years) is an error.
 
+### Global options
+
+All global options are optional. These are their defaults; the [glossary](docs/daemon.md#glossary) explains the
+values fan2go reports, and [docs/daemon.md](docs/daemon.md#configuration) has a table of all keys with their limits:
+
+```yaml
+# The database with the results of the fan analysis and the original states of the fans.
+# Changing it needs a restart, and a new database makes fan2go analyze all fans again.
+dbPath: /var/lib/fan2go/fan2go.db
+# Analyze all new fans at the same time (true), or one after the other (false), see "Initialization".
+runFanInitializationInParallel: true
+# Fan analysis: the drift (in RPM) below which a fan counts as settled at a PWM value.
+maxRpmDiffForSettledFan: 20
+# Fan analysis: the time to wait for a fan to respond to a change, in seconds (or a duration like 500ms).
+fanResponseDelay: 2
+# How often the sensors are read, and the smoothing of their values (see "Monitoring").
+tempSensorPollingRate: 200ms
+tempRollingWindowSize: 10
+# The age of the last successful reading after which a sensor value is stale (see "Sensor failures").
+# Default: 10 x tempSensorPollingRate, but at least 10s. A unit is required.
+# sensorStaleTimeout: 10s
+# How often the RPM of the fans is read, and the smoothing of the RPM values (see "Monitoring").
+rpmPollingRate: 1s
+rpmRollingWindowSize: 10
+# Fan analysis (see "Initialization").
+analysis:
+  # Step size (in distinct PWM values) of the coarse scans.
+  coarseStep: 16
+  # RPM samples per PWM value (their median is used), and the time between two samples.
+  sampleCount: 3
+  sampleDelay: 200ms
+  # The longest wait for a fan to settle at a PWM value.
+  settleTimeout: 30s
+fanController:
+  # The length of a control cycle (see "Cycle").
+  adjustmentTickRate: 200ms
+  # Minimum wait after a PWM write before it is read back (fan analysis).
+  pwmSetDelay: 5ms
+  # The longest wait for valid sensor data before a fan controller takes control (see "Sensor failures").
+  sensorWaitTimeout: 60s
+```
+
+`statistics`, `api` and `profiling` are described in [Statistics](#statistics) and [API](#api); `profiling` (`enabled`,
+`host`, `port`, default `false`, `127.0.0.1`, `6060`) serves Go's pprof endpoints. For the units of durations, see
+[Durations](#durations).
+
 ### Fans
 
 Under `fans:` you need to define a list of fan devices that you want to control using fan2go. To detect fans on your
@@ -351,10 +397,10 @@ To use detected hwmon devices in your configuration, use the `hwmon` fan type:
 ```yaml
 # A list of fans to control
 fans:
-  # A user defined ID.
-  # Used for logging only
+  # A user defined ID. Used in logs, for the CLI (--id), in the API and metrics,
+  # and as the key of the fan's saved analysis data (a new ID analyzes the fan again)
   - id: cpu
-    # The type of fan configuration, one of: hwmon | file
+    # The type of fan configuration, one of: hwmon | nvidia | file | cmd
     hwmon:
       # A regex matching a controller platform displayed by `fan2go detect`, f.ex.:
       # "nouveau", "coretemp", "it8620", "corsaircpro-.*" etc.
@@ -483,32 +529,6 @@ fans:
         exec: /usr/bin/nvidia-settings
         args: [ "-a", "someargument" ]
 ```
-
-#### Disk
-
-Reads the temperature of a block device (SATA, NVMe, etc.) using a stable device path instead of an
-hwmon platform index that can change across reboots.
-
-```yaml
-sensors:
-  - id: ssd_temp
-    disk:
-      # Full path (recommended for clarity)
-      device: /dev/disk/by-id/ata-Samsung_SSD_870_EVO_1TB_S1234567890
-      # Short form also accepted (prefix /dev/disk/by-id/ is auto-applied):
-      # device: ata-Samsung_SSD_870_EVO_1TB_S1234567890
-      # The /dev/ prefix is also optional (e.g. just "sda"):
-      # device: sda
-
-  - id: nvme_temp
-    disk:
-      device: /dev/disk/by-id/nvme-Samsung_SSD_980_1TB_S1234567890
-      # Short form: device: nvme-Samsung_SSD_980_1TB_S1234567890
-```
-
-Requires the `drivetemp` kernel module for SATA drives (standard since kernel 5.6) or `nvme-hwmon`
-for NVMe (standard since kernel 4.15). Falls back to a direct ATA SMART ioctl for SATA drives
-without `drivetemp` loaded.
 
 #### Advanced Options
 
@@ -838,6 +858,32 @@ sensors:
       timeout: 2s
 ```
 
+#### Disk
+
+Reads the temperature of a block device (SATA, NVMe, etc.) using a stable device path instead of an
+hwmon platform index that can change across reboots.
+
+```yaml
+sensors:
+  - id: ssd_temp
+    disk:
+      # Full path (recommended for clarity)
+      device: /dev/disk/by-id/ata-Samsung_SSD_870_EVO_1TB_S1234567890
+      # Short form also accepted (prefix /dev/disk/by-id/ is auto-applied):
+      # device: ata-Samsung_SSD_870_EVO_1TB_S1234567890
+      # The /dev/ prefix is also optional (e.g. just "sda"):
+      # device: sda
+
+  - id: nvme_temp
+    disk:
+      device: /dev/disk/by-id/nvme-Samsung_SSD_980_1TB_S1234567890
+      # Short form: device: nvme-Samsung_SSD_980_1TB_S1234567890
+```
+
+Requires the `drivetemp` kernel module for SATA drives (standard since kernel 5.6) or `nvme-hwmon`
+for NVMe (standard since kernel 4.15). Falls back to a direct ATA SMART ioctl for SATA drives
+without `drivetemp` loaded.
+
 ### Curves
 
 Under `curves:` you need to define a list of fan speed curves, which represent the speed of a fan based on one or more
@@ -909,10 +955,9 @@ curves:
         - 80: 100% # 100% is equivalent to speed value 255
 ```
 
-> NOTE: When using `useUnscaledCurveValues` in the fan configuration, the values specified in the curve are **not scaled
-**
-> to the [MinPwm..MaxPwm] range of the fan, but are directly mapped with the `pwmMap` (if specified) or used as is (if
-> no `pwmMap` is specified and a 1:1 mapping is assumed).
+> NOTE: When using `useUnscaledCurveValues` in the fan configuration, the values specified in the curve are **not
+> scaled** to the [MinPwm..MaxPwm] range of the fan, but are directly mapped with the `pwmMap` of the fan (which is
+> the identity for most hwmon fans).
 > In this case, it is recommended to specify curve values in the same range as the expected PWM values after scaling to
 > avoid confusion.
 > So if your fan has a MinPwm of 30 and a MaxPwm of 255, you should specify curve values in the [30..255] range.
@@ -1116,15 +1161,15 @@ Available Commands:
   detect      Detect fans and sensors
   fan         Fan related commands
   help        Help about any command
-  sensor      Sensor related commands
+  sensor      Print the current value of a sensor
   version     Print the version number of fan2go
 
 Flags:
-  -c, --config string   config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)
-  -h, --help            help for fan2go
-      --no-color        Disable all terminal output coloration
-      --no-style        Disable all terminal output styling
-  -v, --verbose         More verbose output
+  -c, --config string           config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)
+  -h, --help[=true|false]       help for fan2go
+      --no-color[=true|false]   Disable all terminal output coloration
+      --no-style[=true|false]   Disable all terminal output styling
+  -v, --verbose[=true|false]    More verbose output
 
 Use "fan2go [command] --help" for more information about a command.
 > sudo fan2go
@@ -1268,10 +1313,10 @@ devices that you have specified within your config.
 > fan2go fan --id cpu speed 100
 
 > fan2go fan --id cpu speed
-255
+100 (39 %)
 
 > fan2go fan --id cpu rpm
-RPM: 546
+546 RPM
 
 > fan2go fan --id cpu mode
 No control, 100% all the time (0)
@@ -1287,7 +1332,9 @@ instead. Reading values works while the daemon runs: `fan speed` and `fan mode` 
 `fan curve`.
 
 `fan speed` (without a value), `fan rpm` and `sensor` print the value with its unit, e.g. `128 (50 %)`, `1200 RPM`
-and `46.0 °C`. The output of the CLI is meant for humans and can change in any release (see
+and `46.0 °C`. `fan speed` reads and writes raw PWM values (0..255, the percentage is of 255): a value is written as it
+is, without the `minPwm`..`maxPwm` scaling and the `pwmMap` of the fan. `fan mode <value>` takes `auto`, `pwm`,
+`disabled` or the `pwm_enable` value `0` (disabled), `1` (pwm) or `2` (auto). The output of the CLI is meant for humans and can change in any release (see
 [RELEASING.md](RELEASING.md)); for programs, use the [REST API](#api) or the event stream. If the fan can't provide the
 value (`fan rpm` for a fan without an RPM sensor, `fan speed` for a fan whose PWM value can't be read back), the
 command prints an error to stderr and exits with code 69 (see [Exit codes](#exit-codes)); a failed read exits with 1.
@@ -1296,8 +1343,15 @@ command prints an error to stderr and exits with code 69 (see [Exit codes](#exit
 
 ```shell
 > fan2go sensor --id cpu_package
-46000
+46.0 °C
 ```
+
+`sensor` reads the sensor once and prints the value in degrees Celsius (the raw value in millidegrees divided by
+1000), not the moving average the curves use.
+
+### Print curves
+
+`fan2go curve list` prints the configuration of all curves, or of the curve given with `--id`.
 
 ### Print fan curve data
 
@@ -1305,21 +1359,27 @@ For each newly configured fan **fan2go** measures its fan curve and stores it in
 a look at this measurement using the following command:
 
 ```shell
-> sudo fan2go fan --id cpu curve 
+> sudo fan2go fan --id cpu curve
 cpu
-                
-  Min PWM    30 
-  Start PWM  30 
-  Max PWM    255
+
+  Min PWM             30
+  Start PWM           30
+  Max PWM             255
+  Max PWM Rule        fullRange: the full range
+  Measured Start PWM  -
+  Measured Max PWM    -
 
 No fan curve data yet...
 
-> sudo fan2go fan --id in_front curve 
-nct6798 -> pwm2
+> sudo fan2go fan --id in_front curve
+in_front
 
-  Min PWM     0 
-  Start PWM   0
-  Max PWM     194
+  Min PWM             0
+  Start PWM           0
+  Max PWM             194
+  Max PWM Rule        saturation: the lowest PWM value with 98% of the peak RPM
+  Measured Start PWM  0
+  Measured Max PWM    194
 
  1994 ┤                                                                          ╭────────────────────────
  1900 ┤                                                                       ╭──╯
@@ -1337,8 +1397,12 @@ nct6798 -> pwm2
   766 ┤       ╭─────╯
   671 ┤ ╭─────╯
   577 ┼─╯
-                                                    RPM / PWM
+                                               RPM / PWM (256 points)
 ```
+
+The PWM values in the table and the x axis of the graph are target values (before the `pwmMap`, see the
+[glossary](docs/daemon.md#glossary)), the y axis is RPM. With `--verbose`, the command also prints the saved RPM curve
+as JSON.
 
 ## Statistics
 
@@ -1366,25 +1430,29 @@ running.
 > When fan2go runs with the provided systemd unit, remote scrapes also need a drop-in that allows them, see
 > [As a Service](#systemd).
 
-The exported values are the ones fan2go maintains anyway, so a scrape doesn't read any sensor or fan:
+The exported values are the ones fan2go maintains anyway, so a scrape doesn't read any sensor or fan. All metrics
+have the label `id` (of the sensor, curve or fan), except the `fan2go_stream_*` metrics:
 
-- `fan2go_sensor_value`: the moving average of the sensor, which is also what the curves use; missing until the
-  first successful reading of the sensor,
+- `fan2go_sensor_value`: the moving average of the sensor (`tempRollingWindowSize`), which is also what the curves
+  use, in millidegrees Celsius (`46000` is 46 °C; `file` and `cmd` sensors report their values in this unit too);
+  missing until the first successful reading of the sensor,
 - `fan2go_sensor_stale`: 1 while the sensor value is stale (no successful reading yet, or the last one is older than
   `sensorStaleTimeout`), so the curves that use it fail; 0 otherwise,
-- `fan2go_sensor_last_reading_timestamp_seconds`: the Unix time of the last successful reading of the sensor; missing
-  until the first one,
+- `fan2go_sensor_last_reading_timestamp_seconds`: the Unix time (in seconds) of the last successful reading of the
+  sensor; missing until the first one,
 - `fan2go_sensor_read_failures_total`: the number of failed readings of the sensor since fan2go started (or
   reloaded its config),
-- `fan2go_fan_pwm`: the PWM value the fan reported when fan2go read it last (raw value, after the `pwmMap`, like
-  `pwm` of the API); missing if the fan can't report its PWM value (e.g. nvidia fans, cmd fans without `getPwm`),
-- `fan2go_fan_target_pwm`: the PWM value fan2go last chose for the fan (target value, before the `pwmMap`, in the
-  same range as `minPwm` and `maxPwm`, like `targetPwm` of the API); missing while fan2go doesn't control the fan
+- `fan2go_fan_pwm`: the PWM value (0-255) the fan reported when fan2go read it last (raw value, after the `pwmMap`,
+  like `pwm` of the API); missing if the fan can't report its PWM value (e.g. nvidia fans, cmd fans without `getPwm`),
+- `fan2go_fan_target_pwm`: the PWM value (0-255) fan2go last chose for the fan (target value, before the `pwmMap`, in
+  the same range as `minPwm` and `maxPwm`, like `targetPwm` of the API); missing while fan2go doesn't control the fan
   (e.g. during the fan initialization, or after it handed the fan back),
-- `fan2go_fan_rpm`: the RPM value the fan reported when fan2go read it last; missing if the fan has no RPM sensor,
+- `fan2go_fan_rpm`: the RPM (revolutions per minute) the fan reported when fan2go read it last (like `rpm` of the
+  API); missing if the fan has no RPM sensor,
 - `fan2go_fan_rpm_moving_avg`: the moving average of the fan's RPM (`rpmRollingWindowSize`), which fan2go uses for
-  its decisions; missing if the fan has no RPM sensor,
-- `fan2go_curve_value`: the value of the curve; missing while the curve can't be evaluated (e.g. a sensor is
+  its decisions (like `rpmMovingAvg` of the API); missing if the fan has no RPM sensor,
+- `fan2go_curve_value`: the value of the curve, 0-255 (curve units: `255` is 100 %, before the scaling to the
+  `minPwm`..`maxPwm` of a fan); missing while the curve can't be evaluated (e.g. a sensor is
   stale), since the fans don't follow it then,
 - `fan2go_curve_failing`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
   action), 0 otherwise; missing before the first evaluation,
@@ -1393,7 +1461,7 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   however often fan2go raises the `minPwm` of a `neverStop` fan meanwhile (see [Monitoring](#monitoring)),
 - `fan2go_controller_kick_starts_total`, `fan2go_controller_failed_kick_starts_total`: the number of kicks that
   should start a fan from standstill, and of those that didn't start it (see [Kick start](#kick-start-from-standstill)),
-- `fan2go_controller_kick_start_pwm`: the PWM value of the last kick (0 if there was none since fan2go started or
+- `fan2go_controller_kick_start_pwm`: the PWM value (0-255) of the last kick (0 if there was none since fan2go started or
   reloaded its config). Like `fan2go_fan_target_pwm`, this is the value *before* applying the `pwmMap`, in the same
   range as `minPwm`, `startPwm` and `kickStart.pwm`,
 - `fan2go_controller_unexpected_pwm_values_total`: the number of PWM changes by a third party that fan2go confirmed,
@@ -1404,7 +1472,8 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   (lower or higher), and fan2go set its value again at once, before a second read could confirm a third party
   change (a read glitch, or a third party). Repeated restores shortly after one write count once,
 - `fan2go_controller_min_pwm_increases_total`, `fan2go_controller_min_pwm_offset`: the number of times fan2go raised
-  the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
+  the `minPwm` of a `neverStop` fan because it stalled, and the current total offset (in target PWM steps, added to
+  `minPwm`),
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
   are `initializing`, `waitingForSensors` (the controller waits for its curve before it takes control of the
   fan, see [Sensor failures](#sensor-failures)), `running`, `sensorFailureMax` (the curve fails, the fan runs at its max PWM),
@@ -1417,7 +1486,8 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   `api.maxStreamClients` clients were connected, and how often data of the stream couldn't be encoded (should stay
   0, see the log). They count since fan2go started.
 
-Counters end in `_total`, names are snake_case, and label values (states, reasons) are camelCase, like the values in
+Metrics that are `0` or `1` (`fan2go_sensor_stale`, `fan2go_curve_failing`, `fan2go_controller_state`) are gauges;
+the `_total` metrics are counters. Counters end in `_total`, names are snake_case, and label values (states, reasons) are camelCase, like the values in
 the config and the API. A metric has the same name and meaning as the field of the API (see the
 [glossary](docs/daemon.md#glossary)).
 
@@ -1459,7 +1529,8 @@ When fan2go runs with the provided systemd unit, clients on other machines also 
 ### Endpoints
 
 The API is read-only. Besides the REST endpoints below, it has an [event stream](#event-stream) that pushes the
-values to clients as they change, so that they don't need to poll.
+values to clients as they change, so that they don't need to poll. `GET /alive` answers `200 OK` with an empty body
+while the API runs, e.g. for health checks.
 
 #### Fans
 
@@ -1536,14 +1607,16 @@ item. New releases can add kinds and codes; `id` can be empty for a warning that
 |----------------|------|--------------------------------------------------------------------------------|
 | `flatRpmCurve` | fan  | The RPM doesn't change with PWM ([details](docs/fan-analysis.md#how-the-result-is-used)) |
 
-A sensor's `value` is the moving average of its readings, the value the curves use (`null` until the first
-successful reading). Sensors include their reading status: `lastReadingTime` (`null` until the first successful reading),
+A sensor's `value` is the moving average of its readings in millidegrees Celsius, the value the curves use (`null`
+until the first successful reading). Sensors include their reading status: `lastReadingTime` (`null` until the first successful reading),
 `consecutiveFailures`, `readFailures` and `stale`. Curves include the `error` and the time (`evaluatedAt`) of their
 last evaluation.
 
-A curve's `value` is the result of its last evaluation (see [Cycle](#cycle)). Once the curve has been evaluated,
-`evaluatedAt` contains the time of that evaluation. If the last evaluation failed (e.g. because a sensor value is
-stale), `error` contains the reason, and `value` is the value of the last successful evaluation.
+A curve's `value` is the result of its last evaluation, 0-255 (see [Cycle](#cycle)). Once the curve has been
+evaluated, `evaluatedAt` contains the time of that evaluation. If the last evaluation failed (e.g. because a sensor
+value is stale), `error` contains the reason, and `value` is the value of the last successful evaluation. In the REST
+endpoints, `evaluatedAt` is left out before the first evaluation, `error` while the evaluation succeeds, and `value`
+is `0` until an evaluation succeeded; in the event stream, both are always present (`null` and empty).
 
 #### Event stream
 
@@ -1584,8 +1657,8 @@ and its last entry can be the cycle of the snapshot. A full history is large (ab
 minutes); ask for less with `history` if you don't need it all.
 
 The data types and a client for Go are in the package
-[`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values
-are their moving average. The PWM limits, the keys of the RPM curve and `targetPwm` of a fan are target values (before
+[`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints (see
+[Stability and formats](#stability-and-formats)), sensor values are their moving average. The PWM limits, the keys of the RPM curve and `targetPwm` of a fan are target values (before
 `pwmMap`), `pwm` is the raw value the fan reported (after `pwmMap`), like `pwm` of `/fan/<id>` (see the
 [glossary](docs/daemon.md#glossary)). Every field is always present: a value an item doesn't have is `null`, not 0
 (e.g. `rpm` of a fan without RPM sensor, `pwm` of a fan that can't report its PWM value, `targetPwm` while fan2go
@@ -1609,6 +1682,19 @@ they change with the config keys. All keys are camelCase. Durations are integer 
 `2s`), as in fan2go 0.16, whatever unit a plain number has in the config file.
 
 Points in time (e.g. `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
+
+The units of the values, the same in the REST endpoints and the event stream (see the
+[glossary](docs/daemon.md#glossary)):
+
+| Field | Unit |
+|---|---|
+| fan `pwm` | raw PWM value, 0-255 (after the `pwmMap`, as the device reports it) |
+| fan `targetPwm`, `minPwm`, `startPwm`, `maxPwm`, the keys of `fanCurveData` | target PWM value, 0-255 (before the `pwmMap`) |
+| fan `rpm`, `rpmMovingAvg`, the values of `fanCurveData` | RPM (revolutions per minute) |
+| sensor `value` | millidegrees Celsius (`46000` is 46 °C), the moving average of the readings |
+| sensor `consecutiveFailures`, `readFailures` | failed readings |
+| curve `value` | curve value, 0-255 (`255` is 100 %, before the scaling to the `minPwm`..`maxPwm` of a fan) |
+| durations in `config` | integer nanoseconds |
 
 Errors are answered with an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 (`application/problem+json`), e.g. `{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id
@@ -1650,8 +1736,8 @@ applied entry at startup, and `fan2go detect` shows it in the `Quirks` column.
 
 A configured `setPwmToGetPwmMap` map (`identity`, `linear` or `values`) takes precedence; `autodetect` uses the
 formula. To not apply an entry to a fan (and measure the map instead), set
-`quirks.enabled: false` on it. When an entry with a readback formula is added or its formula changes, the fans that use it are analyzed once
-more.
+`quirks.enabled: false` on it. When an entry with a readback formula is added or its formula changes, fan2go keeps the saved data of the fans
+that use it and logs a warning on every start that recommends `fan2go fan --id <id> init`.
 Details, sources, and recipes for devices without an entry (e.g. Dell laptops, AMD GPUs) are in
 [docs/hardware-quirks.md](docs/hardware-quirks.md).
 

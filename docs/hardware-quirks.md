@@ -15,7 +15,7 @@ device it identifies exactly. It never guesses from observed behaviour.
    `fans.KnownQuirksOf(fan)` returns it, or nil for no entry and for non-hwmon fans.
 3. The daemon logs one INFO line per fan with an entry, when it creates the fan (on start and on every reload).
    The line names the entry and its version, the effects, any effect the config overrides, a link to the related
-   issue, and how to disable the entry.
+   issue (or the primary source, if there is no issue), and how to disable the entry.
 4. The controller uses the entry as described in [Fields](#fields).
 5. `fan2go config validate` matches the configured fans against the hardware in the same way. For every fan with an
    entry, it prints the entry's advice (tips and warnings). See [Advice](#advice-in-fan2go-config-validate).
@@ -159,7 +159,7 @@ is not compared: a different delay doesn't make fan2go analyze the fan again.
 
 Before it loads the saved data, `runInitializationIfNeeded` compares the stored values with the current entry
 (`checkKnownQuirksOfSavedAnalysisData`). Data without a record (missing, or corrupt and deleted) counts as measured
-by an older version: by fan2go 0.16 or older, or the record couldn't be saved. For a fan without a formula, such data
+by an older version (fan2go 0.16 or older, or a development version that saved the curve first). For a fan without a formula, such data
 counts as `("", 0)` and is used as before. If the values differ, there are two cases:
 
 1. **Usable saved data** (an RPM curve, or saved data of a fan without an RPM sensor): fan2go keeps the RPM curve,

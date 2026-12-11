@@ -20,7 +20,7 @@ curve evaluator (every adjustmentTickRate)
         v  curve.CurrentResult()
 DefaultFanController.calculateTargetSpeed
         |  result.Err != nil  --> handleCurveFailure (onSensorFailure), control loop NOT cycled
-        |  recovering from max --> controlLoop.Preset(maxPwm curve value); from restore --> controlLoop.Reset()
+        |  recovering from max --> controlLoop.Preset(255, or the fail-safe speed if unscaled); from restore --> controlLoop.Reset()
         |
         v  controlLoop.Cycle(now, curveValue)   [0..255] in, [0..255] out
 DefaultFanController.UpdateFanSpeed
@@ -209,7 +209,8 @@ the instability for small tick rates.
 **Decision**: the fan key `controlLoop` (a `pid` algorithm with `p`, `i`, `d`, deprecated since 0.9.0 in favour of
 `controlAlgorithm`) is removed. `FanConfig.RemovedControlLoop` only catches the key, and validation rejects a config
 that uses it with the replacement block (`removedControlLoopError`). The example lists all three gains, with `0` for
-the ones the old config omits, because an omitted `controlLoop` gain was `0` while an omitted
+the ones the old config omits (except `i`: if it is omitted or not greater than `0`, the example uses its default and
+says why, since `controlAlgorithm.pid` needs `i > 0`), because an omitted `controlLoop` gain was `0` while an omitted
 `controlAlgorithm.pid` gain takes its default (next decision).
 
 **Why**: every key that ships in 1.0.0 has to keep working until 2.0.0. `controlLoop` had been deprecated with a

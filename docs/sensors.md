@@ -122,7 +122,7 @@ of the defence). A NaN average also made the REST API fail to encode the sensor.
 API shows `stale`, `lastReadingTime`, `consecutiveFailures` and `readFailures`, and the metrics
 `fan2go_sensor_stale`, `fan2go_sensor_last_reading_timestamp_seconds` and `fan2go_sensor_read_failures_total`
 (see "Reading status is exported"). A sensor that was never read successfully has no `fan2go_sensor_value` sample
-(its average is meaningless) and no `lastReadingTime`.
+(its average is meaningless), and its `value` and `lastReadingTime` are `null` in the REST API and the event stream.
 
 ### Staleness: sensorStaleTimeout with a derived default
 
@@ -157,8 +157,8 @@ choice for the default polling rate.
 
 ### Duration units
 
-**Decision**: Duration keys added in 1.0 (`sensorStaleTimeout`, `cmd.timeout` of sensors and fans,
-`kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration`: a Go duration string, or `0`.
+**Decision**: Duration keys added in 1.0 (`sensorStaleTimeout`, `fanController.sensorWaitTimeout`, `cmd.timeout` of
+sensors and fans, `kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration`: a Go duration string, or `0`.
 Any other plain number is rejected at load ("use a unit, e.g. 10s or 500ms"). Keys that exist in 0.16 keep their
 meaning of a plain number: milliseconds for `time.Duration` keys, seconds for `fanResponseDelay`
 (`SecondsOrDuration`). The README has the full list ("Durations").
@@ -173,7 +173,7 @@ numbers later would not break configs, while the reverse would.
 **Decision**: `recordSensorFailure` logs only the first failure of a series ("further errors are not logged until
 it recovers"). `updateSensor` logs the recovery with the number of failed readings. The sensor monitor sends no
 desktop notifications. Notifications come from the fan controller when a curve can't be evaluated, and from
-`initializeSensors` when a sensor is skipped at startup.
+`initializeSensors` when a sensor is skipped or the hwmon device of a sensor isn't found at startup or reload.
 
 **Why**: At the default rate of 200 ms, one broken sensor produced 5 warnings per second (#551).
 
@@ -187,7 +187,7 @@ monitor logs once.
 
 **Decision**: `ReadingTracker` counts the consecutive and the total failed readings next to the last successful
 one. `GetReadingStatus` returns all of it as one snapshot (`ReadingStatus`), and `ReadingStatus.IsStale` applies the
-same rule as `FreshReading`. The REST API adds `lastReadingTime` (omitted until the first successful reading),
+same rule as `FreshReading`. The REST API adds `lastReadingTime` (`null` until the first successful reading),
 `consecutiveFailures`, `readFailures` and `stale` to every sensor. The Prometheus collector exports
 `fan2go_sensor_stale`, `fan2go_sensor_last_reading_timestamp_seconds` (omitted until the first successful reading)
 and `fan2go_sensor_read_failures_total`, and omits `fan2go_sensor_value` until the first successful reading.
@@ -417,9 +417,10 @@ The reason isn't documented beyond that; rebuilding is likely the simplest way t
 the config.
 
 **Trade-offs**: A sensor whose seeding read fails after a reload has no reading and is stale until the monitor reads
-it. The fan controller waits 2 s plus one `tempSensorPollingRate` before it touches a fan (see
-[fan controller](fan-controller.md)), so a sensor that the monitor can read within that time doesn't trigger
-`onSensorFailure`. If it is still unreadable after that, its fans go through the failure handling.
+it. The fan controller waits 2 s plus one `tempSensorPollingRate`, and then up to `fanController.sensorWaitTimeout`
+(60 s) for a valid curve result, before it touches a fan (see [fan controller](fan-controller.md)), so a sensor that
+the monitor can read within that time doesn't trigger `onSensorFailure`. If its curve still fails after that, its fans
+go through the failure handling.
 
 ## Configuration
 
@@ -453,8 +454,8 @@ Per fan, `onSensorFailure` (`restore` by default, or `max`) decides what happens
 evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor option. See
 [fan controller](fan-controller.md).
 
-The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon (#545) and prints a single raw
-`GetValue()` result. It doesn't use the monitor, the average or the staleness check.
+The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon (#545), reads it once with
+`GetValue()` and prints the value in °C (the millidegrees divided by 1000, e.g. `46.0 °C`). It doesn't use the monitor, the average or the staleness check.
 
 ## Known limitations and open questions
 

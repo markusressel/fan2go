@@ -745,7 +745,7 @@ next cycle tries again.
 `sensorStaleTimeout`. A sensor that only succeeds now and then (a slow `cmd` sensor, a device that answers only
 sometimes) would otherwise hand the fan back and take it over again on every reading. Each switch writes the control
 mode (`pwm_enable` on hwmon), a read-modify-write that is risky on racy Super I/O buses (see "Confirm third party changes before
-reporting them, restore low values at once"), and each hand-back notifies the user. Twice the timeout needs at least two readings in a row that are at most
+reporting them"), and each hand-back notifies the user. Twice the timeout needs at least two readings in a row that are at most
 `sensorStaleTimeout` apart. The hold costs nothing in safety: the firmware controls the fan meanwhile. `max` has no
 hold time: its recovery doesn't switch the control mode, and keeping a fan at full speed longer than needed is
 only loud.
@@ -1157,7 +1157,7 @@ notification. Headless users couldn't alert on it.
 **Who benefits**: Users who monitor fan2go with Prometheus, and UI clients of the REST API.
 
 **Trade-offs**: The state is per run of the controller; a reload creates new controllers that start at `stopped`.
-The metric has one series per state and controller (8 per fan).
+The metric has one series per state and controller (9 per fan).
 
 ### Locking: leaf locks in the fans, snapshots for JSON
 
@@ -1214,6 +1214,14 @@ fan2go's own state).
 | `rpmRollingWindowSize` | `10` | n of the RPM moving average (α = 1/n). |
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |
 | `sensorStaleTimeout` | max(10s, 10 x `tempSensorPollingRate`) | When a sensor counts as stale, so when `onSensorFailure` applies. See [sensors.md](sensors.md). |
+| `fans[].id` | - | Required, unique. Used in logs, the CLI (`--id`), the API and as the key of the saved data in the database. |
+| `fans[].curve` | - | Required, the id of the curve that gives the fan's target. |
+| `fans[].hwMon.platform`, `index`, `rpmChannel`, `pwmChannel` | `pwmChannel`: the channel `fan2go detect` shows for the fan | hwmon fan: platform regex, and the fan by its `index` or `rpmChannel` (as shown by `fan2go detect`). The resolved sysfs paths (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `hwmonName`, `modalias`) are filled in by fan2go; setting one in the config is an error. |
+| `fans[].nvidia.device`, `index` | - | NVIDIA fan: device regex (not empty) and the 1-based fan index of the GPU. Only in builds with NVML. |
+| `fans[].file.path`, `rpmPath` | - | File fan: the file that gets the raw PWM value (0..255) and the optional file with the RPM. A leading `~/` is expanded. |
+| `fans[].cmd.setPwm`, `getPwm`, `getRpm` (`exec`, `args`) | - | Cmd fan: `setPwm` is required, `%pwm%` in its `args` is the raw PWM value; without `getPwm` the original PWM value is unknown, without `getRpm` the fan has no RPM sensor. |
+| `fans[].pwmSetDelay` | `fanController.pwmSetDelay` | Per fan override, a duration (a plain number is ms). |
+| `fans[].controlAlgorithm` | `direct` with `timeConstant: 2s`, `deadband: 1%` | See [control-algorithms.md](control-algorithms.md#configuration). |
 | `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. Validation rejects it on a file or cmd fan whose `minPwm` (else `startPwm`, else 0) is written as raw PWM 0 (directly or through the configured `pwmMap`). |
 | `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range); without RPM curve data `minPwm` = configured `startPwm`, else 0 | Range for scaling, for every fan type (target values, before the `pwmMap`); validation requires `minPwm`, `startPwm` <= `maxPwm` if set and warns about a `maxPwm` that looks like a raw value of the `pwmMap`; derived values are clamped. |
 | `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
@@ -1225,7 +1233,7 @@ fan2go's own state).
 | `fans[].sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | Report PWM values that fan2go didn't set (it restores its value either way). |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.enabled` | `true` | Re-apply `controlMode.active` if the mode changed. |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration` | `10s` | Minimum time between two mode checks. |
-| `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `minPwm`. |
+| `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `max(minPwm, 1)`. |
 | `fans[].kickStart.mode` | `auto` | `auto`, `fixed` or `off`, see [Kick start from standstill](#kick-start-from-standstill). |
 | `fans[].kickStart.pwm` | none | Kick PWM value (before the `pwmMap`), 1..255, at most a configured `maxPwm`. Required for `mode: fixed`; with `mode: auto` the first kick value (raised if it fails), and it lets `auto` kick a fan without a working RPM sensor. |
 | `fans[].kickStart.duration` | `0` (3 s) | 0..60 s, a unit is required (`3s`). The time a kick is held when fan2go can't read the RPM of the fan (default 3 s, at least 1 s). No effect with a working RPM sensor: the kick is held until the fan spins, `kickTimeout` is derived. |

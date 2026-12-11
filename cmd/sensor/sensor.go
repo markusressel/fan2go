@@ -13,9 +13,10 @@ import (
 var sensorId string
 
 var Command = &cobra.Command{
-	Use:              "sensor",
-	Short:            "Sensor related commands",
-	Long:             ``,
+	Use:   "sensor",
+	Short: "Print the current value of a sensor",
+	Long: `Reads the sensor given with --id once and prints its value in degrees Celsius, e.g. "46.0 °C" (the raw value
+in millidegrees divided by 1000). This is a single reading, not the moving average the curves use.`,
 	TraverseChildren: true,
 	Args:             cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {

@@ -11,8 +11,10 @@ import (
 var validateCmd = &cobra.Command{
 	Use:   "validate",
 	Short: "Validates the current configuration",
-	Long:  ``,
-	Args:  cobra.NoArgs,
+	Long: `Loads and validates the config file (see --config) like the daemon does on start, without touching a fan.
+For hwmon fans of devices with known hardware quirks, it also prints tips and warnings, which don't make the
+validation fail. Exits with code 78 if the config is invalid.`,
+	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		_, err := configuration.LoadAndValidateConfigFile()
 		if err != nil {
