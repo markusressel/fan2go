@@ -750,25 +750,29 @@ without `drivetemp` loaded.
 Under `curves:` you need to define a list of fan speed curves, which represent the speed of a fan based on one or more
 temperature sensors.
 
-> **Speed values:** Curve values range from `0` to `255` (equivalently `0%` to `100%`).
-> By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
-> Without a configured `maxPwm`, `100%` is full speed (PWM `255`), unless the fan uses its
-> saturation point (`maxPwmRule: saturation`).
-> Fans without a measured fan curve (file and cmd fans, and fans without an RPM sensor) use the configured `minPwm`
-> (else the configured `startPwm`, else 0) and the configured `maxPwm` (else full speed).
-> - `0` / `0%` → fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`; file and cmd fans
->   with `neverStop` need a `minPwm` or `startPwm` that isn't written as raw PWM 0, see [Fans that must never stop](docs/how-it-works.md#fans-that-must-never-stop))
-> - `1`..`255` / `1%`..`100%` → linearly mapped to `minPwm`..`maxPwm`
->
-> To use curve values as raw PWM values without scaling, set `useUnscaledCurveValues: true` in the fan config.
-> Values between `1` and `minPwm` are then raised to `minPwm`, only `0` stops the fan.
->
-> fan2go uses three kinds of values. Curve values (and `deadband`, `rampUp`, `rampDown`) are scaled as above.
-> `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed` and unscaled curve values are
-> target values: fan2go maps them through the `pwmMap` of the fan before it writes them, and so are `targetPwm` of
-> the API and the metric `fan2go_fan_target_pwm`. The values of the `pwmMap`, `setPwmToGetPwmMap`,
-> `fan2go fan speed <value>`, `pwm` of the API and the metric `fan2go_fan_pwm` are raw values, written to (or read
-> from) the device as they are.
+#### Speed values
+
+Curve values range from `0` to `255` (equivalently `0%` to `100%`).
+By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
+Without a configured `maxPwm`, `100%` is full speed (PWM `255`), unless the fan uses its
+saturation point (`maxPwmRule: saturation`).
+Fans without a measured fan curve (file and cmd fans, and fans without an RPM sensor) use the configured `minPwm`
+(else the configured `startPwm`, else 0) and the configured `maxPwm` (else full speed).
+
+| Curve value | Fan |
+|---|---|
+| `0` / `0%` | fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`; file and cmd fans with `neverStop` need a `minPwm` or `startPwm` that isn't written as raw PWM 0, see [Fans that must never stop](docs/how-it-works.md#fans-that-must-never-stop)) |
+| `1`..`255` / `1%`..`100%` | linearly mapped to `minPwm`..`maxPwm` |
+
+To use curve values as raw PWM values without scaling, set `useUnscaledCurveValues: true` in the fan config.
+Values between `1` and `minPwm` are then raised to `minPwm`, only `0` stops the fan.
+
+fan2go uses three kinds of values. Curve values (and `deadband`, `rampUp`, `rampDown`) are scaled as above.
+`minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed` and unscaled curve values are
+target values: fan2go maps them through the `pwmMap` of the fan before it writes them, and so are `targetPwm` of
+the API and the metric `fan2go_fan_target_pwm`. The values of the `pwmMap`, `setPwmToGetPwmMap`,
+`fan2go fan speed <value>`, `pwm` of the API and the metric `fan2go_fan_pwm` are raw values, written to (or read
+from) the device as they are.
 
 #### Linear
 
