@@ -390,6 +390,11 @@ prints `nvme-pci-5a00`. In that case `fan2go detect` shows both:
 Since `platform` is a regex that only has to match a part of the name, `nvme-pci-5a00` doesn't match
 `nvme-pci-05a00`, but it does match the `sensors` name, so both work.
 
+fan2go looks up the sysfs files of a hwmon fan or sensor itself. The keys it fills in at runtime, and that the REST
+API shows (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `hwmonName` and `modalias` of fans, `tempInput`
+of sensors), can't be set in the config file: fan2go refuses to start with an error that names the key (exit code
+78). Older versions ignored them. Remove them from your config.
+
 #### NVIDIA
 
 To use detected NVIDIA GPUs in your configuration, use the `nvidia` fan type:

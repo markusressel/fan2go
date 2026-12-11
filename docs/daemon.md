@@ -296,6 +296,13 @@ up by a reload, which releases all fans briefly (see "Wait for missing hwmon dev
 Unknown config keys only produce a warning (`WarnUnknownKeys`), so typos in optional keys load silently with defaults
 apart from that warning. Top-level keys starting with `x-` or `.` get no warning: they hold YAML anchors. Viper splits
 keys on `.`, so a `.templates` section shows up as an unused top-level key with an empty name.
+The hwmon keys that fan2go fills in when it resolves a fan or sensor (`hwMon.sysfsPath`, `rpmInputPath`, `pwmPath`,
+`pwmEnablePath`, `hwmonName`, `modalias` of fans, `hwMon.tempInput` of sensors) are fields of the config structs, so
+the REST API shows them, but they are not config keys: a config file that sets one fails validation with an error
+that names it (`runtimeOnlyKeysError`). Up to 0.16 they were decoded and then overwritten when the fan or sensor was
+resolved, so a value had no effect, and `fan2go config validate` accepted e.g. `pwmPath: /etc/shadow`. A non-empty
+field of a loaded config can only come from the file: fan2go never validates a resolved config, and the saved state
+in the database has its own types (`internal/persistence`).
 
 ### Exit codes: 78 for config errors, returned errors instead of `os.Exit`
 

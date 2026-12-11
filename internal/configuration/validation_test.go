@@ -1863,3 +1863,58 @@ func TestValidateConfig_NeverStopFileFanWithoutFloor(t *testing.T) {
 	raisedMap := "\n    pwmMap:\n      linear:\n        0: 40\n        255: 255"
 	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true"+raisedMap, "")))
 }
+
+// The hwmon keys that fan2go sets when it resolves a fan or sensor can't be configured.
+func TestValidateConfig_RuntimeOnlyKeys(t *testing.T) {
+	configYaml := func(fanHwMon, sensorHwMon string) string {
+		return `
+sensors:
+  - id: sensor
+    hwMon:
+      platform: coretemp
+      channel: 1
+` + sensorHwMon + `
+curves:
+  - id: curve
+    linear:
+      sensor: sensor
+      steps:
+        - 40: 0
+        - 80: 255
+fans:
+  - id: fan
+    curve: curve
+    hwMon:
+      platform: nct6798
+      rpmChannel: 1
+` + fanHwMon
+	}
+	tests := []struct {
+		name        string
+		fanHwMon    string
+		sensorHwMon string
+		// wantErr is the expected error, empty means no error
+		wantErr string
+	}{
+		{name: "none"},
+		{name: "fan pwmPath", fanHwMon: "      pwmPath: /etc/shadow", wantErr: "fan fan: hwMon.pwmPath is set by fan2go and can't be configured, remove it from the config file"},
+		{name: "fan sysfsPath", fanHwMon: "      sysfsPath: /sys/class/hwmon/hwmon4", wantErr: "fan fan: hwMon.sysfsPath is set by fan2go"},
+		{name: "fan rpmInputPath", fanHwMon: "      rpmInputPath: /tmp/x", wantErr: "fan fan: hwMon.rpmInputPath is set by fan2go"},
+		{name: "fan pwmEnablePath", fanHwMon: "      pwmEnablePath: /tmp/x", wantErr: "fan fan: hwMon.pwmEnablePath is set by fan2go"},
+		{name: "fan hwmonName", fanHwMon: "      hwmonName: corsaircpro", wantErr: "fan fan: hwMon.hwmonName is set by fan2go"},
+		{name: "fan modalias", fanHwMon: "      modalias: platform:it87", wantErr: "fan fan: hwMon.modalias is set by fan2go"},
+		{name: "fan several keys", fanHwMon: "      pwmPath: /tmp/x\n      hwmonName: nct6798", wantErr: "fan fan: hwMon.pwmPath, hwMon.hwmonName are set by fan2go and can't be configured, remove them from the config file"},
+		{name: "sensor tempInput", sensorHwMon: "      tempInput: /etc/shadow", wantErr: "sensor sensor: hwMon.tempInput is set by fan2go and can't be configured, remove it from the config file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := loadAndValidateYaml(t, configYaml(tt.fanHwMon, tt.sensorHwMon))
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
+			assert.True(t, IsConfigError(err))
+		})
+	}
+}
