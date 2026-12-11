@@ -1505,8 +1505,9 @@ For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stoppe
 
 ## API
 
-fan2go has a read-only HTTP API for tools like [fan2go-tui](https://github.com/markusressel/fan2go-tui). It is off by
-default:
+fan2go has a read-only HTTP API for tools like [fan2go-tui](https://github.com/markusressel/fan2go-tui): REST
+endpoints to query the current state, and an event stream (`/stream`) that pushes every change to clients. It is off
+by default:
 
 ```yaml
 api:
@@ -1524,9 +1525,8 @@ api:
 When fan2go runs with the provided systemd unit, clients on other machines also need a drop-in that allows them, see
 [As a Service](#systemd).
 
-It has REST endpoints (`/fan`, `/sensor`, `/curve`, `/controller`, `/warnings`) and an event stream (`/stream`) that
-pushes every change. The endpoints, the event stream, the data formats and what stays stable across releases are
-described in [docs/api.md](docs/api.md).
+The endpoints, the event stream, the data formats and what stays stable across releases are described in
+[docs/api.md](docs/api.md).
 
 # How it works
 
