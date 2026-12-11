@@ -1736,8 +1736,8 @@ applied entry at startup, and `fan2go detect` shows it in the `Quirks` column.
 
 A configured `setPwmToGetPwmMap` map (`identity`, `linear` or `values`) takes precedence; `autodetect` uses the
 formula. To not apply an entry to a fan (and measure the map instead), set
-`quirks.enabled: false` on it. When an entry with a readback formula is added or its formula changes, the fans that use it are analyzed once
-more.
+`quirks.enabled: false` on it. When an entry with a readback formula is added or its formula changes, fan2go keeps the saved data of the fans
+that use it and logs a warning on every start that recommends `fan2go fan --id <id> init`.
 Details, sources, and recipes for devices without an entry (e.g. Dell laptops, AMD GPUs) are in
 [docs/hardware-quirks.md](docs/hardware-quirks.md).
 

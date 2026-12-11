@@ -29,10 +29,10 @@ Run
  │        │      FanCurveAnalyzer.RunInitializationSequence              │
  │        │         start boundary ─► breakaway (kickStart auto) ─►      │
  │        │         max boundary ─► interior ─► cleanup + verification   │
- │        │      AttachFanRpmCurveData, SaveFanRpmData,                  │
- │        │      SaveFanAnalysisInfo (quirk, readback delay, breakaway,  │
- │        │                     tach interval, spin-up, coast-down,      │
- │        │                     saturation rule)                         │
+ │        │      AttachFanRpmCurveData, SaveFanAnalysisInfo (quirk,      │
+ │        │                     readback delay, breakaway, tach          │
+ │        │                     interval, spin-up, coast-down,           │
+ │        │                     saturation rule), SaveFanRpmData         │
  │        ├─ missing (file, cmd fan) ─► save the fixed linear curve      │
  │        └─ other error (e.g. db locked) ─► stop with an error          │
  ├─ AttachFanRpmCurveData  ◄────────────────────────────────────────────┘
@@ -327,7 +327,7 @@ In `autodetect` mode:
   (and `quirks.enabled` is not `false`), the map comes from that formula, without a
   sweep and without the database. Otherwise `computeSetPwmToGetPwmMapAutomatically` measures the readback delay
   (`probeReadbackDelay`, see below), then writes every value 0..255 and reads `pwm` back until it changes, for up to
-  twice the measured delay (at least `pwmSetDelay`). Values whose write fails are left out. Without a readable `pwm`
+  twice the measured delay (at least `pwmSetDelay`, at most 2 s). Values whose write fails are left out. Without a readable `pwm`
   (or with `fan init --assume-pwm-map-identity`), it assumes a 1:1 map. For a fan with `neverStop`, the daemon
   only sweeps as a part of an RPM curve measurement, see
   [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended).
@@ -337,8 +337,8 @@ In `autodetect` mode:
   0..255 as steps (`util.ExpandMapToFullRange`). If the driver accepts and reports all values, this is the identity.
   If it only accepts e.g. 0..100, or has 8 levels, the target range 0..255 is divided between those values. For a
   [known hardware quirks](hardware-quirks.md) formula, the groups are the entry's `OutputLevels()`. The grouping is
-  not used (every accepted value is used, like before) if the readback decreases somewhere, has fewer than two
-  values.
+  not used (every accepted value is used, like before) if the readback decreases somewhere or has fewer than two
+  levels.
 
 **Why**: Some drivers don't report the value that was written (e.g. they report 0..100 or round), others only accept
 part of the range. Mixing both into one map broke the third-party check (#371). Without the readback map, every
@@ -587,7 +587,7 @@ the timing of the kick start:
    at least max(1 s, 2 tach intervals), are below 50 RPM. Then pause for half the coast-down time (from the write
    until the fan counted as stopped), 2–10 s, so a large fan that coasts too slowly for its tach doesn't count as
    stopped. If it doesn't stop within `analysis.settleTimeout` (30 s if that is 0), skip the measurement.
-3. Coarse search: try the start boundary, then every 16th of the distinct values above it, without stopping in
+3. Coarse search: try the start boundary, then the distinct values above it in steps of a sixteenth of them, without stopping in
    between. Each try first waits until the fan reports the written value (up to `fanResponseDelay`, for drivers
    that apply a value late), then gives the fan max(6 s, 3 tach intervals) to start: BLDC fans with locked-rotor
    protection only retry every few seconds. A try counts as started if 2 readings in a row show at least 50 RPM (a
@@ -727,7 +727,7 @@ database (see [Database format version](#database-format-version-refuse-a-newer-
 | `fans`                 | RPM curve, target PWM to RPM (or `null`) | `{"0":0,"1":0,...,"255":1510}`|
 | `fanSetPwmToGetPwmMap` | set PWM to reported PWM                  | `{"0":0,"1":1,...}`           |
 | `fanPwmMapping`        | `pwmMap`, an array of exactly 256 values | `[0,1,2,...,255]`             |
-| `fanOriginalState`     | state before fan2go took control, only while it controls the fan | `{"hardware":"hwmon:nct6798/0/pwm1","controlMode":2,"automaticControlMode":5,"pwm":120,"fan":{"version":1,"hwMon":{"platform":"nct6798","index":1,"rpmChannel":1,"pwmChannel":1,"hwmonName":"nct6798",...}}}` |
+| `fanOriginalState`     | state before fan2go took control, only while it controls the fan | `{"hardware":"hwmon:nct6798/1/pwm1","controlMode":2,"automaticControlMode":5,"pwm":120,"fan":{"version":1,"hwMon":{"platform":"nct6798","index":1,"rpmChannel":1,"pwmChannel":1,"hwmonName":"nct6798",...}}}` |
 | `fanAnalysisInfo`      | known hardware quirks entry the analysis data of a hwmon fan was measured with ([details](hardware-quirks.md#persistence)), the measured readback delay (fans whose PWM can be read back), and the measured breakaway PWM value, tach interval, spin-up delay and coast-down time, the saturation rule of the curve, and whether the saved `setPwmToGetPwmMap` was assumed for a `neverStop` fan (`assumedSetPwmToGetPwmMap`, also for file and cmd fans; see [`neverStop` fans aren't swept unattended](#neverstop-fans-arent-swept-unattended)), and the range of the saved PWM values (`pwmRange`, 255; a record without it has nvidia values in percent, converted on start, see [fan-controller.md](fan-controller.md#nvidia-fans-use-0255-like-every-other-fan-type)) | `{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio","pwmRange":255}` |
 
 A fan without an RPM sensor stores `null` in `fans`: it counts as "analyzed, no curve" as long as the fan has no
@@ -826,9 +826,10 @@ off by default. On a system where the daemon never ran, the commands failed with
 arbitrary speed, and the old data survives a failed run.
 
 **Trade-offs**: The daemon has to be stopped for `fan init` and `fan reset`, also to analyze a fan it doesn't control.
-The daemon (which analyzes only fans without usable data) saves the curve and the analysis info in two transactions;
-if it is killed in between, the record is missing. A fan with a known hardware quirks formula then keeps its data, and
-the daemon logs a warning that recommends `fan init` (see [Persistence](hardware-quirks.md#persistence)).
+The daemon (which analyzes only fans without usable data) saves the analysis info and then the curve, in two
+transactions; if it is killed in between, the curve is missing, and the next start analyzes the fan again. The other
+order would leave a curve without its record, which counts as data of an older version (see
+[Persistence](hardware-quirks.md#persistence)).
 
 ### No continuous re-analysis at runtime
 
