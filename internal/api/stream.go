@@ -33,19 +33,21 @@ func registerStreamEndpoint(rest *echo.Echo, hub *live.Hub) {
 // stream serves the event stream of the push API (text/event-stream): the snapshot first, then the values, fan and
 // warnings events of the hub, until the client disconnects or the hub stops (config reload, shutdown).
 func stream(c *echo.Context, hub *live.Hub) error {
-	var interval time.Duration
-	if raw := c.QueryParam(apiv1.IntervalParam); raw != "" {
-		parsed, err := time.ParseDuration(raw)
-		if err != nil || parsed < 0 {
-			return c.JSONPretty(http.StatusBadRequest, &Result{
-				Name:    "Bad request",
-				Message: "Invalid " + apiv1.IntervalParam + " '" + raw + "': expected a non-negative duration, e.g. 500ms",
-			}, indentationChar)
-		}
-		interval = parsed
+	var opts live.SubscribeOptions
+	interval, _, ok := durationParam(c, apiv1.IntervalParam)
+	if !ok {
+		return badDurationParam(c, apiv1.IntervalParam, "500ms")
 	}
+	opts.Interval = interval
+	maxHistory, present, ok := durationParam(c, apiv1.HistoryParam)
+	if !ok {
+		return badDurationParam(c, apiv1.HistoryParam, "5m")
+	}
+	// absent: all recorded cycles, 0: none
+	opts.MaxHistory = maxHistory
+	opts.NoHistory = present && maxHistory == 0
 
-	subscription, snapshot, err := hub.Subscribe(interval)
+	subscription, initial, err := hub.Subscribe(opts)
 	if errors.Is(err, live.ErrClosed) {
 		return c.JSONPretty(http.StatusServiceUnavailable, &Result{
 			Name:    "Unavailable",
@@ -78,7 +80,8 @@ func stream(c *echo.Context, hub *live.Hub) error {
 		}
 		return controller.Flush()
 	}
-	if err := write(snapshot); err != nil {
+	// the snapshot and the history
+	if err := write(initial...); err != nil {
 		live.RecordDisconnect(writeErrorReason(err))
 		return nil
 	}
@@ -106,6 +109,27 @@ func stream(c *echo.Context, hub *live.Hub) error {
 			}
 		}
 	}
+}
+
+// durationParam returns the query parameter name as a Go duration, and whether it is present. ok is false if it is
+// invalid or negative.
+func durationParam(c *echo.Context, name string) (value time.Duration, present bool, ok bool) {
+	raw := c.QueryParam(name)
+	if raw == "" {
+		return 0, false, true
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil || parsed < 0 {
+		return 0, true, false
+	}
+	return parsed, true, true
+}
+
+func badDurationParam(c *echo.Context, name string, example string) error {
+	return c.JSONPretty(http.StatusBadRequest, &Result{
+		Name:    "Bad request",
+		Message: "Invalid " + name + " '" + c.QueryParam(name) + "': expected a non-negative duration, e.g. " + example,
+	}, indentationChar)
 }
 
 // writeErrorReason returns why a write to the client of a stream failed: it stopped reading (the write deadline

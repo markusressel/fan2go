@@ -1,0 +1,402 @@
+package live
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/markusressel/fan2go/internal/registry"
+	"github.com/markusressel/fan2go/internal/util"
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// newHistoryTestHub returns a hub that records the given number of cycles.
+func newHistoryTestHub(t *testing.T, reg *registry.Registry, cycles int) (*Hub, *util.FakeClock) {
+	t.Helper()
+	clock := util.NewFakeClock(testStart)
+	hub := NewHub(reg, Options{
+		Generation:         "g",
+		TickRate:           testTickRate,
+		SensorStaleTimeout: time.Minute,
+		Clock:              clock,
+		HistoryRetention:   time.Duration(cycles) * testTickRate,
+	})
+	return hub, clock
+}
+
+// tickN advances the clock by one cycle and ticks, n times. The fan's RPM average of cycle seq is seq.
+func tickN(t *testing.T, hub *Hub, clock *util.FakeClock, n int) {
+	t.Helper()
+	fan, _ := hub.reg.GetFan("fan")
+	for i := 0; i < n; i++ {
+		clock.Advance(testTickRate)
+		fan.SetRpmAvg(float64(hub.seq + 1))
+		require.True(t, hub.tick())
+	}
+}
+
+// subscribeHistory subscribes with opts, closes the subscription again and returns the decoded history event, nil
+// if there is none. It checks that the history comes right after the snapshot, without an id.
+func subscribeHistory(t *testing.T, hub *Hub, opts SubscribeOptions) *apiv1.History {
+	t.Helper()
+	s, frames, err := hub.Subscribe(opts)
+	require.NoError(t, err)
+	s.Close()
+	require.NotEmpty(t, frames)
+	assert.Equal(t, apiv1.EventSnapshot, parseEvent(t, frames[0]).eventType)
+	if len(frames) == 1 {
+		return nil
+	}
+	require.Len(t, frames, 2)
+	e := parseEvent(t, frames[1])
+	assert.Equal(t, apiv1.EventHistory, e.eventType)
+	assert.Empty(t, e.id, "the history event has no id")
+	history := decode[apiv1.History](t, e)
+	return &history
+}
+
+func times(start time.Time, cycles ...int) []time.Time {
+	result := make([]time.Time, 0, len(cycles))
+	for _, cycle := range cycles {
+		result = append(result, start.Add(time.Duration(cycle)*testTickRate))
+	}
+	return result
+}
+
+func assertTimes(t *testing.T, expected []time.Time, actual []time.Time) {
+	t.Helper()
+	require.Len(t, actual, len(expected))
+	for i := range expected {
+		assert.True(t, expected[i].Equal(actual[i]), "times[%d]: expected %s, got %s", i, expected[i], actual[i])
+	}
+}
+
+// The hub records only while a subscriber is connected; a later subscriber gets what the earlier sessions
+// recorded, oldest first, with a gap for the time without subscribers.
+func TestHub_History_RecordsWhileSubscribed(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 100)
+
+	assert.Nil(t, subscribeHistory(t, hub, SubscribeOptions{}), "nothing recorded yet")
+	assert.False(t, hub.tick(), "no subscriber: no cycle recorded")
+	assert.Nil(t, hub.history.times, "nothing allocated without subscribers")
+
+	first, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	tickN(t, hub, clock, 3)
+	first.Close()
+
+	// nobody listens for a minute
+	clock.Advance(time.Minute)
+	assert.False(t, hub.tick())
+
+	second, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	tickN(t, hub, clock, 2)
+	second.Close()
+
+	history := subscribeHistory(t, hub, SubscribeOptions{})
+	require.NotNil(t, history)
+	assert.Equal(t, "g", history.Generation)
+	gapStart := testStart.Add(3*testTickRate + time.Minute)
+	assertTimes(t, append(times(testStart, 1, 2, 3), times(gapStart, 1, 2)...), history.Times)
+	require.Contains(t, history.Fans, "fan")
+	assert.Equal(t, []float64{1, 2, 3, 4, 5}, history.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, []int{128, 128, 128, 128, 128}, history.Fans["fan"].Pwm)
+	assert.Equal(t, []int{1200, 1200, 1200, 1200, 1200}, history.Fans["fan"].Rpm)
+	assert.Equal(t, []float64{45000, 45000, 45000, 45000, 45000}, history.Sensors["sensor"].Value)
+	assert.Equal(t, []float64{100, 100, 100, 100, 100}, history.Curves["curve"].Value)
+}
+
+// A subscriber with a long interval gets no values event in most cycles, but every cycle is recorded.
+func TestHub_History_RecordsEveryCycle(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 100)
+	s, _, err := hub.Subscribe(SubscribeOptions{Interval: time.Hour})
+	require.NoError(t, err)
+	tickN(t, hub, clock, 4)
+	assert.Empty(t, s.Pending(), "no values event due")
+	s.Close()
+
+	history := subscribeHistory(t, hub, SubscribeOptions{})
+	require.NotNil(t, history)
+	assert.Equal(t, []float64{1, 2, 3, 4}, history.Fans["fan"].RpmMovingAvg)
+}
+
+// When the rings are full, the oldest cycles are replaced.
+func TestHub_History_WrapAround(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 5)
+	assert.Equal(t, 5, hub.history.capacity)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer s.Close()
+
+	for _, total := range []int{4, 5, 8, 13} {
+		tickN(t, hub, clock, total-int(hub.seq))
+		history := subscribeHistory(t, hub, SubscribeOptions{})
+		require.NotNil(t, history)
+		var expected []int
+		var expectedAvg []float64
+		for cycle := max(1, total-4); cycle <= total; cycle++ {
+			expected = append(expected, cycle)
+			expectedAvg = append(expectedAvg, float64(cycle))
+		}
+		assertTimes(t, times(testStart, expected...), history.Times)
+		assert.Equal(t, expectedAvg, history.Fans["fan"].RpmMovingAvg, "after %d cycles", total)
+		assert.Len(t, history.Sensors["sensor"].Value, len(expected))
+	}
+}
+
+// MaxHistory limits the history to the cycles after snapshot time - MaxHistory; NoHistory sends none.
+func TestHub_History_Limit(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 5)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer s.Close()
+	// wraps around: the limited part is split between the end and the start of the rings
+	tickN(t, hub, clock, 7)
+
+	for _, tc := range []struct {
+		maxHistory time.Duration
+		expected   []int
+	}{
+		{0, []int{3, 4, 5, 6, 7}},
+		{testTickRate, []int{7}},
+		{3 * testTickRate, []int{5, 6, 7}},
+		{3*testTickRate + 1, []int{4, 5, 6, 7}},
+		{time.Hour, []int{3, 4, 5, 6, 7}},
+	} {
+		history := subscribeHistory(t, hub, SubscribeOptions{MaxHistory: tc.maxHistory})
+		require.NotNil(t, history, tc.maxHistory.String())
+		assertTimes(t, times(testStart, tc.expected...), history.Times)
+		assert.Len(t, history.Fans["fan"].Pwm, len(tc.expected))
+	}
+
+	assert.Nil(t, subscribeHistory(t, hub, SubscribeOptions{NoHistory: true}))
+	assert.Nil(t, subscribeHistory(t, hub, SubscribeOptions{NoHistory: true, MaxHistory: time.Hour}))
+
+	// nothing recorded within the limit
+	clock.Advance(time.Minute)
+	assert.Nil(t, subscribeHistory(t, hub, SubscribeOptions{MaxHistory: time.Second}))
+}
+
+// The last entry of the history is the cycle of the snapshot (same seq); the first values event is the next cycle.
+func TestHub_History_BetweenSnapshotAndValues(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 100)
+	first, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer first.Close()
+	tickN(t, hub, clock, 3)
+
+	s, frames, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer s.Close()
+	require.Len(t, frames, 2)
+	snapshot := decode[apiv1.Snapshot](t, parseEvent(t, frames[0]))
+	history := decode[apiv1.History](t, parseEvent(t, frames[1]))
+	assert.Equal(t, uint64(3), snapshot.Seq)
+	require.Len(t, history.Times, 3)
+	assert.True(t, history.Times[2].Equal(snapshot.Time), "the last entry is the cycle of the snapshot")
+
+	tickN(t, hub, clock, 1)
+	events := pendingEvents(t, s)
+	require.Len(t, events, 1)
+	assert.Equal(t, "4", events[0].id)
+}
+
+// The history event is counted in the stats.
+func TestHub_History_Stats(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 100)
+	before := CurrentStats()
+	assert.Nil(t, subscribeHistory(t, hub, SubscribeOptions{}))
+	assert.Equal(t, before.Events[eventHistory], CurrentStats().Events[eventHistory], "no history event: not counted")
+
+	s, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	tickN(t, hub, clock, 1)
+	s.Close()
+	require.NotNil(t, subscribeHistory(t, hub, SubscribeOptions{}))
+	assert.Equal(t, before.Events[eventHistory]+1, CurrentStats().Events[eventHistory])
+	assert.Equal(t, "history", EventTypes[eventHistory])
+}
+
+// An item missing from a cycle repeats its last value (0 before the first one); items that appear later are not
+// recorded.
+func TestHistory_MissingItems(t *testing.T) {
+	r := newHistory(10*testTickRate, testTickRate)
+	values := func(cycle int, withFan bool, withSensor bool) *apiv1.Values {
+		v := &apiv1.Values{
+			Time:    testStart.Add(time.Duration(cycle) * testTickRate),
+			Fans:    map[string]apiv1.FanValues{},
+			Sensors: map[string]apiv1.SensorValues{},
+			Curves:  map[string]apiv1.CurveValues{"curve": {Value: float64(cycle)}},
+		}
+		if withFan {
+			v.Fans["fan"] = apiv1.FanValues{Pwm: cycle, Rpm: 10 * cycle, RpmMovingAvg: float64(cycle) + 0.5}
+		}
+		if withSensor {
+			v.Sensors["sensor"] = apiv1.SensorValues{Value: float64(cycle)}
+		}
+		return v
+	}
+	r.record(values(1, true, false))
+	r.record(values(2, false, false))
+	r.record(values(3, true, true))
+
+	var history apiv1.History
+	frame := r.event("g", time.Time{})
+	require.NoError(t, json.Unmarshal([]byte(parseEvent(t, frame).data), &history))
+	assert.Equal(t, apiv1.FanSeries{Pwm: []int{1, 1, 3}, Rpm: []int{10, 10, 30}, RpmMovingAvg: []float64{1.5, 1.5, 3.5}}, history.Fans["fan"])
+	assert.Equal(t, []float64{1, 2, 3}, history.Curves["curve"].Value)
+	assert.NotContains(t, history.Sensors, "sensor", "appeared after the first record")
+	assert.Empty(t, history.Sensors)
+}
+
+// The hand-written encoding is the same as encoding/json's, including the formatting of floats and times.
+func TestHistory_EncodingMatchesEncodingJson(t *testing.T) {
+	floats := []float64{0, -0.5, 1234.5678, 1e-7, 1.5e21, 123456789012, -2.5e-9, 1e20}
+	r := newHistory(time.Duration(len(floats)-2)*testTickRate, testTickRate)
+	// a location with an offset, and times with and without fractions of a second
+	loc := time.FixedZone("test", 3600+1800)
+	expected := apiv1.History{
+		Generation: "gen<&>",
+		Fans:       map[string]apiv1.FanSeries{"b\"fan": {}, "a": {}},
+		Sensors:    map[string]apiv1.SensorSeries{"s": {}},
+		Curves:     map[string]apiv1.CurveSeries{},
+	}
+	for i, f := range floats {
+		values := &apiv1.Values{
+			Time: testStart.In(loc).Add(time.Duration(i) * 1500 * time.Millisecond),
+			Fans: map[string]apiv1.FanValues{
+				"a":      {Pwm: i, Rpm: -i, RpmMovingAvg: f},
+				"b\"fan": {Pwm: 255, Rpm: 3000 + i, RpmMovingAvg: -f},
+			},
+			Sensors: map[string]apiv1.SensorValues{"s": {Value: f * 3}},
+			Curves:  map[string]apiv1.CurveValues{},
+		}
+		r.record(values)
+		// the rings hold the last len(floats)-2 cycles
+		if i < 2 {
+			continue
+		}
+		expected.Times = append(expected.Times, values.Time)
+		for id, v := range values.Fans {
+			series := expected.Fans[id]
+			series.Pwm = append(series.Pwm, v.Pwm)
+			series.Rpm = append(series.Rpm, v.Rpm)
+			series.RpmMovingAvg = append(series.RpmMovingAvg, v.RpmMovingAvg)
+			expected.Fans[id] = series
+		}
+		expected.Sensors["s"] = apiv1.SensorSeries{Value: append(expected.Sensors["s"].Value, f*3)}
+	}
+
+	expectedFrame, err := encodeEvent(apiv1.EventHistory, nil, expected, 0)
+	require.NoError(t, err)
+	assert.Equal(t, string(expectedFrame), string(r.event("gen<&>", time.Time{})))
+}
+
+// Recording a cycle doesn't allocate.
+func TestHistory_RecordDoesNotAllocate(t *testing.T) {
+	hub, clock := newHistoryTestHub(t, createTestRegistry(t), 10)
+	s, _, err := hub.Subscribe(SubscribeOptions{Interval: time.Hour})
+	require.NoError(t, err)
+	defer s.Close()
+	tickN(t, hub, clock, 1)
+
+	allocs := testing.AllocsPerRun(100, func() {
+		hub.values.Time = hub.values.Time.Add(testTickRate)
+		hub.history.record(&hub.values)
+	})
+	assert.Zero(t, allocs)
+}
+
+// BenchmarkHub_Tick measures a cycle with recording, without a values event due (the reads of the registry) and
+// with one (plus the encoding).
+func BenchmarkHub_Tick(b *testing.B) {
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+	}{{"notDue", time.Hour}, {"valuesEvent", 0}} {
+		b.Run(tc.name, func(b *testing.B) {
+			reg := createTestRegistry(&testing.T{})
+			hub := NewHub(reg, Options{Generation: "g", TickRate: testTickRate, SensorStaleTimeout: time.Minute})
+			s, _, err := hub.Subscribe(SubscribeOptions{Interval: tc.interval})
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer s.Close()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				hub.tick()
+				s.Pending()
+			}
+		})
+	}
+}
+
+// BenchmarkHistory_Event measures the encoding of a full history of 15 minutes for 4 fans, 6 sensors and 5 curves
+// at the default tick rate, and reports its size and the memory of the rings.
+func BenchmarkHistory_Event(b *testing.B) {
+	r := fullHistory()
+	b.ReportAllocs()
+	b.ResetTimer()
+	var size int
+	for i := 0; i < b.N; i++ {
+		size = len(r.event("1700000000000000000-0", time.Time{}))
+	}
+	b.ReportMetric(float64(size), "bytes/event")
+	b.ReportMetric(float64(r.memory()), "bytes/rings")
+}
+
+// fullHistory returns a full history of 15 minutes at 200ms for 4 fans, 6 sensors and 5 curves with realistic values.
+func fullHistory() *history {
+	r := newHistory(defaultHistoryRetention, 200*time.Millisecond)
+	values := &apiv1.Values{
+		Fans:    map[string]apiv1.FanValues{},
+		Sensors: map[string]apiv1.SensorValues{},
+		Curves:  map[string]apiv1.CurveValues{},
+	}
+	ids := []string{"cpu", "gpu", "case1", "case2", "nvme", "chipset"}
+	start := time.Date(2026, 12, 11, 10, 0, 0, 0, time.Local)
+	for i := 0; i < r.capacity; i++ {
+		values.Time = start.Add(time.Duration(i)*200*time.Millisecond + time.Duration(i*7919)%time.Millisecond)
+		for j, id := range ids[:4] {
+			values.Fans[id] = apiv1.FanValues{Pwm: 80 + (i+j)%100, Rpm: 900 + (i*7+j)%800, RpmMovingAvg: 900 + float64((i*7+j)%800)/3}
+		}
+		for j, id := range ids {
+			values.Sensors[id] = apiv1.SensorValues{Value: 40000 + float64((i*13+j)%20000)/7}
+		}
+		for j, id := range ids[:5] {
+			values.Curves[id] = apiv1.CurveValues{Value: float64(30+(i+j)%200) / 3}
+		}
+		r.record(values)
+	}
+	return r
+}
+
+func TestHistory_FullSize(t *testing.T) {
+	r := fullHistory()
+	assert.Equal(t, 4500, r.capacity)
+	event := r.event("1700000000000000000-0", time.Time{})
+	var history apiv1.History
+	require.NoError(t, json.Unmarshal([]byte(parseEvent(t, event).data), &history))
+	assert.Len(t, history.Times, 4500)
+	assert.LessOrEqual(t, len(event), r.sizeHint(4500, "1700000000000000000-0"), "allocated once")
+	t.Logf("rings: %d bytes, history event: %d bytes", r.memory(), len(event))
+}
+
+// memory returns the size of the rings in bytes.
+func (r *history) memory() int {
+	size := 8 * len(r.times)
+	for _, fan := range r.fans {
+		size += 4*len(fan.pwm) + 4*len(fan.rpm) + 8*len(fan.rpmMovingAvg)
+	}
+	for _, ring := range r.sensors {
+		size += 8 * len(ring)
+	}
+	for _, ring := range r.curves {
+		size += 8 * len(ring)
+	}
+	return size
+}

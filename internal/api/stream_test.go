@@ -143,22 +143,88 @@ func TestStream_SnapshotFirstThenValues(t *testing.T) {
 	}
 }
 
-// An invalid interval is rejected with the usual JSON error body.
-func TestStream_InvalidInterval(t *testing.T) {
+// An invalid interval or history is rejected with the usual JSON error body.
+func TestStream_InvalidParams(t *testing.T) {
 	reg := createTestRegistry(t)
 	hub, _, _ := startHub(t, reg)
 	rest := CreateRestService(reg, hub)
 
-	for _, interval := range []string{"abc", "-1s", "5"} {
-		t.Run(interval, func(t *testing.T) {
-			code, body := get(t, rest, "/stream/?interval="+interval)
-			assert.Equal(t, http.StatusBadRequest, code)
-			var result Result
-			require.NoError(t, json.Unmarshal([]byte(body), &result))
-			assert.Equal(t, "Bad request", result.Name)
-			assert.Contains(t, result.Message, interval)
-		})
+	for _, param := range []string{apiv1.IntervalParam, apiv1.HistoryParam} {
+		for _, value := range []string{"abc", "-1s", "5"} {
+			t.Run(param+"="+value, func(t *testing.T) {
+				code, body := get(t, rest, "/stream/?"+param+"="+value)
+				assert.Equal(t, http.StatusBadRequest, code)
+				var result Result
+				require.NoError(t, json.Unmarshal([]byte(body), &result))
+				assert.Equal(t, "Bad request", result.Name)
+				assert.Contains(t, result.Message, param+" '"+value+"'")
+			})
+		}
 	}
+}
+
+// A client that connects while the hub has recorded cycles gets the history event between the snapshot and the
+// first values event, unless it asks for none.
+func TestStream_HistoryBetweenSnapshotAndValues(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub, _, _ := startHub(t, reg)
+	server := httptest.NewServer(CreateRestService(reg, hub))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// the first client: the hub records while it is connected
+	first := readSnapshot(t, openStream(t, ctx, server.URL+"/stream/"))
+	for received := 0; received < 3; {
+		e, err := first.next()
+		require.NoError(t, err)
+		if e.eventType == apiv1.EventValues {
+			received++
+		}
+	}
+
+	readTypes := func(path string) []sseEvent {
+		reader := newSseReader(openStream(t, ctx, server.URL+path).Body)
+		var events []sseEvent
+		for {
+			e, err := reader.next()
+			require.NoError(t, err)
+			events = append(events, e)
+			if e.eventType == apiv1.EventValues {
+				return events
+			}
+		}
+	}
+
+	events := readTypes("/stream/")
+	require.Len(t, events, 3)
+	assert.Equal(t, apiv1.EventSnapshot, events[0].eventType)
+	assert.Equal(t, apiv1.EventHistory, events[1].eventType)
+	assert.Empty(t, events[1].id)
+	assert.Equal(t, apiv1.EventValues, events[2].eventType)
+	var snapshot apiv1.Snapshot
+	require.NoError(t, json.Unmarshal([]byte(events[0].data), &snapshot))
+	var history apiv1.History
+	require.NoError(t, json.Unmarshal([]byte(events[1].data), &history))
+	assert.Equal(t, "gen-1", history.Generation)
+	require.GreaterOrEqual(t, len(history.Times), 3)
+	assert.False(t, history.Times[len(history.Times)-1].After(snapshot.Time))
+	assert.Len(t, history.Fans, 3)
+	assert.Len(t, history.Fans["hwmon_fan"].Pwm, len(history.Times))
+
+	events = readTypes("/stream/?history=0")
+	require.Len(t, events, 2)
+	assert.Equal(t, apiv1.EventSnapshot, events[0].eventType)
+	assert.Equal(t, apiv1.EventValues, events[1].eventType)
+
+	// with a limit: only the cycles after snapshot time - limit
+	events = readTypes("/stream/?history=" + (2 * streamTestTickRate).String())
+	require.Len(t, events, 3)
+	require.NoError(t, json.Unmarshal([]byte(events[0].data), &snapshot))
+	var limited apiv1.History
+	require.NoError(t, json.Unmarshal([]byte(events[1].data), &limited))
+	require.NotEmpty(t, limited.Times)
+	assert.True(t, limited.Times[0].After(snapshot.Time.Add(-2*streamTestTickRate)))
 }
 
 // Without a hub, there is no stream (clients fall back to polling).
@@ -427,6 +493,35 @@ func TestStream_EndToEndWithClient(t *testing.T) {
 				assert.GreaterOrEqual(t, v.Seq-values[i-1].Seq, uint64(2), "interval of 2 cycles")
 			}
 		}
+	})
+
+	t.Run("a later client gets the history", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		stopErr := errors.New("enough")
+		var types []string
+		var history *apiv1.History
+		err := client.Stream(ctx, apiv1.StreamOptions{MaxHistory: time.Hour}, func(e apiv1.Event) error {
+			types = append(types, e.Type)
+			if e.Type == apiv1.EventHistory {
+				history = e.History
+			}
+			if e.Type == apiv1.EventValues {
+				return stopErr
+			}
+			return nil
+		})
+		require.ErrorIs(t, err, stopErr)
+		require.GreaterOrEqual(t, len(types), 3)
+		assert.Equal(t, []string{apiv1.EventSnapshot, apiv1.EventHistory}, types[:2])
+		require.NotNil(t, history)
+		assert.Equal(t, "gen-1", history.Generation)
+		assert.NotEmpty(t, history.Times)
+		require.Contains(t, history.Fans, "hwmon_fan")
+		assert.Equal(t, 128, history.Fans["hwmon_fan"].Pwm[0])
+		assert.Len(t, history.Fans["hwmon_fan"].RpmMovingAvg, len(history.Times))
+		assert.Len(t, history.Sensors, 4)
+		assert.Len(t, history.Curves, 4)
 	})
 
 	t.Run("the daemon ends the stream", func(t *testing.T) {

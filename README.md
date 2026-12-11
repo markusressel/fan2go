@@ -1503,13 +1503,16 @@ stale), `error` contains the reason, and `value` is the value of the last succes
 
 The query parameter `interval` (a duration, e.g. `/stream?interval=1s`) sets the minimum time between two `values`
 events. It is rounded up to whole control cycles (`fanController.adjustmentTickRate`); without it, a `values` event
-is sent every cycle. An invalid `interval` is answered with `400 Bad Request`.
+is sent every cycle. The query parameter `history` (a duration, e.g. `/stream?history=5m`) limits the `history`
+event to the last `history` before the snapshot; `history=0` asks for no `history` event, and without it the client
+gets all recorded cycles. An invalid or negative `interval` or `history` is answered with `400 Bad Request`.
 
 Each event has a type (`event:`) and its data as JSON on one line (`data:`):
 
 | Event      | Sent                                                     | Data                                                                                    |
 |------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | `snapshot` | first, once per connection                               | Everything: all fans, sensors, curves, controller states and warnings, with their config |
+| `history`  | right after the snapshot, if values were recorded        | The values of the last minutes, one entry per control cycle, oldest first: `times`, and per fan the series `pwm`, `rpm` and `rpmMovingAvg`, per sensor and per curve `value` |
 | `values`   | every `interval`                                         | The values that change during control: PWM and RPM of the fans, sensor values and reading status, curve results, controller states |
 | `fan`      | when the config, RPM curve or PWM limits of a fan change | The fan's `id` and all its data, as in the snapshot                                     |
 | `warnings` | when a warning is set or cleared                         | All current warnings, as in `/warnings`                                                 |
@@ -1519,6 +1522,12 @@ the daemon run and config reload. A comment line (`: ping`) is sent every 15 sec
 A config reload or shutdown ends the stream: reconnect after a short delay, and start over with the new snapshot.
 If a client reads slower than the events arrive, it skips `values` events (it always gets the newest), but never `fan`
 or `warnings` events.
+
+The `history` event lets a client show graphs right away. The daemon records the values of every control cycle of
+the last 15 minutes, but only while a client of the stream is connected, so the times can have gaps; a config reload
+starts a new history. The values of `times[i]` are at index `i` of every series. The `history` event has no `id:`,
+and its last entry can be the cycle of the snapshot. A full history is large (about 1.3 MB for 4 fans, 6 sensors and
+5 curves at the default tick rate); ask for less with `history` if you don't need it all.
 
 The data types and a client for Go are in the package
 [`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values

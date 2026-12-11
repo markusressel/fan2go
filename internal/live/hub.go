@@ -41,14 +41,18 @@ type Options struct {
 	SensorStaleTimeout time.Duration
 	// Clock is the time source of the hub (nil means util.RealClock). Intended for tests.
 	Clock util.Clock
+	// HistoryRetention is the time the hub records the values of the cycles for, for the history event of new
+	// subscribers (0 means 15 minutes). It is rounded up to whole cycles.
+	HistoryRetention time.Duration
 }
 
 // Hub samples the registry of an orchestrator cycle and distributes the events of the push API to its
 // subscribers. It only works while at least one subscriber is connected: without subscribers, it doesn't wake up
 // on the control cycles.
 //
-// Per cycle, it builds one apiv1.Values, encodes it once, and hands the encoded event to every subscriber whose
-// interval has passed. Each subscriber holds at most one pending values event: a newer one replaces it, so a slow
+// Per cycle, it builds one apiv1.Values and records it in the history (see history), encodes it once, and hands the
+// encoded event to every subscriber whose interval has passed. New subscribers get the recorded cycles as a history
+// event after their snapshot. Each subscriber holds at most one pending values event: a newer one replaces it, so a slow
 // client never blocks the hub (and the hub never blocks the control loop, see curves.CurveEvaluator.Subscribe).
 // Changes of the static data of the fans and of the warnings are checked about once per second and sent as fan and
 // warnings events, which are never replaced by a values event.
@@ -70,6 +74,8 @@ type Hub struct {
 	fanStatic map[string]fanStatic
 	// warningsVersion is the version of the warnings (warnings.Store.Version) as last sent to the subscribers
 	warningsVersion uint64
+	// history are the values of the last cycles, for the history event of new subscribers
+	history *history
 
 	mu          sync.Mutex
 	subscribers map[*Subscription]struct{}
@@ -88,10 +94,14 @@ func NewHub(reg *registry.Registry, opts Options) *Hub {
 	if opts.Clock == nil {
 		opts.Clock = util.RealClock
 	}
+	if opts.HistoryRetention <= 0 {
+		opts.HistoryRetention = defaultHistoryRetention
+	}
 	return &Hub{
 		reg:              reg,
 		opts:             opts,
 		staticCheckEvery: cyclesFor(staticCheckInterval, opts.TickRate),
+		history:          newHistory(opts.HistoryRetention, opts.TickRate),
 		values: apiv1.Values{
 			Generation:  opts.Generation,
 			Fans:        map[string]apiv1.FanValues{},
@@ -196,6 +206,9 @@ func (h *Hub) tick() bool {
 	}
 	h.seq++
 	now := h.opts.Clock.Now()
+	// every cycle, for the history, even if no subscriber is due for a values event
+	h.readValues(now)
+	h.history.record(&h.values)
 
 	due := false
 	for _, s := range subscribers {
@@ -205,7 +218,7 @@ func (h *Hub) tick() bool {
 		}
 	}
 	if due {
-		frame, err := h.valuesFrame(now)
+		frame, err := h.encodeValues()
 		if err != nil {
 			// can't happen: Values only consists of numbers, strings and times
 			return true
@@ -223,10 +236,22 @@ func (h *Hub) tick() bool {
 	return true
 }
 
-// Subscribe adds a subscriber that receives a values event at most every interval (rounded up to whole cycles,
-// every cycle if 0), and the fan and warnings events. It returns the subscription and the encoded snapshot event,
-// which the subscriber must send first. Close the subscription when the client is gone.
-func (h *Hub) Subscribe(interval time.Duration) (*Subscription, []byte, error) {
+// SubscribeOptions configure a subscription (see apiv1.StreamOptions).
+type SubscribeOptions struct {
+	// Interval is the minimum time between two values events, rounded up to whole cycles (every cycle if 0).
+	Interval time.Duration
+	// MaxHistory limits the history event to the cycles of the last MaxHistory before the snapshot (all recorded
+	// cycles if 0).
+	MaxHistory time.Duration
+	// NoHistory asks for no history event.
+	NoHistory bool
+}
+
+// Subscribe adds a subscriber that receives a values event at most every interval, and the fan and warnings events.
+// It returns the subscription and the encoded events the subscriber must send first, in order: the snapshot, then
+// the history (if any cycles were recorded and the subscriber asked for them). Close the subscription when the
+// client is gone.
+func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) {
 	h.workMu.Lock()
 	defer h.workMu.Unlock()
 
@@ -244,10 +269,22 @@ func (h *Hub) Subscribe(interval time.Duration) (*Subscription, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	initial := [][]byte{frame}
+	if !opts.NoHistory {
+		// under workMu like the snapshot: no cycle can be recorded in between, the first values event of the
+		// subscriber is of the cycle after the last entry
+		var since time.Time
+		if opts.MaxHistory > 0 {
+			since = snapshot.Time.Add(-opts.MaxHistory)
+		}
+		if history := h.history.event(h.opts.Generation, since); history != nil {
+			initial = append(initial, history)
+		}
+	}
 
 	s := &Subscription{
 		hub:           h,
-		everyCycles:   cyclesFor(interval, h.opts.TickRate),
+		everyCycles:   cyclesFor(opts.Interval, h.opts.TickRate),
 		lastValuesSeq: h.seq,
 		ready:         make(chan struct{}, 1),
 		pendingFans:   map[string][]byte{},
@@ -266,11 +303,14 @@ func (h *Hub) Subscribe(interval time.Duration) (*Subscription, []byte, error) {
 	h.subscribers[s] = struct{}{}
 	stats.clients.Add(1)
 	stats.events[eventSnapshot].Add(1)
+	if len(initial) > 1 {
+		stats.events[eventHistory].Add(1)
+	}
 	select {
 	case h.wake <- struct{}{}:
 	default:
 	}
-	return s, frame, nil
+	return s, initial, nil
 }
 
 func (h *Hub) unsubscribe(s *Subscription) {

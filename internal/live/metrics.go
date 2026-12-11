@@ -18,20 +18,21 @@ const (
 var DisconnectReasons = []DisconnectReason{DisconnectClient, DisconnectWriteTimeout, DisconnectClosed}
 
 // EventTypes are the event types counted in Stats.Events, in the order of Stats.Events.
-var EventTypes = []string{"snapshot", "values", "fan", "warnings"}
+var EventTypes = []string{"snapshot", "values", "fan", "warnings", "history"}
 
 const (
 	eventSnapshot = iota
 	eventValues
 	eventFan
 	eventWarnings
+	eventHistory
 )
 
 // counters of the push API for the whole process: the hubs are created again on every config reload, the
 // metrics must not start at 0 then
 var stats struct {
 	clients       atomic.Int64
-	events        [4]atomic.Uint64
+	events        [5]atomic.Uint64
 	valuesDropped atomic.Uint64
 	disconnects   [3]atomic.Uint64
 }
@@ -41,7 +42,7 @@ type Stats struct {
 	// Clients is the number of connected stream clients.
 	Clients int64
 	// Events is the number of events handed to the clients' connections, by type (see EventTypes).
-	Events [4]uint64
+	Events [5]uint64
 	// ValuesDropped is the number of values events a client never got, because a newer one replaced them before the
 	// client was ready for it (a slow client).
 	ValuesDropped uint64

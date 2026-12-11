@@ -156,11 +156,12 @@ func TestHub_Snapshot(t *testing.T) {
 	reg.Warnings().Set(warnings.KindFan, "fan", warnings.CodeFlatRpmCurve, "flat")
 	hub, _ := newTestHub(t, reg)
 
-	s, frame, err := hub.Subscribe(0)
+	s, frames, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 	defer s.Close()
 
-	e := parseEvent(t, frame)
+	require.Len(t, frames, 1, "nothing recorded yet: no history")
+	e := parseEvent(t, frames[0])
 	assert.Equal(t, apiv1.EventSnapshot, e.eventType)
 	assert.Equal(t, "0", e.id)
 	snapshot := decode[apiv1.Snapshot](t, e)
@@ -215,9 +216,9 @@ func restField(t *testing.T, item any, field string) string {
 func TestHub_ValuesPerCycle(t *testing.T) {
 	reg := createTestRegistry(t)
 	hub, clock := newTestHub(t, reg)
-	a, _, err := hub.Subscribe(0)
+	a, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
-	b, _, err := hub.Subscribe(0)
+	b, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 
 	fan, _ := reg.GetFan("fan")
@@ -254,9 +255,9 @@ func TestHub_ValuesPerCycle(t *testing.T) {
 // A subscriber gets a values event at most every interval, rounded up to whole cycles.
 func TestHub_Interval(t *testing.T) {
 	hub, _ := newTestHub(t, createTestRegistry(t))
-	every, _, err := hub.Subscribe(0)
+	every, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
-	slow, _, err := hub.Subscribe(500 * time.Millisecond) // 3 cycles
+	slow, _, err := hub.Subscribe(SubscribeOptions{Interval: 500 * time.Millisecond}) // 3 cycles
 
 	require.NoError(t, err)
 	var slowSeqs []string
@@ -274,7 +275,7 @@ func TestHub_Interval(t *testing.T) {
 func TestHub_DropOldestValues_KeepsEvents(t *testing.T) {
 	reg := createTestRegistry(t)
 	hub, _ := newTestHub(t, reg)
-	s, _, err := hub.Subscribe(0)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 
 	fan, _ := reg.GetFan("fan")
@@ -301,7 +302,7 @@ func TestHub_DropOldestValues_KeepsEvents(t *testing.T) {
 func TestHub_FanAndWarningsEvents(t *testing.T) {
 	reg := createTestRegistry(t)
 	hub, _ := newTestHub(t, reg)
-	s, _, err := hub.Subscribe(0)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, uint64(5), hub.staticCheckEvery, "once per second")
 
@@ -360,7 +361,7 @@ func TestHub_NoWorkWithoutSubscribers(t *testing.T) {
 	assert.False(t, hub.tick())
 	assert.Equal(t, uint64(0), hub.seq)
 
-	s, _, err := hub.Subscribe(0)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 	require.True(t, hub.tick())
 	assert.Equal(t, uint64(1), hub.seq)
@@ -395,7 +396,7 @@ func TestHub_Run_ConsumesCyclesOnlyWithSubscribers(t *testing.T) {
 
 	assert.False(t, cycleConsumed(), "no subscriber")
 
-	s, _, err := hub.Subscribe(0)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 	require.Eventually(t, cycleConsumed, 5*time.Second, time.Millisecond)
 	select {
@@ -419,7 +420,7 @@ func TestHub_Run_ConsumesCyclesOnlyWithSubscribers(t *testing.T) {
 	default:
 		t.Fatal("the streams of the subscribers didn't end")
 	}
-	_, _, err = hub.Subscribe(0)
+	_, _, err = hub.Subscribe(SubscribeOptions{})
 	assert.ErrorIs(t, err, ErrClosed)
 }
 
@@ -430,7 +431,7 @@ func TestHub_Run_OwnTicker(t *testing.T) {
 	defer cancel()
 	go hub.Run(ctx)
 
-	s, _, err := hub.Subscribe(0)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 	defer s.Close()
 	for i := 1; i <= 3; i++ {
@@ -487,9 +488,9 @@ func TestHub_Concurrency(t *testing.T) {
 	}()
 
 	for i := 0; i < 20; i++ {
-		s, frame, err := hub.Subscribe(time.Duration(i) * time.Millisecond)
+		s, frames, err := hub.Subscribe(SubscribeOptions{Interval: time.Duration(i) * time.Millisecond, MaxHistory: time.Duration(i) * time.Second})
 		require.NoError(t, err)
-		require.NotEmpty(t, frame)
+		require.NotEmpty(t, frames)
 		deadline := time.After(time.Second)
 	read:
 		for received := 0; received < 3; {
@@ -510,7 +511,7 @@ func TestHub_Stats(t *testing.T) {
 	hub, _ := newTestHub(t, createTestRegistry(t))
 	before := CurrentStats()
 
-	s, _, err := hub.Subscribe(0)
+	s, _, err := hub.Subscribe(SubscribeOptions{})
 	require.NoError(t, err)
 	afterSubscribe := CurrentStats()
 	assert.Equal(t, before.Clients+1, afterSubscribe.Clients)

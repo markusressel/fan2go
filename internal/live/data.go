@@ -177,8 +177,8 @@ func (h *Hub) buildSnapshot(now time.Time) (apiv1.Snapshot, map[string]fanStatic
 	return snapshot, statics
 }
 
-// valuesFrame reads the values of all items and returns the encoded values event. Must be called with workMu held.
-func (h *Hub) valuesFrame(now time.Time) ([]byte, error) {
+// readValues reads the values of all items into h.values. Must be called with workMu held.
+func (h *Hub) readValues(now time.Time) {
 	v := &h.values
 	v.Seq = h.seq
 	v.Time = now
@@ -198,6 +198,12 @@ func (h *Hub) valuesFrame(now time.Time) ([]byte, error) {
 	for id, fanController := range h.reg.SnapshotFanControllers() {
 		v.Controllers[id] = controllerState(fanController.GetStatus())
 	}
+}
+
+// encodeValues returns the encoded values event of the values read last (readValues). Must be called with workMu
+// held.
+func (h *Hub) encodeValues() ([]byte, error) {
+	v := &h.values
 	frame, err := encodeEvent(apiv1.EventValues, &v.Seq, v, h.frameSize)
 	if err != nil {
 		return nil, err

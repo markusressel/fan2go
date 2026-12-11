@@ -526,7 +526,7 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (unlike `fan2go_fan_pwm`), 0 if there was none in this run |
 | `fan2go_controller_state{id,state}` | 1 for the controller's current state, 0 for the others (see [fan-controller.md](fan-controller.md#controller-state)) |
 | `fan2go_stream_clients` | Clients connected to the event stream of the REST API (`/stream/`) |
-| `fan2go_stream_events_total{type}` | Events handed to the stream clients, by `type` (`snapshot`, `values`, `fan`, `warnings`) |
+| `fan2go_stream_events_total{type}` | Events handed to the stream clients, by `type` (`snapshot`, `history`, `values`, `fan`, `warnings`) |
 | `fan2go_stream_values_dropped_total` | `values` events a stream client never got, because a newer one replaced them before the client was ready (slow clients) |
 | `fan2go_stream_disconnects_total{reason}` | Streams that ended, by `reason`: `client` (the client left), `write_timeout` (it stopped reading) or `closed` (config reload or shutdown) |
 
@@ -616,7 +616,7 @@ The registry's item maps are read with `IterCb`, not `ConcurrentMap.Items`, whic
 
 **Decision:** `GET /stream` on the REST API port is a server-sent events stream (`text/event-stream`) of the state of
 all items. The first event of every connection is a `snapshot` (all fans, sensors, curves, controller states and
-warnings, with their config), followed by `values` events (the values that change during control), `fan` events (a
+warnings, with their config), then a `history` event (the values of the last minutes, see below), followed by `values` events (the values that change during control), `fan` events (a
 fan's config, RPM curve or PWM limits changed) and `warnings` events (all current warnings, after a change). The wire
 types and a Go client are the public package `pkg/api/v1` (`apiv1`); the README documents the protocol.
 
@@ -629,8 +629,9 @@ A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's regis
   them, as for any slow subscriber), so the stream costs nothing until it is used.
 - Per cycle, it reads the values through the items' accessors (each takes the item's lock, no I/O, no copies of the
   items): the last PWM and RPM readings and the RPM moving average of the fans (`fans.LastReadingsOf`), the moving
-  average and reading status of the sensors, the stored curve results and the controller states. It encodes one
-  `apiv1.Values` once, as a complete event, and hands the same bytes to every client whose interval has passed.
+  average and reading status of the sensors, the stored curve results and the controller states. It records them in
+  the history (every cycle), and if a client's interval has passed, it encodes one `apiv1.Values` once, as a complete
+  event, and hands the same bytes to every client whose interval has passed.
 - Each client has an interval (`?interval=`, a Go duration), rounded up to whole cycles; `0` (the default) means every
   cycle. A client holds at most one pending `values` event: a newer one replaces it (drop oldest). The hub never
   blocks on a client, and the evaluator never blocks on the hub.
@@ -639,8 +640,34 @@ A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's regis
   (`warnings.Store.Version`, incremented on every change). A change is sent as a `fan` or `warnings` event. These are
   queued apart from the `values` event, so they are never dropped: a newer `fan` event of the same fan or a newer
   `warnings` event replaces the pending one, since each carries the full state.
-- A new client gets its snapshot under the hub's lock, between two cycles. The first client's snapshot is the base of
-  the change detection; the hub forgets it when the last client leaves.
+- A new client gets its snapshot and its history under the hub's lock, between two cycles. The first client's
+  snapshot is the base of the change detection; the hub forgets it when the last client leaves.
+
+**History:** right after the snapshot, a new client gets a `history` event (`apiv1.History`) with the values of the
+cycles the hub recorded in the last 15 minutes (`historyRetention`), one entry per cycle, oldest first: the times and,
+per item, a series each of the fans' PWM, RPM and RPM moving average, the sensor values and the curve values. It has
+no `id:`. `?history=` (a Go duration) limits it to the cycles after snapshot time minus that duration, `0` asks for
+none; there is no event if nothing (within the limit) was recorded.
+
+- The hub records while it is active, i.e. while at least one client is connected, every cycle (also if no client is
+  due for a `values` event), from the same reads that build the `values` event: no extra reads of the items and no
+  encoding per cycle. Recording a cycle doesn't allocate.
+- The values are kept in columns, in rings of a fixed capacity (the cycles of 15 minutes at the tick rate, 4500 at
+  200 ms) that all share the position: a ring of times (unix nanoseconds), and per fan rings of PWM and RPM
+  (`int32`) and RPM moving average, per sensor and per curve a ring of values (`float64`). With 4 fans, 6 sensors and
+  5 curves, that is 160 bytes per cycle, 720 KB for a full buffer. The rings are allocated when the first client
+  connects, not before.
+- The items are fixed per hub: they are taken from the first recorded cycle. An item missing from a cycle (can't
+  happen within a config) repeats its last recorded value, 0 before the first one.
+- The buffer is kept when the last client leaves: the hub stops recording then, and the next client's history has a
+  gap in the times. A config reload starts a new hub and an empty history.
+- The event is encoded once per new client, by hand in one pass into a buffer of the estimated size (the same JSON as
+  `encoding/json`, which the tests check byte for byte). A full 15 minute history of the setup above is about 1.3 MB
+  (moving averages with many decimals; whole numbers make it smaller) and takes about 4 ms to encode.
+- The snapshot is read under the same lock right after the last recorded cycle, and carries its `seq`: the last entry
+  of the history is the cycle of the snapshot (if the hub was active until then), and the first `values` event the
+  next cycle, so nothing is missing or duplicated between them except that last cycle, whose values the snapshot
+  reads again.
 
 The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>` and `/curve/<id>` and
 the `configuration` field of `/sensor/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,
@@ -669,10 +696,24 @@ ETags on the REST endpoints (still one request per update, and every request enc
 instead of all values (smaller events, but a client that missed one would need a new snapshot, and the values of a
 handful of fans are small).
 
+**Why a history:** a client that starts (e.g. a TUI with graphs) would otherwise show empty graphs and need minutes to
+fill them. The daemon has the values anyway; keeping the last minutes costs well under a megabyte, and only once a
+client used the stream. Recording only while clients are connected keeps the promise that the stream costs nothing
+until it is used, at the price of gaps: the history only covers the times some client was connected since the last
+reload (e.g. a TUI that is closed and opened again sees its previous session and a gap). Recording always would fill
+the gaps, but cost memory and work on every daemon, also on those that never use the stream. A separate history
+endpoint was not needed: the history belongs to the snapshot, and sending it on the same connection under the same
+lock leaves no gap between the history and the first `values` event.
+
 **Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters. `fan2go_stream_values_dropped_total` counts the skipped events, `fan2go_stream_disconnects_total{reason="write_timeout"}` the clients cut off by the write timeout (see [Statistics](#statistics-local-only-no-hardware-reads-on-scrape)).
 `values` contains all items every time, also those that didn't change. The static data of the fans is compared
 about once per second, so a `fan` event can lag up to a second behind the change. The hub reads the config JSON and
-copies the RPM curve data of every fan for that check while a client is connected.
+copies the RPM curve data of every fan for that check while a client is connected. While a client is connected,
+the hub reads all items every cycle for the history, also if no client is due for a `values` event (a few
+microseconds per cycle). The history event of a full buffer is large (about 1.3 MB for 4 fans, 6 sensors and 5
+curves) and sent to every new client; clients that don't need it ask for less or none with `?history=`. The history
+has the values of the `values` events of the items, but not the reading status of the sensors, the curve errors or
+the controller states.
 
 ### Notifications: tell the desktop user, never block the control path
 
@@ -734,7 +775,7 @@ used the pre-1.0 convention. The public interface is:
   prints the value as an integer),
 - metric names, labels, types and their documented meaning,
 - the REST API endpoints and the fields documented in the README, including the event stream `GET /stream` (its
-  event types, their fields and the `interval` parameter) and the Go package `pkg/api/v1` (its types and the
+  event types, their fields and the `interval` and `history` parameters) and the Go package `pkg/api/v1` (its types and the
   client),
 - the database format: a new version reads the database of an older one.
 
@@ -838,5 +879,7 @@ checked if it has any, and every executable is checked before it runs.
   directory wins over `/etc/fan2go/fan2go.yaml`, e.g. when a CLI command runs in a fan2go source checkout. The
   daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
 - **The event stream has no resume.** A reconnect (e.g. after a config reload) always starts with a full snapshot;
-  `Last-Event-ID` is ignored. A config reload ends all streams.
+  `Last-Event-ID` is ignored. A config reload ends all streams and starts a new, empty history.
+- **The history of the event stream has gaps.** The daemon only records while a stream client is connected, so the
+  `history` event only covers the times some client was connected in the last 15 minutes of the current config.
 - **Non-config errors are retried forever** by the systemd unit (every 10 s), e.g. when no configured fan is found.
