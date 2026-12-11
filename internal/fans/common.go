@@ -114,6 +114,29 @@ type Fan interface {
 	Supports(feature FeatureFlag) bool
 }
 
+// LastReadings are the values of a fan as of its last readings: the PWM and RPM values the fan read last (GetPwm,
+// GetRpm), and the moving average of the RPM. These are the "pwm", "rpm" and "rpmMovingAvg" fields of the REST API.
+type LastReadings struct {
+	Pwm          int
+	Rpm          int
+	RpmMovingAvg float64
+}
+
+// LastReadingsProvider is implemented by the fans of this package. LastReadings takes the lock of the fan, but
+// doesn't read the fan (no I/O), so it can be called every control cycle.
+type LastReadingsProvider interface {
+	LastReadings() LastReadings
+}
+
+// LastReadingsOf returns the last readings of the given fan, without reading it. Fans that don't implement
+// LastReadingsProvider only provide their RPM moving average.
+func LastReadingsOf(fan Fan) LastReadings {
+	if provider, ok := fan.(LastReadingsProvider); ok {
+		return provider.LastReadings()
+	}
+	return LastReadings{RpmMovingAvg: fan.GetRpmAvg()}
+}
+
 // KnownQuirksProvider is implemented by fans that can have an entry in the known hardware quirks registry
 // (hwmon fans).
 type KnownQuirksProvider interface {

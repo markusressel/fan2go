@@ -60,6 +60,13 @@ type nvidiaFanJson struct {
 	CanSetControlMode bool
 }
 
+// LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
+func (fan *NvidiaFan) LastReadings() LastReadings {
+	fan.mu.RLock()
+	defer fan.mu.RUnlock()
+	return LastReadings{Pwm: fan.Pwm, Rpm: fan.Rpm, RpmMovingAvg: fan.RpmMovingAvg}
+}
+
 // MarshalJSON serializes a snapshot of the fan that is taken under its lock.
 func (fan *NvidiaFan) MarshalJSON() ([]byte, error) {
 	fan.mu.RLock()
@@ -223,8 +230,15 @@ func (fan *NvidiaFan) GetRpm() (int, error) {
 	if !fan.CanReadRPM {
 		return -1, fmt.Errorf("fan %d (%s) doesn't support reading RPM", fan.GetIndex(), fan.GetId())
 	}
-	rpm, err := nvidia_base.NvmlGetFanSpeedRPM(fan.rawDevice, fan.getNvFanIndex())
-	return rpm, nvError(err)
+	rpm, ret := nvidia_base.NvmlGetFanSpeedRPM(fan.rawDevice, fan.getNvFanIndex())
+	if err := nvError(ret); err != nil {
+		return rpm, err
+	}
+	// kept for LastReadings and the REST API, like HwMonFan does
+	fan.mu.Lock()
+	fan.Rpm = rpm
+	fan.mu.Unlock()
+	return rpm, nil
 }
 
 func (fan *NvidiaFan) GetRpmAvg() float64 {
@@ -247,7 +261,12 @@ func (fan *NvidiaFan) GetPwm() (int, error) {
 	if ret != nvml.SUCCESS {
 		return MinPwmValue, nvError(ret) // this is what HwMonFan does
 	}
-	return NvidiaPercentToPwm(int(speed)), nil
+	pwm := NvidiaPercentToPwm(int(speed))
+	// kept for LastReadings and the REST API, like HwMonFan does
+	fan.mu.Lock()
+	fan.Pwm = pwm
+	fan.mu.Unlock()
+	return pwm, nil
 }
 
 // SetPwm sets the fan speed to the given PWM value (0..255), which NVML takes in percent (see NvidiaPwmToPercent:
@@ -329,17 +348,24 @@ func (fan *NvidiaFan) GetControlMode() (ControlMode, error) {
 	return ctrlMode, nil
 }
 
+// setRunAtMaxSpeed records whether the fan runs at full speed to emulate ControlModeDisabled, which
+// GetControlMode reports for a fan with the manual policy. Every other mode clears it.
+func (fan *NvidiaFan) setRunAtMaxSpeed(value bool) {
+	fan.mu.Lock()
+	fan.RunAtMaxSpeed = value
+	fan.mu.Unlock()
+}
+
 func (fan *NvidiaFan) SetControlMode(value ControlMode) (err error) {
 	device := fan.device
 	fanIdx := fan.getNvFanIndex()
 	var ret nvml.Return
 	switch value {
 	case ControlModeDisabled:
-		fan.mu.Lock()
-		fan.RunAtMaxSpeed = true
-		fan.mu.Unlock()
+		fan.setRunAtMaxSpeed(true)
 		ret = nvml.DeviceSetFanSpeed_v2(device, fanIdx, 100) // NVML speeds are percent: full speed
 	case ControlModePWM:
+		fan.setRunAtMaxSpeed(false)
 		ret = device.SetFanControlPolicy(fanIdx, nvml.FAN_POLICY_MANUAL)
 		// fan2go starts setting a curve-based PWM value very soon
 		// after calling this, but out of an abundance of caution,
@@ -348,6 +374,7 @@ func (fan *NvidiaFan) SetControlMode(value ControlMode) (err error) {
 	case ControlModeUnknown:
 		fallthrough // auto is a safe default
 	case ControlModeAutomatic:
+		fan.setRunAtMaxSpeed(false)
 		ret = nvml.DeviceSetDefaultFanSpeed_v2(device, fanIdx)
 	default:
 		return fmt.Errorf("fan %s: control mode %d is not supported by nvidia fans", fan.GetId(), value)

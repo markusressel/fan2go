@@ -1,10 +1,13 @@
 package fans
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
+	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // exportedFields returns "Name type `tag`" of all exported fields of the given struct type, in order.
@@ -27,4 +30,25 @@ func TestFans_JsonSnapshotTypesMatchFanTypes(t *testing.T) {
 	assert.Equal(t, hwMonFanFields, exportedFields(reflect.TypeOf(hwMonFanJson{})))
 	assert.Equal(t, exportedFields(reflect.TypeOf(FileFan{})), exportedFields(reflect.TypeOf(fileFanJson{})))
 	assert.Equal(t, exportedFields(reflect.TypeOf(CmdFan{})), exportedFields(reflect.TypeOf(cmdFanJson{})))
+}
+
+// LastReadings returns the values that the REST API shows as pwm, rpm and rpmMovingAvg.
+func TestFans_LastReadingsMatchJson(t *testing.T) {
+	for name, fan := range map[string]Fan{
+		"hwmon": &HwMonFan{Config: configuration.FanConfig{ID: "a", HwMon: &configuration.HwMonFanConfig{}}, Pwm: 10, Rpm: 20, RpmMovingAvg: 30.5},
+		"file":  &FileFan{Config: configuration.FanConfig{ID: "b", File: &configuration.FileFanConfig{}}, Pwm: 11, Rpm: 21, RpmMovingAvg: 31.5},
+		"cmd":   &CmdFan{Config: configuration.FanConfig{ID: "c", Cmd: &configuration.CmdFanConfig{}}, Pwm: 12, Rpm: 22, RpmMovingAvg: 32.5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(fan)
+			require.NoError(t, err)
+			var fromJson struct {
+				Pwm          int     `json:"pwm"`
+				Rpm          int     `json:"rpm"`
+				RpmMovingAvg float64 `json:"rpmMovingAvg"`
+			}
+			require.NoError(t, json.Unmarshal(data, &fromJson))
+			assert.Equal(t, LastReadings{Pwm: fromJson.Pwm, Rpm: fromJson.Rpm, RpmMovingAvg: fromJson.RpmMovingAvg}, LastReadingsOf(fan))
+		})
+	}
 }

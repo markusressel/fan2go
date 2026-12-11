@@ -37,6 +37,13 @@ type cmdFanJson struct {
 	RpmMovingAvg float64 `json:"rpmMovingAvg"`
 }
 
+// LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
+func (fan *CmdFan) LastReadings() LastReadings {
+	fan.mu.RLock()
+	defer fan.mu.RUnlock()
+	return LastReadings{Pwm: fan.Pwm, Rpm: fan.Rpm, RpmMovingAvg: fan.RpmMovingAvg}
+}
+
 // MarshalJSON serializes a snapshot of the fan that is taken under its lock.
 func (fan *CmdFan) MarshalJSON() ([]byte, error) {
 	fan.mu.RLock()
@@ -146,6 +153,10 @@ func (fan *CmdFan) SetRpmAvg(rpm float64) {
 
 func (fan *CmdFan) GetPwm() (result int, err error) {
 	conf := fan.cmdConfig().GetPwm
+	if conf == nil {
+		// callers check FeaturePwmSensor first
+		return 0, fmt.Errorf("fan %s: no getPwm command configured", fan.GetId())
+	}
 
 	output, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout())
 	if err != nil {
@@ -188,7 +199,8 @@ func (fan *CmdFan) SetPwm(pwm int) (err error) {
 }
 
 func (fan *CmdFan) GetFanRpmCurveData() *map[int]float64 {
-	return &interpolated
+	// a copy, like the other fan types: the map is shared by all file and cmd fans
+	return copyCurveData(&interpolated)
 }
 
 func (fan *CmdFan) AttachFanRpmCurveData(curveData *map[int]float64) (err error) {

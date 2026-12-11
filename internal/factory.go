@@ -98,6 +98,7 @@ func createCollectors(reg *registry.Registry, fanControllers map[fans.Fan]contro
 		statistics.NewCurveCollector(curveList),
 		statistics.NewControllerCollector(controllerList),
 		statistics.NewFanCollector(fanControllers),
+		statistics.NewStreamCollector(),
 	}
 }
 

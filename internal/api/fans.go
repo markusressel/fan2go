@@ -21,11 +21,11 @@ func registerFanEndpoints(rest *echo.Echo, reg *registry.Registry) {
 
 // returns a list of all currently configured fans
 func getFans(c *echo.Context, reg *registry.Registry) error {
-	data, err := allWithWarnings(reg.SnapshotFans(), reg.Warnings(), warnings.KindFan)
+	data, err := allItemsJson(reg.Fans(), reg.Warnings(), warnings.KindFan)
 	if err != nil {
 		return err
 	}
-	return c.JSONPretty(http.StatusOK, data, indentationChar)
+	return c.JSONBlob(http.StatusOK, data)
 }
 
 func getFan(c *echo.Context, reg *registry.Registry) error {
@@ -34,9 +34,9 @@ func getFan(c *echo.Context, reg *registry.Registry) error {
 	if !exists {
 		return returnNotFound(c, id)
 	}
-	data, err := withWarnings(fan, reg.Warnings(), warnings.KindFan, id)
+	data, err := itemJson(fan, reg.Warnings(), warnings.KindFan, id)
 	if err != nil {
 		return err
 	}
-	return c.JSONPretty(http.StatusOK, data, indentationChar)
+	return c.JSONBlob(http.StatusOK, data)
 }

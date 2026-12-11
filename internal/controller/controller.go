@@ -1617,8 +1617,8 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	if fan.GetConfig().UseUnscaledCurveValues {
 		speedTarget = int(math.Round(target))
 		if speedTarget > 0 && speedTarget < minPwm {
-			// only 0 stops the fan, like in scaled mode: a value below minPwm is raised to minPwm, the lowest value
-			// the fan keeps spinning at
+			// only a target that rounds to 0 stops the fan: a value below minPwm is raised to minPwm, the lowest
+			// value the fan keeps spinning at
 			speedTarget = minPwm
 		}
 	} else {

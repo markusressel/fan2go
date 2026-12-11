@@ -30,7 +30,7 @@ func intPtr(v int) *int { return &v }
 
 // createTestRegistry creates a registry with one fan, sensor and curve of every type
 // (except nvidia, which needs hardware), all in a fixed state.
-func createTestRegistry(t *testing.T) *registry.Registry {
+func createTestRegistry(t testing.TB) *registry.Registry {
 	t.Helper()
 	reg := registry.NewRegistry()
 
@@ -171,7 +171,7 @@ func get(t *testing.T, handler http.Handler, path string) (int, string) {
 // The REST API is consumed by external tools, so its JSON output must not change shape unintentionally.
 // Update the golden files with -update, and review the diff.
 func TestRestApi_JsonOutputMatchesGoldenFiles(t *testing.T) {
-	rest := CreateRestService(createTestRegistry(t))
+	rest := CreateRestService(createTestRegistry(t), nil)
 
 	for _, path := range []string{
 		"/fan/", "/fan/hwmon_fan/", "/fan/file_fan/", "/fan/cmd_fan/",
@@ -205,7 +205,7 @@ func TestRestApi_JsonOutputMatchesGoldenFiles(t *testing.T) {
 
 // All object keys are camelCase: no Go field names leak into the API.
 func TestRestApi_JsonKeysAreCamelCase(t *testing.T) {
-	rest := CreateRestService(createTestRegistry(t))
+	rest := CreateRestService(createTestRegistry(t), nil)
 	for _, path := range []string{"/fan/", "/sensor/", "/curve/", "/controller/", "/warnings/"} {
 		t.Run(path, func(t *testing.T) {
 			code, body := get(t, rest, path)
@@ -239,7 +239,7 @@ func objectKeys(value any) []string {
 // Clients written for fan2go 0.16 decode the hwmon paths into Go fields without json tags (e.g. fan2go-tui), which
 // encoding/json matches case-insensitively, so they still get the values after the keys became camelCase.
 func TestRestApi_HwmonPathsDecodeIntoClientsOf016(t *testing.T) {
-	rest := CreateRestService(createTestRegistry(t))
+	rest := CreateRestService(createTestRegistry(t), nil)
 
 	_, body := get(t, rest, "/fan/hwmon_fan/")
 	var fan struct {
@@ -272,7 +272,7 @@ func TestRestApi_HwmonPathsDecodeIntoClientsOf016(t *testing.T) {
 
 // All durations are integer nanoseconds, the format of fan2go 0.16, also those added in 1.0.
 func TestRestApi_DurationsAreNanoseconds(t *testing.T) {
-	_, body := get(t, CreateRestService(createTestRegistry(t)), "/fan/hwmon_fan/")
+	_, body := get(t, CreateRestService(createTestRegistry(t), nil), "/fan/hwmon_fan/")
 	var fan struct {
 		Config struct {
 			KickStart struct {
@@ -292,7 +292,7 @@ func TestRestApi_DurationsAreNanoseconds(t *testing.T) {
 
 // Optional config bools (sanity checks) show their effective value, not the internal fields of the config type.
 func TestRestApi_FanConfigShowsEffectiveSanityCheckValues(t *testing.T) {
-	code, body := get(t, CreateRestService(createTestRegistry(t)), "/fan/file_fan/")
+	code, body := get(t, CreateRestService(createTestRegistry(t), nil), "/fan/file_fan/")
 	require.Equal(t, http.StatusOK, code)
 
 	assert.NotContains(t, body, `"Present"`)
@@ -317,7 +317,7 @@ func TestRestApi_FanConfigShowsEffectiveSanityCheckValues(t *testing.T) {
 // The monitors and fan controllers update sensors, fans and curves while the API serializes them.
 func TestRestApi_ConcurrentUpdatesDuringGet(t *testing.T) {
 	reg := createTestRegistry(t)
-	rest := CreateRestService(reg)
+	rest := CreateRestService(reg, nil)
 
 	sensor, _ := reg.GetSensor("file_sensor")
 	fan, _ := reg.GetFan("hwmon_fan")
@@ -358,7 +358,7 @@ func TestRestApi_ConcurrentUpdatesDuringGet(t *testing.T) {
 
 // The API is read-only: write methods on the resource paths are rejected.
 func TestRestApi_WriteMethodsAreNotAllowed(t *testing.T) {
-	rest := CreateRestService(createTestRegistry(t))
+	rest := CreateRestService(createTestRegistry(t), nil)
 
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPost, "/fan/"}, {http.MethodDelete, "/fan/hwmon_fan/"},

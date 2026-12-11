@@ -42,7 +42,7 @@ func TestRestApi_FanConfigShowsSanityChecksDisabledAtRuntime(t *testing.T) {
 
 	// WHEN
 	_ = fanController.UpdateFanSpeed()
-	code, body := get(t, CreateRestService(reg), "/fan/sanity_fan/")
+	code, body := get(t, CreateRestService(reg, nil), "/fan/sanity_fan/")
 
 	// THEN
 	golden := filepath.Join("testdata", "fan_sanity_fan_after_update.json")
