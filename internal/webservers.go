@@ -189,6 +189,7 @@ func newLiveHub(reg *registry.Registry, evaluator *curves.CurveEvaluator, genera
 		Generation:         generation,
 		TickRate:           configuration.CurrentConfig.FanController.AdjustmentTickRate,
 		SensorStaleTimeout: configuration.CurrentConfig.GetSensorStaleTimeout(),
+		MaxClients:         configuration.CurrentConfig.Api.MaxStreamClients,
 	}
 	unsubscribe := func() {}
 	if evaluator != nil {

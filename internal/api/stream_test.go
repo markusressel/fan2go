@@ -242,6 +242,21 @@ func TestStream_HubStopped(t *testing.T) {
 	assert.Contains(t, decodeProblem(t, http.StatusServiceUnavailable, body).Detail, "try again")
 }
 
+// Above api.maxStreamClients, new streams are refused with 503 and a problem detail.
+func TestStream_TooManyClients(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub := live.NewHub(reg, live.Options{Generation: "gen-1", TickRate: streamTestTickRate, MaxClients: 1})
+	subscription, _, err := hub.Subscribe(live.SubscribeOptions{})
+	require.NoError(t, err)
+	defer subscription.Close()
+
+	code, body := get(t, CreateRestService(reg, hub), "/stream/")
+
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Equal(t, "Too many clients of the event stream (api.maxStreamClients: 1), try again later",
+		decodeProblem(t, http.StatusServiceUnavailable, body).Detail)
+}
+
 // The stream sends a keep-alive comment while idle.
 func TestStream_Ping(t *testing.T) {
 	previous := streamPingInterval

@@ -531,6 +531,7 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_stream_events_total{type}` | Events handed to the stream clients, by `type` (`snapshot`, `history`, `values`, `fan`, `warnings`) |
 | `fan2go_stream_values_dropped_total` | `values` events a stream client never got, because a newer one replaced them before the client was ready (slow clients) |
 | `fan2go_stream_disconnects_total{reason}` | Streams that ended, by `reason`: `client` (the client left), `writeTimeout` (it stopped reading) or `closed` (config reload or shutdown) |
+| `fan2go_stream_rejected_total` | Streams refused with `503` because `api.maxStreamClients` clients were connected already |
 | `fan2go_stream_encode_errors_total` | Times data of the stream couldn't be encoded as JSON. Should stay 0; the errors are logged, at most every 5 minutes per item |
 
 Counters end in `_total`, names are snake_case, and no gauge has a name that sounds like a counter
@@ -577,7 +578,7 @@ stream `/stream` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycl
 other methods on these paths get `405 Method Not Allowed`. There is no authentication.
 
 Every error, the API's own (an unknown id: `404`, an invalid stream parameter: `400`, the stream while the hub is
-closed: `503`) and echo's (unknown path: `404`, `405`, a handler error: `500`), is an RFC 9457 problem detail
+closed or `api.maxStreamClients` clients are connected: `503`) and echo's (unknown path: `404`, `405`, a handler error: `500`), is an RFC 9457 problem detail
 (`echo.ProblemDetailsHTTPErrorHandler`: `type`, `title`, `status`, `detail`, as `application/problem+json`). It is a
 standard shape that echo already implements, with no error codes of its own: clients match on the status. The detail
 of a `500` is logged, not sent. Before 1.0.0, the API's errors were `{"name", "message"}` and echo's
@@ -683,6 +684,11 @@ none; there is no event if nothing (within the limit) was recorded.
 - The event is limited to 8 MiB (`maxHistoryEventSize`), half the event size the client of `pkg/api/v1` accepts: the
   capacity of the rings is at most the entries that fit, with the longest encoding of every value. This only
   shortens the history with about 100 items or more at 200 ms, or with very short tick rates.
+- At most `api.maxStreamClients` clients (default 10) can be connected at the same time; `Subscribe` refuses more
+  before it builds their snapshot, and the stream answers them with `503` (counted in
+  `fan2go_stream_rejected_total`). A slow client holds its history event of up to 8 MiB until it has read it: about 30 of them would exceed the `MemoryMax=256M` of the systemd
+  unit, and the OOM kill (SIGKILL) would leave the fans where they are, without restoring them. 10 leaves room for
+  several TUIs, a desktop widget and scripts.
 - The buffer is kept when the last client leaves: the hub stops recording then, and the next client's history has a
   gap in the times. A config reload starts a new hub and an empty history.
 - The event is encoded once per new client with `encoding/json`, from a copy of the rings in the columnar
@@ -896,6 +902,7 @@ nanoseconds, points in time RFC 3339.
 | `fanResponseDelay` | `2` (seconds) | Only used by the fan analysis (readback retries, small steps); seconds or a duration |
 | `statistics.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9000` | Prometheus exporter |
 | `api.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9001` | REST API |
+| `api.maxStreamClients` | `10` | Clients of the event stream at the same time, more get `503` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)) |
 | `profiling.enabled` / `host` / `port` | `false` / `127.0.0.1` / `6060` | pprof, not reloadable |
 
 CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`. Fan, sensor, curve, analysis and

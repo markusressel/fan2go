@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -56,6 +57,10 @@ func stream(c *echo.Context, hub *live.Hub) error {
 	subscription, initial, err := hub.Subscribe(opts)
 	if errors.Is(err, live.ErrClosed) {
 		return newProblem(http.StatusServiceUnavailable, "The daemon is reloading its config or shutting down, try again")
+	}
+	if errors.Is(err, live.ErrTooManyClients) {
+		return newProblem(http.StatusServiceUnavailable, fmt.Sprintf(
+			"Too many clients of the event stream (api.maxStreamClients: %d), try again later", hub.MaxClients()))
 	}
 	if errors.Is(err, live.ErrEncoding) {
 		// logged by the hub

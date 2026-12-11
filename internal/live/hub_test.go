@@ -647,3 +647,26 @@ func TestHub_NonFiniteValuesAreNull(t *testing.T) {
 	assert.Equal(t, map[int]float64{0: 0, 255: 1800}, snapshot.Fans["fan"].FanCurveData)
 	assert.Equal(t, before, CurrentStats().EncodeErrors)
 }
+
+// Above MaxClients, Subscribe refuses new subscribers (and counts them), until one leaves.
+func TestHub_MaxClients(t *testing.T) {
+	clock := util.NewFakeClock(testStart)
+	hub := NewHub(createTestRegistry(t), Options{Generation: "gen", TickRate: testTickRate, Clock: clock, MaxClients: 2})
+	before := CurrentStats().Rejected
+
+	first, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	second, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer second.Close()
+
+	_, _, err = hub.Subscribe(SubscribeOptions{})
+	assert.ErrorIs(t, err, ErrTooManyClients)
+	assert.Equal(t, before+1, CurrentStats().Rejected)
+
+	first.Close()
+	third, _, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	third.Close()
+	assert.Equal(t, before+1, CurrentStats().Rejected)
+}

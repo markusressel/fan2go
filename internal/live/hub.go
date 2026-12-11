@@ -18,6 +18,9 @@ import (
 // ErrClosed is returned by Hub.Subscribe after the hub has stopped (the orchestrator cycle ended).
 var ErrClosed = errors.New("the event stream of this configuration has ended")
 
+// ErrTooManyClients is returned by Hub.Subscribe if Options.MaxClients subscribers are connected already.
+var ErrTooManyClients = errors.New("too many clients of the event stream")
+
 // ErrEncoding is returned by Hub.Subscribe if the snapshot or the history can't be encoded. The hub has logged it.
 var ErrEncoding = errors.New("the initial events of the stream can't be encoded")
 
@@ -44,6 +47,9 @@ type Options struct {
 	SensorStaleTimeout time.Duration
 	// Clock is the time source of the hub (nil means util.RealClock). Intended for tests.
 	Clock util.Clock
+	// MaxClients is the maximum number of subscribers at the same time (0 means no limit): every subscriber can hold
+	// a history event of up to 8 MiB while it is sent. Subscribe returns ErrTooManyClients above it.
+	MaxClients int
 	// HistoryRetention is the time the hub records the values of the cycles for, for the history event of new
 	// subscribers (0 means 15 minutes). It is rounded up to whole cycles.
 	HistoryRetention time.Duration
@@ -259,11 +265,10 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 	h.workMu.Lock()
 	defer h.workMu.Unlock()
 
-	h.mu.Lock()
-	closed := h.closed
-	h.mu.Unlock()
-	if closed {
-		return nil, nil, ErrClosed
+	// checked before the snapshot is built, so that rejected clients cost nothing, and again when the subscriber is
+	// added
+	if err := h.checkCanSubscribe(); err != nil {
+		return nil, nil, err
 	}
 
 	// read before the snapshot: a change in between is sent again as an event, but never lost
@@ -304,8 +309,8 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.closed {
-		return nil, nil, ErrClosed
+	if err := h.canSubscribe(); err != nil {
+		return nil, nil, err
 	}
 	if len(h.subscribers) == 0 {
 		// the first subscriber: the static data it got is the base of the change detection
@@ -323,6 +328,30 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 	default:
 	}
 	return s, initial, nil
+}
+
+func (h *Hub) checkCanSubscribe() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.canSubscribe()
+}
+
+// canSubscribe returns ErrClosed after the hub has stopped, ErrTooManyClients (and counts the rejection) if the limit
+// of subscribers is reached. Must be called with mu held.
+func (h *Hub) canSubscribe() error {
+	if h.closed {
+		return ErrClosed
+	}
+	if h.opts.MaxClients > 0 && len(h.subscribers) >= h.opts.MaxClients {
+		stats.rejected.Add(1)
+		return ErrTooManyClients
+	}
+	return nil
+}
+
+// MaxClients returns the maximum number of subscribers at the same time, 0 if there is no limit.
+func (h *Hub) MaxClients() int {
+	return h.opts.MaxClients
 }
 
 func (h *Hub) unsubscribe(s *Subscription) {

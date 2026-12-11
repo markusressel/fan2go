@@ -15,6 +15,7 @@ type StreamCollector struct {
 	valuesDropped *prometheus.Desc
 	disconnects   *prometheus.Desc
 	encodeErrors  *prometheus.Desc
+	rejected      *prometheus.Desc
 }
 
 func NewStreamCollector() *StreamCollector {
@@ -39,6 +40,10 @@ func NewStreamCollector() *StreamCollector {
 			"Number of times data of the event stream couldn't be encoded as JSON (logged at most every 5 minutes)",
 			nil, nil,
 		),
+		rejected: prometheus.NewDesc(prometheus.BuildFQName(namespace, subsystemStream, "rejected_total"),
+			"Number of event streams refused with 503, because api.maxStreamClients clients were connected already",
+			nil, nil,
+		),
 	}
 }
 
@@ -48,6 +53,7 @@ func (collector *StreamCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.valuesDropped
 	ch <- collector.disconnects
 	ch <- collector.encodeErrors
+	ch <- collector.rejected
 }
 
 func (collector *StreamCollector) Collect(ch chan<- prometheus.Metric) {
@@ -61,4 +67,5 @@ func (collector *StreamCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(collector.disconnects, prometheus.CounterValue, float64(stats.Disconnects[i]), string(reason))
 	}
 	ch <- prometheus.MustNewConstMetric(collector.encodeErrors, prometheus.CounterValue, float64(stats.EncodeErrors))
+	ch <- prometheus.MustNewConstMetric(collector.rejected, prometheus.CounterValue, float64(stats.Rejected))
 }

@@ -36,6 +36,7 @@ var stats struct {
 	valuesDropped atomic.Uint64
 	disconnects   [3]atomic.Uint64
 	encodeErrors  atomic.Uint64
+	rejected      atomic.Uint64
 }
 
 // Stats are the counters of the push API since the process started.
@@ -51,6 +52,8 @@ type Stats struct {
 	Disconnects [3]uint64
 	// EncodeErrors is the number of events that couldn't be encoded (see encodeErrorLog). They are logged.
 	EncodeErrors uint64
+	// Rejected is the number of streams refused because Options.MaxClients clients were connected already.
+	Rejected uint64
 }
 
 // CurrentStats returns the counters of the push API since the process started.
@@ -65,6 +68,7 @@ func CurrentStats() Stats {
 		result.Disconnects[i] = stats.disconnects[i].Load()
 	}
 	result.EncodeErrors = stats.encodeErrors.Load()
+	result.Rejected = stats.rejected.Load()
 	return result
 }
 

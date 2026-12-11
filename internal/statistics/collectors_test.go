@@ -347,6 +347,7 @@ func TestCollectors_MetricNamesTypesAndLabels(t *testing.T) {
 		"fan2go_stream_values_dropped_total COUNTER {}",
 		"fan2go_stream_disconnects_total COUNTER {reason}",
 		"fan2go_stream_encode_errors_total COUNTER {}",
+		"fan2go_stream_rejected_total COUNTER {}",
 	}, actual)
 }
 

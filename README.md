@@ -1391,10 +1391,11 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   `sensorFailureRestored` (the curve fails, the fan was handed back), `stoppedPwmWriteFailed`,
   `stoppedStalled` (a `neverStop` fan didn't spin even at its max PWM), `stoppedError` and `stopped`,
 - `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total`,
-  `fan2go_stream_disconnects_total{reason}` and `fan2go_stream_encode_errors_total`: the clients of the
-  [event stream](#event-stream), the events sent to them, the `values` events slow clients skipped, why streams ended
-  (`client`, `writeTimeout` or `closed`), and how often data of the stream couldn't be encoded (should stay 0, see
-  the log). They count since fan2go started.
+  `fan2go_stream_disconnects_total{reason}`, `fan2go_stream_rejected_total` and `fan2go_stream_encode_errors_total`:
+  the clients of the [event stream](#event-stream), the events sent to them, the `values` events slow clients
+  skipped, why streams ended (`client`, `writeTimeout` or `closed`), the streams refused because
+  `api.maxStreamClients` clients were connected, and how often data of the stream couldn't be encoded (should stay
+  0, see the log). They count since fan2go started.
 
 Counters end in `_total`, names are snake_case, and label values (states, reasons) are camelCase, like the values in
 the config and the API. A metric has the same name and meaning as the field of the API (see the
@@ -1427,6 +1428,9 @@ api:
   host: 127.0.0.1
   # The port to listen for connections
   port: 9001
+  # (Optional) default: 10. The maximum number of clients of the event stream (/stream) at the same time.
+  # More are answered with 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.
+  maxStreamClients: 10
 ```
 
 When fan2go runs with the provided systemd unit, clients on other machines also need a drop-in that allows them, see
@@ -1531,7 +1535,8 @@ The query parameter `interval` (a duration, e.g. `/stream?interval=1s`) sets the
 events. It is rounded up to whole control cycles (`fanController.adjustmentTickRate`); without it, a `values` event
 is sent every cycle. The query parameter `history` (a duration, e.g. `/stream?history=5m`) limits the `history`
 event to the last `history` before the snapshot; `history=0` asks for no `history` event, and without it the client
-gets all recorded cycles. An invalid or negative `interval` or `history` is answered with `400 Bad Request`.
+gets all recorded cycles. An invalid or negative `interval` or `history` is answered with `400 Bad Request`. At most `api.maxStreamClients`
+(default 10) clients can be connected at the same time; more are answered with `503 Service Unavailable`.
 
 Each event has a type (`event:`) and its data as JSON on one line (`data:`):
 
@@ -1589,7 +1594,8 @@ Errors are answered with an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) p
 (`application/problem+json`), e.g. `{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id
 'cpu' found"}`. The status codes are `404 Not Found` (unknown path or id), `405 Method Not Allowed` (the API is
 read-only), `400 Bad Request` (an invalid `interval` or `history` of the event stream), `503 Service Unavailable`
-(the event stream while the daemon reloads its config or shuts down: try again) and `500 Internal Server Error`.
+(the event stream while the daemon reloads its config or shuts down, or when `api.maxStreamClients` clients are
+connected already: try again later) and `500 Internal Server Error`.
 Match on the status, not on `detail`, which is meant for humans.
 
 # How it works
