@@ -1241,7 +1241,8 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 |------|------------------------------------------------------------------------------------------------------------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded                       |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line                         |
-| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the `dbPath` directory isn't writable |
+| 69   | Not supported: a command that prints a single value can't read it because the device doesn't provide it, e.g. `fan2go fan --id <id> rpm` for a fan without an RPM sensor |
+| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), the `dbPath` directory isn't writable, or the daemon finds a database written by a newer fan2go version |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
 invalid config. fan2go isn't restarted by systemd after a config error, since a restart can't fix it. "No fan could be
@@ -1276,6 +1277,12 @@ daemon controls the fans and would overwrite the value on its next update. Stop 
 `sudo systemctl stop fan2go`), or change the config of the fan (its curve, `minPwm`/`maxPwm` or `controlMode`)
 instead. Reading values works while the daemon runs: `fan speed` and `fan mode` without a value, `fan rpm` and
 `fan curve`.
+
+`fan speed` (without a value), `fan rpm` and `sensor` print the value with its unit, e.g. `128 (50 %)`, `1200 RPM`
+and `46.0 °C`. The output of the CLI is meant for humans and can change in any release (see
+[RELEASING.md](RELEASING.md)); for programs, use the [REST API](#api) or the event stream. If the fan can't provide the
+value (`fan rpm` for a fan without an RPM sensor, `fan speed` for a fan whose PWM value can't be read back), the
+command prints an error to stderr and exits with code 69 (see [Exit codes](#exit-codes)); a failed read exits with 1.
 
 ### Sensors
 
@@ -1672,6 +1679,11 @@ configuration. If the saved data of a fan can't be read because it is corrupt, i
 again. If the database itself can't be read (e.g. because another process keeps it locked for more than a minute), the
 fan is not analyzed again: its controller stops with an error and, if it already changed the fan's settings, hands the
 fan back (as configured in `controlMode.onExit`).
+
+The database has a format version. A newer fan2go reads the database of an older one. If you downgrade to a version
+that doesn't know the format of the database, fan2go refuses to start (exit code 78) and doesn't change the database:
+install the newer version again, or move the database away (e.g. `sudo mv /var/lib/fan2go/fan2go.db{,.bak}`), which
+makes fan2go analyze all fans again.
 
 To reduce risk while analyzing multiple fans, you can force fan2go to
 initialize only one fan at a time, using the `runFanInitializationInParallel: false` config option. The other fans wait

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/markusressel/fan2go/internal/fans"
@@ -17,7 +18,30 @@ const (
 	BucketFans                 = "fans"
 	BucketFanPwmMap            = "fanPwmMapping"
 	BucketFanSetPwmToSetPwmMap = "fanSetPwmToGetPwmMap"
+
+	// BucketMeta holds data about the database itself, see FormatVersion.
+	BucketMeta = "meta"
+	// keyFormatVersion is the key of the format version in BucketMeta, a decimal number.
+	keyFormatVersion = "formatVersion"
 )
+
+// FormatVersion is the version of the database format that this version of fan2go reads and writes. It is stored in
+// BucketMeta on every open of a database that has none yet: a database without it has format version 1.
+//
+// Increment it when a change of the stored data would make an older fan2go misread it, delete it as corrupt (e.g. a
+// new encoding of an existing entry) or use it with a different meaning. New fields and buckets that an older
+// version ignores don't need a new version. An older fan2go refuses to open a database with a newer format version
+// (ErrUnsupportedFormat), see "Database format version" in docs/fan-analysis.md.
+const FormatVersion = 1
+
+// ErrUnsupportedFormat is returned when a database is opened whose format version is newer than FormatVersion (or
+// can't be read): it was written by a newer version of fan2go. Its data is neither read nor changed, so this version
+// doesn't delete entries that it can't parse.
+var ErrUnsupportedFormat = errors.New("unsupported database format")
+
+// unsupportedFormatHint tells the user what to do about ErrUnsupportedFormat.
+const unsupportedFormatHint = "fan2go doesn't read or change it. Install the newer version again, " +
+	"or move the database away to start with an empty one: fan2go then analyzes all fans again, which stops them for a moment"
 
 // ErrCorruptData is returned by the Load* functions if the stored data of a fan can't be read.
 // The corrupt entry has been deleted (if possible) by then, so callers should treat it like
@@ -107,7 +131,61 @@ func (p persistence) openPersistenceFile(timeout time.Duration, opened **os.File
 	if err != nil {
 		return nil, err
 	}
+	if err := checkFormatVersion(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("database %s: %w", p.dbPath, err)
+	}
 	return db, nil
+}
+
+// CheckFormatVersion opens the database at dbPath (creating it if it doesn't exist) and checks its format version,
+// see FormatVersion. It returns an error that wraps ErrUnsupportedFormat if the database was written by a newer
+// version of fan2go.
+func CheckFormatVersion(dbPath string) error {
+	db, err := persistence{dbPath: dbPath}.openPersistence()
+	if err != nil {
+		return err
+	}
+	return db.Close()
+}
+
+// checkFormatVersion returns an error that wraps ErrUnsupportedFormat if the format version of db is newer than
+// FormatVersion or can't be read. A database without a format version has version 1, the format of the versions
+// before it was introduced; FormatVersion is stored in it.
+func checkFormatVersion(db *bolt.DB) error {
+	var stored string
+	found := false
+	err := db.View(func(tx *bolt.Tx) error {
+		if b := tx.Bucket([]byte(BucketMeta)); b != nil {
+			if v := b.Get([]byte(keyFormatVersion)); v != nil {
+				stored = string(v)
+				found = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if !found {
+		return db.Update(func(tx *bolt.Tx) error {
+			b, err := tx.CreateBucketIfNotExists([]byte(BucketMeta))
+			if err != nil {
+				return fmt.Errorf("create bucket: %w", err)
+			}
+			return b.Put([]byte(keyFormatVersion), []byte(strconv.Itoa(FormatVersion)))
+		})
+	}
+	version, err := strconv.Atoi(stored)
+	if err != nil || version < 1 {
+		return fmt.Errorf("%w: unknown format version %q, this version of fan2go supports up to %d. %s",
+			ErrUnsupportedFormat, stored, FormatVersion, unsupportedFormatHint)
+	}
+	if version > FormatVersion {
+		return fmt.Errorf("%w: format version %d was written by a newer version of fan2go, this version supports "+
+			"up to %d. %s", ErrUnsupportedFormat, version, FormatVersion, unsupportedFormatHint)
+	}
+	return nil
 }
 
 // SaveFanPwmData saves the fan curve data of the given fan to persistence
