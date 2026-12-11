@@ -621,6 +621,9 @@ fans:
     #     0: 0
     #     64: 128
     #     192: 255
+    #
+    # The points without linear or values (e.g. pwmMap: {0: 0, 255: 255}) were removed in 1.0.0.
+    # fan2go refuses to start with them and shows the values block that replaces them.
     # (Optional) Configure how fan2go determines the mapping from a PWM value it sets
     # to the value the fan hardware reports back. Some fans do not echo the exact value
     # written due to hardware or driver quirks. If omitted, fan2go auto-detects this

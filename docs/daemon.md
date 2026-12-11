@@ -300,10 +300,12 @@ code 78) with an error that names the exact replacement:
 |---|---|
 | `controllerAdjustmentTickRate` | `fanController.adjustmentTickRate`, with the same value |
 | fan `controlLoop` | `controlAlgorithm.pid` with the same gains (see [control-algorithms.md](control-algorithms.md)) |
+| fan `pwmMap` as a bare map (e.g. `pwmMap: {0: 0, 255: 255}`) | the same points under `pwmMap.values` (step interpolation, as before) |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | `rampUp` and `rampDown` with the same limit per second at the configured `fanController.adjustmentTickRate` (see [control-algorithms.md](control-algorithms.md)) |
 
 The removed keys are still decoded (`Configuration.RemovedControllerAdjustmentTickRate`,
-`FanConfig.RemovedControlLoop`, `DirectControlAlgorithmConfig.RemovedMaxPwmChangePerCycle`), only to be rejected. A removed key whose field is shown by the REST API keeps its
+`FanConfig.RemovedControlLoop`, `DirectControlAlgorithmConfig.RemovedMaxPwmChangePerCycle`), only to be rejected;
+the bare `pwmMap` is rejected by its decode hook (`removedBarePwmMapError`). A removed key whose field is shown by the REST API keeps its
 JSON name there, so the REST output doesn't change; its value is always the zero value.
 
 **Why:** every key that ships in 1.0.0 has to keep working until 2.0.0. Unknown keys only cause a warning, so

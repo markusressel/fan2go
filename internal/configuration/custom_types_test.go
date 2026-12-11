@@ -270,34 +270,49 @@ func TestPwmMapPointsHookFunc_ValuesConfig(t *testing.T) {
 	assert.Equal(t, PwmMapValuesConfig{0: 0, 128: 64, 255: 100}, cfg)
 }
 
-func TestPwmMapPointsHookFunc_LegacyBareMap_InterfaceKeys(t *testing.T) {
-	// bare map with numeric keys → legacy compat → PwmMapConfig{Values: ...}
-	data := map[interface{}]interface{}{
-		0:   0,
-		64:  128,
-		192: 255,
+func TestPwmMapPointsHookFunc_RemovedBareMap(t *testing.T) {
+	for name, data := range map[string]interface{}{
+		"interface keys": map[interface{}]interface{}{192: 255, 0: 0, 64: 128},
+		// how viper sometimes delivers them
+		"string keys": map[string]interface{}{"0": 0, "64": 128, "192": 255},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// WHEN
+			_, err := runPwmMapPointsHook(t, data, PwmMapConfig{})
+
+			// THEN: an error with the points under values, sorted
+			assert.EqualError(t, err, "pwmMap without linear or values (e.g. pwmMap: {0: 0, 255: 255}) was removed in 1.0.0, "+
+				"put the points under values (step interpolation, like before):\n"+
+				"    pwmMap:\n      values:\n        0: 0\n        64: 128\n        192: 255")
+		})
 	}
-	result, err := runPwmMapPointsHook(t, data, PwmMapConfig{})
-	assert.NoError(t, err)
-	cfg, ok := result.(PwmMapConfig)
-	assert.True(t, ok)
-	assert.NotNil(t, cfg.Values)
-	assert.Equal(t, PwmMapValuesConfig{0: 0, 64: 128, 192: 255}, *cfg.Values)
 }
 
-func TestPwmMapPointsHookFunc_LegacyBareMap_StringKeys(t *testing.T) {
-	// old format with string-typed numeric keys (how viper sometimes delivers them)
-	data := map[string]interface{}{
-		"0":   0,
-		"64":  128,
-		"192": 255,
-	}
-	result, err := runPwmMapPointsHook(t, data, PwmMapConfig{})
-	assert.NoError(t, err)
-	cfg, ok := result.(PwmMapConfig)
-	assert.True(t, ok)
-	assert.NotNil(t, cfg.Values)
-	assert.Equal(t, PwmMapValuesConfig{0: 0, 64: 128, 192: 255}, *cfg.Values)
+func TestPwmMapPointsHookFunc_RemovedBareMap_InvalidKey(t *testing.T) {
+	_, err := runPwmMapPointsHook(t, map[string]interface{}{"0": 0, "x1": 255}, PwmMapConfig{})
+
+	assert.ErrorContains(t, err, "pwmMap without linear or values (e.g. pwmMap: {0: 0, 255: 255}) was removed in 1.0.0, "+
+		"put the points under values (step interpolation, like before): invalid key \"x1\"")
+}
+
+func TestLoadConfig_RemovedBarePwmMap_IsAConfigError(t *testing.T) {
+	// WHEN
+	_, err := loadConfigFromYamlWithError(t, `
+fans:
+  - id: fan
+    curve: curve
+    file:
+      path: /tmp/pwm
+    pwmMap:
+      0: 0
+      255: 100
+`)
+
+	// THEN
+	var configErr *ConfigError
+	require.ErrorAs(t, err, &configErr)
+	assert.ErrorContains(t, err, "pwmMap without linear or values")
+	assert.ErrorContains(t, err, "    pwmMap:\n      values:\n        0: 0\n        255: 100")
 }
 
 func TestPwmMapPointsHookFunc_NonBareMap_PassThrough(t *testing.T) {
