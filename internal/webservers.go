@@ -110,10 +110,12 @@ func startRestServer(ctx context.Context, reg *registry.Registry, evaluator *cur
 
 	// the hub of the push API stops with the cycle, which ends the streams: the server's graceful shutdown
 	// doesn't wait for them
-	hub := newLiveHub(reg, evaluator, generation)
+	hub, unsubscribe := newLiveHub(reg, evaluator, generation)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		// a failed reload keeps the evaluator of the previous cycle: its subscribers must not pile up
+		defer unsubscribe()
 		defer func() {
 			if r := recover(); r != nil {
 				// the push API is optional: a panic must not stop the daemon
@@ -179,18 +181,22 @@ func runWebserver(ctx context.Context, wg *sync.WaitGroup, name string, server *
 	}()
 }
 
-// newLiveHub returns the hub of the push API for the given registry. It ticks on the cycles of evaluator, or on its
-// own ticker if evaluator is nil.
-func newLiveHub(reg *registry.Registry, evaluator *curves.CurveEvaluator, generation string) *live.Hub {
+// newLiveHub returns the hub of the push API for the given registry, and a function that ends its subscription to
+// evaluator (call it once the hub has stopped). It ticks on the cycles of evaluator, or on its own ticker if
+// evaluator is nil.
+func newLiveHub(reg *registry.Registry, evaluator *curves.CurveEvaluator, generation string) (*live.Hub, func()) {
 	options := live.Options{
 		Generation:         generation,
 		TickRate:           configuration.CurrentConfig.FanController.AdjustmentTickRate,
 		SensorStaleTimeout: configuration.CurrentConfig.GetSensorStaleTimeout(),
 	}
+	unsubscribe := func() {}
 	if evaluator != nil {
-		options.Cycles = evaluator.Subscribe()
+		cycles := evaluator.Subscribe()
+		options.Cycles = cycles
+		unsubscribe = func() { evaluator.Unsubscribe(cycles) }
 	}
-	return live.NewHub(reg, options)
+	return live.NewHub(reg, options), unsubscribe
 }
 
 func webserverAddress(host string, port int) string {
