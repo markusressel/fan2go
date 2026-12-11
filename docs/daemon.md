@@ -598,7 +598,13 @@ them, since `encoding/json` matches keys case-insensitively. Every duration (`ti
 `SecondsOrDuration`) is integer nanoseconds, as in 0.16 (`TestRestApi_DurationsAreNanoseconds`). Points in time are
 RFC 3339 strings.
 
-**Trade-offs:** The JSON shape is the internal structure of fans, sensors and curves, so internal refactorings can
+**Fans:** every fan type has the same fields: those of `apiv1.Fan` (the push API, built by `live.FanData`, so both
+always agree), plus `quirks` (the known hardware quirks entry, `null` if none) and `warnings`, with the same `null`
+rule as the push API (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)). Before 1.0.0, the fans
+serialized themselves: file and cmd fans had no limits and no `label`, but a `movingAvg` that nothing wrote, and
+nvidia fans had internal flags under their Go names.
+
+**Trade-offs:** The JSON shape of sensors and curves is their internal structure, so internal refactorings can
 change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in the README are
 covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config` and
 `configuration` objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the

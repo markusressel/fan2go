@@ -609,7 +609,7 @@ func TestHub_MissingValuesAreNull(t *testing.T) {
 		Controllers map[string]map[string]json.RawMessage
 	}
 	require.NoError(t, json.Unmarshal([]byte(e.data), &raw))
-	for _, field := range []string{"pwm", "targetPwm", "rpm", "rpmMovingAvg"} {
+	for _, field := range []string{"pwm", "targetPwm", "rpm", "rpmMovingAvg", "fanCurveData"} {
 		assert.Equal(t, "null", string(raw.Fans["fan"][field]), field)
 	}
 	// a cmd fan knows its limits from the config

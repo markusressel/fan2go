@@ -1,7 +1,6 @@
 package fans
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -59,27 +58,6 @@ type HwMonFan struct {
 	knownQuirks *quirks.Entry
 }
 
-// hwMonFanJson has the same fields and json tags as HwMonFan, without the mutex.
-type hwMonFanJson struct {
-	Label        string                  `json:"label"`
-	Index        int                     `json:"index"`
-	RpmMovingAvg *float64                `json:"rpmMovingAvg"`
-	Config       configuration.FanConfig `json:"config"`
-	MinPwm       *int                    `json:"minPwm"`
-	StartPwm     *int                    `json:"startPwm"`
-	MaxPwm       *int                    `json:"maxPwm"`
-	FanCurveData *map[int]float64        `json:"fanCurveData"`
-	Rpm          *int                    `json:"rpm"`
-	Pwm          *int                    `json:"pwm"`
-	Quirks       *knownQuirksJson        `json:"quirks,omitempty"`
-}
-
-// knownQuirksJson identifies the known hardware quirks entry applied to a fan in its JSON representation.
-type knownQuirksJson struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
-}
-
 // LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
 func (fan *HwMonFan) LastReadings() LastReadings {
 	fan.mu.RLock()
@@ -92,28 +70,6 @@ func (fan *HwMonFan) PwmLimits() PwmLimits {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
 	return PwmLimits{Min: copyIntPtr(fan.MinPwm), Start: copyIntPtr(fan.StartPwm), Max: copyIntPtr(fan.MaxPwm)}
-}
-
-// MarshalJSON serializes a snapshot of the fan that is taken under its lock.
-func (fan *HwMonFan) MarshalJSON() ([]byte, error) {
-	fan.mu.RLock()
-	snapshot := hwMonFanJson{
-		Label:        fan.Label,
-		Index:        fan.Index,
-		RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg),
-		Config:       fan.Config,
-		MinPwm:       copyIntPtr(fan.MinPwm),
-		StartPwm:     copyIntPtr(fan.StartPwm),
-		MaxPwm:       copyIntPtr(fan.MaxPwm),
-		FanCurveData: copyCurveData(fan.FanCurveData),
-		Rpm:          copyIntPtr(fan.Rpm),
-		Pwm:          copyIntPtr(fan.Pwm),
-	}
-	if fan.knownQuirks != nil {
-		snapshot.Quirks = &knownQuirksJson{ID: fan.knownQuirks.ID, Version: fan.knownQuirks.Version}
-	}
-	fan.mu.RUnlock()
-	return json.Marshal(snapshot)
 }
 
 // hwMonConfig returns the hwmon specific part of the fan config (sysfs paths).

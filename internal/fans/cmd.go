@@ -1,7 +1,6 @@
 package fans
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -14,8 +13,7 @@ import (
 )
 
 type CmdFan struct {
-	Config    configuration.FanConfig `json:"config"`
-	MovingAvg float64                 `json:"movingAvg"`
+	Config configuration.FanConfig `json:"config"`
 
 	Rpm *int `json:"rpm"`
 	Pwm *int `json:"pwm"`
@@ -27,35 +25,11 @@ type CmdFan struct {
 	mu sync.RWMutex
 }
 
-// cmdFanJson has the same fields and json tags as CmdFan, without the mutex.
-type cmdFanJson struct {
-	Config    configuration.FanConfig `json:"config"`
-	MovingAvg float64                 `json:"movingAvg"`
-
-	Rpm          *int     `json:"rpm"`
-	Pwm          *int     `json:"pwm"`
-	RpmMovingAvg *float64 `json:"rpmMovingAvg"`
-}
-
 // LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
 func (fan *CmdFan) LastReadings() LastReadings {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
 	return LastReadings{Pwm: copyIntPtr(fan.Pwm), Rpm: copyIntPtr(fan.Rpm), RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg)}
-}
-
-// MarshalJSON serializes a snapshot of the fan that is taken under its lock.
-func (fan *CmdFan) MarshalJSON() ([]byte, error) {
-	fan.mu.RLock()
-	snapshot := cmdFanJson{
-		Config:       fan.Config,
-		MovingAvg:    fan.MovingAvg,
-		Rpm:          copyIntPtr(fan.Rpm),
-		Pwm:          copyIntPtr(fan.Pwm),
-		RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg),
-	}
-	fan.mu.RUnlock()
-	return json.Marshal(snapshot)
 }
 
 // cmdConfig returns the cmd specific part of the fan config.

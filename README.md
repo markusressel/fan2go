@@ -1426,6 +1426,12 @@ values to clients as they change, so that they don't need to poll.
 | `/fan`      | GET  | Returns all configured fans, keyed by `id`        |
 | `/fan/<id>` | GET  | Returns the fan with the given `id`, if it exists |
 
+A fan has the same fields as in the [event stream](#event-stream) (`label`, `config`, `minPwm`, `startPwm`,
+`maxPwm`, `fanCurveData`, `pwm`, `targetPwm`, `rpm`, `rpmMovingAvg`, see the
+[glossary](docs/daemon.md#glossary)), whatever its type, plus `quirks` (the applied
+[known hardware quirks](#known-hardware-quirks) entry, `null` if none) and `warnings`. A value the fan doesn't
+have is `null`, e.g. `rpm` without RPM sensor.
+
 #### Sensors
 
 | Endpoint       | Type | Description                                          |

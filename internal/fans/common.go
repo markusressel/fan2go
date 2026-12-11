@@ -164,6 +164,17 @@ func PwmLimitsOf(fan Fan) PwmLimits {
 	return PwmLimits{Min: &minPwm, Start: &startPwm, Max: &maxPwm}
 }
 
+// MeasuredRpmCurveOf returns the RPM curve data of the fan (see GetFanRpmCurveData) if it was measured, nil
+// otherwise. File and cmd fans aren't analyzed: their curve data is a placeholder (RPM = PWM) for the controller,
+// which the APIs don't show as an RPM curve.
+func MeasuredRpmCurveOf(fan Fan) *map[int]float64 {
+	switch fan.(type) {
+	case *FileFan, *CmdFan:
+		return nil
+	}
+	return fan.GetFanRpmCurveData()
+}
+
 // KnownQuirksProvider is implemented by fans that can have an entry in the known hardware quirks registry
 // (hwmon fans).
 type KnownQuirksProvider interface {

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -380,4 +381,49 @@ func TestRestApi_WriteMethodsAreNotAllowed(t *testing.T) {
 			assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
 		})
 	}
+}
+
+// Every fan type has the same fields, with null for the values it doesn't have.
+func TestRestApi_AllFanTypesHaveTheSameFields(t *testing.T) {
+	rest := CreateRestService(createTestRegistry(t), nil)
+	code, body := get(t, rest, "/fan/")
+	require.Equal(t, http.StatusOK, code)
+	var all map[string]map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(body), &all))
+	require.Len(t, all, 3)
+
+	keys := func(fields map[string]json.RawMessage) []string {
+		var result []string
+		for key := range fields {
+			result = append(result, key)
+		}
+		slices.Sort(result)
+		return result
+	}
+	expected := []string{"config", "fanCurveData", "label", "maxPwm", "minPwm", "pwm", "quirks", "rpm", "rpmMovingAvg",
+		"startPwm", "targetPwm", "warnings"}
+	for id, fields := range all {
+		assert.Equal(t, expected, keys(fields), id)
+	}
+	assert.Equal(t, "null", string(all["file_fan"]["targetPwm"]), "no target while not controlled")
+	assert.Equal(t, "120", string(all["hwmon_fan"]["targetPwm"]))
+}
+
+// A fan with a known hardware quirks entry shows its id and version.
+func TestRestApi_FanShowsItsKnownQuirks(t *testing.T) {
+	reg := registry.NewRegistry()
+	fan, err := fans.NewFan(configuration.FanConfig{ID: "pump", Curve: "c", HwMon: &configuration.HwMonFanConfig{HwmonName: "thinkpad"}})
+	require.NoError(t, err)
+	entry := fans.KnownQuirksOf(fan)
+	require.NotNil(t, entry)
+	reg.RegisterFan(fan)
+
+	code, body := get(t, CreateRestService(reg, nil), "/fan/pump/")
+
+	require.Equal(t, http.StatusOK, code)
+	var result struct {
+		Quirks *quirksJson `json:"quirks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &result))
+	assert.Equal(t, &quirksJson{ID: "thinkpad", Version: entry.Version}, result.Quirks)
 }

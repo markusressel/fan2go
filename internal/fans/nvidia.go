@@ -3,7 +3,6 @@
 package fans
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -41,25 +40,6 @@ type NvidiaFan struct {
 	mu sync.RWMutex
 }
 
-// nvidiaFanJson has the same fields and json tags as NvidiaFan, without the mutex and device handles.
-type nvidiaFanJson struct {
-	Label        string                  `json:"label"`
-	Index        int                     `json:"index"`
-	RpmMovingAvg *float64                `json:"rpmMovingAvg"`
-	Config       configuration.FanConfig `json:"config"`
-	MinPwm       *int                    `json:"minPwm"`
-	StartPwm     *int                    `json:"startPwm"`
-	MaxPwm       *int                    `json:"maxPwm"`
-	FanCurveData *map[int]float64        `json:"fanCurveData"`
-	Rpm          *int                    `json:"rpm"`
-	Pwm          *int                    `json:"pwm"`
-
-	RunAtMaxSpeed     bool
-	CanReadRPM        bool
-	CanReadPWM        bool
-	CanSetControlMode bool
-}
-
 // LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
 func (fan *NvidiaFan) LastReadings() LastReadings {
 	fan.mu.RLock()
@@ -72,29 +52,6 @@ func (fan *NvidiaFan) PwmLimits() PwmLimits {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
 	return PwmLimits{Min: copyIntPtr(fan.MinPwm), Start: copyIntPtr(fan.StartPwm), Max: copyIntPtr(fan.MaxPwm)}
-}
-
-// MarshalJSON serializes a snapshot of the fan that is taken under its lock.
-func (fan *NvidiaFan) MarshalJSON() ([]byte, error) {
-	fan.mu.RLock()
-	snapshot := nvidiaFanJson{
-		Label:             fan.Label,
-		Index:             fan.Index,
-		RpmMovingAvg:      copyFloatPtr(fan.RpmMovingAvg),
-		Config:            fan.Config,
-		MinPwm:            copyIntPtr(fan.MinPwm),
-		StartPwm:          copyIntPtr(fan.StartPwm),
-		MaxPwm:            copyIntPtr(fan.MaxPwm),
-		FanCurveData:      copyCurveData(fan.FanCurveData),
-		Rpm:               copyIntPtr(fan.Rpm),
-		Pwm:               copyIntPtr(fan.Pwm),
-		RunAtMaxSpeed:     fan.RunAtMaxSpeed,
-		CanReadRPM:        fan.CanReadRPM,
-		CanReadPWM:        fan.CanReadPWM,
-		CanSetControlMode: fan.CanSetControlMode,
-	}
-	fan.mu.RUnlock()
-	return json.Marshal(snapshot)
 }
 
 func CreateNvidiaFan(config configuration.FanConfig) (Fan, error) {
@@ -241,7 +198,7 @@ func (fan *NvidiaFan) GetRpm() (int, error) {
 	if err := nvError(ret); err != nil {
 		return rpm, err
 	}
-	// kept for LastReadings and the REST API, like HwMonFan does
+	// kept for LastReadings (the push and the REST API), like HwMonFan does
 	fan.mu.Lock()
 	fan.Rpm = &rpm
 	fan.mu.Unlock()

@@ -56,7 +56,7 @@ func readFanStatic(fan fans.Fan) (fanStatic, error) {
 		config: config,
 		limits: fans.PwmLimitsOf(fan),
 	}
-	if curveData := fan.GetFanRpmCurveData(); curveData != nil && len(*curveData) > 0 {
+	if curveData := fans.MeasuredRpmCurveOf(fan); curveData != nil && len(*curveData) > 0 {
 		result.curveData = *curveData
 	}
 	return result, nil
