@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"errors"
+
+	"github.com/markusressel/fan2go/cmd/global"
 	"github.com/markusressel/fan2go/internal/configuration"
 )
 
@@ -17,6 +20,10 @@ const (
 	// fan2go.service doesn't restart fan2go after this code (RestartPreventExitStatus=78), since a restart
 	// can't fix the config.
 	ExitCodeConfigError = 78
+	// ExitCodeNotSupported (EX_UNAVAILABLE from sysexits.h) is used when a command that prints a value can't
+	// read it because the device doesn't provide it (global.ErrNotSupported), e.g. `fan rpm` for a fan without an
+	// RPM sensor. Scripts can tell it from a failed read (ExitCodeError).
+	ExitCodeNotSupported = 69
 )
 
 // exitCode returns the exit code for the given error returned by the root command
@@ -26,6 +33,8 @@ func exitCode(err error) int {
 		return ExitCodeOk
 	case configuration.IsConfigError(err):
 		return ExitCodeConfigError
+	case errors.Is(err, global.ErrNotSupported):
+		return ExitCodeNotSupported
 	default:
 		return ExitCodeError
 	}

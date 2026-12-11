@@ -17,9 +17,7 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags (not their output, see below),
 - metric names, labels, types and their documented meaning,
 - the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
   stream `GET /stream` (its event types, their fields and parameters),
@@ -31,7 +29,8 @@ A change is breaking if it changes any of these incompatibly, so that an existin
 without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
 before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
 
-Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+Not covered: the output of the CLI (it is written for humans; machine-readable output is planned as an explicit
+option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches

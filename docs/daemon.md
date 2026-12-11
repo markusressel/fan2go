@@ -299,12 +299,13 @@ keys on `.`, so a `.templates` section shows up as an unused top-level key with 
 
 ### Exit codes: 78 for config errors, returned errors instead of `os.Exit`
 
-**Decision:** fan2go exits with one of three codes, defined in `cmd/exitcodes.go`:
+**Decision:** fan2go exits with one of four codes, defined in `cmd/exitcodes.go`:
 
 | Code | Meaning |
 |---|---|
 | 0 | Stopped normally (`SIGINT`/`SIGTERM`), or the command succeeded |
 | 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands |
+| 69 | Not supported (`EX_UNAVAILABLE` from `sysexits.h`): a command that prints a single value can't read it because the device doesn't provide it (`global.ErrNotSupported`), e.g. `fan rpm` for a fan without an RPM sensor. Only the CLI commands use it, never the daemon |
 | 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, the directory of `dbPath` isn't writable (permission denied, read-only file system), or the daemon finds a database of a newer fan2go (format version) |
 
 Errors caused by the config are marked as `configuration.ConfigError` (`InitConfig`, `ReadInConfig`, `LoadConfig`,
@@ -319,6 +320,17 @@ errors (e.g. a full disk), and a newer database in the other commands (e.g. `fan
 errors that weren't logged yet and maps them to the exit code (`exitCode`); `main` shuts NVML down and calls `os.Exit`.
 No other code calls `os.Exit` or a panicking log function. The codes are the same for all commands, e.g.
 `fan2go config validate` exits with 78 for an invalid config.
+
+The commands that print a single value print it for humans, with its unit and a newline: `fan speed` without a value
+`128 (50 %)`, `fan rpm` `1200 RPM`, `sensor` `46.0 °C`. A value the device doesn't provide is an error wrapping
+`global.ErrNotSupported`: `Execute` prints it to stderr and exits with 69. Up to 0.16.0, these cases printed `N/A` to
+stdout with exit code 0, the values had no unit (except `RPM: <value>`) and no trailing newline.
+
+**Why (single values):** The CLI is written for humans, so its output can change in any release and isn't part of the
+public interface; a bare number without a unit served neither humans nor scripts well. Scripts get a stable,
+structured format as an explicit option later ([#417](https://github.com/markusressel/fan2go/issues/417)), which is an additive change. What scripts can rely on today
+are the exit codes: 69 means "the device doesn't provide this value" (permanent), 1 a failed read (may work next
+time). `N/A` on stdout with exit code 0 looked like a value.
 
 **Why:** Object creation errors went through pterm's `Fatal` printer, which panics: exit code 2 with a Go stack trace
 for a config mistake. `os.Exit` in `RunDaemon` skipped the NVML shutdown deferred in `main`. With one code for all
@@ -828,9 +840,7 @@ used the pre-1.0 convention. The public interface is:
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags (not their output, see below),
 - metric names, labels, types and their documented meaning,
 - the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
   stream `GET /stream` (its event types, their fields and the `interval` and `history` parameters). Its values of open
@@ -853,7 +863,8 @@ golden-file tests, but every refactoring touches them), while `pkg/api/v1` has i
 `null` rule and PWM domains, a Go client, and costs the daemon one encoding per cycle instead of one per poll.
 Covering every REST field as well would freeze the internals.
 
-Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+Not covered: the output of the CLI (it is written for humans; machine-readable output is planned as an explicit
+option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
