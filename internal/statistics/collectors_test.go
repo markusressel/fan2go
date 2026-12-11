@@ -3,7 +3,6 @@ package statistics
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,36 +24,26 @@ import (
 // like GetPwm or GetRpm, panics because the embedded interface is nil.
 type fakeFan struct {
 	fans.Fan
-	id          string
-	supportsRpm bool
+	id       string
+	readings fans.LastReadings
 }
 
-func (f *fakeFan) GetId() string { return f.id }
-func (f *fakeFan) Supports(feature fans.FeatureFlag) bool {
-	return feature == fans.FeatureRpmSensor && f.supportsRpm
-}
+func (f *fakeFan) GetId() string                   { return f.id }
+func (f *fakeFan) LastReadings() fans.LastReadings { return f.readings }
 
 // fakeFanController only implements what the fan collector may use
 type fakeFanController struct {
 	controller.FanController
-	lastSetPwm *int
-	rpmAvg     *float64
-	fanId      string
-	state      status.State
+	targetPwm *int
+	fanId     string
+	state     status.State
 }
 
-func (c *fakeFanController) GetRpmAvg() (float64, bool) {
-	if c.rpmAvg == nil {
+func (c *fakeFanController) GetTargetPwm() (int, bool) {
+	if c.targetPwm == nil {
 		return 0, false
 	}
-	return *c.rpmAvg, true
-}
-
-func (c *fakeFanController) GetLastSetPwm() (int, bool) {
-	if c.lastSetPwm == nil {
-		return 0, false
-	}
-	return *c.lastSetPwm, true
+	return *c.targetPwm, true
 }
 
 func (c *fakeFanController) GetFanId() string { return c.fanId }
@@ -85,26 +74,29 @@ type fakeCurve struct {
 func (c *fakeCurve) GetId() string                     { return c.id }
 func (c *fakeCurve) CurrentResult() curves.CurveResult { return c.result }
 
-func TestFanCollector_UsesControllerStateWithoutHardwareReads(t *testing.T) {
+func TestFanCollector_UsesTheValuesOfTheApisWithoutHardwareReads(t *testing.T) {
 	// GIVEN
-	pwm := 120
-	rpmAvg := 1234.5
+	pwm, target, rpm, rpmAvg := 120, 100, 1200, 1234.5
 	collector := NewFanCollector(map[fans.Fan]controller.FanController{
-		&fakeFan{id: "with_rpm", supportsRpm: true}: &fakeFanController{lastSetPwm: &pwm, rpmAvg: &rpmAvg},
-		// no pwm set by the controller yet, and no rpm sensor
-		&fakeFan{id: "unknown_pwm"}: &fakeFanController{rpmAvg: &rpmAvg},
-		// rpm sensor, but the controller's RPM monitor hasn't seeded the average yet
-		&fakeFan{id: "unseeded_rpm", supportsRpm: true}: &fakeFanController{},
+		&fakeFan{id: "all", readings: fans.LastReadings{Pwm: &pwm, Rpm: &rpm, RpmMovingAvg: &rpmAvg}}: &fakeFanController{targetPwm: &target},
+		// no PWM readback and no RPM sensor, not controlled by fan2go (yet): nothing to export
+		&fakeFan{id: "none"}: &fakeFanController{},
 	})
 
 	// WHEN / THEN
 	expected := `
-# HELP fan2go_fan_pwm PWM value last set to the fan by fan2go (raw value, after applying the pwmMap)
+# HELP fan2go_fan_pwm PWM value the fan reported when it was read last (raw value, after the pwmMap), not exported if the fan can't report it
 # TYPE fan2go_fan_pwm gauge
-fan2go_fan_pwm{id="with_rpm"} 120
-# HELP fan2go_fan_rpm Current RPM value of the fan (moving average)
+fan2go_fan_pwm{id="all"} 120
+# HELP fan2go_fan_target_pwm PWM value fan2go last chose for the fan (target value, before the pwmMap, like minPwm and maxPwm), not exported while fan2go doesn't control the fan
+# TYPE fan2go_fan_target_pwm gauge
+fan2go_fan_target_pwm{id="all"} 100
+# HELP fan2go_fan_rpm RPM value the fan reported when it was read last, not exported if the fan has no RPM sensor
 # TYPE fan2go_fan_rpm gauge
-fan2go_fan_rpm{id="with_rpm"} 1234.5
+fan2go_fan_rpm{id="all"} 1200
+# HELP fan2go_fan_rpm_moving_avg Moving average of the RPM value of the fan (rpmRollingWindowSize), which fan2go uses, not exported if the fan has no RPM sensor
+# TYPE fan2go_fan_rpm_moving_avg gauge
+fan2go_fan_rpm_moving_avg{id="all"} 1234.5
 `
 	assert.NoError(t, testutil.CollectAndCompare(collector, strings.NewReader(expected)))
 }
@@ -184,13 +176,13 @@ func TestCurveCollector_OmitsValueWhileTheCurveFails(t *testing.T) {
 
 	// WHEN / THEN
 	expected := `
-# HELP fan2go_curve_value Current value of the curve, not exported while the last evaluation failed (see fan2go_curve_error) or before the first one
+# HELP fan2go_curve_value Current value of the curve, not exported while the last evaluation failed (see fan2go_curve_failing) or before the first one
 # TYPE fan2go_curve_value gauge
 fan2go_curve_value{id="ok"} 128
-# HELP fan2go_curve_error 1 if the last evaluation of the curve failed (e.g. a sensor is stale), so the fans using it apply their onSensorFailure action; 0 otherwise. Not exported before the first evaluation
-# TYPE fan2go_curve_error gauge
-fan2go_curve_error{id="failing"} 1
-fan2go_curve_error{id="ok"} 0
+# HELP fan2go_curve_failing 1 if the last evaluation of the curve failed (e.g. a sensor is stale), so the fans using it apply their onSensorFailure action; 0 otherwise. Not exported before the first evaluation
+# TYPE fan2go_curve_failing gauge
+fan2go_curve_failing{id="failing"} 1
+fan2go_curve_failing{id="ok"} 0
 `
 	assert.NoError(t, testutil.CollectAndCompare(collector, strings.NewReader(expected)))
 }
@@ -203,17 +195,17 @@ func TestControllerCollector_ExportsTheStateAsEnum(t *testing.T) {
 
 	// WHEN / THEN: exactly the current state is 1
 	expected := `
-# HELP fan2go_controller_state State of the fan controller: 1 for the current state, 0 for all others (stopped, initializing, waiting_for_sensors, running, sensor_failure_max, sensor_failure_restored, stopped_pwm_write_failed, stopped_stalled, stopped_error)
+# HELP fan2go_controller_state State of the fan controller: 1 for the current state, 0 for all others (stopped, initializing, waitingForSensors, running, sensorFailureMax, sensorFailureRestored, stoppedPwmWriteFailed, stoppedStalled, stoppedError)
 # TYPE fan2go_controller_state gauge
 fan2go_controller_state{id="a",state="initializing"} 0
 fan2go_controller_state{id="a",state="running"} 0
-fan2go_controller_state{id="a",state="sensor_failure_max"} 0
-fan2go_controller_state{id="a",state="sensor_failure_restored"} 1
+fan2go_controller_state{id="a",state="sensorFailureMax"} 0
+fan2go_controller_state{id="a",state="sensorFailureRestored"} 1
 fan2go_controller_state{id="a",state="stopped"} 0
-fan2go_controller_state{id="a",state="stopped_error"} 0
-fan2go_controller_state{id="a",state="stopped_pwm_write_failed"} 0
-fan2go_controller_state{id="a",state="stopped_stalled"} 0
-fan2go_controller_state{id="a",state="waiting_for_sensors"} 0
+fan2go_controller_state{id="a",state="stoppedError"} 0
+fan2go_controller_state{id="a",state="stoppedPwmWriteFailed"} 0
+fan2go_controller_state{id="a",state="stoppedStalled"} 0
+fan2go_controller_state{id="a",state="waitingForSensors"} 0
 `
 	assert.NoError(t, testutil.CollectAndCompare(collector, strings.NewReader(expected)))
 }
@@ -234,12 +226,12 @@ func TestControllerCollector_DescribesAllMetrics(t *testing.T) {
 		names = append(names, family.GetName())
 	}
 	assert.ElementsMatch(t, []string{
-		"fan2go_controller_unexpected_pwm_value_count",
+		"fan2go_controller_unexpected_pwm_values_total",
 		"fan2go_controller_pwm_read_glitches_total",
 		"fan2go_controller_pwm_restores_total",
 		"fan2go_controller_control_mode_read_glitches_total",
-		"fan2go_controller_increased_minPwm_count",
-		"fan2go_controller_minPwm_offset",
+		"fan2go_controller_min_pwm_increases_total",
+		"fan2go_controller_min_pwm_offset",
 		"fan2go_controller_stalls_total",
 		"fan2go_controller_kick_starts_total",
 		"fan2go_controller_failed_kick_starts_total",
@@ -249,11 +241,9 @@ func TestControllerCollector_DescribesAllMetrics(t *testing.T) {
 }
 
 func TestCollectors_PassPedanticRegistry(t *testing.T) {
-	pwm := 120
-	rpmAvg := 1000.0
 	collectors := map[string]prometheus.Collector{
 		"fan": NewFanCollector(map[fans.Fan]controller.FanController{
-			&fakeFan{id: "fan", supportsRpm: true}: &fakeFanController{lastSetPwm: &pwm, rpmAvg: &rpmAvg},
+			&fakeFan{id: "fan", readings: allReadings()}: &fakeFanController{targetPwm: allReadings().Pwm},
 		}),
 		"sensor": NewSensorCollector([]sensors.Sensor{&fakeSensor{id: "sensor", movingAvg: 40000, status: sensors.ReadingStatus{
 			LastReading: sensors.Reading{Time: time.Now()}, HasReading: true, TotalFailures: 1,
@@ -274,12 +264,10 @@ func TestCollectors_PassPedanticRegistry(t *testing.T) {
 	}
 }
 
-// compatibilityMetricNames are the metric names of fan2go 0.16 that don't follow the naming conventions. They are
-// kept, since renaming them breaks existing dashboards and alerts.
-var compatibilityMetricNames = []string{
-	"fan2go_controller_unexpected_pwm_value_count",
-	"fan2go_controller_increased_minPwm_count",
-	"fan2go_controller_minPwm_offset",
+// allReadings returns readings with every value of a fan.
+func allReadings() fans.LastReadings {
+	pwm, rpm, rpmAvg := 120, 1000, 1000.0
+	return fans.LastReadings{Pwm: &pwm, Rpm: &rpm, RpmMovingAvg: &rpmAvg}
 }
 
 // metricInfo is the name, type and label names of a metric
@@ -292,11 +280,9 @@ type metricInfo struct {
 // gatherAllMetrics gathers the metrics of all collectors, with objects that export every metric.
 func gatherAllMetrics(t *testing.T) []metricInfo {
 	t.Helper()
-	pwm := 120
-	rpmAvg := 1000.0
 	registry := prometheus.NewPedanticRegistry()
 	require.NoError(t, registry.Register(NewFanCollector(map[fans.Fan]controller.FanController{
-		&fakeFan{id: "fan", supportsRpm: true}: &fakeFanController{lastSetPwm: &pwm, rpmAvg: &rpmAvg},
+		&fakeFan{id: "fan", readings: allReadings()}: &fakeFanController{targetPwm: allReadings().Pwm},
 	})))
 	require.NoError(t, registry.Register(NewSensorCollector([]sensors.Sensor{&fakeSensor{id: "sensor", status: sensors.ReadingStatus{
 		LastReading: sensors.Reading{Time: time.Now()}, HasReading: true,
@@ -333,19 +319,21 @@ func TestCollectors_MetricNamesTypesAndLabels(t *testing.T) {
 		actual = append(actual, fmt.Sprintf("%s %s {%s}", metric.name, metric.typ, strings.Join(metric.labels, ",")))
 	}
 	assert.ElementsMatch(t, []string{
-		// since 0.16
+		// since 0.16 (fan2go_fan_pwm was the raw value written, fan2go_fan_rpm the moving average)
 		"fan2go_fan_pwm GAUGE {id}",
 		"fan2go_fan_rpm GAUGE {id}",
 		"fan2go_sensor_value GAUGE {id}",
 		"fan2go_curve_value GAUGE {id}",
-		"fan2go_controller_unexpected_pwm_value_count COUNTER {id}",
-		"fan2go_controller_increased_minPwm_count COUNTER {id}",
-		"fan2go_controller_minPwm_offset GAUGE {id}",
 		// since 1.0
+		"fan2go_fan_target_pwm GAUGE {id}",
+		"fan2go_fan_rpm_moving_avg GAUGE {id}",
+		"fan2go_controller_unexpected_pwm_values_total COUNTER {id}",
+		"fan2go_controller_min_pwm_increases_total COUNTER {id}",
+		"fan2go_controller_min_pwm_offset GAUGE {id}",
 		"fan2go_sensor_stale GAUGE {id}",
 		"fan2go_sensor_last_reading_timestamp_seconds GAUGE {id}",
 		"fan2go_sensor_read_failures_total COUNTER {id}",
-		"fan2go_curve_error GAUGE {id}",
+		"fan2go_curve_failing GAUGE {id}",
 		"fan2go_controller_pwm_read_glitches_total COUNTER {id}",
 		"fan2go_controller_pwm_restores_total COUNTER {id}",
 		"fan2go_controller_control_mode_read_glitches_total COUNTER {id}",
@@ -358,11 +346,13 @@ func TestCollectors_MetricNamesTypesAndLabels(t *testing.T) {
 		"fan2go_stream_events_total COUNTER {type}",
 		"fan2go_stream_values_dropped_total COUNTER {}",
 		"fan2go_stream_disconnects_total COUNTER {reason}",
+		"fan2go_stream_encode_errors_total COUNTER {}",
+		"fan2go_stream_rejected_total COUNTER {}",
 	}, actual)
 }
 
-// Every metric name is snake_case, and every counter ends in _total (the Prometheus convention), except the names
-// kept from fan2go 0.16.
+// Every metric name is snake_case, every counter ends in _total (the Prometheus convention), and no gauge has a
+// name that sounds like a counter.
 func TestCollectors_MetricNamesFollowConventions(t *testing.T) {
 	// WHEN
 	metrics := gatherAllMetrics(t)
@@ -371,14 +361,13 @@ func TestCollectors_MetricNamesFollowConventions(t *testing.T) {
 	snakeCase := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	for _, metric := range metrics {
 		name := metric.name
-		if slices.Contains(compatibilityMetricNames, name) {
-			continue
-		}
 		assert.Regexp(t, snakeCase, name)
 		if metric.typ == "COUNTER" {
 			assert.True(t, strings.HasSuffix(name, "_total"), "counter %s doesn't end in _total", name)
 		} else {
 			assert.False(t, strings.HasSuffix(name, "_total"), "%s ends in _total, but isn't a counter", name)
+			assert.False(t, strings.HasSuffix(name, "_count") || strings.HasSuffix(name, "_error"),
+				"%s sounds like a counter, but is a %s", name, metric.typ)
 		}
 	}
 }

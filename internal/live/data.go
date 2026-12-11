@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"strconv"
 	"time"
 
 	"github.com/markusressel/fan2go/internal/controller/status"
 	"github.com/markusressel/fan2go/internal/curves"
 	"github.com/markusressel/fan2go/internal/fans"
+	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/sensors"
 	"github.com/markusressel/fan2go/internal/warnings"
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
@@ -19,20 +21,27 @@ import (
 // fanStatic is the data of a fan that only changes rarely (config at runtime, e.g. a disabled sanity check, the RPM
 // curve after an analysis, the PWM limits derived from it). Changes are sent as fan events.
 type fanStatic struct {
-	label    string
-	config   json.RawMessage
-	minPwm   int
-	startPwm int
-	maxPwm   int
+	label  string
+	config json.RawMessage
+	limits fans.PwmLimits
 	// curveData is nil if the fan has no RPM curve data
 	curveData map[int]float64
 }
 
 func (f fanStatic) equal(other fanStatic) bool {
 	return f.label == other.label &&
-		f.minPwm == other.minPwm && f.startPwm == other.startPwm && f.maxPwm == other.maxPwm &&
+		equalPtr(f.limits.Min, other.limits.Min) && equalPtr(f.limits.Start, other.limits.Start) &&
+		equalPtr(f.limits.Max, other.limits.Max) &&
 		bytes.Equal(f.config, other.config) &&
 		maps.Equal(f.curveData, other.curveData)
+}
+
+// equalPtr returns whether a and b are both nil, or point to equal values.
+func equalPtr[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // readFanStatic reads the static data of the fan through its accessors (they take the fan's lock, no I/O).
@@ -43,14 +52,18 @@ func readFanStatic(fan fans.Fan) (fanStatic, error) {
 		return fanStatic{}, err
 	}
 	result := fanStatic{
-		label:    fan.GetLabel(),
-		config:   config,
-		minPwm:   fan.GetMinPwm(),
-		startPwm: fan.GetStartPwm(),
-		maxPwm:   fan.GetMaxPwm(),
+		label:  fan.GetLabel(),
+		config: config,
+		limits: fans.PwmLimitsOf(fan),
 	}
-	if curveData := fan.GetFanRpmCurveData(); curveData != nil && len(*curveData) > 0 {
-		result.curveData = *curveData
+	if curveData := fans.MeasuredRpmCurveOf(fan); curveData != nil && len(*curveData) > 0 {
+		// a copy without the values JSON can't encode (NaN, infinite)
+		result.curveData = make(map[int]float64, len(*curveData))
+		for pwm, rpm := range *curveData {
+			if finite(rpm) != nil {
+				result.curveData[pwm] = rpm
+			}
+		}
 	}
 	return result, nil
 }
@@ -59,45 +72,88 @@ func (f fanStatic) toApi(values apiv1.FanValues) apiv1.Fan {
 	return apiv1.Fan{
 		Label:        f.label,
 		Config:       f.config,
-		MinPwm:       f.minPwm,
-		StartPwm:     f.startPwm,
-		MaxPwm:       f.maxPwm,
+		MinPwm:       f.limits.Min,
+		StartPwm:     f.limits.Start,
+		MaxPwm:       f.limits.Max,
 		FanCurveData: f.curveData,
 		FanValues:    values,
 	}
 }
 
-func fanValues(fan fans.Fan) apiv1.FanValues {
+// fanValues returns the values of the fan, and the target PWM value of its controller (nil if it has none).
+func fanValues(fan fans.Fan, controller registry.FanController) apiv1.FanValues {
 	readings := fans.LastReadingsOf(fan)
-	return apiv1.FanValues{Pwm: readings.Pwm, Rpm: readings.Rpm, RpmMovingAvg: readings.RpmMovingAvg}
+	values := apiv1.FanValues{Pwm: readings.Pwm, Rpm: readings.Rpm}
+	if readings.RpmMovingAvg != nil {
+		values.RpmMovingAvg = finite(*readings.RpmMovingAvg)
+	}
+	if controller != nil {
+		if target, ok := controller.GetTargetPwm(); ok {
+			values.TargetPwm = &target
+		}
+	}
+	return values
+}
+
+// FanData returns the data of the fan in the push API, with the target PWM value of its controller (nil if it has
+// none). The REST API uses it for GET /fan/<id>, so both show the same fields.
+func FanData(fan fans.Fan, controller registry.FanController) (apiv1.Fan, error) {
+	static, err := readFanStatic(fan)
+	if err != nil {
+		return apiv1.Fan{}, err
+	}
+	return static.toApi(fanValues(fan, controller)), nil
 }
 
 func (h *Hub) sensorValues(sensor sensors.Sensor, now time.Time) apiv1.SensorValues {
 	readingStatus := sensor.GetReadingStatus()
 	result := apiv1.SensorValues{
-		Value:               sensor.GetMovingAvg(),
 		ConsecutiveFailures: readingStatus.ConsecutiveFailures,
 		ReadFailures:        readingStatus.TotalFailures,
 		Stale:               readingStatus.IsStale(now, h.opts.SensorStaleTimeout),
 	}
+	// the moving average is meaningless (0) before the first reading
 	if readingStatus.HasReading {
-		result.LastReadingTime = readingStatus.LastReading.Time
+		value := sensor.GetMovingAvg()
+		result.Value = finite(value)
+		lastReading := readingStatus.LastReading.Time
+		result.LastReadingTime = &lastReading
 	}
 	return result
 }
 
 func curveValues(curve curves.SpeedCurve) apiv1.CurveValues {
 	result := curve.CurrentResult()
-	values := apiv1.CurveValues{Value: result.Value, EvaluatedAt: result.EvaluatedAt}
-	// like the REST API: no error before the first evaluation
-	if result.Err != nil && !errors.Is(result.Err, curves.ErrCurveNotEvaluated) {
+	if errors.Is(result.Err, curves.ErrCurveNotEvaluated) {
+		// like the REST API: no value and no error before the first evaluation
+		return apiv1.CurveValues{}
+	}
+	evaluatedAt := result.EvaluatedAt
+	values := apiv1.CurveValues{Value: finite(result.Value), EvaluatedAt: &evaluatedAt}
+	if result.Err != nil {
 		values.Error = result.Err.Error()
 	}
 	return values
 }
 
-func controllerState(s status.Status) apiv1.ControllerState {
-	return apiv1.ControllerState{State: string(s.State), Since: s.Since, Error: s.Error}
+// ControllerState returns the state of a fan controller in the push API. The REST API uses it for GET /controller,
+// so both show the same fields.
+func ControllerState(s status.Status) apiv1.ControllerState {
+	result := apiv1.ControllerState{State: string(s.State), Error: s.Error}
+	if !s.Since.IsZero() {
+		since := s.Since
+		result.Since = &since
+	}
+	return result
+}
+
+// finite returns a pointer to f, nil if f is NaN or infinite: JSON has no such numbers, and encoding/json would fail
+// on the whole event.
+func finite(f float64) *float64 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil
+	}
+	return &f
 }
 
 func warningEntries(entries []warnings.Entry) []apiv1.WarningEntry {
@@ -148,14 +204,16 @@ func (h *Hub) buildSnapshot(now time.Time) (apiv1.Snapshot, map[string]fanStatic
 	for id, fan := range allFans {
 		static, err := readFanStatic(fan)
 		if err != nil {
+			encodeErrors.failed(now, "data of fan "+id, err)
 			continue
 		}
 		fanStatics[id] = static
-		snapshot.Fans[id] = static.toApi(fanValues(fan))
+		snapshot.Fans[id] = static.toApi(fanValues(fan, allControllers[id]))
 	}
 	for id, sensor := range allSensors {
 		config, err := json.Marshal(sensor.GetConfig())
 		if err != nil {
+			encodeErrors.failed(now, "config of sensor "+id, err)
 			continue
 		}
 		snapshot.Sensors[id] = apiv1.Sensor{
@@ -167,12 +225,13 @@ func (h *Hub) buildSnapshot(now time.Time) (apiv1.Snapshot, map[string]fanStatic
 	for id, curve := range allCurves {
 		config, err := curveConfig(curve)
 		if err != nil {
+			encodeErrors.failed(now, "config of curve "+id, err)
 			continue
 		}
 		snapshot.Curves[id] = apiv1.Curve{Config: config, CurveValues: curveValues(curve)}
 	}
 	for id, fanController := range allControllers {
-		snapshot.Controllers[id] = controllerState(fanController.GetStatus())
+		snapshot.Controllers[id] = ControllerState(fanController.GetStatus())
 	}
 	return snapshot, fanStatics
 }
@@ -186,8 +245,9 @@ func (h *Hub) readValues(now time.Time) {
 	clear(v.Sensors)
 	clear(v.Curves)
 	clear(v.Controllers)
+	controllers := h.reg.SnapshotFanControllers()
 	for id, fan := range h.reg.Fans() {
-		v.Fans[id] = fanValues(fan)
+		v.Fans[id] = fanValues(fan, controllers[id])
 	}
 	for id, sensor := range h.reg.Sensors() {
 		v.Sensors[id] = h.sensorValues(sensor, now)
@@ -195,8 +255,8 @@ func (h *Hub) readValues(now time.Time) {
 	for id, curve := range h.reg.Curves() {
 		v.Curves[id] = curveValues(curve)
 	}
-	for id, fanController := range h.reg.SnapshotFanControllers() {
-		v.Controllers[id] = controllerState(fanController.GetStatus())
+	for id, fanController := range controllers {
+		v.Controllers[id] = ControllerState(fanController.GetStatus())
 	}
 }
 
@@ -218,7 +278,10 @@ func (h *Hub) checkStatic(subscribers []*Subscription) {
 	if version := h.reg.Warnings().Version(); version != h.warningsVersion {
 		h.warningsVersion = version
 		frame, err := encodeEvent(apiv1.EventWarnings, nil, warningEntries(h.reg.Warnings().All()), 0)
-		if err == nil {
+		if err != nil {
+			encodeErrors.failed(h.opts.Clock.Now(), "warnings event", err)
+		} else {
+			encodeErrors.succeeded("warnings event")
 			for _, s := range subscribers {
 				s.pushWarnings(frame)
 			}
@@ -228,20 +291,25 @@ func (h *Hub) checkStatic(subscribers []*Subscription) {
 	if h.fanStatic == nil {
 		h.fanStatic = map[string]fanStatic{}
 	}
+	controllers := h.reg.SnapshotFanControllers()
 	for id, fan := range h.reg.Fans() {
 		static, err := readFanStatic(fan)
 		if err != nil {
+			encodeErrors.failed(h.opts.Clock.Now(), "data of fan "+id, err)
 			continue
 		}
+		encodeErrors.succeeded("data of fan " + id)
 		if previous, exists := h.fanStatic[id]; exists && previous.equal(static) {
 			continue
 		}
 		h.fanStatic[id] = static
-		update := apiv1.FanUpdate{ID: id, Fan: static.toApi(fanValues(fan))}
+		update := apiv1.FanUpdate{ID: id, Fan: static.toApi(fanValues(fan, controllers[id]))}
 		frame, err := encodeEvent(apiv1.EventFan, nil, update, 0)
 		if err != nil {
+			encodeErrors.failed(h.opts.Clock.Now(), "fan event of fan "+id, err)
 			continue
 		}
+		encodeErrors.succeeded("fan event of fan " + id)
 		for _, s := range subscribers {
 			s.pushFan(id, frame)
 		}

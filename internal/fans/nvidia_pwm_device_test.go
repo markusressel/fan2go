@@ -89,15 +89,15 @@ func TestNvidiaFan_SetControlModePwm_WritesStartPwmInPercent(t *testing.T) {
 	assert.Equal(t, []int{100}, *written)
 }
 
-// GetPwm keeps the value it read, so LastReadings (the push API) and the REST API show it without reading NVML.
-func TestNvidiaFan_GetPwm_KeepsLastReading(t *testing.T) {
+// GetPwm doesn't keep the value it read: NVML reports the measured speed, not the PWM value, so the fan has no PWM
+// readback, and the APIs show null.
+func TestNvidiaFan_GetPwm_IsNoReadback(t *testing.T) {
 	fan, _ := newMockNvidiaFan(30)
-	assert.Equal(t, LastReadings{}, LastReadingsOf(fan))
 
-	pwm, err := fan.GetPwm()
+	_, err := fan.GetPwm()
 
 	require.NoError(t, err)
-	assert.Equal(t, LastReadings{Pwm: pwm}, LastReadingsOf(fan))
+	assert.Equal(t, LastReadings{}, LastReadingsOf(fan))
 }
 
 func TestNvidiaFan_SetControlMode_PwmAfterDisabled(t *testing.T) {

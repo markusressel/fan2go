@@ -14,13 +14,6 @@ const (
 	indentationChar = "  "
 )
 
-type (
-	Result struct {
-		Name    string `json:"name"`
-		Message string `json:"message"`
-	}
-)
-
 // CreateRestService returns the REST API server for the given registry. hub serves the event stream of the push API
 // (apiv1.StreamPath); without it (nil), the server has no event stream.
 func CreateRestService(reg *registry.Registry, hub *live.Hub) *echo.Echo {
@@ -47,10 +40,7 @@ func isAlive(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
-// return a "not found" message
-func returnNotFound(c *echo.Context, id string) (err error) {
-	return c.JSONPretty(http.StatusNotFound, &Result{
-		Name:    "Not found",
-		Message: "No item with id '" + id + "' found",
-	}, indentationChar)
+// returnNotFound returns the error for an unknown id
+func returnNotFound(c *echo.Context, id string) error {
+	return newProblem(http.StatusNotFound, "No item with id '"+id+"' found")
 }

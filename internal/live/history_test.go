@@ -104,11 +104,12 @@ func TestHub_History_RecordsWhileSubscribed(t *testing.T) {
 	gapStart := testStart.Add(3*testTickRate + time.Minute)
 	assertTimes(t, append(times(testStart, 1, 2, 3), times(gapStart, 1, 2)...), history.Times)
 	require.Contains(t, history.Fans, "fan")
-	assert.Equal(t, []float64{1, 2, 3, 4, 5}, history.Fans["fan"].RpmMovingAvg)
-	assert.Equal(t, []int{128, 128, 128, 128, 128}, history.Fans["fan"].Pwm)
-	assert.Equal(t, []int{1200, 1200, 1200, 1200, 1200}, history.Fans["fan"].Rpm)
-	assert.Equal(t, []float64{45000, 45000, 45000, 45000, 45000}, history.Sensors["sensor"].Value)
-	assert.Equal(t, []float64{100, 100, 100, 100, 100}, history.Curves["curve"].Value)
+	assert.Equal(t, floats(1, 2, 3, 4, 5), history.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, ints(128, 128, 128, 128, 128), history.Fans["fan"].Pwm)
+	assert.Equal(t, ints(1200, 1200, 1200, 1200, 1200), history.Fans["fan"].Rpm)
+	assert.Equal(t, floats(45000, 45000, 45000, 45000, 45000), history.Sensors["sensor"].Value)
+	assert.Equal(t, floats(100, 100, 100, 100, 100), history.Curves["curve"].Value)
+	assert.Equal(t, ints(120, 120, 120, 120, 120), history.Fans["fan"].TargetPwm)
 }
 
 // A subscriber with a long interval gets no values event in most cycles, but every cycle is recorded.
@@ -122,7 +123,7 @@ func TestHub_History_RecordsEveryCycle(t *testing.T) {
 
 	history := subscribeHistory(t, hub, SubscribeOptions{})
 	require.NotNil(t, history)
-	assert.Equal(t, []float64{1, 2, 3, 4}, history.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, floats(1, 2, 3, 4), history.Fans["fan"].RpmMovingAvg)
 }
 
 // When the rings are full, the oldest cycles are replaced.
@@ -144,7 +145,7 @@ func TestHub_History_WrapAround(t *testing.T) {
 			expectedAvg = append(expectedAvg, float64(cycle))
 		}
 		assertTimes(t, times(testStart, expected...), history.Times)
-		assert.Equal(t, expectedAvg, history.Fans["fan"].RpmMovingAvg, "after %d cycles", total)
+		assert.Equal(t, floats(expectedAvg...), history.Fans["fan"].RpmMovingAvg, "after %d cycles", total)
 		assert.Len(t, history.Sensors["sensor"].Value, len(expected))
 	}
 }
@@ -222,8 +223,7 @@ func TestHub_History_Stats(t *testing.T) {
 	assert.Equal(t, "history", EventTypes[eventHistory])
 }
 
-// An item missing from a cycle repeats its last value (0 before the first one); items that appear later are not
-// recorded.
+// The values of an item missing from a cycle are gaps (null); items that appear later are not recorded.
 func TestHistory_MissingItems(t *testing.T) {
 	r := newHistory(10*testTickRate, testTickRate)
 	values := func(cycle int, withFan bool, withSensor bool) *apiv1.Values {
@@ -231,13 +231,13 @@ func TestHistory_MissingItems(t *testing.T) {
 			Time:    testStart.Add(time.Duration(cycle) * testTickRate),
 			Fans:    map[string]apiv1.FanValues{},
 			Sensors: map[string]apiv1.SensorValues{},
-			Curves:  map[string]apiv1.CurveValues{"curve": {Value: float64(cycle)}},
+			Curves:  map[string]apiv1.CurveValues{"curve": {Value: floatPtr(float64(cycle))}},
 		}
 		if withFan {
-			v.Fans["fan"] = apiv1.FanValues{Pwm: cycle, Rpm: 10 * cycle, RpmMovingAvg: float64(cycle) + 0.5}
+			v.Fans["fan"] = apiv1.FanValues{Pwm: intPtr(cycle), Rpm: intPtr(10 * cycle), RpmMovingAvg: floatPtr(float64(cycle) + 0.5)}
 		}
 		if withSensor {
-			v.Sensors["sensor"] = apiv1.SensorValues{Value: float64(cycle)}
+			v.Sensors["sensor"] = apiv1.SensorValues{Value: floatPtr(float64(cycle))}
 		}
 		return v
 	}
@@ -246,10 +246,35 @@ func TestHistory_MissingItems(t *testing.T) {
 	r.record(values(3, true, true))
 
 	history := decodeHistory(t, r)
-	assert.Equal(t, apiv1.FanSeries{Pwm: []int{1, 1, 3}, Rpm: []int{10, 10, 30}, RpmMovingAvg: []float64{1.5, 1.5, 3.5}}, history.Fans["fan"])
-	assert.Equal(t, []float64{1, 2, 3}, history.Curves["curve"].Value)
+	assert.Equal(t, apiv1.FanSeries{
+		Pwm:          []*int{intPtr(1), nil, intPtr(3)},
+		TargetPwm:    []*int{nil, nil, nil},
+		Rpm:          []*int{intPtr(10), nil, intPtr(30)},
+		RpmMovingAvg: floats(1.5, math.NaN(), 3.5),
+	}, history.Fans["fan"])
+	assert.Equal(t, floats(1, 2, 3), history.Curves["curve"].Value)
 	assert.NotContains(t, history.Sensors, "sensor", "appeared after the first record")
 	assert.Empty(t, history.Sensors)
+}
+
+// ints returns pointers to the given values.
+func ints(values ...int) []*int {
+	result := make([]*int, len(values))
+	for i := range values {
+		result[i] = &values[i]
+	}
+	return result
+}
+
+// floats returns pointers to the given values, nil for NaN.
+func floats(values ...float64) []*float64 {
+	result := make([]*float64, len(values))
+	for i := range values {
+		if !math.IsNaN(values[i]) {
+			result[i] = &values[i]
+		}
+	}
+	return result
 }
 
 // decodeHistory returns the decoded history event of all recorded cycles of r.
@@ -264,21 +289,21 @@ func decodeHistory(t *testing.T, r *history) apiv1.History {
 	return history
 }
 
-// A value that is NaN or infinite repeats the last recorded value (0 before the first one): JSON has no such numbers,
-// and encoding/json would fail on the whole event.
+// A value that is NaN or infinite is a gap (null): JSON has no such numbers, and encoding/json would fail on the
+// whole event.
 func TestHistory_NonFiniteValues(t *testing.T) {
 	r := newHistory(10*testTickRate, testTickRate)
 	for i, f := range []float64{math.NaN(), 1.5, math.Inf(1), math.NaN(), 2.5, math.Inf(-1)} {
 		r.record(&apiv1.Values{
 			Time:    testStart.Add(time.Duration(i) * testTickRate),
-			Fans:    map[string]apiv1.FanValues{"fan": {Pwm: 1, Rpm: 2, RpmMovingAvg: f}},
-			Sensors: map[string]apiv1.SensorValues{"sensor": {Value: f}},
-			Curves:  map[string]apiv1.CurveValues{"curve": {Value: f}},
+			Fans:    map[string]apiv1.FanValues{"fan": {Pwm: intPtr(1), Rpm: intPtr(2), RpmMovingAvg: &f}},
+			Sensors: map[string]apiv1.SensorValues{"sensor": {Value: &f}},
+			Curves:  map[string]apiv1.CurveValues{"curve": {Value: &f}},
 		})
 	}
 
 	history := decodeHistory(t, r)
-	expected := []float64{0, 1.5, 1.5, 1.5, 2.5, 2.5}
+	expected := floats(math.NaN(), 1.5, math.NaN(), math.NaN(), 2.5, math.NaN())
 	assert.Equal(t, expected, history.Fans["fan"].RpmMovingAvg)
 	assert.Equal(t, expected, history.Sensors["sensor"].Value)
 	assert.Equal(t, expected, history.Curves["curve"].Value)
@@ -302,11 +327,11 @@ func TestHistory_EventSizeLimit(t *testing.T) {
 		Curves:  map[string]apiv1.CurveValues{},
 	}
 	for i := range fanCount {
-		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: math.MinInt32, Rpm: math.MinInt32, RpmMovingAvg: -1.2345678901234567e-123}
+		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: intPtr(math.MinInt32 + 1), TargetPwm: intPtr(math.MinInt32 + 1), Rpm: intPtr(math.MinInt32 + 1), RpmMovingAvg: floatPtr(-1.2345678901234567e-123)}
 	}
 	for i := range valueCount / 2 {
-		values.Sensors[fmt.Sprintf("a-long-sensor-id-%04d", i)] = apiv1.SensorValues{Value: -1.2345678901234567e-123}
-		values.Curves[fmt.Sprintf("a-long-curve-id-%04d", i)] = apiv1.CurveValues{Value: -1.2345678901234567e-123}
+		values.Sensors[fmt.Sprintf("a-long-sensor-id-%04d", i)] = apiv1.SensorValues{Value: floatPtr(-1.2345678901234567e-123)}
+		values.Curves[fmt.Sprintf("a-long-curve-id-%04d", i)] = apiv1.CurveValues{Value: floatPtr(-1.2345678901234567e-123)}
 	}
 	for range limit + 1 {
 		r.record(values)
@@ -389,13 +414,13 @@ func fullHistory() *history {
 	for i := 0; i < r.capacity; i++ {
 		values.Time = start.Add(time.Duration(i)*200*time.Millisecond + time.Duration(i*7919)%time.Millisecond)
 		for j, id := range ids[:4] {
-			values.Fans[id] = apiv1.FanValues{Pwm: 80 + (i+j)%100, Rpm: 900 + (i*7+j)%800, RpmMovingAvg: 900 + float64((i*7+j)%800)/3}
+			values.Fans[id] = apiv1.FanValues{Pwm: intPtr(80 + (i+j)%100), TargetPwm: intPtr(70 + (i+j)%100), Rpm: intPtr(900 + (i*7+j)%800), RpmMovingAvg: floatPtr(900 + float64((i*7+j)%800)/3)}
 		}
 		for j, id := range ids {
-			values.Sensors[id] = apiv1.SensorValues{Value: 40000 + float64((i*13+j)%20000)/7}
+			values.Sensors[id] = apiv1.SensorValues{Value: floatPtr(40000 + float64((i*13+j)%20000)/7)}
 		}
 		for j, id := range ids[:5] {
-			values.Curves[id] = apiv1.CurveValues{Value: float64(30+(i+j)%200) / 3}
+			values.Curves[id] = apiv1.CurveValues{Value: floatPtr(float64(30+(i+j)%200) / 3)}
 		}
 		r.record(values)
 	}

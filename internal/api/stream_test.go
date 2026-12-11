@@ -143,7 +143,7 @@ func TestStream_SnapshotFirstThenValues(t *testing.T) {
 	}
 }
 
-// An invalid interval or history is rejected with the usual JSON error body.
+// An invalid interval or history is rejected with the usual error body.
 func TestStream_InvalidParams(t *testing.T) {
 	reg := createTestRegistry(t)
 	hub, _, _ := startHub(t, reg)
@@ -154,10 +154,8 @@ func TestStream_InvalidParams(t *testing.T) {
 			t.Run(param+"="+value, func(t *testing.T) {
 				code, body := get(t, rest, "/stream/?"+param+"="+value)
 				assert.Equal(t, http.StatusBadRequest, code)
-				var result Result
-				require.NoError(t, json.Unmarshal([]byte(body), &result))
-				assert.Equal(t, "Bad request", result.Name)
-				assert.Contains(t, result.Message, param+" '"+value+"'")
+				problem := decodeProblem(t, http.StatusBadRequest, body)
+				assert.Contains(t, problem.Detail, param+" '"+value+"'")
 			})
 		}
 	}
@@ -239,8 +237,24 @@ func TestStream_HubStopped(t *testing.T) {
 	hub, _, cancel := startHub(t, reg)
 	cancel()
 	<-hub.Done()
-	code, _ := get(t, CreateRestService(reg, hub), "/stream/")
+	code, body := get(t, CreateRestService(reg, hub), "/stream/")
 	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Contains(t, decodeProblem(t, http.StatusServiceUnavailable, body).Detail, "try again")
+}
+
+// Above api.maxStreamClients, new streams are refused with 503 and a problem detail.
+func TestStream_TooManyClients(t *testing.T) {
+	reg := createTestRegistry(t)
+	hub := live.NewHub(reg, live.Options{Generation: "gen-1", TickRate: streamTestTickRate, MaxClients: 1})
+	subscription, _, err := hub.Subscribe(live.SubscribeOptions{})
+	require.NoError(t, err)
+	defer subscription.Close()
+
+	code, body := get(t, CreateRestService(reg, hub), "/stream/")
+
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Equal(t, "Too many clients of the event stream (api.maxStreamClients: 1), try again later",
+		decodeProblem(t, http.StatusServiceUnavailable, body).Detail)
 }
 
 // The stream sends a keep-alive comment while idle.
@@ -391,10 +405,79 @@ func TestStream_StalledClientTimesOut(t *testing.T) {
 		rest.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/stream/", nil))
 	}()
 	waitReturned(t, returned)
-	assert.Equal(t, before.Disconnects[1]+1, live.CurrentStats().Disconnects[1], "counted as reason write_timeout")
+	assert.Equal(t, before.Disconnects[1]+1, live.CurrentStats().Disconnects[1], "counted as reason writeTimeout")
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	assert.Equal(t, 2, writer.writes, "the snapshot, then the blocked values event")
+}
+
+// slowWriter is a ResponseWriter of a slow client: a write takes delayPerKiB per KiB, and fails if it ends after the
+// write deadline.
+type slowWriter struct {
+	header      http.Header
+	delayPerKiB time.Duration
+	mu          sync.Mutex
+	deadline    time.Time
+	written     []byte
+}
+
+func (w *slowWriter) Header() http.Header { return w.header }
+func (w *slowWriter) WriteHeader(int)     {}
+func (w *slowWriter) Flush()              {}
+
+func (w *slowWriter) SetWriteDeadline(deadline time.Time) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.deadline = deadline
+	return nil
+}
+
+func (w *slowWriter) Write(p []byte) (int, error) {
+	time.Sleep(time.Duration(len(p)) * w.delayPerKiB / 1024)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.deadline.IsZero() && time.Now().After(w.deadline) {
+		return 0, os.ErrDeadlineExceeded
+	}
+	w.written = append(w.written, p...)
+	return len(p), nil
+}
+
+// Regression: one write deadline covered the snapshot and the history, so a slow client never got them. The
+// deadline is now extended per chunk: a client that keeps reading gets the initial events, however long they take.
+func TestStream_SlowClientGetsTheInitialEvents(t *testing.T) {
+	previousTimeout, previousChunkSize := streamWriteTimeout, streamWriteChunkSize
+	streamWriteTimeout = 100 * time.Millisecond
+	streamWriteChunkSize = 1024
+	t.Cleanup(func() { streamWriteTimeout, streamWriteChunkSize = previousTimeout, previousChunkSize })
+
+	reg := createTestRegistry(t)
+	hub, _, cancel := startHub(t, reg)
+	rest := CreateRestService(reg, hub)
+	// a chunk takes 50ms, the snapshot (about 4 KiB) more than the write timeout
+	writer := &slowWriter{header: http.Header{}, delayPerKiB: 50 * time.Millisecond}
+	ctx, cancelRequest := context.WithCancel(context.Background())
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		rest.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/stream/", nil).WithContext(ctx))
+	}()
+
+	require.Eventually(t, func() bool {
+		writer.mu.Lock()
+		defer writer.mu.Unlock()
+		return strings.Contains(string(writer.written), "event: values")
+	}, 10*time.Second, 10*time.Millisecond, "the snapshot and a values event arrive")
+	cancelRequest()
+	cancel()
+	waitReturned(t, returned)
+
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	snapshot, err := newSseReader(strings.NewReader(string(writer.written))).next()
+	require.NoError(t, err)
+	assert.Equal(t, apiv1.EventSnapshot, snapshot.eventType)
+	assert.Greater(t, len(snapshot.data), 3*streamWriteChunkSize, "the snapshot takes longer than one write deadline")
 }
 
 // startEchoServer serves rest like the daemon (graceful shutdown with a timeout of 5s) until ctx is done, and returns
@@ -484,11 +567,11 @@ func TestStream_EndToEndWithClient(t *testing.T) {
 		require.Equal(t, apiv1.EventSnapshot, types[0])
 		require.NotNil(t, snapshot)
 		assert.Equal(t, "gen-1", snapshot.Generation)
-		assert.Equal(t, 1234.5, snapshot.Fans["hwmon_fan"].RpmMovingAvg)
+		assert.Equal(t, floatPtr(1234.5), snapshot.Fans["hwmon_fan"].RpmMovingAvg)
 		assert.Equal(t, "running", snapshot.Controllers["hwmon_fan"].State)
 		for i, v := range values {
 			assert.Equal(t, "gen-1", v.Generation)
-			assert.Equal(t, 128, v.Fans["hwmon_fan"].Pwm)
+			assert.Equal(t, intPtr(128), v.Fans["hwmon_fan"].Pwm)
 			if i > 0 {
 				assert.GreaterOrEqual(t, v.Seq-values[i-1].Seq, uint64(2), "interval of 2 cycles")
 			}
@@ -518,7 +601,8 @@ func TestStream_EndToEndWithClient(t *testing.T) {
 		assert.Equal(t, "gen-1", history.Generation)
 		assert.NotEmpty(t, history.Times)
 		require.Contains(t, history.Fans, "hwmon_fan")
-		assert.Equal(t, 128, history.Fans["hwmon_fan"].Pwm[0])
+		require.NotNil(t, history.Fans["hwmon_fan"].Pwm[0])
+		assert.Equal(t, 128, *history.Fans["hwmon_fan"].Pwm[0])
 		assert.Len(t, history.Fans["hwmon_fan"].RpmMovingAvg, len(history.Times))
 		assert.Len(t, history.Sensors, 4)
 		assert.Len(t, history.Curves, 4)

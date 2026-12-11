@@ -9,7 +9,7 @@ const (
 	// DisconnectClient: the client closed the connection, or writing to it failed
 	DisconnectClient DisconnectReason = "client"
 	// DisconnectWriteTimeout: the client stopped reading, a write didn't finish within the write timeout
-	DisconnectWriteTimeout DisconnectReason = "write_timeout"
+	DisconnectWriteTimeout DisconnectReason = "writeTimeout"
 	// DisconnectClosed: the hub stopped (config reload or shutdown)
 	DisconnectClosed DisconnectReason = "closed"
 )
@@ -35,6 +35,8 @@ var stats struct {
 	events        [5]atomic.Uint64
 	valuesDropped atomic.Uint64
 	disconnects   [3]atomic.Uint64
+	encodeErrors  atomic.Uint64
+	rejected      atomic.Uint64
 }
 
 // Stats are the counters of the push API since the process started.
@@ -48,6 +50,10 @@ type Stats struct {
 	ValuesDropped uint64
 	// Disconnects is the number of streams that ended, by reason (see DisconnectReasons).
 	Disconnects [3]uint64
+	// EncodeErrors is the number of events that couldn't be encoded (see encodeErrorLog). They are logged.
+	EncodeErrors uint64
+	// Rejected is the number of streams refused because Options.MaxClients clients were connected already.
+	Rejected uint64
 }
 
 // CurrentStats returns the counters of the push API since the process started.
@@ -61,6 +67,8 @@ func CurrentStats() Stats {
 	for i := range stats.disconnects {
 		result.Disconnects[i] = stats.disconnects[i].Load()
 	}
+	result.EncodeErrors = stats.encodeErrors.Load()
+	result.Rejected = stats.rejected.Load()
 	return result
 }
 

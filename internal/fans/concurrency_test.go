@@ -1,7 +1,6 @@
 package fans
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
@@ -55,8 +54,9 @@ func runUpdateActor(t *testing.T, fan Fan, iterations int) {
 		_ = fan.GetFanRpmCurveData()
 		_ = fan.AttachFanRpmCurveData(&map[int]float64{0: 0, 100: 1000, 255: 2000})
 		fan.UpdateFanRpmCurveValue(128, 1200)
-		_, err := json.Marshal(fan)
-		assert.NoError(t, err)
+		// what the push and the REST API read
+		_ = LastReadingsOf(fan)
+		_ = PwmLimitsOf(fan)
 	}
 }
 
@@ -138,7 +138,7 @@ func TestHwMonFan_ConcurrentControlModeAccess(t *testing.T) {
 		for i := 0; i < concurrencyIterations; i++ {
 			_, _ = fan.GetControlMode()
 			_ = fan.Supports(FeatureControlModeRead)
-			_, _ = json.Marshal(fan)
+			_ = LastReadingsOf(fan)
 		}
 	}()
 	wg.Wait()
@@ -261,8 +261,7 @@ func TestFans_ConcurrentDisableSanityCheck(t *testing.T) {
 				for i := 0; i < concurrencyIterations; i++ {
 					_ = fan.GetConfig()
 					_, _ = fan.GetRpm()
-					_, err := json.Marshal(fan)
-					assert.NoError(t, err)
+					_ = LastReadingsOf(fan)
 				}
 			}()
 			wg.Wait()

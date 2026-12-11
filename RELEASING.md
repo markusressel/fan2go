@@ -21,7 +21,10 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
   <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
   prints the value as an integer),
 - metric names, labels, types and their documented meaning,
-- the REST API endpoints and the fields documented in the README,
+- the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
+  stream `GET /stream` (its event types, their fields and parameters),
+- the REST API endpoints, their status codes and the few fields documented in the README (everything else in the
+  REST bodies is best effort and can change in any release),
 - the database format: a new version reads the database of an older one.
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading

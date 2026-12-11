@@ -115,11 +115,13 @@ type Fan interface {
 }
 
 // LastReadings are the values of a fan as of its last readings: the PWM and RPM values the fan read last (GetPwm,
-// GetRpm), and the moving average of the RPM. These are the "pwm", "rpm" and "rpmMovingAvg" fields of the REST API.
+// GetRpm), and the moving average of the RPM. These are the "pwm", "rpm" and "rpmMovingAvg" fields of the REST and
+// the push API. A value is nil if the fan can't report it (no PWM readback, no RPM sensor) or it hasn't been read
+// yet; 0 is a reading (e.g. a stopped fan).
 type LastReadings struct {
-	Pwm          int
-	Rpm          int
-	RpmMovingAvg float64
+	Pwm          *int
+	Rpm          *int
+	RpmMovingAvg *float64
 }
 
 // LastReadingsProvider is implemented by the fans of this package. LastReadings takes the lock of the fan, but
@@ -129,12 +131,48 @@ type LastReadingsProvider interface {
 }
 
 // LastReadingsOf returns the last readings of the given fan, without reading it. Fans that don't implement
-// LastReadingsProvider only provide their RPM moving average.
+// LastReadingsProvider have no readings.
 func LastReadingsOf(fan Fan) LastReadings {
 	if provider, ok := fan.(LastReadingsProvider); ok {
 		return provider.LastReadings()
 	}
-	return LastReadings{RpmMovingAvg: fan.GetRpmAvg()}
+	return LastReadings{}
+}
+
+// PwmLimits are the PWM limits of a fan: target values, before the pwmMap. A limit is nil while the fan has none of
+// its own: neither configured nor derived from its RPM curve (hwmon and nvidia fans before the analysis, or without
+// RPM curve data). The fan's getters (GetMinPwm, ...) return a fallback then.
+type PwmLimits struct {
+	Min   *int
+	Start *int
+	Max   *int
+}
+
+// PwmLimitsProvider is implemented by fans whose limits can be unknown (see PwmLimits). It takes the lock of the fan,
+// no I/O.
+type PwmLimitsProvider interface {
+	PwmLimits() PwmLimits
+}
+
+// PwmLimitsOf returns the PWM limits of the given fan. Fans that don't implement PwmLimitsProvider always know their
+// limits (file and cmd fans: from the config).
+func PwmLimitsOf(fan Fan) PwmLimits {
+	if provider, ok := fan.(PwmLimitsProvider); ok {
+		return provider.PwmLimits()
+	}
+	minPwm, startPwm, maxPwm := fan.GetMinPwm(), fan.GetStartPwm(), fan.GetMaxPwm()
+	return PwmLimits{Min: &minPwm, Start: &startPwm, Max: &maxPwm}
+}
+
+// MeasuredRpmCurveOf returns the RPM curve data of the fan (see GetFanRpmCurveData) if it was measured, nil
+// otherwise. File and cmd fans aren't analyzed: their curve data is a placeholder (RPM = PWM) for the controller,
+// which the APIs don't show as an RPM curve.
+func MeasuredRpmCurveOf(fan Fan) *map[int]float64 {
+	switch fan.(type) {
+	case *FileFan, *CmdFan:
+		return nil
+	}
+	return fan.GetFanRpmCurveData()
 }
 
 // KnownQuirksProvider is implemented by fans that can have an entry in the known hardware quirks registry
@@ -591,6 +629,22 @@ func copyIntPtr(value *int) *int {
 	}
 	result := *value
 	return &result
+}
+
+func copyFloatPtr(value *float64) *float64 {
+	if value == nil {
+		return nil
+	}
+	result := *value
+	return &result
+}
+
+// valueOrZero returns *value, or 0 if value is nil.
+func valueOrZero[T int | float64](value *T) T {
+	if value == nil {
+		return 0
+	}
+	return *value
 }
 
 // copyCurveData returns a copy of the given fan curve data, or nil.

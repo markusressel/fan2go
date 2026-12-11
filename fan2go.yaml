@@ -343,6 +343,9 @@ api:
   host: 127.0.0.1
   # The port to listen for connections
   port: 9001
+  # The maximum number of clients of the event stream (/stream) at the same time, more are answered with
+  # 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.
+  maxStreamClients: 10
 
 profiling:
   # Whether to enable the profiling webserver

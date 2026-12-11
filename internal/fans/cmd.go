@@ -1,7 +1,6 @@
 package fans
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -14,48 +13,23 @@ import (
 )
 
 type CmdFan struct {
-	Config    configuration.FanConfig `json:"config"`
-	MovingAvg float64                 `json:"movingAvg"`
+	Config configuration.FanConfig `json:"config"`
 
-	Rpm int `json:"rpm"`
-	Pwm int `json:"pwm"`
+	Rpm *int `json:"rpm"`
+	Pwm *int `json:"pwm"`
 	// RpmMovingAvg is the moving average of Rpm, kept by the fan controller
-	RpmMovingAvg float64 `json:"rpmMovingAvg"`
+	RpmMovingAvg *float64 `json:"rpmMovingAvg"`
 
 	// mu protects all fields above, since the fan is accessed from different goroutines.
 	// It is a leaf lock: no command execution and no calls to other fan methods while holding it.
 	mu sync.RWMutex
 }
 
-// cmdFanJson has the same fields and json tags as CmdFan, without the mutex.
-type cmdFanJson struct {
-	Config    configuration.FanConfig `json:"config"`
-	MovingAvg float64                 `json:"movingAvg"`
-
-	Rpm          int     `json:"rpm"`
-	Pwm          int     `json:"pwm"`
-	RpmMovingAvg float64 `json:"rpmMovingAvg"`
-}
-
 // LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
 func (fan *CmdFan) LastReadings() LastReadings {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return LastReadings{Pwm: fan.Pwm, Rpm: fan.Rpm, RpmMovingAvg: fan.RpmMovingAvg}
-}
-
-// MarshalJSON serializes a snapshot of the fan that is taken under its lock.
-func (fan *CmdFan) MarshalJSON() ([]byte, error) {
-	fan.mu.RLock()
-	snapshot := cmdFanJson{
-		Config:       fan.Config,
-		MovingAvg:    fan.MovingAvg,
-		Rpm:          fan.Rpm,
-		Pwm:          fan.Pwm,
-		RpmMovingAvg: fan.RpmMovingAvg,
-	}
-	fan.mu.RUnlock()
-	return json.Marshal(snapshot)
+	return LastReadings{Pwm: copyIntPtr(fan.Pwm), Rpm: copyIntPtr(fan.Rpm), RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg)}
 }
 
 // cmdConfig returns the cmd specific part of the fan config.
@@ -110,11 +84,11 @@ func (fan *CmdFan) SetMaxPwm(pwm int, force bool) {
 }
 
 func (fan *CmdFan) GetRpm() (int, error) {
-	if !fan.Supports(FeatureRpmSensor) {
-		return 0, nil
-	}
-
 	conf := fan.cmdConfig().GetRpm
+	if conf == nil {
+		// callers check FeatureRpmSensor first
+		return 0, fmt.Errorf("fan %s: no getRpm command configured", fan.GetId())
+	}
 
 	result, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout())
 	if err != nil {
@@ -132,23 +106,24 @@ func (fan *CmdFan) GetRpm() (int, error) {
 		return 0, fmt.Errorf("RPM value %v from the output of %s is out of range [0..%d]", rpm, conf.Exec, math.MaxInt32)
 	}
 
+	rpmValue := int(rpm)
 	fan.mu.Lock()
-	fan.Rpm = int(rpm)
+	fan.Rpm = &rpmValue
 	fan.mu.Unlock()
 
-	return int(rpm), nil
+	return rpmValue, nil
 }
 
 func (fan *CmdFan) GetRpmAvg() float64 {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return fan.RpmMovingAvg
+	return valueOrZero(fan.RpmMovingAvg)
 }
 
 func (fan *CmdFan) SetRpmAvg(rpm float64) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
-	fan.RpmMovingAvg = rpm
+	fan.RpmMovingAvg = &rpm
 }
 
 func (fan *CmdFan) GetPwm() (result int, err error) {
@@ -174,11 +149,12 @@ func (fan *CmdFan) GetPwm() (result int, err error) {
 		return 0, fmt.Errorf("PWM value %v from the output of %s is out of range [%d..%d]", pwm, conf.Exec, MinPwmValue, MaxPwmValue)
 	}
 
+	pwmValue := int(pwm)
 	fan.mu.Lock()
-	fan.Pwm = int(pwm)
+	fan.Pwm = &pwmValue
 	fan.mu.Unlock()
 
-	return int(pwm), nil
+	return pwmValue, nil
 }
 
 func (fan *CmdFan) SetPwm(pwm int) (err error) {

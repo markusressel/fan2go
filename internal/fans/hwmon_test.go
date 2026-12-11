@@ -228,7 +228,7 @@ func TestHwMonFan_GetRpm(t *testing.T) {
 
 	// THEN
 	assert.NoError(t, err)
-	assert.Equal(t, expected, fan.Rpm)
+	assert.Equal(t, &expected, fan.Rpm)
 	assert.Equal(t, expected, rpm)
 }
 
@@ -254,7 +254,7 @@ func TestHwMonFan_GetRpmAvg(t *testing.T) {
 	// GIVEN
 	expected := 2150.0
 	fan := HwMonFan{
-		RpmMovingAvg: expected,
+		RpmMovingAvg: &expected,
 	}
 
 	// WHEN

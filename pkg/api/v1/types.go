@@ -11,9 +11,30 @@
 // The import path follows fan2go's major version: with fan2go 2.0.0 it becomes
 // github.com/markusressel/fan2go/v2/pkg/api/v1, even if the types don't change.
 //
+// # Missing values
+//
+// Every field is always present. A number, time, map or object that an item doesn't have is null (a nil pointer,
+// map or json.RawMessage in Go): the fan has no RPM sensor, can't report its PWM value, the value hasn't been read
+// or evaluated yet, and the like. 0 is a value: a fan with rpm 0 is stopped, a fan with rpm null has no RPM sensor.
+// Strings without a value are empty.
+//
+// # Units
+//
 // Units are the same as in the REST API: sensor values in the raw unit of the sensor (millidegrees Celsius for
-// temperatures), PWM values 0-255, RPM in revolutions per minute, durations in integer nanoseconds and points in time
-// as RFC 3339.
+// temperatures), RPM in revolutions per minute, durations in integer nanoseconds and points in time as RFC 3339.
+//
+// # PWM values
+//
+// PWM values are 0-255, in one of two domains:
+//
+//   - Target values are what fan2go controls with: the curve value scaled to minPwm..maxPwm, before the fan's
+//     pwmMap. Fan.MinPwm, StartPwm, MaxPwm, the keys of Fan.FanCurveData and FanValues.TargetPwm are target values,
+//     so they can be compared with each other (e.g. to mark the current target on the RPM curve).
+//   - Raw values are what the device gets and reports: the target after the pwmMap. FanValues.Pwm is the raw value
+//     the fan reported when it was read last.
+//
+// The two are the same for a fan whose pwmMap is the identity (the default for most hwmon fans), and can differ
+// otherwise (e.g. a device with only a few distinct speed steps).
 package apiv1
 
 import (
@@ -70,32 +91,40 @@ type Snapshot struct {
 
 // Fan is a configured fan, keyed by its id.
 type Fan struct {
-	Label string `json:"label,omitempty"`
+	Label string `json:"label"`
 	// Config is the fan's entry of the config file, as in the "config" field of GET /fan/<id>.
 	Config json.RawMessage `json:"config"`
 
 	// MinPwm, StartPwm and MaxPwm are the limits the controller uses (configured, derived from the fan analysis, or
 	// in later releases learned at runtime), without the runtime offset that neverStop adds after a stall. They are
-	// target values, before the pwmMap (see Pwm). Other kinds of limits (e.g. measured or learned ones) will be
-	// added as new fields, these keep their meaning.
-	MinPwm   int `json:"minPwm"`
-	StartPwm int `json:"startPwm"`
-	MaxPwm   int `json:"maxPwm"`
-	// FanCurveData maps target PWM values (before the pwmMap) to the RPM measured at them (the fan's RPM curve),
-	// empty if not analyzed.
-	FanCurveData map[int]float64 `json:"fanCurveData,omitempty"`
+	// target values (see "PWM values"). A limit is null while the fan has none of its own: not configured and not
+	// derived from an RPM curve (e.g. before the analysis of the fan). Other kinds of limits (e.g. measured or learned
+	// ones) will be added as new fields, these keep their meaning.
+	MinPwm   *int `json:"minPwm"`
+	StartPwm *int `json:"startPwm"`
+	MaxPwm   *int `json:"maxPwm"`
+	// FanCurveData maps target PWM values to the RPM measured at them (the fan's RPM curve), null if the fan has
+	// none (not analyzed yet, or no RPM sensor).
+	FanCurveData map[int]float64 `json:"fanCurveData"`
 
 	FanValues
 }
 
 // FanValues are the values of a fan that change during control.
 type FanValues struct {
-	// Pwm is the PWM value the fan reported when it was read last: the raw value of the device, after the pwmMap,
-	// like "pwm" of GET /fan/<id>. It is not comparable with the target values of Fan (MinPwm, FanCurveData keys)
-	// if the fan has a pwmMap other than the identity.
-	Pwm          int     `json:"pwm"`
-	Rpm          int     `json:"rpm"`
-	RpmMovingAvg float64 `json:"rpmMovingAvg"`
+	// Pwm is the PWM value the fan reported when it was read last: a raw value (see "PWM values"), like "pwm" of
+	// GET /fan/<id>. null if the fan can't report its PWM value (e.g. nvidia fans, cmd fans without getPwm) or
+	// hasn't been read yet.
+	Pwm *int `json:"pwm"`
+	// TargetPwm is the PWM value the controller last chose for the fan: a target value (see "PWM values"), comparable
+	// with MinPwm, MaxPwm and the keys of FanCurveData. null while fan2go doesn't control the fan (before its first
+	// write, during the fan analysis, after it handed the fan back, after the controller stopped).
+	TargetPwm *int `json:"targetPwm"`
+	// Rpm is the RPM value the fan reported when it was read last, null if the fan has no RPM sensor or it hasn't
+	// been read yet.
+	Rpm *int `json:"rpm"`
+	// RpmMovingAvg is the moving average of Rpm (rpmRollingWindowSize), which the controller uses, null like Rpm.
+	RpmMovingAvg *float64 `json:"rpmMovingAvg"`
 }
 
 // FanUpdate is the data of an EventFan event.
@@ -106,8 +135,8 @@ type FanUpdate struct {
 
 // Sensor is a configured sensor, keyed by its id.
 type Sensor struct {
-	Label string `json:"label,omitempty"`
-	// Config is the sensor's entry of the config file, as in the "configuration" field of GET /sensor/<id>.
+	Label string `json:"label"`
+	// Config is the sensor's entry of the config file, as in the "config" field of GET /sensor/<id>.
 	Config json.RawMessage `json:"config"`
 
 	SensorValues
@@ -115,12 +144,13 @@ type Sensor struct {
 
 // SensorValues are the values of a sensor that change during control.
 type SensorValues struct {
-	// Value is the moving average of the sensor's readings, in the sensor's raw unit.
-	Value float64 `json:"value"`
-	// LastReadingTime is the time of the last successful reading, zero before the first one.
-	LastReadingTime     time.Time `json:"lastReadingTime,omitzero"`
-	ConsecutiveFailures int       `json:"consecutiveFailures"`
-	ReadFailures        int       `json:"readFailures"`
+	// Value is the moving average of the sensor's readings (sensorRollingWindowSize), in the sensor's raw unit: the
+	// value the curves use. null before the first successful reading.
+	Value *float64 `json:"value"`
+	// LastReadingTime is the time of the last successful reading, null before the first one.
+	LastReadingTime     *time.Time `json:"lastReadingTime"`
+	ConsecutiveFailures int        `json:"consecutiveFailures"`
+	ReadFailures        int        `json:"readFailures"`
 	// Stale is true if the last successful reading is older than sensorStaleTimeout.
 	Stale bool `json:"stale"`
 }
@@ -135,21 +165,24 @@ type Curve struct {
 
 // CurveValues are the values of a curve that change during control.
 type CurveValues struct {
-	// Value is the result of the last successful evaluation.
-	Value float64 `json:"value"`
+	// Value is the result of the last successful evaluation (0 if none succeeded yet), null before the first
+	// evaluation.
+	Value *float64 `json:"value"`
 	// Error is why the last evaluation failed, empty if it succeeded.
-	Error string `json:"error,omitempty"`
-	// EvaluatedAt is the time of the last evaluation, zero before the first one.
-	EvaluatedAt time.Time `json:"evaluatedAt,omitzero"`
+	Error string `json:"error"`
+	// EvaluatedAt is the time of the last evaluation, null before the first one.
+	EvaluatedAt *time.Time `json:"evaluatedAt"`
 }
 
 // ControllerState is the state of the controller of a fan, keyed by the fan's id. State has the same values as
 // GET /controller/ and the fan2go_controller_state metric (e.g. "running", "stopped"). The set of states is open:
 // new releases can add states, clients handle states they don't know (e.g. show them as they are).
 type ControllerState struct {
-	State string    `json:"state"`
-	Since time.Time `json:"since,omitzero"`
-	Error string    `json:"error,omitempty"`
+	State string `json:"state"`
+	// Since is when the controller entered State, null if it has never been started.
+	Since *time.Time `json:"since"`
+	// Error is why the controller is in a failure state or stopped, empty otherwise.
+	Error string `json:"error"`
 }
 
 // Values is the data of an EventValues event: the changing values of the items. An item that is missing from a
@@ -187,7 +220,8 @@ type WarningEntry struct {
 // The daemon records the values of the last minutes while at least one client is connected (it does no work
 // without clients), so the times can have gaps. A config reload starts a new history. The values of a cycle in
 // Times[i] are at index i of every series; all series have the same length as Times. A value that was missing or
-// not a finite number in a cycle repeats the previous one. The last entry can be the same cycle as the snapshot.
+// not a finite number in a cycle is null (nil), like a value the item doesn't have: a gap in the series, not 0. The last entry can be the same cycle as
+// the snapshot.
 // The daemon keeps the event below 8 MiB: with many items or a short tick rate, it covers less time.
 type History struct {
 	Generation string      `json:"generation"`
@@ -200,17 +234,18 @@ type History struct {
 
 // FanSeries are the recorded values of a fan, see History.
 type FanSeries struct {
-	Pwm          []int     `json:"pwm"`
-	Rpm          []int     `json:"rpm"`
-	RpmMovingAvg []float64 `json:"rpmMovingAvg"`
+	Pwm          []*int     `json:"pwm"`
+	TargetPwm    []*int     `json:"targetPwm"`
+	Rpm          []*int     `json:"rpm"`
+	RpmMovingAvg []*float64 `json:"rpmMovingAvg"`
 }
 
 // SensorSeries are the recorded values of a sensor (SensorValues.Value), see History.
 type SensorSeries struct {
-	Value []float64 `json:"value"`
+	Value []*float64 `json:"value"`
 }
 
 // CurveSeries are the recorded values of a curve (CurveValues.Value), see History.
 type CurveSeries struct {
-	Value []float64 `json:"value"`
+	Value []*float64 `json:"value"`
 }
