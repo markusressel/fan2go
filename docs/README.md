@@ -16,7 +16,14 @@ sensors ──> sensor monitors ──> curve evaluator ──> fan controllers 
              detect stale)       per cycle)          pwmMap, safety checks)
 ```
 
-## Documents
+## User guides
+
+| Document | Covers |
+|---|---|
+| [How fan2go works](how-it-works.md) | Detection, fan analysis, monitoring, kick start, sensor failures and control, for users |
+| [API](api.md) | REST endpoints, the event stream, data formats and stability |
+
+## Design documents
 
 | Document | Covers |
 |---|---|
