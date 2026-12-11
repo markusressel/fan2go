@@ -30,6 +30,7 @@ type Event struct {
 	Data json.RawMessage
 
 	Snapshot *Snapshot
+	History  *History
 	Values   *Values
 	Fan      *FanUpdate
 	Warnings []WarningEntry
@@ -48,6 +49,11 @@ type Client struct {
 type StreamOptions struct {
 	// Interval is the minimum time between two values events, see IntervalParam. 0 means every control cycle.
 	Interval time.Duration
+	// MaxHistory limits the history sent after the snapshot to the cycles of the last MaxHistory, see
+	// HistoryParam. 0 means all recorded cycles.
+	MaxHistory time.Duration
+	// NoHistory asks for no history event.
+	NoHistory bool
 }
 
 // Stream connects to the event stream and calls onEvent for every event, in order, until ctx is done, the
@@ -108,11 +114,17 @@ func (c *Client) streamURL(opts StreamOptions) (string, error) {
 	if !strings.HasSuffix(u.Path, "/") {
 		u.Path += "/"
 	}
+	q := u.Query()
 	if opts.Interval > 0 {
-		q := u.Query()
 		q.Set(IntervalParam, opts.Interval.String())
-		u.RawQuery = q.Encode()
 	}
+	switch {
+	case opts.NoHistory:
+		q.Set(HistoryParam, "0")
+	case opts.MaxHistory > 0:
+		q.Set(HistoryParam, opts.MaxHistory.String())
+	}
+	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
 
@@ -210,6 +222,9 @@ func decodeEvent(eventType string, data []byte) (Event, error) {
 	case EventSnapshot:
 		event.Snapshot = &Snapshot{}
 		target = event.Snapshot
+	case EventHistory:
+		event.History = &History{}
+		target = event.History
 	case EventValues:
 		event.Values = &Values{}
 		target = event.Values

@@ -23,10 +23,17 @@ const StreamPath = "/stream/"
 // or with a value below one cycle, a values event is sent every cycle.
 const IntervalParam = "interval"
 
+// HistoryParam is the query parameter of StreamPath that limits the history sent after the snapshot, as a Go
+// duration (e.g. "5m"): only the cycles of the last HistoryParam. "0" sends no history event. Without it, all recorded
+// cycles are sent.
+const HistoryParam = "history"
+
 // Event types, the "event:" field of the stream.
 const (
 	// EventSnapshot is the first event of every connection, data: Snapshot.
 	EventSnapshot = "snapshot"
+	// EventHistory is sent right after the snapshot if the daemon has recorded values, data: History.
+	EventHistory = "history"
 	// EventValues is sent once per interval, data: Values.
 	EventValues = "values"
 	// EventFan is sent when the static data of a fan changes (config, curve data, PWM limits), data: FanUpdate.
@@ -152,4 +159,37 @@ type WarningEntry struct {
 	Code string `json:"code"`
 	// Message is meant for humans and can change in any release.
 	Message string `json:"message"`
+}
+
+// History are the values the daemon recorded before the client connected, one entry per control cycle, oldest
+// first. It is sent once, right after the snapshot.
+//
+// The daemon records the values of the last minutes while at least one client is connected (it does no work
+// without clients), so the times can have gaps. A config reload starts a new history. The values of a cycle in
+// Times[i] are at index i of every series; all series have the same length as Times. The last entry can be the same
+// cycle as the snapshot.
+type History struct {
+	Generation string      `json:"generation"`
+	Times      []time.Time `json:"times"`
+
+	Fans    map[string]FanSeries    `json:"fans"`
+	Sensors map[string]SensorSeries `json:"sensors"`
+	Curves  map[string]CurveSeries  `json:"curves"`
+}
+
+// FanSeries are the recorded values of a fan, see History.
+type FanSeries struct {
+	Pwm          []int     `json:"pwm"`
+	Rpm          []int     `json:"rpm"`
+	RpmMovingAvg []float64 `json:"rpmMovingAvg"`
+}
+
+// SensorSeries are the recorded values of a sensor (SensorValues.Value), see History.
+type SensorSeries struct {
+	Value []float64 `json:"value"`
+}
+
+// CurveSeries are the recorded values of a curve (CurveValues.Value), see History.
+type CurveSeries struct {
+	Value []float64 `json:"value"`
 }

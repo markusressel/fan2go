@@ -199,3 +199,41 @@ func TestReadEvents_InvalidData(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid values event")
 }
+
+func TestClient_Stream_History(t *testing.T) {
+	tests := []struct {
+		name      string
+		opts      StreamOptions
+		wantQuery string
+	}{
+		{"all", StreamOptions{}, ""},
+		{"limited", StreamOptions{MaxHistory: 5 * time.Minute}, "history=5m0s"},
+		{"none", StreamOptions{NoHistory: true, MaxHistory: time.Minute}, "history=0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotQuery string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotQuery = r.URL.RawQuery
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = fmt.Fprint(w, "event: history\ndata: {\"generation\":\"g\",\"times\":[\"2026-12-11T10:00:00Z\",\"2026-12-11T10:00:00.2Z\"],\"fans\":{\"cpu\":{\"pwm\":[100,110],\"rpm\":[900,950],\"rpmMovingAvg\":[900,940]}},\"sensors\":{\"t\":{\"value\":[42000,42100]}},\"curves\":{\"c\":{\"value\":[50,51]}}}\n\n")
+			}))
+			defer server.Close()
+
+			var events []Event
+			err := (&Client{BaseURL: server.URL}).Stream(context.Background(), tt.opts, func(e Event) error {
+				events = append(events, e)
+				return nil
+			})
+			require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			assert.Equal(t, tt.wantQuery, gotQuery)
+			require.Len(t, events, 1)
+			history := events[0].History
+			require.NotNil(t, history)
+			assert.Len(t, history.Times, 2)
+			assert.Equal(t, []int{100, 110}, history.Fans["cpu"].Pwm)
+			assert.Equal(t, []float64{42000, 42100}, history.Sensors["t"].Value)
+			assert.Equal(t, []float64{50, 51}, history.Curves["c"].Value)
+		})
+	}
+}
