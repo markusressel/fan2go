@@ -93,7 +93,7 @@ negative value was accepted, which turned the hysteresis off).
 
 `PidSpeedCurve` runs a PID loop (`util.PidLoop`) with output range `0..255`, anti-windup on, anti-winddown off. The
 integral is clamped so the I term stays within the output range (#529). The error is `setPoint - temperature`, so a
-cooling curve needs negative gains (the README example uses `p: -0.05`).
+cooling curve needs negative gains (the [example](../configuration/curves.md#pid) uses `p: -0.05`).
 
 The PID curve is not the same as `controlAlgorithm: pid` of a fan, although both use `util.PidLoop`. The PID curve is
 a feedback loop on a sensor with a `setPoint`. The `pid` control algorithm feeds its own previous output back and
@@ -201,7 +201,7 @@ a `cmd` sensor) delay every curve and every fan.
 and step only when a new reading has arrived, with the time between readings as `dt`.
 
 **Why**: the moving average smooths noise, which keeps fans from reacting to every spike. A PID loop has its own
-dynamics: smoothing its input adds lag that the gains would have to compensate, and the README describes the PID
+dynamics: smoothing its input adds lag that the gains would have to compensate, and [Curves](../configuration/curves.md#pid) describes the PID
 curve as working on the raw signal, so existing tunings stay valid (#551). Stepping only on new readings means
 evaluating the curve more often than the sensor is polled doesn't distort the I and D terms. Using the reading time
 as `dt` keeps the I and D terms correct when cycles and readings don't line up.
@@ -297,7 +297,7 @@ step (`PidLoop.ResumeAtMeasured`) and keeps its integral, like the `pid` control
 
 **Why**: applying the whole outage as one large `dt` would make the I term jump (#551). Starting over instead (an
 earlier fix for #551) threw the integral away: the first step was P only. A cooling curve that held a high speed
-through its I term then dropped to the P term (e.g. `0.5` with the README example gains, 10 °C above the `setPoint`),
+through its I term then dropped to the P term (e.g. `0.5` with the example gains of [Curves](../configuration/curves.md#pid), 10 °C above the `setPoint`),
 which stops a fan without `neverStop` while the system is hot, and built up again only slowly with a small `i`.
 
 **Alternatives considered**: resetting the loop (see above, unsafe for a hot system); holding the last output without a

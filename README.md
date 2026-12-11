@@ -44,6 +44,10 @@ speeds from curves you define. It runs on Linux, as a systemd service.
 
 # UI Clients
 
+fan2go is first and foremost a daemon that runs in the background. It also has a few
+[CLI commands](https://markusressel.github.io/fan2go/reference/cli/) and an optional local HTTP
+[API](https://markusressel.github.io/fan2go/reference/api/) that other programs, e.g. UI clients, can use.
+
 [fan2go-tui](https://github.com/markusressel/fan2go-tui) - (Official) Terminal UI for fan2go.
 
 [![asciicast](https://asciinema.org/a/1099673.svg)](https://asciinema.org/a/1099673)

@@ -493,7 +493,7 @@ fan found) are still retried every 10 s forever. The unit's `IPAddressAllow=loca
 scrapes and API clients even when `statistics.host` or `api.host` is `0.0.0.0`; users need a drop-in override with
 `IPAddressAllow=`. A `dbPath` outside the unit's directories (`/var/lib/fan2go`, `/etc/fan2go`, `/var/log/fan2go`,
 `/run/fan2go`) is read-only under `ProtectSystem=strict` and needs `ReadWritePaths=` (and the directory must exist);
-without it, fan2go doesn't start (exit code 78). Both are documented in the README ("As a Service").
+without it, fan2go doesn't start (exit code 78). Both are documented in [Running fan2go](../guides/service.md#systemd).
 
 NVIDIA access needed manual overrides in the past (#472, #510). The unit allows the NVIDIA device groups
 (`char-nvidia`, `char-nvidiactl`, `char-nvidia-frontend`, `char-nvidia-uvm`, `char-nvidia-caps`), which cover every
@@ -667,7 +667,7 @@ serialized themselves: file and cmd fans had no limits and no `label`, but a `mo
 nvidia fans had internal flags under their Go names.
 
 **Trade-offs:** The JSON shape of sensors and curves is their internal structure, so internal refactorings can
-change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in the README are
+change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in [API](../reference/api.md) are
 covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config`
 objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the
 0.16 fields keep their format and all durations have one unit. `fanResponseDelay` was an integer number of seconds in
@@ -686,7 +686,7 @@ The registry's item maps are read with `IterCb`, not `ConcurrentMap.Items`, whic
 all items. The first event of every connection is a `snapshot` (all fans, sensors, curves, controller states and
 warnings, with their config), then a `history` event (the values of the last minutes, see below), followed by `values` events (the values that change during control), `fan` events (a
 fan's config, RPM curve or PWM limits changed) and `warnings` events (all current warnings, after a change). The wire
-types and a Go client are the public package `pkg/api/v1` (`apiv1`); the README documents the protocol.
+types and a Go client are the public package `pkg/api/v1` (`apiv1`); [API](../reference/api.md) documents the protocol.
 
 A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's registry:
 
@@ -882,7 +882,7 @@ used the pre-1.0 convention. The public interface is:
   stays in the main module: its import path follows fan2go's major version (`.../fan2go/v2/pkg/api/v1` from 2.0.0
   on), so a major release changes it even if the types don't change. A separate module would avoid that, at the cost
   of tagging and releasing two modules,
-- the REST API endpoints, their status codes and the fields documented in the README. The REST API is legacy from
+- the REST API endpoints, their status codes and the fields documented in [API](../reference/api.md). The REST API is legacy from
   1.0.0 on: it stays, but everything else in its bodies is best effort (it follows the internal structures),
 - the database format: a new version reads the database of an older one. An older version refuses to use the
   database of a newer one with a higher format version, without changing it (see
@@ -942,8 +942,7 @@ nanoseconds, points in time RFC 3339.
 ## Configuration
 
 All top-level and nested global keys (defaults from `setDefaultValues` in `internal/configuration/config.go`). A
-duration is written with a unit (`200ms`, `10s`); see "Durations" in the README for the keys that also accept a plain
-number, and what it means for them.
+duration needs a unit (`200ms`, `10s`), see [Durations](../configuration/index.md#durations).
 
 | Key | Default | Unit | Notes |
 |---|---|---|---|

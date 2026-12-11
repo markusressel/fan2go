@@ -75,7 +75,8 @@ def navigation() -> str:
 
 
 def research(entry: dict[str, str], out: Path) -> Path:
-    with tempfile.TemporaryDirectory() as directory:
+    # under /tmp, with reads in the repository and in $HOME denied, so only the copied pages reach the reader
+    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
         site = Path(directory) / "docs"
         shutil.copytree(DOCS, site, ignore=shutil.ignore_patterns("development", "images"))
         (site / "nav.md").write_text(navigation())
@@ -83,13 +84,18 @@ def research(entry: dict[str, str], out: Path) -> Path:
             [
                 "claude", "-p", PROMPT.format(question=entry["question"]),
                 "--model", os.environ.get("MODEL", "sonnet"),
-                "--tools", "Read", "--allowedTools", "Read", "--strict-mcp-config", "--no-session-persistence",
+                "--tools", "Read", "--allowedTools", "Read(./**)",
+                "--disallowedTools", f"Read(/{ROOT}/**)", f"Read(/{Path.home()}/**)",
+                "--strict-mcp-config", "--no-session-persistence",
             ],
             cwd=site, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
         )  # fmt: skip
     text = result.stdout
     blocks = re.findall(r"```json\s*(\{.*?\})\s*```", text, flags=re.S)
     report: dict[str, object] = {"id": entry["id"], "question": entry["question"], "raw": text}
+    if result.returncode != 0:
+        report["error"] = f"claude exited with {result.returncode}: {result.stderr.strip()}"
+        print(f"{entry['id']}: {report['error']}", file=sys.stderr)
     if blocks:
         with contextlib.suppress(json.JSONDecodeError):
             report |= json.loads(blocks[-1])

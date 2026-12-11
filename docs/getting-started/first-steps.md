@@ -84,8 +84,10 @@ Run fan2go in the foreground first, so you see its log:
 sudo fan2go
 ```
 
-Once the analysis is done, the fan follows the curve. Stop fan2go with Ctrl+C: it hands the fan back to the BIOS
-(or the state it found it in). The results of the analysis are saved, so the next start doesn't measure the fan again.
+Once the analysis is done, the fan follows the curve. Stop fan2go with Ctrl+C: it hands the fan back to the state
+it found it in, usually the automatic control of the BIOS (`controlMode.onExit` in
+[Advanced options](../configuration/fans.md#advanced-options) changes that).
+The results of the analysis are saved, so the next start doesn't measure the fan again.
 
 ## Run it as a service
 

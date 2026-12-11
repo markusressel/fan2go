@@ -1,6 +1,6 @@
 # Configuration
 
-fan2go reads its configuration from the YAML file `/etc/fan2go/fan2go.yaml`. The systemd unit passes
+fan2go reads its configuration from a YAML file, usually `/etc/fan2go/fan2go.yaml`: the systemd unit passes
 this path with `-c`. Without `-c`, fan2go uses the first `fan2go.yaml` it finds in these directories, in this order:
 
 1. the current directory (`./fan2go.yaml`)

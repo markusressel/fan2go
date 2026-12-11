@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # A cold read of a documentation page: a reader who knows nothing of fan2go reads the page and reports where it fails
 # a newcomer (explain back, a task, friction, open questions). The reader runs in an empty directory, so no project
-# instructions, code or other pages reach it; it sees the front page and "How it works" as what it read before.
+# code or other pages reach it; it sees the front page and "How it works" as what it read before. The directory is
+# under /tmp, and reads in the repository and in $HOME are denied. Your global CLAUDE.md still loads (only --bare skips
+# it, which needs an API key).
 #
 #   scripts/cold-read.sh docs/getting-started/first-steps.md [report.md]
 #   make cold-read PAGE=docs/getting-started/first-steps.md
@@ -16,7 +18,7 @@ rel=${page#"$root"/}
 report=${2:-/tmp/cold-read/${rel//\//_}}
 model=${MODEL:-sonnet}
 
-dir=$(mktemp -d)
+dir=$(mktemp -d -p /tmp)
 trap 'rm -rf "$dir"' EXIT
 before=""
 for prior in docs/index.md docs/how-it-works.md; do
@@ -54,6 +56,7 @@ EOF
 )
 
 mkdir -p "$(dirname "$report")"
-(cd "$dir" && claude -p "$prompt" --model "$model" --tools Read --allowedTools Read --strict-mcp-config \
+(cd "$dir" && claude -p "$prompt" --model "$model" --tools Read --allowedTools "Read(./**)" \
+    --disallowedTools "Read(/$root/**)" "Read(/$HOME/**)" --strict-mcp-config \
     --no-session-persistence </dev/null) >"$report"
 echo "$report"

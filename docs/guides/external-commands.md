@@ -35,7 +35,7 @@ a script that works in a shell may fail under the unit. These restrictions may a
 - Device access is limited to the devices the unit allows (`DeviceAllow=`). Tools that talk to USB or HID devices,
   e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
   `ipmitool` on the local BMC (in-band, `/dev/ipmi0`) needs `DeviceAllow=char-ipmidev rw`.
-- The network restriction above applies to commands, too, e.g. to `ipmitool -I lanplus`.
+- The network restriction of the unit (only localhost, see [Running fan2go](service.md#systemd)) applies to commands, too, e.g. to `ipmitool -I lanplus`.
 - `NoNewPrivileges=true` and the limited capabilities (`CapabilityBoundingSet=`) keep commands from gaining
   privileges: `sudo`, `su` or `runuser` don't work in scripts.
 - The system call filter (`SystemCallFilter=`) and `MemoryDenyWriteExecute=true` may break some tools, e.g. runtimes

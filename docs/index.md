@@ -49,8 +49,8 @@ continuously and sets each fan to the speed of its curve. [How fan2go works](how
 - Curves of several kinds: linear, steps, PID, and functions that combine other curves (e.g. the maximum of the CPU
   and the GPU curve).
 - Device paths that stay the same after a reboot, and control that continues after a resume from suspend.
-- Safe defaults: when a sensor fails, fan2go hands the fan back to the BIOS; when fan2go stops, it restores the state
-  it found each fan in.
+- Safe defaults: when a sensor fails or fan2go stops, it hands each fan back to the state it found it in, usually the
+  automatic control of the BIOS. A fan whose original state is unknown runs at full speed instead.
 - Notifications on the desktop when something goes wrong.
 - A Prometheus exporter, and an optional API with an event stream for tools like
   [fan2go-tui](https://github.com/markusressel/fan2go-tui), a terminal UI.

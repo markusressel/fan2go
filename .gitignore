@@ -8,3 +8,4 @@ test.db
 
 # documentation site (make docs)
 /site/
+__pycache__/

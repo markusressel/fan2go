@@ -21,6 +21,9 @@ navigation:
 - `make docs` builds the site and must pass: a broken link or anchor fails. `make docs-serve` previews it on
   http://localhost:8001. Links between pages are relative (`../configuration/fans.md#advanced-options`, anchors as
   the site makes them); links to files outside `docs/` are absolute GitHub URLs.
+- The README and messages of the binary link to the site without a version
+  (`https://markusressel.github.io/fan2go/guides/service/`). `pages/404.html` forwards such a link to the version
+  the root shows (`latest`, or `dev` before the first release), so the page must keep its path.
 - Notes use the site's admonitions (`!!! note`, `!!! warning "Title"`), not GitHub's `> [!NOTE]`. The README is for
   GitHub and keeps `> [!NOTE]`.
 - Before a release, check the documents against the code and fix any drift (see [RELEASING.md](RELEASING.md)).
