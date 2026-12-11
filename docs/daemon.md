@@ -578,7 +578,8 @@ fan controller (`fanId`, `state`, `since`, `error`, see [fan-controller.md](fan-
 Fans, sensors and curves also have a `warnings` list (always present, `[]` if empty) of `{"code", "message"}`
 entries: problems fan2go detected about the item that are otherwise only logged. `code` is a stable camelCase
 identifier for clients, `message` the human-readable text. `/warnings` lists all of them with the `kind` (`fan`,
-`sensor`, `curve`) and `id` of their item, so a client can show a count without fetching every item. The only warning
+`sensor`, `curve` today) and `id` of their item, so a client can show a count without fetching every item. `kind` and
+`code` are open sets: new releases can add values, and `id` can be empty for a warning that isn't about a single item. The only warning
 so far is the fan warning `flatRpmCurve` (see [fan-analysis.md](fan-analysis.md#how-the-result-is-used)).
 
 The warnings are held in a `warnings.Store` of the registry, keyed by (kind, id, code). It is state, not history:
@@ -677,8 +678,8 @@ none; there is no event if nothing (within the limit) was recorded.
 The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>` and `/curve/<id>` and
 the `configuration` field of `/sensor/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,
 also as the event `id:`. It counts the cycles the hub was active in, and only goes up within a generation.
-`generation` is `<daemon start in unix nanoseconds>-<number of config reloads>`: a client that reconnects and sees
-another generation knows that the items may have changed. A `: ping` comment every 15 s keeps idle connections
+`generation` is `<daemon start in unix nanoseconds>-<number of config reloads>` today, but opaque for clients (compare
+it for equality only): a client that reconnects and sees another generation knows that the items may have changed. A `: ping` comment every 15 s keeps idle connections
 (long intervals) alive through proxies; the stream also sets `X-Accel-Buffering: no` for nginx.
 
 **Lifecycle on reload:** the hub and the REST server of a cycle stop with the cycle's context. The hub closes all
@@ -711,7 +712,8 @@ endpoint was not needed: the history belongs to the snapshot, and sending it on 
 lock leaves no gap between the history and the first `values` event.
 
 **Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters. `fan2go_stream_values_dropped_total` counts the skipped events, `fan2go_stream_disconnects_total{reason="write_timeout"}` the clients cut off by the write timeout (see [Statistics](#statistics-local-only-no-hardware-reads-on-scrape)).
-`values` contains all items every time, also those that didn't change. The static data of the fans is compared
+`values` contains all items every time, also those that didn't change. The contract allows less: an item missing from a
+`values` event keeps its last value, so a later release can leave out unchanged items without breaking clients. The static data of the fans is compared
 about once per second, so a `fan` event can lag up to a second behind the change. The hub reads the config JSON and
 copies the RPM curve data of every fan for that check while a client is connected. While a client is connected,
 the hub reads all items every cycle for the history, also if no client is due for a `values` event (a few
@@ -781,7 +783,10 @@ used the pre-1.0 convention. The public interface is:
 - metric names, labels, types and their documented meaning,
 - the REST API endpoints and the fields documented in the README, including the event stream `GET /stream` (its
   event types, their fields and the `interval` and `history` parameters) and the Go package `pkg/api/v1` (its types and the
-  client),
+  client). Its values of open sets (warning kinds and codes, controller states) can grow in any release. The package
+  stays in the main module: its import path follows fan2go's major version (`.../fan2go/v2/pkg/api/v1` from 2.0.0
+  on), so a major release changes it even if the types don't change. A separate module would avoid that, at the cost
+  of tagging and releasing two modules,
 - the database format: a new version reads the database of an older one.
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading

@@ -1469,8 +1469,8 @@ about it, besides logging them:
 ```
 
 `code` is a stable identifier to match on, `message` is meant for humans. A warning is removed once its condition is
-gone. `/warnings` returns all of them in one list, each with the `kind` (`fan`, `sensor` or `curve`) and `id` of its
-item:
+gone. `/warnings` returns all of them in one list, each with the `kind` (`fan`, `sensor` or `curve` today) and `id` of its
+item. New releases can add kinds and codes; `id` can be empty for a warning that isn't about a single item:
 
 ```json
 [
@@ -1519,7 +1519,8 @@ Each event has a type (`event:`) and its data as JSON on one line (`data:`):
 
 `snapshot` and `values` events carry the number of the control cycle as `id:` and in `seq`, and the `generation` of
 the daemon run and config reload. A comment line (`: ping`) is sent every 15 seconds to keep the connection alive.
-A config reload or shutdown ends the stream: reconnect after a short delay, and start over with the new snapshot.
+An item missing from a `values` event keeps its last
+value. `generation` is opaque: compare it for equality only. A config reload or shutdown ends the stream: reconnect after a short delay, and start over with the new snapshot.
 If a client reads slower than the events arrive, it skips `values` events (it always gets the newest), but never `fan`
 or `warnings` events.
 
@@ -1532,7 +1533,10 @@ minutes); ask for less with `history` if you don't need it all.
 
 The data types and a client for Go are in the package
 [`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values
-are their moving average. Daemons older than the event stream answer `/stream` with `404 Not Found`; clients can fall
+are their moving average. The PWM limits and the keys of the RPM curve of a fan are target values (before
+`pwmMap`), the `pwm` in `values` is the raw value the fan reported (after `pwmMap`), like `pwm` of `/fan/<id>`.
+Clients ignore fields, event types and values (warning kinds and codes, controller states) they don't know. The
+import path follows fan2go's major version: with fan2go 2.0.0 it becomes `github.com/markusressel/fan2go/v2/pkg/api/v1`. Daemons older than the event stream answer `/stream` with `404 Not Found`; clients can fall
 back to polling the REST endpoints then.
 
 ### Stability and formats
