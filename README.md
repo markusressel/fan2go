@@ -1256,7 +1256,7 @@ devices that you have specified within your config.
 255
 
 > fan2go fan --id cpu rpm
-546
+RPM: 546
 
 > fan2go fan --id cpu mode
 No control, 100% all the time (0)
@@ -1406,7 +1406,7 @@ api:
   # Whether to enable the API or not
   enabled: false
   # The host to listen for connections
-  host: localhost
+  host: 127.0.0.1
   # The port to listen for connections
   port: 9001
 ```

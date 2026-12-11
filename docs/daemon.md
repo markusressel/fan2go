@@ -603,8 +603,7 @@ change it; golden-file tests pin the output (#544). Only the endpoints and the f
 covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config` and
 `configuration` objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the
 0.16 fields keep their format and all durations have one unit. `fanResponseDelay` was an integer number of seconds in
-0.16 and serializes as nanoseconds now, but no endpoint returns the global config. The example `fan2go.yaml` and the README show `host: localhost`,
-the code default is `127.0.0.1`.
+0.16 and serializes as nanoseconds now, but no endpoint returns the global config.
 
 **Encoding:** The list endpoints (`/fan`, `/sensor`, `/curve`) read the items without copying them (their
 `MarshalJSON` takes a snapshot under their lock) and indent each item right into the response
