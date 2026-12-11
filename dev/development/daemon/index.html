@@ -1,0 +1,3295 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/daemon/">
+      
+      
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../sensors/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Daemon - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Daemon
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#startup-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Startup sequence
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hand-back-the-fans-of-an-earlier-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Hand back the fans of an earlier run
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#goroutines-at-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Goroutines at runtime
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#config-reload" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Config reload
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wait-for-missing-hwmon-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Wait for missing hwmon devices
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shutdown" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Shutdown
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fail-early-on-config-errors-but-skip-missing-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fail early on config errors, but skip missing hardware
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed-config-forms-are-config-errors-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removed config forms are config errors (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exit-codes-78-for-config-errors-returned-errors-instead-of-osexit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Exit codes: 78 for config errors, returned errors instead of <code>os.Exit</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-actor-model-one-orchestrator-independent-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The actor model: one orchestrator, independent workers
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reload-rebuilds-everything" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reload rebuilds everything
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#signals-restore-before-exit-ignore-repeated-signals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Signals: restore before exit, ignore repeated signals
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#panic-recovery-a-failing-part-must-not-take-down-the-other-fans" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panic recovery: a failing part must not take down the other fans
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#systemd-hardened-unit-restart-on-any-exit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        systemd: hardened unit, restart on any exit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#concurrency-leaf-locks-one-writer-per-fan-race-in-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Concurrency: leaf locks, one writer per fan, <code>-race</code> in CI
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#time-is-injected" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Time is injected
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#statistics-local-only-no-hardware-reads-on-scrape" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Statistics: local only, no hardware reads on scrape
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rest-api-read-only-local-off-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        REST API: read-only, local, off by default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#push-api-an-event-stream-encoded-once-per-cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Push API: an event stream, encoded once per cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notifications-tell-the-desktop-user-never-block-the-control-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Notifications: tell the desktop user, never block the control path
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-variants-disable_nvml" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Build variants: <code>disable_nvml</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#versioning-and-upgrade-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Versioning and upgrade notes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Glossary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#startup-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Startup sequence
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hand-back-the-fans-of-an-earlier-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Hand back the fans of an earlier run
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#goroutines-at-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Goroutines at runtime
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#config-reload" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Config reload
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wait-for-missing-hwmon-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Wait for missing hwmon devices
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shutdown" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Shutdown
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fail-early-on-config-errors-but-skip-missing-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fail early on config errors, but skip missing hardware
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed-config-forms-are-config-errors-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removed config forms are config errors (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exit-codes-78-for-config-errors-returned-errors-instead-of-osexit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Exit codes: 78 for config errors, returned errors instead of <code>os.Exit</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-actor-model-one-orchestrator-independent-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The actor model: one orchestrator, independent workers
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reload-rebuilds-everything" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reload rebuilds everything
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#signals-restore-before-exit-ignore-repeated-signals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Signals: restore before exit, ignore repeated signals
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#panic-recovery-a-failing-part-must-not-take-down-the-other-fans" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panic recovery: a failing part must not take down the other fans
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#systemd-hardened-unit-restart-on-any-exit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        systemd: hardened unit, restart on any exit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#concurrency-leaf-locks-one-writer-per-fan-race-in-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Concurrency: leaf locks, one writer per fan, <code>-race</code> in CI
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#time-is-injected" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Time is injected
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#statistics-local-only-no-hardware-reads-on-scrape" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Statistics: local only, no hardware reads on scrape
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rest-api-read-only-local-off-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        REST API: read-only, local, off by default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#push-api-an-event-stream-encoded-once-per-cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Push API: an event stream, encoded once per cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notifications-tell-the-desktop-user-never-block-the-control-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Notifications: tell the desktop user, never block the control path
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-variants-disable_nvml" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Build variants: <code>disable_nvml</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#versioning-and-upgrade-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Versioning and upgrade notes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Glossary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/daemon.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="the-fan2go-daemon-lifecycle-and-cross-cutting-design">The fan2go daemon: lifecycle and cross-cutting design<a class="headerlink" href="#the-fan2go-daemon-lifecycle-and-cross-cutting-design" title="Permanent link">&para;</a></h1>
+<p>This document describes how the fan2go daemon starts, runs, reloads its configuration and shuts down, and the design
+decisions that apply to all subsystems: failure handling, concurrency, time, config validation, the Prometheus
+exporter, the REST API, notifications, build variants and versioning. The daemon is the default command of the CLI
+(<code>fan2go</code> without a subcommand, <code>cmd/root.go</code>). Its lifecycle lives in <code>internal/daemon.go</code>, object creation in
+<code>internal/factory.go</code>, the sensor monitor in <code>internal/monitor.go</code> and the webservers in <code>internal/webservers.go</code>.</p>
+<p>Details of the individual subsystems are in their own documents:</p>
+<ul>
+<li><a href="../sensors/">Sensors</a>: sensor backends, moving averages, staleness.</li>
+<li><a href="../curves/">Curves</a>: curve types and the central curve evaluator.</li>
+<li><a href="../control-algorithms/">Control algorithms</a>: <code>pid</code> and <code>direct</code>.</li>
+<li><a href="../fan-controller/">Fan controller</a>: the per-fan control loop, sensor failure handling, restore on exit.</li>
+<li><a href="../fan-analysis/">Fan analysis</a>: fan initialization, <code>pwmMap</code>/<code>setPwmToGetPwmMap</code> detection, RPM curve
+  measurement, persistence and <code>fan2go fan init</code>.</li>
+</ul>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<h3 id="startup-sequence">Startup sequence<a class="headerlink" href="#startup-sequence" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>Read the config file</strong> (<code>configuration.DetectAndReadConfigFile</code>). The path comes from <code>-c</code>, otherwise viper
+   uses the first <code>fan2go.yaml</code> (or <code>fan2go</code> with another extension viper reads, e.g. <code>.yml</code>) in <code>./</code>, <code>$HOME/</code> and
+   <code>/etc/fan2go/</code>, in this order (<code>ConfigSearchPaths</code>). The systemd unit passes <code>-c /etc/fan2go/fan2go.yaml</code>. A missing file or a YAML syntax error exits with code 78.</li>
+<li><strong>Load and validate</strong> (<code>configuration.LoadConfig</code>, <code>configuration.ValidateConfig</code>). Errors are logged once, sent as
+   a desktop notification and make the process exit with code 78 (<code>loggedError</code> in <code>cmd/root.go</code>, see "Exit codes").
+   Before it exits, fan2go hands back the fans an earlier run didn't hand back (<code>HandBackFansOfEarlierRun</code>, see
+   "Hand back the fans of an earlier run" below), because systemd doesn't restart it after a config error. It uses
+   the <code>dbPath</code> of the config file only if viper could read the file and the file passes the permission check of a
+   config with <code>cmd</code> fans (<code>util.CheckFilePermissionsForExecution</code>: owned by root, not writable by group, unless the
+   group is root, or others: the error is a mistake, not a config another user changed). Otherwise it uses the
+   default <code>dbPath</code> (<code>/var/lib/fan2go/fan2go.db</code>): a config that others can change must not decide which database,
+   and so which saved commands, fan2go uses (<code>handBackDbPath</code> in <code>cmd/root.go</code>).</li>
+<li><strong>Check the process owner</strong> (<code>checkProcessOwner</code>). Running as non-root only logs a hint. Then create the database
+   directory and take the process lock of the database (<code>persistence.AcquireProcessLock</code>, <code>&lt;dbPath&gt;.lock</code>). If
+   another fan2go process holds it (<code>fan2go fan init</code>, <code>fan reset</code> or a second daemon), the daemon exits with code 1
+   and names its PID. If the directory or the lock file can't be created because of missing permissions or a
+   read-only file system (e.g. a <code>dbPath</code> outside the directories of the systemd unit), it exits with code 78
+   and names the directory (<code>databaseAccessError</code>). The daemon doesn't run without the lock and the database: the
+   lock keeps other fan2go processes away from the fans, and the database holds the original fan states needed for
+   the hand-back. It then checks the format version of the database (<code>persistence.CheckFormatVersion</code>): a database
+   written by a newer fan2go makes it exit with code 78 before it touches a fan or the database (see
+   <a href="../fan-analysis/#database-format-version-refuse-a-newer-one">the database format version</a>). Right after that, it subscribes to the signals (<code>subscribeSignals</code>), before any fan is touched.
+   From here on, <code>SIGINT</code>/<code>SIGTERM</code> never kill the process with their default action. Whenever the daemon returns
+   from here on (it fails, its startup panics, or it stops), it hands back all fans an earlier run didn't hand back,
+   whose saved state is still there, before it releases the lock (<code>handBackSavedFanStates</code>, see "Hand back the fans
+   of an earlier run"). A panic in <code>RunDaemon</code> itself is returned as an error, exit code 1.</li>
+<li><strong>Create the objects</strong> (<code>InitializeObjects</code>):</li>
+<li><code>hwmon.GetChips()</code> scans the hwmon chips once.</li>
+<li>Sensors: hwmon sensors are resolved against the scanned chips. An hwmon sensor whose device isn't found is
+     created anyway, without an input, with a warning and a notification ("Sensor Not Found"). It has no reading,
+     so it is stale, and it is recorded in the registry (<code>Registry.AddMissingHwmonSensor</code>), see "Wait for missing
+     hwmon devices". Any other sensor that can't be created is skipped with a warning and a notification. Every created sensor gets a first reading to seed its moving average;
+     if that fails, the sensor stays stale until the sensor monitor reads it.</li>
+<li>Curves: an error here aborts the startup with exit code 78, like curve evaluator errors in step 5.</li>
+<li>Fans: like sensors, a fan that can't be resolved or created is skipped with a warning and a notification. An
+     hwmon fan whose device isn't found is recorded too (<code>Registry.AddMissingHwmonFan</code>).</li>
+<li>NVIDIA devices are resolved the same way, through NVML (only in builds with NVML support).</li>
+<li><strong>Create the fan controllers and the curve evaluator</strong> (<code>initializeFanControllers</code>). The evaluator gets all curves.
+   Each fan gets a <code>controller.DefaultFanController</code> that subscribes to the evaluator's cycles. The fan controllers
+   are added to the registry (for the REST API), and only then the Prometheus collectors of all new objects replace
+   the previous ones (<code>statistics.ReplaceAll</code>). A curve evaluator error (e.g. a curve dependency cycle) exits with
+   code 78, a collector registration error with code 1.</li>
+<li><strong>Hand back the fans of an earlier run</strong> (<code>handBackSavedFanStates</code> with <code>adoptedByControllerOf</code>, see below). Steps 4
+   to 6 are <code>startDaemon</code>.</li>
+<li><strong>Start the actors</strong> (<code>RunDaemon</code>, an <code>oklog/run</code> group): the orchestrator, the signal handler, the config file
+   watcher and, if enabled, the profiling webserver.</li>
+<li>If no fan is left after step 4, the orchestrator returns an error and fan2go exits with code 1 ("no valid fan
+   configurations, exiting"). This is not a config error: the fans may have been skipped because their hardware isn't
+   available yet, so systemd restarts fan2go.</li>
+</ol>
+<h3 id="hand-back-the-fans-of-an-earlier-run">Hand back the fans of an earlier run<a class="headerlink" href="#hand-back-the-fans-of-an-earlier-run" title="Permanent link">&para;</a></h3>
+<p>A saved original state (see <a href="../fan-controller/">fan-controller.md</a>) means that an earlier run didn't hand the fan back
+completely: it was killed (<code>SIGKILL</code>, OOM kill, the stop timeout of systemd), crashed, or its restore failed. The fan
+may still be in manual mode at the last PWM of that run. <code>handBackSavedFanStates</code> hands such fans back before any fan
+controller runs, whether or not the fan is still configured:</p>
+<ul>
+<li>When the daemon starts normally (step 6), a fan whose controller uses the saved state (a created fan with the same
+  id, whose device is the one the state was saved for, <code>controller.SavedStateMismatch</code>) is not handed back like on
+  exit. It is only set to its saved original state (<code>controller.WriteSavedOriginalFanState</code>: a plain restore of the
+  saved control mode and PWM; an unknown PWM is written as full speed), and the saved state is kept, saved again with
+  the current fan config (so a later hand back uses the current <code>onExit</code>). The current <code>onExit</code> only counts where the
+  saved state doesn't say what to write: with <code>onExit: none</code>, a fan whose original PWM is unknown and that the restore
+  wouldn't hand back to automatic control is not touched (like on exit) instead of being set to full speed; a known
+  original state is still written, since the killed run may have left the fan at a low PWM (e.g. 0 during an analysis,
+  which can take minutes with <code>runFanInitializationInParallel: false</code>). With <code>onExit.speed</code>, an unknown original PWM
+  is written as that speed (through the <code>pwmMap</code>, like on exit before the <code>pwmMap</code> was computed) instead of full
+  speed. A fan whose original state is manual control at a known PWM (or at
+  the <code>onExit.speed</code> that replaces an unknown one) is not touched if it is in manual control at that PWM or above
+  already (e.g. the killed run left it fast under load): it is never lowered while it waits for its controller. An
+  automatic or other original control mode is always written, and so is the original state if the current state
+  can't be read. So the fan doesn't stay at the last PWM of the earlier run (which may be low or 0) during the sensor warmup and
+  the analysis, and its controller still uses the true original state: it restores the fan to it when it stops (see
+  <a href="../fan-controller/">fan-controller.md</a>), also with an <code>onExit</code> other than <code>restore</code>. All other fans are handed back:
+  fans that are not configured anymore, renamed fans, fans whose device in the config changed, and configured fans
+  that couldn't be created.</li>
+<li>When the start fails (step 2), and whenever <code>RunDaemon</code> returns after step 3, all fans with a saved state are
+  handed back. After the fan controllers ran, only the fans whose restore was incomplete are left, and those whose
+  controller never ran (e.g. the daemon was stopped right after the start), or that a controller moved out of the
+  way. The configured fans are those of the config the daemon was started with and of the current config.</li>
+<li>The fan is found with the part of the fan config that was saved with the state (<code>FanOriginalState.Fan</code>: the device,
+  <code>controlMode.onExit</code>, the configured <code>pwmMap</code> and <code>quirks.enabled</code>), not with the current config. An hwmon fan is
+  resolved again from platform, index and channels, but only among the hwmon devices with the saved identity: the
+  <code>name</code> and <code>device/modalias</code> of the hwmon device and the resolved path of its <code>device</code> link
+  (<code>hwmon.DevicePath</code>). So a platform regex that matches several chips doesn't resolve to another chip that appeared
+  meanwhile. After the resolution, the identity is checked again; a device that doesn't match is not touched. One
+  hwmon scan, only if needed.</li>
+<li>The saved config of a <code>cmd</code> fan decides which commands run, the one of a <code>file</code> fan which file is written (as
+  root). They are only used if the database passed its permission check (<code>persistence.CheckDatabaseTrust</code>): the
+  database file is a regular file, not a symlink, and it and its directory are owned by root or the user fan2go runs
+  as, and not writable by group (unless the group is root) or others. The loaders of the saved states
+  (<code>LoadFanOriginalState(s)</code>) check the file they read (<code>fstat</code> of the opened file, so it can't be swapped between
+  the check and the read) and mark each state (<code>FanOriginalState.Trusted</code>). <code>createFanFromSavedConfig</code>, which every
+  hand back from a saved state uses to create the fan, only creates <code>hwmon</code> and <code>nvidia</code> fans from an untrusted
+  state; any other fan is skipped with a warning, and its saved state is kept (a controller of the fan still uses it:
+  it uses the fan of the config, not the saved config). Otherwise a user who can write the database or its directory
+  could make fan2go run any command, or overwrite any file, as root. The default database (created by the daemon as
+  root with mode <code>0600</code> in <code>/var/lib/fan2go</code>) passes, and so does a database of a daemon that runs as a normal user
+  in a directory of that user.</li>
+<li><code>hwmon</code> and <code>nvidia</code> fans are handed back from an untrusted database too: they are only resolved among the devices
+  of the machine, so the database can't make fan2go touch anything but a fan. It can still decide how such a fan is
+  handed back (e.g. manual control at PWM 0), and the measured <code>pwmMap</code> and RPM data that the controllers use. So
+  the daemon logs a warning at startup if the database fails the check (<code>warnAboutUntrustedDatabase</code>).</li>
+<li>In a directory that fails the check, the database is opened without following a symlink (<code>O_NOFOLLOW</code>): with
+  <code>O_CREATE</code>, a dangling symlink another user put there would create its target as root. The lock file
+  (<code>&lt;dbPath&gt;.lock</code>, which is truncated) is always opened with <code>O_NOFOLLOW</code> and must be a regular file.</li>
+<li>It is handed back like on exit (<code>controller.HandBackSavedFanState</code>, <code>restoreControlMode</code> with the saved <code>onExit</code>).
+  <code>onExit.speed</code> and the full speed fallback go through the <code>pwmMap</code> like on a stop before the <code>pwmMap</code> was computed
+  (<code>ResolveRestorePwmMap</code>, see "<code>onExit.speed</code> is a target value" in <a href="../fan-controller/">fan-controller.md</a>): the
+  configured <code>pwmMap</code> saved with the state, else the saved maps of the fan id (loaded with the short database
+  timeout of 5 s), else full speed (raw 255). A complete restore deletes the saved state.</li>
+<li>If the device can't be found (e.g. its driver isn't loaded yet) and the fan is configured (or the config is
+  unknown, step 2), the state is kept: the next start tries again, and a controller of the fan uses it. The warning
+  repeats on every start; if the device is gone for good, <code>fan2go fan --id &lt;id&gt; reset</code> deletes the state. If the fan is
+  neither configured nor found, the state is logged (with the saved control mode and PWM, so the user can check that
+  fan) and deleted.</li>
+<li>States saved by older versions don't contain the fan config. They are left to the controller of a configured fan
+  with the same id (which saves them again with the fan config); those of other fans are logged and deleted, like
+  before. A state whose saved fan config can't be read (e.g. saved by a newer version) is logged and kept: the fan
+  may still be in the state the earlier run left behind. If no controller uses it, the warning repeats on every start.
+  To clear it, start the version of fan2go that saved it once (it hands the fan back), or configure a fan with the id
+  of the state for that device and start fan2go once (its controller uses the state, and deletes it when it hands
+  the fan back on exit), or delete it with <code>fan2go fan --id &lt;id&gt; reset</code>.</li>
+<li>A state whose hand back is incomplete (e.g. the command of a removed <code>cmd</code> fan fails, or the file of a removed
+  <code>file</code> fan is gone: <code>cmd</code> and <code>file</code> fans are always "found") is kept, and the warning repeats on every start.
+  <code>fan2go fan --id &lt;id&gt; reset</code> (also for an id that is not configured anymore) hands the fan back once more like
+  here (<code>internal.ResetSavedFanState</code>) and then deletes the state, also if that didn't work. The warnings point to
+  that command. It creates the fan with <code>createFanFromSavedConfig</code> too, so from an untrusted database it doesn't run
+  the command of a <code>cmd</code> fan or write the file of a <code>file</code> fan; it still deletes the state (the user asked to clear
+  it). The daemon itself never drops a state because the database is untrusted.</li>
+<li>Errors and panics (e.g. bbolt panics on a corrupt database page) are logged; they don't change the exit code.</li>
+</ul>
+<p>In <code>cmd/root.go</code> (step 2), it takes the process lock itself, and does nothing if another process holds it or the
+database doesn't exist (it doesn't create one). It doesn't run on reload: the stopped controllers delete the entries
+of their fans when they hand them back, and keep them for the new controllers if the restore was incomplete.</p>
+<p>Each fan controller first creates the database directory (<code>Persistence.Init</code>). Then it waits before it touches its
+fan: <code>startupSensorWarmup</code> (2 s) plus one <code>tempSensorPollingRate</code>, so the sensor monitors have fresh readings. It then
+runs the fan initialization if needed, loads the saved curve and PWM mappings (which can still run the 0..255
+<code>setPwmToGetPwmMap</code> sweep if that map is missing, see <a href="../fan-analysis/">fan-analysis.md</a>), takes manual control, and
+waits <code>startupUpdateDelay</code> (1 s) before its first speed update. A database read error stops that fan's controller,
+not the daemon. Both delays are fields of the controller with fixed defaults; they are injectable for tests
+(<code>NewFanController</code>), not configurable by users.</p>
+<h3 id="goroutines-at-runtime">Goroutines at runtime<a class="headerlink" href="#goroutines-at-runtime" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>RunDaemon (run.Group)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── orchestrator ── per config generation ("cycle"):
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>│     ├── sensor monitor (1 per sensor)      reads the sensor every tempSensorPollingRate
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│     ├── curve evaluator (1)                evaluates all curves every fanController.adjustmentTickRate,
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│     │                                      then notifies the subscribed fan controllers
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│     ├── fan controller (1 per fan)
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│     │     ├── RPM monitor                  every rpmPollingRate (fans with an RPM sensor)
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│     │     └── update loop                  one update per evaluator cycle, the only writer to the fan
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│     ├── REST API / statistics servers     if enabled
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│     ├── push API hub (1)                   with the REST API: samples the registry on each evaluator cycle,
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│     │                                      only while a client is connected to GET /stream
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│     └── missing hwmon watcher             only if an hwmon sensor or fan wasn't found: rescans, resolves sensors in
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│                                            place, requests a reload for fans
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── signal handler                           SIGINT/SIGTERM: shut down, SIGHUP: reload
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── config file watcher                      content change: reload (watches the config directory)
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>└── profiling webserver                      if enabled (pprof)
+</span></code></pre></div>
+<p>Data flows one way: sensor monitors write readings and moving averages into the sensors, the evaluator reads them and
+stores one result per curve, and each fan controller reads its curve's result after every cycle. The API and the
+statistics read the same stored values. Shared objects live in the <code>registry.Registry</code> (concurrent maps of fans,
+sensors, curves and, for the REST API, the fan controllers).</p>
+<h3 id="config-reload">Config reload<a class="headerlink" href="#config-reload" title="Permanent link">&para;</a></h3>
+<p><code>SIGHUP</code> or a change of the config file content triggers a reload (<code>runOrchestrator</code>, <code>waitForReload</code>):</p>
+<ol>
+<li>While the current cycle keeps running, <code>loadNewConfiguration</code> re-reads, parses and validates the file. If that
+   fails, the error is logged and notified ("Reload failed: ... Keeping current configuration."), and nothing else
+   happens: no fan is touched. viper replaces its in-memory config only after a successful parse, and
+   <code>configuration.CurrentConfig</code> is not changed.</li>
+<li>If a fan controller is analyzing its fan (<code>FanController.IsInitializing</code>: the fan initialization or the
+   <code>setPwmToGetPwmMap</code> sweep runs because there is no usable saved data), the reload is deferred ("Config reload
+   deferred until the analysis of fan(s) ... has finished.") and checked again every second. Another reload request
+   meanwhile reads the file again: a valid file replaces the deferred config, an invalid one drops it. A shutdown is
+   never deferred, and wins over a reload request that arrives at the same time. A shutdown while step 4 runs
+   doesn't start the new cycle.</li>
+<li>The current cycle is cancelled. The orchestrator waits until all fan controllers, sensor monitors and webservers
+   have stopped, then stops the curve evaluator. Every fan controller restores its fan on the way out (<code>onExit</code>).
+   The push API's hub stops with the cycle, which ends all event streams (see
+   <a href="#push-api-an-event-stream-encoded-once-per-cycle">Push API</a>).</li>
+<li><code>applyConfiguration</code> makes the validated config the current one and creates new objects from scratch (hwmon
+   scan, registry, curves, fans, controllers, evaluator, collectors).</li>
+<li>On success, the new cycle starts. A warning is logged for each key that only applies on startup (<code>dbPath</code>,
+   <code>profiling.*</code>), if this reload changed it and it differs from the value fan2go was started with. If the objects
+   can't be created, the error is logged and notified, the old config stays current, and the previous objects are
+   started again. Each restarted fan controller resets its runtime state first (<code>resetRuntimeState</code>), so it
+   controls the fan like a new one. It keeps the fan state from before fan2go took over the fan, whether the fan
+   still has to be handed back, what it knows about the saved original state in the database (see
+   <a href="../fan-controller/">fan-controller.md</a>), its cumulative statistics counters and its log-once flags. If its last
+   restore was incomplete, that counts as a write: <code>Run</code> then restores the fan also on early errors.</li>
+</ol>
+<p>Fan controllers don't survive a reload. Every fan is handed back to its pre-fan2go state and taken over again by a
+new controller after the startup delays.</p>
+<p>The config file watcher (<code>runFileWatcher</code>) watches the directory of the config file, not the file itself, so it also
+sees atomic saves (a temporary file renamed over the config, as vim, most GUI editors, <code>sed -i</code> and Ansible do).
+Events of other files in the directory are ignored. If the config file is a symlink, the directory of its target is
+watched too (re-resolved after each change), and any change in the directory of the symlink is considered. After the
+last change, the watcher waits 500 ms (<code>configWatchDebounce</code>), then hashes the file and requests a reload only if
+the content changed. An inotify queue overflow also makes it check the file. If the watcher can't be set up (e.g. the
+inotify limits are reached), stops, or the config directory itself is removed or renamed (inotify drops the watch
+then), it warns and notifies once ("Automatic config reload is disabled"), and the daemon keeps running; <code>SIGHUP</code>
+still reloads. The watcher is not set up again until fan2go restarts.</p>
+<h3 id="wait-for-missing-hwmon-devices">Wait for missing hwmon devices<a class="headerlink" href="#wait-for-missing-hwmon-devices" title="Permanent link">&para;</a></h3>
+<p>Some drivers register their hwmon device only seconds after fan2go started during boot (e.g. amdgpu, while the GPU
+initializes). Each cycle runs <code>watchMissingHwmonDevices</code> (<code>internal/hwmon_watcher.go</code>) if its registry recorded an
+hwmon sensor or fan whose device wasn't found:</p>
+<ol>
+<li>It logs "Waiting for the hwmon device of sensor gpu to appear ..." and rescans the hwmon chips
+   (<code>getHwmonChips</code>) after 2 s (<code>missingHwmonFirstCheckDelay</code>). The interval doubles after each scan that found none
+   of the missing devices, up to 1 min (<code>missingHwmonMaxCheckInterval</code>).</li>
+<li>A scan resolves copies of the recorded configs, like <code>InitializeObjects</code> does.</li>
+<li>A sensor whose device appeared is resolved in place (<code>HwmonSensor.Resolve</code>: input, label, index, channel, min,
+     max), and logged ("Sensor gpu: its hwmon device appeared, reading ... from now on"). Its sensor monitor reads
+     it on its next poll, so the curves that use it can be evaluated again. No reload, no fan is touched.</li>
+<li>A fan whose device appeared needs a fan controller, which only a new cycle creates. The watcher logs "The hwmon
+     device of fan ... appeared, reloading the configuration to control it", requests a reload on the reload channel
+     (like <code>SIGHUP</code>; nothing if a reload is already requested) and returns. The reload re-reads the config file and
+     creates all objects again (see "Config reload"); devices that are still missing are watched by the new cycle.</li>
+<li>It returns when nothing is missing anymore.</li>
+</ol>
+<p>Only sensors and fans whose hwmon device wasn't matched are watched. A fan whose device is found but that can't be
+created (e.g. an unreadable file) isn't recorded, so it doesn't trigger a reload on every scan. A device that already
+appeared between the startup scan and the first rescan is found by the first rescan.</p>
+<p>The fan controllers of fans whose curve uses a missing sensor don't apply <code>onSensorFailure</code> right away at startup:
+they wait up to <code>fanController.sensorWaitTimeout</code> (60 s) for their curve without touching the fan (state
+<code>waitingForSensors</code>, see "Wait for the curve before taking control" in <a href="../fan-controller/">fan-controller.md</a>).</p>
+<h3 id="shutdown">Shutdown<a class="headerlink" href="#shutdown" title="Permanent link">&para;</a></h3>
+<p><code>SIGINT</code> or <code>SIGTERM</code> makes the signal handler return, which cancels the shared context. Every fan controller stops
+its update loop and RPM monitor and restores its fan (<code>restoreControlModeOnce</code>, see
+<a href="../fan-controller/">fan-controller.md</a>). The orchestrator waits for all of them, and the profiling webserver shuts
+down. <code>RunDaemon</code> returns, <code>main</code> shuts NVML down (<code>nvidia_base.CleanupAtExit</code>) and exits with code 0.</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="fail-early-on-config-errors-but-skip-missing-hardware">Fail early on config errors, but skip missing hardware<a class="headerlink" href="#fail-early-on-config-errors-but-skip-missing-hardware" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The config is checked in two stages. <code>ValidateConfig</code> checks everything that can be checked without
+hardware: references between sensors, curves and fans, curve dependency cycles, value ranges, durations, the file
+permissions of the config if it contains <code>cmd</code> fans or sensors, and the <code>nvidia.device</code> regex. Any error stops the
+daemon before it touches a fan, with exit code 78. Hardware lookups happen afterwards; a fan or sensor whose hardware
+can't be found is skipped with a warning and a desktop notification, and the rest keeps running. The same validation
+is available as <code>fan2go config validate</code>.</p>
+<p><strong>Why:</strong> An invalid value used to crash the daemon after it had taken manual control (a <code>time.NewTicker</code> panic on a
+zero polling rate, NaN moving averages); #540 closed those gaps. Exiting with code 0 on config errors hid the failure
+from systemd; #550 changed that to code 1, and a dedicated code (78) then stopped the systemd restart loop (see "Exit
+codes"). Missing hardware is different: a single wrong <code>platform</code> or a removed fan
+made the whole daemon refuse to start, leaving every fan uncontrolled (#70, #415).</p>
+<p><strong>Who benefits:</strong> Users editing their config get the error at load time, from the CLI or in <code>systemctl status</code>, not
+after the fans spun up. Users with changing hardware (removed fan, unplugged disk) keep control of the remaining fans.</p>
+<p><strong>Alternatives considered:</strong> Ignoring invalid values with defaults was not done: a wrong default for a fan control
+setting is a safety problem. Failing on missing hardware was the old behaviour and was rejected (#70).</p>
+<p><strong>Trade-offs:</strong> Until a missing sensor has a reading, a curve that uses it can't be evaluated, so its fans wait up to
+<code>fanController.sensorWaitTimeout</code> and then apply their <code>onSensorFailure</code> action (by default, the fans are handed back
+to the BIOS). hwmon sensors that appear late during boot are resolved in place; hwmon fans that appear late are picked
+up by a reload, which releases all fans briefly (see "Wait for missing hwmon devices"). NVIDIA devices that appear late
+(#510) stay skipped until the next reload or restart.
+Unknown config keys only produce a warning (<code>WarnUnknownKeys</code>), so typos in optional keys load silently with defaults
+apart from that warning. Top-level keys starting with <code>x-</code> or <code>.</code> get no warning: they hold YAML anchors. Viper splits
+keys on <code>.</code>, so a <code>.templates</code> section shows up as an unused top-level key with an empty name.
+The hwmon keys that fan2go fills in when it resolves a fan or sensor (<code>hwMon.sysfsPath</code>, <code>rpmInputPath</code>, <code>pwmPath</code>,
+<code>pwmEnablePath</code>, <code>hwmonName</code>, <code>modalias</code> of fans, <code>hwMon.tempInput</code> of sensors) are fields of the config structs, so
+the REST API shows them, but they are not config keys: a config file that sets one fails validation with an error
+that names it (<code>runtimeOnlyKeysError</code>). Up to 0.16 they were decoded and then overwritten when the fan or sensor was
+resolved, so a value had no effect, and <code>fan2go config validate</code> accepted e.g. <code>pwmPath: /etc/shadow</code>. A non-empty
+field of a loaded config can only come from the file: fan2go never validates a resolved config, and the saved state
+in the database has its own types (<code>internal/persistence</code>).</p>
+<h3 id="removed-config-forms-are-config-errors-100">Removed config forms are config errors (1.0.0)<a class="headerlink" href="#removed-config-forms-are-config-errors-100" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The deprecated config forms are removed in 1.0.0. A config that still uses one fails validation (exit
+code 78) with an error that names the exact replacement:</p>
+<table>
+<thead>
+<tr>
+<th>Removed</th>
+<th>Replacement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>controllerAdjustmentTickRate</code></td>
+<td><code>fanController.adjustmentTickRate</code>, with the same value</td>
+</tr>
+<tr>
+<td>fan <code>controlLoop</code></td>
+<td><code>controlAlgorithm.pid</code> with the same gains (see <a href="../control-algorithms/">control-algorithms.md</a>)</td>
+</tr>
+<tr>
+<td>fan <code>pwmMap</code> as a bare map (e.g. <code>pwmMap: {0: 0, 255: 255}</code>)</td>
+<td>the same points under <code>pwmMap.values</code> (step interpolation, as before)</td>
+</tr>
+<tr>
+<td>sensor <code>hwMon.index</code></td>
+<td><code>hwMon.channel</code>, from the <code>Channel</code> column of <code>fan2go detect</code> (the index counted its rows; validation doesn't read the hardware, so it can't name the channel)</td>
+</tr>
+<tr>
+<td><code>controlAlgorithm.direct.maxPwmChangePerCycle</code></td>
+<td><code>rampUp</code> and <code>rampDown</code> with the same limit per second at the configured <code>fanController.adjustmentTickRate</code> (see <a href="../control-algorithms/">control-algorithms.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>The removed keys are still decoded (<code>Configuration.RemovedControllerAdjustmentTickRate</code>,
+<code>FanConfig.RemovedControlLoop</code>, <code>DirectControlAlgorithmConfig.RemovedMaxPwmChangePerCycle</code>), only to be rejected;
+the bare <code>pwmMap</code> is rejected by its decode hook (<code>removedBarePwmMapError</code>). A removed key whose field is shown by the REST API keeps its
+JSON name there, so the REST output doesn't change; its value is always the zero value.</p>
+<p><strong>Why:</strong> every key that ships in 1.0.0 has to keep working until 2.0.0. Unknown keys only cause a warning, so
+dropping a key silently would change the behaviour of an existing config, e.g. a different cycle rate. A hard error
+with the replacement makes the change visible at the first start and tells the user what to write.</p>
+<p><strong>Trade-offs:</strong> a daemon with a config that still uses a removed form doesn't start until the config is changed.
+Until then, it hands back the fans of an earlier run (see "Startup sequence") and doesn't control any fan, and systemd
+doesn't restart it (see "Exit codes").</p>
+<h3 id="exit-codes-78-for-config-errors-returned-errors-instead-of-osexit">Exit codes: 78 for config errors, returned errors instead of <code>os.Exit</code><a class="headerlink" href="#exit-codes-78-for-config-errors-returned-errors-instead-of-osexit" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> fan2go exits with one of four codes, defined in <code>cmd/exitcodes.go</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Stopped normally (<code>SIGINT</code>/<code>SIGTERM</code>), or the command succeeded</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands</td>
+</tr>
+<tr>
+<td>69</td>
+<td>Not supported (<code>EX_UNAVAILABLE</code> from <code>sysexits.h</code>): a command that prints a single value can't read it because the device doesn't provide it (<code>global.ErrNotSupported</code>), e.g. <code>fan rpm</code> for a fan without an RPM sensor. Only the CLI commands use it, never the daemon</td>
+</tr>
+<tr>
+<td>78</td>
+<td>Config error (<code>EX_CONFIG</code> from <code>sysexits.h</code>): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, the directory of <code>dbPath</code> isn't writable (permission denied, read-only file system), or the daemon finds a database of a newer fan2go (format version)</td>
+</tr>
+</tbody>
+</table>
+<p>Errors caused by the config are marked as <code>configuration.ConfigError</code> (<code>InitConfig</code>, <code>ReadInConfig</code>, <code>LoadConfig</code>,
+<code>ValidateConfig</code>, and the curve and curve evaluator creation in <code>RunDaemon</code>; sensors and fans that can't be created
+are skipped there). A database directory or lock file that can't be created because of permissions or a read-only
+file system is one too (<code>databaseAccessError</code>): a restart can't fix it, the <code>dbPath</code>, the permissions or the unit have
+to be changed. So is a database with a newer format version in the daemon (see <a href="../fan-analysis/#database-format-version-refuse-a-newer-one">the database format
+version</a>): a restart can't fix it either. Other database
+errors (e.g. a full disk), and a newer database in the other commands (e.g. <code>fan init</code>), exit with 1. An error registering the Prometheus collectors
+(<code>statistics.ReplaceAll</code> in <code>initializeFanControllers</code>) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
+<code>fan2go fan curve</code>); an error there exits with 1. Every command returns its errors to cobra (<code>RunE</code>); <code>cmd.Execute</code> prints
+errors that weren't logged yet and maps them to the exit code (<code>exitCode</code>); <code>main</code> shuts NVML down and calls <code>os.Exit</code>.
+No other code calls <code>os.Exit</code> or a panicking log function. The codes are the same for all commands, e.g.
+<code>fan2go config validate</code> exits with 78 for an invalid config.</p>
+<p>The commands that print a single value print it for humans, with its unit and a newline: <code>fan speed</code> without a value
+<code>128 (50 %)</code>, <code>fan rpm</code> <code>1200 RPM</code>, <code>sensor</code> <code>46.0 °C</code>. A value the device doesn't provide is an error wrapping
+<code>global.ErrNotSupported</code>: <code>Execute</code> prints it to stderr and exits with 69. Up to 0.16.0, these cases printed <code>N/A</code> to
+stdout with exit code 0, the values had no unit (except <code>RPM: &lt;value&gt;</code>) and no trailing newline.</p>
+<p><strong>Why (single values):</strong> The CLI is written for humans, so its output can change in any release and isn't part of the
+public interface; a bare number without a unit served neither humans nor scripts well. Scripts get a stable,
+structured format as an explicit option later (<a href="https://github.com/markusressel/fan2go/issues/417">#417</a>), which is an additive change. What scripts can rely on today
+are the exit codes: 69 means "the device doesn't provide this value" (permanent), 1 a failed read (may work next
+time). <code>N/A</code> on stdout with exit code 0 looked like a value.</p>
+<p><strong>Why:</strong> Object creation errors went through pterm's <code>Fatal</code> printer, which panics: exit code 2 with a Go stack trace
+for a config mistake. <code>os.Exit</code> in <code>RunDaemon</code> skipped the NVML shutdown deferred in <code>main</code>. With one code for all
+errors, systemd restarted fan2go every 10 s forever on an invalid config, with a desktop notification each time; a
+dedicated code lets the unit stop that (<code>RestartPreventExitStatus=78</code>).</p>
+<p><strong>Who benefits:</strong> Users running fan2go as a service: an invalid config shows up once as a failed unit instead of a
+notification every 10 s. Scripts and packagers can tell config errors from other failures.</p>
+<p><strong>Alternatives considered:</strong> A start limit (<code>StartLimitBurst</code>) would also stop the loop on config errors, but also
+after real crashes, and only after several notifications. Code 78 for "no fan found" was rejected: the hardware may
+appear later (#510), so a restart can help.</p>
+<p><strong>Trade-offs:</strong> After fixing the config, the user has to restart the unit; it isn't retried and the file watcher isn't
+running. Exit code 1 for config errors (#550) was never released, so 78 is the first change since 0.16.0 (exit code 0
+for config errors of the daemon, 1 for the other commands).</p>
+<h3 id="the-actor-model-one-orchestrator-independent-workers">The actor model: one orchestrator, independent workers<a class="headerlink" href="#the-actor-model-one-orchestrator-independent-workers" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> Each subsystem runs in its own goroutine and is stopped through a <code>context.Context</code>. The top level is an
+<code>oklog/run</code> group: when one actor returns, all are interrupted. The orchestrator owns one "cycle" per config
+generation and stops it as a whole. The curve evaluator has its own context, which is cancelled only after the fan
+controllers have stopped.</p>
+<p><strong>Why:</strong> Reload and shutdown need a single, ordered stop path. Fan controllers are driven by evaluator cycles; stopping
+the evaluator last means controllers never wait on a stopped evaluator while they shut down (they don't need it for the
+restore either). The structure came with the SIGHUP reload (#497) and the file watcher (#498).</p>
+<p><strong>Who benefits:</strong> Maintainers: every worker has the same lifecycle (start with ctx, stop on cancel, wait on a
+<code>WaitGroup</code>). Users: a reload and a shutdown restore the fans in the same way.</p>
+<p><strong>Trade-offs:</strong> Any top-level actor that returns stops the whole daemon. Optional actors must therefore not return on
+their own errors: the file watcher warns and then waits for the shutdown instead.</p>
+<h3 id="reload-rebuilds-everything">Reload rebuilds everything<a class="headerlink" href="#reload-rebuilds-everything" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> A reload reads, parses and validates the new config while the old objects keep running. A config that
+fails this keeps the old objects running untouched. A valid config stops all fan controllers (which restore their
+fans), then every object is created again. If the objects can't be created, the old objects are restarted with a
+reset runtime state, and <code>configuration.CurrentConfig</code> keeps the old value.</p>
+<p><strong>Why:</strong> Rebuilding avoids reconciling old and new state (fan IDs, curve graphs, PID state, collectors). An earlier
+version kept the controllers and swapped their curves (#497); the code on master rebuilds them. Validation on reload
+was added in #540: before, an invalid config was applied on SIGHUP and could crash the daemon. Validating before
+the old cycle stops means that a typo in a saved config doesn't hand every fan back to the BIOS for a few seconds.
+The objects are still created after the old cycle stopped: object creation swaps the global
+<code>configuration.CurrentConfig</code>, which the running workers read without a lock.</p>
+<p><strong>Who benefits:</strong> Users who tune curves or PID values (#424) and see the effect without <code>systemctl restart</code>.</p>
+<p><strong>Trade-offs:</strong> During a reload each fan is briefly back in its original mode (usually automatic) for the startup
+delays, about 3 s plus <code>tempSensorPollingRate</code>, and longer if a new fan needs its initialization. A reload doesn't
+cancel a running fan initialization (it would start over, since the RPM curve is saved only after a complete run):
+it is deferred until no fan is analyzed anymore, which can take a few minutes on the first start. Every reload resets
+settings that the controller learned at runtime (e.g. the minPwm offset of a stalling fan), also when the old
+controllers are restarted after a failed object creation. The profiling webserver and the persistence are created
+once in <code>RunDaemon</code>, so <code>profiling</code> and <code>dbPath</code> changes need a restart; a reload logs a warning for them.</p>
+<p><strong>Alternatives considered:</strong> Keeping the controllers of unchanged fans running (a diff-based reload) would avoid the
+handback and the deferral, but needs per-object reconciliation. Letting a second <code>SIGHUP</code> force a deferred reload was
+not done: the analysis ends on its own, and the extra path adds little.</p>
+<h3 id="signals-restore-before-exit-ignore-repeated-signals">Signals: restore before exit, ignore repeated signals<a class="headerlink" href="#signals-restore-before-exit-ignore-repeated-signals" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> <code>RunDaemon</code> subscribes to <code>SIGINT</code>, <code>SIGTERM</code> and <code>SIGHUP</code> (<code>subscribeSignals</code>) right after it took the
+process lock, before the startup touches a fan, so a signal that arrives during the startup or while the fan
+controllers start is queued for the signal handler. The subscription is never
+stopped and the channel never closed. After the first <code>SIGINT</code>/<code>SIGTERM</code>, further signals are logged ("waiting for the fan settings to be restored
+(send SIGKILL to force exit)") and ignored until the process exits. A <code>SIGHUP</code> while a reload is pending is dropped
+(the reload channel has a buffer of one).</p>
+<p><strong>Why:</strong> Closing the channel made a second signal panic with <code>send on closed channel</code>, and <code>signal.Stop</code> would let the
+default action of a second <code>SIGTERM</code> kill the process. Both skipped the restore and left fans in manual mode at the
+last PWM value (#548).</p>
+<p><strong>Who benefits:</strong> Users who press Ctrl-C twice, and systemd setups where a stop and a reload overlap.</p>
+<p><strong>Trade-offs:</strong> Only <code>SIGKILL</code> forces an immediate exit. A shutdown that hangs (e.g. a stuck <code>cmd</code> fan script) waits
+for the command timeouts; with systemd, <code>TimeoutStopSec</code> ends it eventually. After <code>SIGKILL</code> or an OOM kill, the
+fans are only handed back by the next start (see "Hand back the fans of an earlier run").</p>
+<h3 id="panic-recovery-a-failing-part-must-not-take-down-the-other-fans">Panic recovery: a failing part must not take down the other fans<a class="headerlink" href="#panic-recovery-a-failing-part-must-not-take-down-the-other-fans" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> Panics are recovered where they can happen during normal operation:</p>
+<ul>
+<li>Fan controller (<code>Run</code>, RPM monitor, update loop): the panic is logged with a stack trace and returned as an error.
+  The fan is restored if fan2go may have written to it. The other fans keep running.</li>
+<li>Sensor monitor: a panic while reading a sensor counts as a failed reading; the monitor keeps running.</li>
+<li>Curve evaluator: a panic in one curve is stored as that curve's error, so its fans apply <code>onSensorFailure</code>. A panic
+  of the evaluator itself restarts it after 1 s (<code>startCurveEvaluator</code>).</li>
+<li>REST API: echo's <code>Recover</code> middleware. Statistics: <code>net/http</code> recovers handler panics.</li>
+<li>Orchestrator (<code>runOrchestrator</code>, including <code>waitForReload</code> and <code>applyConfiguration</code>): the panic is logged and
+  returned as an error once the fan controllers of the current cycle have stopped and handed back their fans (the
+  deferred cleanup of <code>runOrchestratorCycle</code> runs on the way out). fan2go then exits with code 1, and systemd restarts
+  it. The other actors of <code>RunDaemon</code> (signal handler, config file watcher, profiling webserver) are wrapped the same
+  way (<code>recoverActorPanic</code>): their panic stops the run group, which stops the orchestrator.</li>
+</ul>
+<p><strong>Why:</strong> A panic in any goroutine used to end the process without restoring the fans (#548).</p>
+<p><strong>Who benefits:</strong> Everyone with more than one fan, and users of <code>cmd</code> fans and sensors, whose scripts are outside
+fan2go's control.</p>
+<p><strong>Trade-offs:</strong> A fan whose controller stopped after a panic or error stays restored (uncontrolled by fan2go) until
+the next reload or restart. The user gets a "Fan Controller: <id>" notification. A panic of the orchestrator or of
+another actor ends the daemon (after the fans are handed back) instead of keeping it running without them. Panics
+in other goroutines (e.g. a sensor monitor outside of a sensor read, a webserver outside of a handler) still end the
+process; the next start hands back the fans (see "Hand back the fans of an earlier run").</p>
+<h3 id="systemd-hardened-unit-restart-on-any-exit">systemd: hardened unit, restart on any exit<a class="headerlink" href="#systemd-hardened-unit-restart-on-any-exit" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> <code>fan2go.service</code> starts after the units that load the hwmon modules (<code>lm-sensors.service</code> on
+Debian/Ubuntu, <code>lm_sensors.service</code> on Arch, Fedora and openSUSE, <code>systemd-modules-load.service</code>), runs as root with
+<code>Restart=always</code>, <code>RestartSec=10</code> and <code>RestartPreventExitStatus=78</code>
+(no restart after a config error, see "Exit codes"), passes the config with <code>-c</code>
+and <code>--no-style</code>, and restricts the process: <code>ProtectSystem=strict</code> with write access to <code>/sys/class/hwmon</code>,
+<code>/sys/class/thermal</code>, <code>/sys/devices</code> and the state directory <code>/var/lib/fan2go</code>, device access for hwmon, i2c and
+NVIDIA devices, network limited to localhost, a system call filter, <code>MemoryMax=256M</code>, <code>TasksMax=512</code>.</p>
+<p><strong>Why:</strong> fan2go needs root for sysfs writes, but nothing else of root's power. <code>Restart=always</code> brings fan control
+back after a crash. A config error can't be fixed by a restart, so it ends the restarts; <code>systemctl status</code> shows the
+failed unit and the error.</p>
+<p><strong>Who benefits:</strong> Packagers and users running fan2go headless.</p>
+<p><strong>Trade-offs:</strong> After a config error, the user has to restart the unit once the config is fixed. Other errors (e.g. no
+fan found) are still retried every 10 s forever. The unit's <code>IPAddressAllow=localhost</code> blocks remote Prometheus
+scrapes and API clients even when <code>statistics.host</code> or <code>api.host</code> is <code>0.0.0.0</code>; users need a drop-in override with
+<code>IPAddressAllow=</code>. A <code>dbPath</code> outside the unit's directories (<code>/var/lib/fan2go</code>, <code>/etc/fan2go</code>, <code>/var/log/fan2go</code>,
+<code>/run/fan2go</code>) is read-only under <code>ProtectSystem=strict</code> and needs <code>ReadWritePaths=</code> (and the directory must exist);
+without it, fan2go doesn't start (exit code 78). Both are documented in <a href="../../guides/service/#systemd">Running fan2go</a>.</p>
+<p>NVIDIA access needed manual overrides in the past (#472, #510). The unit allows the NVIDIA device groups
+(<code>char-nvidia</code>, <code>char-nvidiactl</code>, <code>char-nvidia-frontend</code>, <code>char-nvidia-uvm</code>, <code>char-nvidia-caps</code>), which cover every
+GPU and device nodes created after the start, plus the device paths of the first four GPUs. systemd resolves both when
+the unit starts: if the NVIDIA driver is loaded only after that, fan2go can't open the GPU until it is restarted. The
+unit is ordered after <code>nvidia-persistenced.service</code>, which loads the driver; this only helps if that unit is enabled.</p>
+<p><code>TasksMax=</code> counts fan2go's threads and the processes of <code>cmd</code> fans and sensors. The Go runtime aborts the process
+when it can't create a thread, so the limit (512) is far above what fan2go needs: about one thread per CPU core under
+load, plus one thread and one process per running command. A limit of 50 can be reached on machines with many cores.</p>
+<h3 id="concurrency-leaf-locks-one-writer-per-fan-race-in-ci">Concurrency: leaf locks, one writer per fan, <code>-race</code> in CI<a class="headerlink" href="#concurrency-leaf-locks-one-writer-per-fan-race-in-ci" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> Shared state is protected at the object that owns it:</p>
+<ul>
+<li>Each fan has a <code>sync.RWMutex</code> around its mutable fields. It is a leaf lock: no I/O and no other fan method runs
+  under it (#544).</li>
+<li>Each curve stores its result under its own lock; only the curve evaluator evaluates curves (#553).</li>
+<li>The fan controller's statistics are guarded by a mutex; <code>GetStatistics</code> returns a copy.</li>
+<li>The REST API serializes fans, sensors and curves through <code>MarshalJSON</code> methods that take a snapshot under the lock.</li>
+<li>Per fan, the update loop is the only goroutine that writes to the fan.</li>
+<li><code>configuration.CurrentConfig</code> is a plain global. Workers read it without a lock. It is only replaced during a reload,
+  while all workers of the cycle are stopped.</li>
+</ul>
+<p><code>make test</code> runs <code>go test -race -tags disable_nvml ./...</code>, and CI runs <code>make test</code>, so every pull request is checked
+for data races.</p>
+<p><strong>Why:</strong> The RPM monitor, the update loop, the statistics and the API used to access the same fans without
+synchronization (#544). Shared curves were evaluated by every fan that used them, concurrently (#553).</p>
+<p><strong>Who benefits:</strong> Maintainers: the race detector catches regressions. Users: no torn values in the API or metrics.</p>
+<p><strong>Trade-offs:</strong> The <code>CurrentConfig</code> invariant ("only written while everything is stopped") is a convention, not
+enforced by the type system. NVML code is excluded from the race-checked test run (<code>disable_nvml</code>).</p>
+<h3 id="time-is-injected">Time is injected<a class="headerlink" href="#time-is-injected" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> Code that waits or measures time uses <code>util.Clock</code> (<code>Now</code>, <code>After</code>, <code>NewTicker</code>). Production uses
+<code>util.RealClock</code>; tests use <code>util.FakeClock</code>, which only moves on <code>Advance</code>. The fan controller, the sensor monitor,
+the curve evaluator and the fan analysis take a clock; the control loops get the controller's time (<code>now</code>) on every
+<code>Cycle</code>. All waits in the controller are context-aware (<code>sleepWithContext</code>), so a shutdown during a startup delay
+or a PWM sweep returns right away (#542).
+User-facing delays are config keys: <code>fanResponseDelay</code>, <code>fanController.pwmSetDelay</code>
+(global and per fan), the <code>analysis.*</code> delays and the <code>timeout</code> of <code>cmd</code> fans and sensors.</p>
+<p><strong>Why:</strong> Time-based behaviour (warm-up, stall detection, staleness, PWM write failure timeouts) was tested with real
+sleeps or not at all. Hard-coded timeouts didn't fit slow <code>cmd</code> scripts.</p>
+<p><strong>Who benefits:</strong> Maintainers: deterministic, fast tests. Users with slow fans or scripts: tunable delays.</p>
+<p><strong>Trade-offs:</strong> The startup delays (2 s warm-up, 1 s update delay) and the PWM write failure timeout (10 s) are
+constants. Not every component takes a clock yet (e.g. the evaluator restart delay). The notification worker can't
+use <code>util.Clock</code> (<code>util</code> imports <code>ui</code>); its wait is a replaceable function (<code>workerWait</code>) instead.</p>
+<h3 id="statistics-local-only-no-hardware-reads-on-scrape">Statistics: local only, no hardware reads on scrape<a class="headerlink" href="#statistics-local-only-no-hardware-reads-on-scrape" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The Prometheus exporter (<code>statistics.enabled</code>) listens on <code>127.0.0.1:9000</code> by default and serves
+<code>/metrics</code>. A scrape only reads values fan2go maintains anyway:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fan2go_sensor_value{id}</code></td>
+<td>Moving average of the sensor, as used by the curves, in millidegrees Celsius; missing until the first successful reading</td>
+</tr>
+<tr>
+<td><code>fan2go_sensor_stale{id}</code></td>
+<td>1 while the curves reject the sensor value (no reading yet, or older than <code>sensorStaleTimeout</code>)</td>
+</tr>
+<tr>
+<td><code>fan2go_sensor_last_reading_timestamp_seconds{id}</code></td>
+<td>Unix time of the last successful reading; missing until there is one</td>
+</tr>
+<tr>
+<td><code>fan2go_sensor_read_failures_total{id}</code></td>
+<td>Failed readings since the sensor was created (start or reload)</td>
+</tr>
+<tr>
+<td><code>fan2go_curve_value{id}</code></td>
+<td>Value of the curve's last evaluation, 0-255; missing while it failed and before the first one</td>
+</tr>
+<tr>
+<td><code>fan2go_curve_failing{id}</code></td>
+<td>1 if the curve's last evaluation failed, 0 if it succeeded; missing before the first one</td>
+</tr>
+<tr>
+<td><code>fan2go_fan_pwm{id}</code></td>
+<td>Raw PWM value (0-255, after the <code>pwmMap</code>) the fan reported when it was read last (API <code>pwm</code>); missing if the fan can't report it</td>
+</tr>
+<tr>
+<td><code>fan2go_fan_target_pwm{id}</code></td>
+<td>Target PWM value (0-255, before the <code>pwmMap</code>) the controller last chose (API <code>targetPwm</code>); missing while it doesn't control the fan</td>
+</tr>
+<tr>
+<td><code>fan2go_fan_rpm{id}</code></td>
+<td>RPM (revolutions per minute) the fan reported when it was read last (API <code>rpm</code>); missing without RPM sensor</td>
+</tr>
+<tr>
+<td><code>fan2go_fan_rpm_moving_avg{id}</code></td>
+<td>RPM moving average (<code>rpmRollingWindowSize</code>, API <code>rpmMovingAvg</code>); missing without RPM sensor</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_unexpected_pwm_values_total{id}</code></td>
+<td>Third party changes of the fan's PWM: mismatches confirmed by a second read, and series of 3 restores within 60 s that no read confirmed</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_pwm_read_glitches_total{id}</code></td>
+<td>Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; fan2go restores every unexpected value at once, so most glitches are counted in the next metric)</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_pwm_restores_total{id}</code></td>
+<td>Writes that restored the target after the fan reported another PWM value (lower or higher) that wasn't confirmed as a third party change (yet): read glitches, or a third party; at most one per readback window</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_control_mode_read_glitches_total{id}</code></td>
+<td>Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_min_pwm_increases_total{id}</code></td>
+<td>Automatic minPwm increases because a <code>neverStop</code> fan stalled</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_min_pwm_offset{id}</code></td>
+<td>Current offset (in target PWM steps) added to the fan's minPwm because of stalls</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_stalls_total{id}</code></td>
+<td>Stalls of the fan, with and without <code>neverStop</code>, once per stall until the fan spins again (see <a href="../fan-controller/#neverstop-stall-detection">fan-controller.md</a>)</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_kick_starts_total{id}</code></td>
+<td>Kicks that should start the fan from standstill (each attempt counts)</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_failed_kick_starts_total{id}</code></td>
+<td>Kicks after which the RPM sensor didn't show the fan spinning</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_kick_start_pwm{id}</code></td>
+<td>PWM value of the last kick <em>before</em> the <code>pwmMap</code> (like <code>fan2go_fan_target_pwm</code>), 0 if there was none in this run</td>
+</tr>
+<tr>
+<td><code>fan2go_controller_state{id,state}</code></td>
+<td>1 for the controller's current state, 0 for the others (see <a href="../fan-controller/#controller-state">fan-controller.md</a>)</td>
+</tr>
+<tr>
+<td><code>fan2go_stream_clients</code></td>
+<td>Clients connected to the event stream of the REST API (<code>/stream/</code>)</td>
+</tr>
+<tr>
+<td><code>fan2go_stream_events_total{type}</code></td>
+<td>Events handed to the stream clients, by <code>type</code> (<code>snapshot</code>, <code>history</code>, <code>values</code>, <code>fan</code>, <code>warnings</code>)</td>
+</tr>
+<tr>
+<td><code>fan2go_stream_values_dropped_total</code></td>
+<td><code>values</code> events a stream client never got, because a newer one replaced them before the client was ready (slow clients)</td>
+</tr>
+<tr>
+<td><code>fan2go_stream_disconnects_total{reason}</code></td>
+<td>Streams that ended, by <code>reason</code>: <code>client</code> (the client left), <code>writeTimeout</code> (it stopped reading) or <code>closed</code> (config reload or shutdown)</td>
+</tr>
+<tr>
+<td><code>fan2go_stream_rejected_total</code></td>
+<td>Streams refused with <code>503</code> because <code>api.maxStreamClients</code> clients were connected already</td>
+</tr>
+<tr>
+<td><code>fan2go_stream_encode_errors_total</code></td>
+<td>Times data of the stream couldn't be encoded as JSON. Should stay 0; the errors are logged, at most every 5 minutes per item</td>
+</tr>
+</tbody>
+</table>
+<p>Counters end in <code>_total</code>, names are snake_case, and no gauge has a name that sounds like a counter
+(<code>TestCollectors_MetricNamesFollowConventions</code> checks these rules). Label values are camelCase, like the enum values
+of the config and the API. A metric has the name and the meaning of the field of the API it exports (see the
+<a href="#glossary">glossary</a>): <code>fan2go_fan_pwm</code> is the raw value read back (<code>pwm</code>), <code>fan2go_fan_target_pwm</code> the target before
+the <code>pwmMap</code> (<code>targetPwm</code>), and <code>fan2go_controller_kick_start_pwm</code> is a target as well (see
+<a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a>). fan2go 1.0.0 renamed the metrics of 0.16 that
+broke these rules, without aliases (<code>..._count</code> counters, camelCase names, <code>fan2go_curve_error</code>, and
+<code>fan2go_fan_pwm</code>/<code>fan2go_fan_rpm</code>, which had other meanings than the API fields of the same name): aliases would have
+kept the inconsistency visible in every dashboard for the whole 1.x series.</p>
+<p>The <code>fan2go_stream_*</code> metrics count since the process started, not since the last config reload: the event stream
+ends on every reload, so per-reload counters would hide how often clients reconnect.</p>
+<p>The default Go and process collectors of <code>client_golang</code> are exported as well. The fan2go collectors are created
+for the objects of a config after all of them exist, and then replace the previous collectors in one step
+(<code>statistics.ReplaceAll</code>). A reload that fails before that keeps the collectors of the old objects, which are
+restarted.</p>
+<p>A sensor keeps exporting its last value while it is stale: it is a real past measurement, and <code>fan2go_sensor_stale</code>
+says it is old. A failed curve exports no value: its last good value no longer controls the fans (they are at max
+or handed back), so a dashboard would look normal while it isn't. The controller state is one enum-style metric
+(the usual Prometheus pattern for a state set), so <code>fan2go_controller_state{state=~"stopped.+"} == 1</code> alerts on
+every controller that stopped because of an error.</p>
+<p><strong>Why:</strong> The exporter used to listen on all interfaces and read every sensor and fan on every scrape: anyone who
+could reach the port could run <code>cmd</code> scripts, SMART ioctls and NVML calls (#550).</p>
+<p><strong>Who benefits:</strong> Everyone with the exporter enabled: scrapes have no side effects. Users on shared networks.</p>
+<p><strong>Alternatives considered:</strong> Binding to all interfaces by default was rejected for the reason above.</p>
+<p><strong>Trade-offs:</strong> This is a breaking change for remote scrapes: set <code>statistics.host: 0.0.0.0</code> (and override the systemd
+network restrictions). Values lag slightly behind the hardware. Missing samples (<code>fan2go_sensor_value</code> before the
+first reading, <code>fan2go_curve_value</code> while the curve fails) need <code>absent()</code> or the matching status metric in alerts.
+There are no metrics for failed fan RPM reads or PWM writes yet.</p>
+<h3 id="rest-api-read-only-local-off-by-default">REST API: read-only, local, off by default<a class="headerlink" href="#rest-api-read-only-local-off-by-default" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The REST API (<code>api.enabled</code>, default <code>127.0.0.1:9001</code>) serves <code>GET /alive</code>, <code>/fan</code>, <code>/fan/&lt;id&gt;</code>,
+<code>/sensor</code>, <code>/sensor/&lt;id&gt;</code>, <code>/curve</code>, <code>/curve/&lt;id&gt;</code>, <code>/controller</code>, <code>/controller/&lt;fan id&gt;</code>, <code>/warnings</code> and the event
+stream <code>/stream</code> (see <a href="#push-api-an-event-stream-encoded-once-per-cycle">Push API</a>). It has no write endpoints:
+other methods on these paths get <code>405 Method Not Allowed</code>. There is no authentication.</p>
+<p>Every error, the API's own (an unknown id: <code>404</code>, an invalid stream parameter: <code>400</code>, the stream while the hub is
+closed or <code>api.maxStreamClients</code> clients are connected: <code>503</code>) and echo's (unknown path: <code>404</code>, <code>405</code>, a handler error: <code>500</code>), is an RFC 9457 problem detail
+(<code>echo.ProblemDetailsHTTPErrorHandler</code>: <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, as <code>application/problem+json</code>). It is a
+standard shape that echo already implements, with no error codes of its own: clients match on the status. The detail
+of a <code>500</code> is logged, not sent. Before 1.0.0, the API's errors were <code>{"name", "message"}</code> and echo's
+<code>{"message"}</code>.</p>
+<p>Besides their <code>value</code> (moving average), sensors show their reading status (<code>lastReadingTime</code>, <code>consecutiveFailures</code>, <code>readFailures</code>,
+<code>stale</code>), curves the result of their last evaluation (<code>error</code>, <code>evaluatedAt</code>), and <code>/controller</code> the state of each
+fan controller (<code>id</code>, <code>state</code>, <code>since</code>, <code>error</code>, see <a href="../fan-controller/#controller-state">fan-controller.md</a>).</p>
+<p>Fans, sensors and curves also have a <code>warnings</code> list (always present, <code>[]</code> if empty) of <code>{"code", "message"}</code>
+entries: problems fan2go detected about the item that are otherwise only logged. <code>code</code> is a stable camelCase
+identifier for clients, <code>message</code> the human-readable text. <code>/warnings</code> lists all of them with the <code>kind</code> (<code>fan</code>,
+<code>sensor</code>, <code>curve</code> today) and <code>id</code> of their item, so a client can show a count without fetching every item. <code>kind</code> and
+<code>code</code> are open sets: new releases can add values, and <code>id</code> can be empty for a warning that isn't about a single item. The only warning
+so far is the fan warning <code>flatRpmCurve</code> (see <a href="../fan-analysis/#how-the-result-is-used">fan-analysis.md</a>).</p>
+<p>The warnings are held in a <code>warnings.Store</code> of the registry, keyed by (kind, id, code). It is state, not history:
+setting a warning again replaces its message, and the code that detects a condition also clears it when the condition
+is gone (a fan controller clears the <code>flatRpmCurve</code> warning of its fan when <code>Run</code> starts and sets it again only if the
+curve data is flat). A config reload creates a new registry, so warnings of removed items disappear. The API adds the
+<code>warnings</code> field to the JSON of each item (<code>internal/api/warnings.go</code>), the items themselves don't know about it. The
+store is meant to also hold config-level warnings later (as a new kind).</p>
+<p><strong>Why:</strong> It lets UI clients show the daemon's state. Without authentication, binding to localhost is the safe default.</p>
+<p><strong>Formats:</strong> All object keys are camelCase; <code>TestRestApi_JsonKeysAreCamelCase</code> fails for a Go field name without a
+json tag. The hwmon paths of fans and sensors (<code>sysfsPath</code>, <code>rpmInputPath</code>, <code>pwmPath</code>, <code>pwmEnablePath</code>, <code>tempInput</code>)
+had their Go names in 0.16; clients written in Go that decode them into untagged fields (like fan2go-tui) still get
+them, since <code>encoding/json</code> matches keys case-insensitively. Every duration (<code>time.Duration</code>, <code>UnitDuration</code>,
+<code>SecondsOrDuration</code>) is integer nanoseconds, as in 0.16 (<code>TestRestApi_DurationsAreNanoseconds</code>). Points in time are
+RFC 3339 strings.</p>
+<p><strong>Fans:</strong> every fan type has the same fields: those of <code>apiv1.Fan</code> (the push API, built by <code>live.FanData</code>, so both
+always agree), plus <code>quirks</code> (the known hardware quirks entry, <code>null</code> if none) and <code>warnings</code>, with the same <code>null</code>
+rule as the push API (see <a href="#push-api-an-event-stream-encoded-once-per-cycle">Push API</a>). Before 1.0.0, the fans
+serialized themselves: file and cmd fans had no limits and no <code>label</code>, but a <code>movingAvg</code> that nothing wrote, and
+nvidia fans had internal flags under their Go names.</p>
+<p><strong>Trade-offs:</strong> The JSON shape of sensors and curves is their internal structure, so internal refactorings can
+change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in <a href="../../reference/api/">API</a> are
+covered by semantic versioning (see <a href="#versioning-and-upgrade-notes">Versioning</a>); the embedded <code>config</code>
+objects follow the config keys. Durations are nanoseconds rather than strings like <code>"2s"</code>, so the
+0.16 fields keep their format and all durations have one unit. <code>fanResponseDelay</code> was an integer number of seconds in
+0.16 and serializes as nanoseconds now, but no endpoint returns the global config.</p>
+<p><strong>Encoding:</strong> The list endpoints (<code>/fan</code>, <code>/sensor</code>, <code>/curve</code>) read the items without copying them (their
+<code>MarshalJSON</code> takes a snapshot under their lock) and indent each item right into the response
+(<code>allItemsJson</code>, <code>internal/api/warnings.go</code>). Before the push API, they deep-copied all items with <code>reprint</code>,
+marshalled them, and had echo's <code>JSONPretty</code> parse and indent the result again; with a client polling <code>/fan</code> every
+500 ms, that was the daemon's biggest allocator. The output is byte-identical (golden files, and <code>TestAllItemsJson_SameBytesAsJsonPretty</code>).
+The registry's item maps are read with <code>IterCb</code>, not <code>ConcurrentMap.Items</code>, which starts a goroutine per shard.</p>
+<h3 id="push-api-an-event-stream-encoded-once-per-cycle">Push API: an event stream, encoded once per cycle<a class="headerlink" href="#push-api-an-event-stream-encoded-once-per-cycle" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> <code>GET /stream</code> on the REST API port is a server-sent events stream (<code>text/event-stream</code>) of the state of
+all items. The first event of every connection is a <code>snapshot</code> (all fans, sensors, curves, controller states and
+warnings, with their config), then a <code>history</code> event (the values of the last minutes, see below), followed by <code>values</code> events (the values that change during control), <code>fan</code> events (a
+fan's config, RPM curve or PWM limits changed) and <code>warnings</code> events (all current warnings, after a change). The wire
+types and a Go client are the public package <code>pkg/api/v1</code> (<code>apiv1</code>); <a href="../../reference/api/">API</a> documents the protocol.</p>
+<p>A <code>live.Hub</code> (<code>internal/live</code>) per orchestrator cycle samples that cycle's registry:</p>
+<ul>
+<li>It ticks on the curve evaluator's cycle signal (<code>CurveEvaluator.Subscribe</code>), so a <code>values</code> event shows the curve
+  results the fan controllers act on in the same cycle. Without an evaluator it uses its own ticker at
+  <code>fanController.adjustmentTickRate</code>.</li>
+<li>It only works while a client is connected. Without one, it doesn't receive the cycle signals (the evaluator drops
+  them, as for any slow subscriber), so the stream costs nothing until it is used.</li>
+<li>Per cycle, it reads the values through the items' accessors (each takes the item's lock, no I/O, no copies of the
+  items): the last PWM and RPM readings and the RPM moving average of the fans (<code>fans.LastReadingsOf</code>), the target
+  PWM value of their controllers (<code>GetTargetPwm</code>), the moving average and reading status of the sensors, the stored
+  curve results and the controller states. It records them in
+  the history (every cycle), and if a client's interval has passed, it encodes one <code>apiv1.Values</code> once, as a complete
+  event, and hands the same bytes to every client whose interval has passed.</li>
+<li>Each client has an interval (<code>?interval=</code>, a Go duration), rounded up to whole cycles; <code>0</code> (the default) means every
+  cycle. A client holds at most one pending <code>values</code> event: a newer one replaces it (drop oldest). The hub never
+  blocks on a client, and the evaluator never blocks on the hub.</li>
+<li>About once per second (rounded up to whole cycles), the hub compares the static data of each fan (label, config
+  JSON, <code>minPwm</code>/<code>startPwm</code>/<code>maxPwm</code>, RPM curve data) with what it sent last, and the version of the warnings store
+  (<code>warnings.Store.Version</code>, incremented on every change). A change is sent as a <code>fan</code> or <code>warnings</code> event. These are
+  queued apart from the <code>values</code> event, so they are never dropped: a newer <code>fan</code> event of the same fan or a newer
+  <code>warnings</code> event replaces the pending one, since each carries the full state.</li>
+<li>A new client gets its snapshot and its history under the hub's lock, between two cycles. The first client's
+  snapshot is the base of the change detection; the hub forgets it when the last client leaves.</li>
+</ul>
+<p><strong>History:</strong> right after the snapshot, a new client gets a <code>history</code> event (<code>apiv1.History</code>) with the values of the
+cycles the hub recorded in the last 15 minutes (<code>live.Options.HistoryRetention</code>), one entry per cycle, oldest first: the times and,
+per item, a series each of the fans' PWM, target PWM, RPM and RPM moving average, the sensor values and the curve values. It has
+no <code>id:</code>. <code>?history=</code> (a Go duration) limits it to the cycles after snapshot time minus that duration, <code>0</code> asks for
+none; there is no event if nothing (within the limit) was recorded.</p>
+<ul>
+<li>The hub records while it is active, i.e. while at least one client is connected, every cycle (also if no client is
+  due for a <code>values</code> event), from the same reads that build the <code>values</code> event: no extra reads of the items and no
+  encoding per cycle. Recording a cycle doesn't allocate.</li>
+<li>The values are kept in columns, in rings of a fixed capacity (the cycles of 15 minutes at the tick rate, 4500 at
+  200 ms) that all share the position: a ring of times (unix nanoseconds), and per fan rings of PWM, target PWM and
+  RPM (<code>int32</code>) and RPM moving average, per sensor and per curve a ring of values (<code>float64</code>). With 4 fans, 6 sensors
+  and 5 curves, that is 176 bytes per cycle, 790 KB for a full buffer. The rings are allocated when the first client
+  connects, not before.</li>
+<li>The items are fixed per hub: they are taken from the first recorded cycle. The values of an item missing from a
+  cycle (can't happen within a config) are <code>null</code> in the event, and so is a value that is NaN or infinite (JSON has
+  no such numbers): a gap, which a graph shows as such, instead of a repeated or made-up value. The rings mark gaps
+  with <code>math.MinInt32</code> and NaN, so recording doesn't need a second array.</li>
+<li>The event is limited to 8 MiB (<code>maxHistoryEventSize</code>), half the event size the client of <code>pkg/api/v1</code> accepts: the
+  capacity of the rings is at most the entries that fit, with the longest encoding of every value. This only
+  shortens the history with about 100 items or more at 200 ms, or with very short tick rates.</li>
+<li>At most <code>api.maxStreamClients</code> clients (default 10) can be connected at the same time; <code>Subscribe</code> refuses more
+  before it builds their snapshot, and the stream answers them with <code>503</code> (counted in
+  <code>fan2go_stream_rejected_total</code>). A slow client holds its history event of up to 8 MiB until it has read it: about 30 of them would exceed the <code>MemoryMax=256M</code> of the systemd
+  unit, and the OOM kill (SIGKILL) would leave the fans where they are, without restoring them. 10 leaves room for
+  several TUIs, a desktop widget and scripts.</li>
+<li>The buffer is kept when the last client leaves: the hub stops recording then, and the next client's history has a
+  gap in the times. A config reload starts a new hub and an empty history.</li>
+<li>The event is encoded once per new client with <code>encoding/json</code>, from a copy of the rings in the columnar
+  <code>apiv1.History</code>. A full 15 minute history of the setup above is about 1.3 MB (moving averages with many decimals;
+  whole numbers make it smaller) and takes about 5 ms to encode, allocating about 5 MB once. A hand-written encoder
+  straight from the rings was measured at 3.5 ms and 1.5 MB, not worth the code that has to match <code>encoding/json</code>.</li>
+<li>The snapshot is read under the same lock right after the last recorded cycle, and carries its <code>seq</code>: the last entry
+  of the history is the cycle of the snapshot (if the hub was active until then), and the first <code>values</code> event the
+  next cycle, so nothing is missing or duplicated between them except that last cycle, whose values the snapshot
+  reads again.</li>
+</ul>
+<p><strong>Missing values:</strong> every field of the <code>apiv1</code> types is always present; a number, time, map or object an item
+doesn't have is <code>null</code> (pointers in Go), strings without a value are empty. So <code>null</code> means "not supported" or "not
+known yet" and <code>0</code> is a value: a fan without RPM sensor has <code>rpm: null</code>, a stopped fan <code>rpm: 0</code>. The sources say
+which values they have: <code>fans.LastReadings</code> has pointers that a fan sets on its first successful read (a cmd fan
+without <code>getRpm</code> returns an error, not 0; an nvidia fan never sets <code>pwm</code>, NVML reports the measured speed, not the
+PWM value), <code>fans.PwmLimitsOf</code> returns nil for the limits an hwmon or nvidia fan has neither configured nor derived
+from its RPM curve, and the controller's target is nil while it doesn't control the fan. A single rule is simpler for
+clients than "omitted" for some fields and "zero" for others, and keeps the fields visible for exploration with
+<code>curl</code>.</p>
+<p>The <code>config</code> of each item in the snapshot is the same JSON as the <code>config</code> field of <code>/fan/&lt;id&gt;</code>, <code>/sensor/&lt;id&gt;</code> and
+<code>/curve/&lt;id&gt;</code>. <code>snapshot</code> and <code>values</code> events carry <code>seq</code>, the number of the cycle,
+also as the event <code>id:</code>. It counts the cycles the hub was active in, and only goes up within a generation.
+<code>generation</code> is <code>&lt;daemon start in unix nanoseconds&gt;-&lt;number of the orchestrator cycle&gt;</code> today (every reload starts
+a new cycle and hub, which counts <code>seq</code> from 0 again, even a reload that fails and keeps the old config), but opaque
+for clients (compare it for equality only): a client that reconnects and sees another generation knows that the items may have changed. A <code>: ping</code> comment every 15 s (<code>apiv1.PingInterval</code>, part of the contract) keeps idle connections
+(long intervals, long control cycles) alive through proxies and lets clients detect dead connections without knowing the
+cycle: the Go client passes the comments on through <code>StreamOptions.OnPing</code>; the stream also sets <code>X-Accel-Buffering: no</code> for nginx.</p>
+<p><strong>Lifecycle on reload:</strong> the hub and the REST server of a cycle stop with the cycle's context. The hub closes all
+subscriptions then, which ends the stream handlers, so the server's graceful shutdown (5 s timeout) doesn't wait for
+them. A write of a chunk of 64 KiB to a client may take at most 10 s (<code>streamWriteTimeout</code>, the deadline is set
+again per chunk): a client that stops reading but keeps the connection open would otherwise block its handler
+forever, since the graceful shutdown doesn't close connections when it times out, and the handler would keep the old
+registry alive. Per chunk, not per write of the initial events: with one deadline for the snapshot and a history of
+up to 8 MiB, a client slower than about 800 KB/s never got them; per chunk, about 6.5 KB/s are enough. New connections after the hub stopped get <code>503</code>. The client sees the end of the stream (<code>apiv1.Client.Stream</code>
+returns <code>io.ErrUnexpectedEOF</code>), reconnects to the new cycle's server and starts over with its snapshot. <code>Last-Event-ID</code>
+is not supported: a reconnect always gets a full snapshot.
+All webservers of the daemon (REST, statistics, profiling) close connections that don't send a request header
+within 10 s or stay idle between requests for 2 minutes. They set no read or write timeout for whole requests: the
+stream and pprof profiles are long responses.</p>
+<p><strong>Why:</strong> UI clients (fan2go-tui) polled <code>/fan</code> every 500 ms. Each poll copied and encoded all items, even if the
+values hadn't changed, and the client still saw the values up to one poll late. The stream encodes the values once per
+cycle for all clients, sends only what changes, and shows each cycle's values right away. Server-sent events need no
+dependency and no upgrade handshake, work through HTTP proxies and with <code>curl</code>, and fit a one-way stream; the API is
+read-only, so there is nothing to send back. The types are a separate package, independent of the internal
+structures, so that internal refactorings don't change the contract, and clients don't need to import <code>internal/</code>.</p>
+<p><strong>Alternatives:</strong> WebSockets (a dependency and a handshake, for a two-way channel that isn't needed). Long polling or
+ETags on the REST endpoints (still one request per update, and every request encodes everything). A diff per cycle
+instead of all values (smaller events, but a client that missed one would need a new snapshot, and the values of a
+handful of fans are small).</p>
+<p><strong>Why a history:</strong> a client that starts (e.g. a TUI with graphs) would otherwise show empty graphs and need minutes to
+fill them. The daemon has the values anyway; keeping the last minutes costs well under a megabyte, and only once a
+client used the stream. Recording only while clients are connected keeps the promise that the stream costs nothing
+until it is used, at the price of gaps: the history only covers the times some client was connected since the last
+reload (e.g. a TUI that is closed and opened again sees its previous session and a gap). Recording always would fill
+the gaps, but cost memory and work on every daemon, also on those that never use the stream. A separate history
+endpoint was not needed: the history belongs to the snapshot, and sending it on the same connection under the same
+lock leaves no gap between the history and the first <code>values</code> event.</p>
+<p><strong>Trade-offs:</strong> A client that reads too slowly skips <code>values</code> events; for display, only the newest matters. <code>fan2go_stream_values_dropped_total</code> counts the skipped events, <code>fan2go_stream_disconnects_total{reason="writeTimeout"}</code> the clients cut off by the write timeout (see <a href="#statistics-local-only-no-hardware-reads-on-scrape">Statistics</a>).
+<code>values</code> contains all items every time, also those that didn't change. The contract allows less: an item missing from a
+<code>values</code> event keeps its last value, so a later release can leave out unchanged items without breaking clients. The static data of the fans is compared
+about once per second, so a <code>fan</code> event can lag up to a second behind the change. The hub reads the config JSON and
+copies the RPM curve data of every fan for that check while a client is connected. While a client is connected,
+the hub reads all items every cycle for the history, also if no client is due for a <code>values</code> event (a few
+microseconds per cycle). The history event of a full buffer is large (about 1.3 MB for 4 fans, 6 sensors and 5
+curves) and sent to every new client; clients that don't need it ask for less or none with <code>?history=</code>. The history
+has the values of the <code>values</code> events of the items, but not the reading status of the sensors, the curve errors or
+the controller states.</p>
+<p><strong>Encode errors:</strong> The events only contain numbers, strings and times, and values that JSON can't hold (NaN, infinite)
+are sent as null (or left out of the RPM curve data). If encoding still fails, the hub logs the error the first time,
+then at most every 5 minutes per item with the number of errors in between, and once more when it works again;
+<code>fan2go_stream_encode_errors_total</code> counts every error. A <code>values</code> event that can't be encoded is skipped, a snapshot
+that can't be encoded answers the new stream with 500. Logging every error would write one line per cycle.</p>
+<h3 id="notifications-tell-the-desktop-user-never-block-the-control-path">Notifications: tell the desktop user, never block the control path<a class="headerlink" href="#notifications-tell-the-desktop-user-never-block-the-control-path" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> Errors that need the user's attention (config errors, skipped fans and sensors, a stopped fan controller,
+webservers that can't start, fatal errors) are logged and sent as desktop notifications via <code>notify-send</code>
+(<code>internal/ui/notification.go</code>). fan2go finds graphical sessions with <code>who</code> (preferring the <code>DISPLAY</code> from its
+environment; the unit sets <code>DISPLAY=:0</code>). As root, it uses <code>systemd-run --user --machine=&lt;user&gt;@.host</code> to reach the
+user's session bus. If no session exists yet, notifications are queued (at most 100, the oldest are dropped) and a
+background worker retries every second. Every external command has a 5 s timeout. The queue lock is never held while
+a command runs, so queueing a notification doesn't wait for the worker.</p>
+<p><strong>Why:</strong> A daemon's log is easy to miss; a failing fan controller is a hardware risk (#79). The timeouts were added
+because a hanging D-Bus could block a fan controller that was stopping after an error; the fan is now restored before
+the user is notified (#548).</p>
+<p><strong>Who benefits:</strong> Desktop users. Headless systems lose nothing but a few <code>who</code> calls.</p>
+<p><strong>Trade-offs:</strong> Notifications depend on <code>who</code>, <code>systemd-run</code> and <code>notify-send</code> being present and permitted by the
+unit's sandbox. Queued notifications are kept until a session appears; beyond 100, the oldest are lost (they are in
+the log).</p>
+<h3 id="build-variants-disable_nvml">Build variants: <code>disable_nvml</code><a class="headerlink" href="#build-variants-disable_nvml" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> NVIDIA support (NVML via cgo) is behind the build tag <code>disable_nvml</code>: with the tag, stub files replace
+the NVIDIA fans, sensors and the NVML handle. CI builds both variants for every architecture with GoReleaser
+(<code>.goreleaser.yaml</code>; locally <code>make build</code> and <code>make build-no-nvml</code>), release binaries with the suffix <code>-no-nvml</code> are
+the <code>disable_nvml</code> variant. The <code>.deb</code> and <code>.rpm</code> packages ship the NVML variant. The test suite runs with
+<code>disable_nvml</code>.</p>
+<p>All release binaries are built on Ubuntu 26.04. They don't link libsensors: fan2go loads <code>libsensors.so.5</code>,
+<code>libsensors.so.4</code> (Fedora, RHEL, openSUSE) or <code>libsensors.so</code> at runtime and detects the hwmon chips in sysfs if none
+is installed (see <a href="../sensors/#libsensors-is-loaded-at-runtime-with-a-sysfs-fallback">sensors</a>). So the plain
+binaries, the <code>.deb</code> and the <code>.rpm</code> packages contain the same binary, and the packages only recommend libsensors. CI
+rejects binaries that need a glibc newer than 2.34 or have a <code>NEEDED</code> entry for libsensors, and runs <code>fan2go detect</code>
+with libsensors on every architecture.</p>
+<p>The NVML variant doesn't link <code>libnvidia-ml</code>: go-nvml leaves the NVML symbols unresolved at link time and loads
+<code>libnvidia-ml.so.1</code> with <code>dlopen()</code> when fan2go initializes NVML. The binary is linked with lazy binding
+(<code>-z lazy</code>), so it starts on machines without the NVIDIA driver; NVML initialization then fails and fan2go runs
+without NVIDIA devices. CI checks that the NVML variant has the NVML symbols and the <code>disable_nvml</code> variant has none.</p>
+<p><strong>Why:</strong> NVML needs cgo at build time and the NVIDIA driver at runtime; some users don't want NVIDIA code in the
+binary at all.</p>
+<p><strong>Trade-offs:</strong> NVIDIA code is not covered by <code>make test</code>. A config with <code>nvidia</code> fans or sensors fails validation in a
+<code>disable_nvml</code> build ("This version of fan2go was built without NVIDIA (nvml) support"). The NVML variant doesn't
+start with <code>LD_BIND_NOW=1</code> set, since the dynamic linker then has to resolve the NVML symbols at startup.</p>
+<h3 id="versioning-and-upgrade-notes">Versioning and upgrade notes<a class="headerlink" href="#versioning-and-upgrade-notes" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> fan2go follows semantic versioning, strictly from <code>1.0.0</code> on (<code>RELEASING.md</code>). Releases up to <code>0.16.0</code>
+used the pre-1.0 convention. The public interface is:</p>
+<ul>
+<li>config keys, their documented semantics and their defaults,</li>
+<li>the config file search paths and the environment variables with the <code>FAN2GO_</code> prefix,</li>
+<li>exit codes, signals (e.g. <code>SIGHUP</code> reloads the config),</li>
+<li>CLI commands, subcommands and flags (not their output, see below),</li>
+<li>metric names, labels, types and their documented meaning,</li>
+<li>the push API, the contract for applications: the Go package <code>pkg/api/v1</code> (its types and the client) and the event
+  stream <code>GET /stream</code> (its event types, their fields and the <code>interval</code> and <code>history</code> parameters). Its values of open
+  sets (warning kinds and codes, controller states) can grow in any release. The package
+  stays in the main module: its import path follows fan2go's major version (<code>.../fan2go/v2/pkg/api/v1</code> from 2.0.0
+  on), so a major release changes it even if the types don't change. A separate module would avoid that, at the cost
+  of tagging and releasing two modules,</li>
+<li>the REST API endpoints, their status codes and the fields documented in <a href="../../reference/api/">API</a>. The REST API is legacy from
+  1.0.0 on: it stays, but everything else in its bodies is best effort (it follows the internal structures),</li>
+<li>the database format: a new version reads the database of an older one. An older version refuses to use the
+  database of a newer one with a higher format version, without changing it (see
+  <a href="../fan-analysis/#database-format-version-refuse-a-newer-one">the database format version</a>).</li>
+</ul>
+<p>A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
+without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
+before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.</p>
+<p>Why the push API and not REST: the REST bodies are the internal structures of fans, sensors and curves (with
+golden-file tests, but every refactoring touches them), while <code>pkg/api/v1</code> has its own types with a documented
+<code>null</code> rule and PWM domains, a Go client, and costs the daemon one encoding per cycle instead of one per poll.
+Covering every REST field as well would freeze the internals.</p>
+<p>Not covered: the output of the CLI (it is written for humans; machine-readable output is planned as an explicit
+option, see <a href="https://github.com/markusressel/fan2go/issues/417">#417</a>), log lines, warning texts, and the exact timing
+and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
+heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
+feature, not labeled <code>breaking-change</code>; describe it in the PR's upgrade notes if users may notice it, so it reaches
+the release notes.</p>
+<p>Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the <code>breaking-change</code> label, which
+Release Drafter turns into a release notes section and a major version bump. For each release with breaking changes,
+an entry is appended to <code>packaging/aur/fan2go.install</code>; pacman prints it when a user upgrades across that version, for
+both <code>fan2go</code> and <code>fan2go-git</code>. AUR packages are published manually with <code>packaging/aur/publish.sh</code>.</p>
+<p><strong>Why:</strong> fan2go controls hardware; a silently changed default (e.g. <code>statistics.host</code>, exit codes, stricter
+validation) can break monitoring or stop the daemon after an unattended upgrade.</p>
+<p>A narrower contract would leave users without warning; a wider one, covering every line of output and every timing,
+would make nearly every control fix a major release, until the major versions say nothing.</p>
+<p><strong>Who benefits:</strong> Users of the Arch packages, packagers and anyone reading release notes.</p>
+<p><strong>Trade-offs:</strong> Upgrade notes are a manual step at release time. <code>fan2go-git</code> users get the warnings only once the
+version is tagged, after they already run the change. The Makefile's <code>VERSION</code> default must be bumped by hand.</p>
+<h2 id="glossary">Glossary<a class="headerlink" href="#glossary" title="Permanent link">&para;</a></h2>
+<p>The REST API, the event stream (<code>pkg/api/v1</code>) and the metrics use the same name for the same value:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>API field</th>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM</td>
+<td><code>pwm</code></td>
+<td><code>fan2go_fan_pwm</code></td>
+<td>The PWM value the fan reported when fan2go read it last: a <em>raw</em> value (after the <code>pwmMap</code>), 0-255. <code>null</code> (no metric) if the fan can't report it</td>
+</tr>
+<tr>
+<td>Target PWM</td>
+<td><code>targetPwm</code></td>
+<td><code>fan2go_fan_target_pwm</code></td>
+<td>The PWM value fan2go last chose for the fan: a <em>target</em> value (before the <code>pwmMap</code>), 0-255, in the domain of <code>minPwm</code>, <code>startPwm</code>, <code>maxPwm</code>, the keys of <code>fanCurveData</code> and <code>fan2go_controller_kick_start_pwm</code>. <code>null</code> while fan2go doesn't control the fan</td>
+</tr>
+<tr>
+<td>RPM</td>
+<td><code>rpm</code></td>
+<td><code>fan2go_fan_rpm</code></td>
+<td>The RPM the fan reported when fan2go read it last (revolutions per minute). <code>null</code> without RPM sensor</td>
+</tr>
+<tr>
+<td>RPM moving average</td>
+<td><code>rpmMovingAvg</code></td>
+<td><code>fan2go_fan_rpm_moving_avg</code></td>
+<td>The moving average of the RPM (<code>rpmRollingWindowSize</code>), in revolutions per minute, which the controller uses (stall detection, analysis). <code>null</code> without RPM sensor</td>
+</tr>
+<tr>
+<td>Sensor value</td>
+<td><code>value</code></td>
+<td><code>fan2go_sensor_value</code></td>
+<td>The moving average of the sensor's readings (<code>tempRollingWindowSize</code>), the value the curves use, in millidegrees Celsius (<code>46000</code> is 46 °C; <code>file</code> and <code>cmd</code> sensors report this unit too). The single readings aren't exposed. <code>null</code> before the first successful reading</td>
+</tr>
+<tr>
+<td>Curve value</td>
+<td><code>value</code></td>
+<td><code>fan2go_curve_value</code></td>
+<td>The result of the curve's last successful evaluation, 0-255 in curve units (<code>255</code> is 100 %), before the scaling to the <code>minPwm</code>..<code>maxPwm</code> of a fan</td>
+</tr>
+</tbody>
+</table>
+<p>Raw and target PWM values are the same for a fan whose <code>pwmMap</code> is the identity, and differ otherwise (see
+<a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a>). <code>null</code> means that the item doesn't have the
+value (not supported, or not known yet); <code>0</code> is a value (e.g. a stopped fan). Enum values (controller states,
+warning codes, metric label values) are camelCase, like the enum values of the config. Durations are integer
+nanoseconds, points in time RFC 3339.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p>All top-level and nested global keys (defaults from <code>setDefaultValues</code> in <code>internal/configuration/config.go</code>). A
+duration needs a unit (<code>200ms</code>, <code>10s</code>), see <a href="../../configuration/#durations">Durations</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Unit</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dbPath</code></td>
+<td><code>/var/lib/fan2go/fan2go.db</code></td>
+<td>path</td>
+<td>Persistence of fan analysis results and original fan states (<a href="../fan-analysis/">fan-analysis.md</a>), not reloadable</td>
+</tr>
+<tr>
+<td><code>runFanInitializationInParallel</code></td>
+<td><code>true</code></td>
+<td>-</td>
+<td><code>false</code> analyzes one fan at a time (<a href="../fan-analysis/#optional-serialized-initialization-runfaninitializationinparallel">fan-analysis.md</a>)</td>
+</tr>
+<tr>
+<td><code>maxRpmDiffForSettledFan</code></td>
+<td><code>20</code></td>
+<td>RPM</td>
+<td>Lower bound of the allowed drift while the fan analysis waits for a fan to settle, and of the flat RPM curve check. Must be &gt;= 0</td>
+</tr>
+<tr>
+<td><code>fanResponseDelay</code></td>
+<td><code>2s</code></td>
+<td>duration</td>
+<td>Only used by the fan analysis (readback retries, small steps). Must be &gt;= 0</td>
+</tr>
+<tr>
+<td><code>tempSensorPollingRate</code></td>
+<td><code>200ms</code></td>
+<td>duration</td>
+<td>Sensor monitor interval, also part of the startup warm-up. Must be &gt; 0</td>
+</tr>
+<tr>
+<td><code>tempRollingWindowSize</code></td>
+<td><code>10</code></td>
+<td>readings</td>
+<td><code>n</code> of the sensor moving average, each reading moves it by 1/n (<a href="../sensors/#exponential-moving-average-with-a-window-size-parameter">sensors.md</a>). Must be &gt;= 1</td>
+</tr>
+<tr>
+<td><code>sensorStaleTimeout</code></td>
+<td><code>max(10s, 10 x tempSensorPollingRate)</code></td>
+<td>duration, unit required</td>
+<td>Age of the last successful reading after which a sensor is stale (<a href="../sensors/#staleness-sensorstaletimeout-with-a-derived-default">sensors.md</a>). Must be longer than <code>tempSensorPollingRate</code></td>
+</tr>
+<tr>
+<td><code>rpmPollingRate</code></td>
+<td><code>1s</code></td>
+<td>duration</td>
+<td>RPM monitor interval. Must be &gt; 0</td>
+</tr>
+<tr>
+<td><code>rpmRollingWindowSize</code></td>
+<td><code>10</code></td>
+<td>readings</td>
+<td><code>n</code> of the RPM moving average (<a href="../fan-controller/#rpm-monitoring-with-an-exponential-moving-average">fan-controller.md</a>). Must be &gt;= 1</td>
+</tr>
+<tr>
+<td><code>analysis.coarseStep</code></td>
+<td><code>16</code></td>
+<td>distinct PWM values</td>
+<td>Step of the max boundary scan of the fan analysis; the interior uses <code>max(2 x coarseStep, 8)</code> (<a href="../fan-analysis/#the-rpm-curve-measurement">fan-analysis.md</a>). Values below 1 are used as 1</td>
+</tr>
+<tr>
+<td><code>analysis.sampleCount</code></td>
+<td><code>3</code></td>
+<td>samples</td>
+<td>RPM samples per point of the fan analysis (median). Must be &gt;= 1</td>
+</tr>
+<tr>
+<td><code>analysis.sampleDelay</code></td>
+<td><code>200ms</code></td>
+<td>duration</td>
+<td>Time between two samples. Must be &gt;= 0</td>
+</tr>
+<tr>
+<td><code>analysis.settleTimeout</code></td>
+<td><code>30s</code></td>
+<td>duration</td>
+<td>Longest wait for a fan to settle at a point of the analysis. Must be &gt;= 0</td>
+</tr>
+<tr>
+<td><code>fanController.adjustmentTickRate</code></td>
+<td><code>200ms</code></td>
+<td>duration</td>
+<td>Curve evaluator cycle, i.e. fan update interval. Must be &gt; 0</td>
+</tr>
+<tr>
+<td><code>fanController.pwmSetDelay</code></td>
+<td><code>5ms</code></td>
+<td>duration</td>
+<td>Minimum wait after a PWM write in the <code>setPwmToGetPwmMap</code> sweep and the fan analysis (the measured readback delay is used if longer); <code>fans[].pwmSetDelay</code> overrides it per fan. Must be &gt;= 0</td>
+</tr>
+<tr>
+<td><code>fanController.sensorWaitTimeout</code></td>
+<td><code>60s</code></td>
+<td>duration, unit required</td>
+<td>Longest wait of a fan controller at its start for a valid curve result (e.g. a missing hwmon sensor) before it takes control of the fan; <code>0</code> disables the wait. Must be &gt;= 0</td>
+</tr>
+<tr>
+<td><code>controllerAdjustmentTickRate</code></td>
+<td>-</td>
+<td>-</td>
+<td>Removed in 1.0.0, validation rejects it and shows the <code>fanController.adjustmentTickRate</code> that replaces it</td>
+</tr>
+<tr>
+<td><code>statistics.enabled</code> / <code>host</code> / <code>port</code></td>
+<td><code>false</code> / <code>127.0.0.1</code> / <code>9000</code></td>
+<td>-</td>
+<td>Prometheus exporter</td>
+</tr>
+<tr>
+<td><code>api.enabled</code> / <code>host</code> / <code>port</code></td>
+<td><code>false</code> / <code>127.0.0.1</code> / <code>9001</code></td>
+<td>-</td>
+<td>REST API and event stream</td>
+</tr>
+<tr>
+<td><code>api.maxStreamClients</code></td>
+<td><code>10</code></td>
+<td>clients</td>
+<td>Clients of the event stream at the same time, more get <code>503</code> (see <a href="#push-api-an-event-stream-encoded-once-per-cycle">Push API</a>). Must be &gt;= 1</td>
+</tr>
+<tr>
+<td><code>profiling.enabled</code> / <code>host</code> / <code>port</code></td>
+<td><code>false</code> / <code>127.0.0.1</code> / <code>6060</code></td>
+<td>-</td>
+<td>pprof, not reloadable</td>
+</tr>
+<tr>
+<td><code>fans</code>, <code>sensors</code>, <code>curves</code></td>
+<td>empty</td>
+<td>lists</td>
+<td>See below</td>
+</tr>
+</tbody>
+</table>
+<p>The keys of the list entries are described in the <code>Configuration</code> sections of the subsystem documents:</p>
+<ul>
+<li><code>fans[]</code>: <a href="../fan-controller/#configuration">fan-controller.md</a> (limits, control mode, failure handling, sanity
+  checks, kick start, fan types), <a href="../control-algorithms/#configuration">control-algorithms.md</a> (<code>controlAlgorithm</code>),
+  <a href="../fan-analysis/#configuration">fan-analysis.md</a> (<code>pwmMap</code>, <code>setPwmToGetPwmMap</code>, <code>maxPwmRule</code>, <code>quirks</code>).</li>
+<li><code>sensors[]</code>: <a href="../sensors/#configuration">sensors.md</a>.</li>
+<li><code>curves[]</code>: <a href="../curves/#configuration">curves.md</a>.</li>
+</ul>
+<p>CLI flags: <code>-c/--config</code>, <code>--no-color</code>, <code>--no-style</code>, <code>-v/--verbose</code>.</p>
+<p>Environment variables override config keys (<code>bindEnvironmentVariables</code> in <code>internal/configuration/config.go</code>). The
+name is <code>FAN2GO_</code> plus the key path in upper case, with <code>_</code> between the levels: <code>FAN2GO_DBPATH</code> for <code>dbPath</code>,
+<code>FAN2GO_API_PORT</code> for <code>api.port</code>. Every key with a single value can be set this way, also keys without a default
+(<code>FAN2GO_SENSORSTALETIMEOUT</code>); the lists (<code>fans</code>, <code>sensors</code>, <code>curves</code>) can't. The value is decoded and validated like
+a value from the config file. An environment value is always a string, so the decode hooks treat a string that is a
+plain number like that number: <code>FAN2GO_TEMPSENSORPOLLINGRATE=500</code> is rejected for its missing unit, like
+<code>tempSensorPollingRate: 500</code> in the file. Variables without the prefix are ignored: up to 0.16, viper's <code>AutomaticEnv</code> without a
+prefix let any variable named like a top-level key (<code>DBPATH</code>, <code>API</code>, ...) override it, which an unrelated variable of
+the same name could do by accident. <code>InitConfig</code> logs a warning for every set variable named like a top-level
+single-value key without the prefix (<code>unprefixedEnvironmentVariables</code>), so an upgrade from 0.16 doesn't silently
+fall back to the config file value: a <code>DBPATH</code> that is ignored means another database, and fan2go analyzes all fans
+again, which stops them. Nested keys are not checked, 0.16 didn't read them either.</p>
+<p>Only the environment of the process counts, so for the daemon only root can set them (in the unit, e.g. with a
+drop-in). An environment value takes the same path as a value from the config file: the same decoding, the same
+validation, and the same rules wherever the config is used, also where fan2go uses the config's values after a
+config error. They can't add <code>cmd</code> fans or sensors: commands only come from the config file, whose permissions are
+checked if it has any, and every executable is checked before it runs.</p>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The config file watcher doesn't follow every symlink chain.</strong> It watches the directory of the config file and of
+  its final target. A change of an intermediate symlink in a third directory is not seen; <code>SIGHUP</code> still works. On
+  network or FUSE file systems inotify may not report changes at all.</li>
+<li><strong>A valid reload releases all fans briefly</strong>, even if only an unrelated key changed, and resets runtime-learned
+  state. Errors that only object creation detects (not validation) also cause a release and takeover by the old
+  controllers.</li>
+<li><strong>A reload during an analysis waits for it.</strong> Until every running analysis of the current config has finished,
+  the old config stays active. Fans that are new in the reloaded config are analyzed after it was applied.</li>
+<li><strong>One process per database.</strong> The daemon takes an advisory lock on <code>&lt;dbPath&gt;.lock</code> at start and holds it until it
+  exits; <code>fan2go fan init</code>, <code>fan reset</code> and the writing forms <code>fan speed &lt;value&gt;</code> and <code>fan mode &lt;value&gt;</code> take it too
+  (only while they run). Whoever comes second refuses to run, with an error that says to stop the other process
+  first (see <a href="../fan-analysis/">fan-analysis.md</a>): a value written by the CLI would be overwritten by the daemon on its
+  next update. The lock is per database, not per fan: a second daemon with another <code>dbPath</code> isn't detected.
+  Read-only commands (<code>fan speed</code> and <code>fan mode</code> without a value, <code>fan rpm</code>, <code>fan curve</code>) don't take it. If the
+  directory of <code>dbPath</code> doesn't exist, no daemon can run, and <code>fan speed</code>/<code>fan mode</code> write without the lock.</li>
+<li><strong>Skipped NVIDIA devices are never retried</strong> (#510). An NVIDIA device that appears after startup needs a reload or
+  restart. Missing hwmon devices are watched (see "Wait for missing hwmon devices"). When the device of a missing
+  fan appears, the reload releases all fans briefly, like any reload. If that reload fails (e.g. the config file was
+  changed to an invalid one meanwhile), the watcher doesn't run again until the next successful reload.</li>
+<li><strong>No fan at all means exit.</strong> If every fan was skipped, fan2go exits with code 1 instead of waiting for their
+  devices; systemd restarts it.</li>
+<li><strong>A killed daemon can't hand the fans back.</strong> After <code>SIGKILL</code> or an OOM kill, fans stay in manual mode at their
+  last PWM until fan2go starts again; the next start hands them back to the state saved before the killed run took
+  over, also if the start fails then (see "Hand back the fans of an earlier run"). Not if the database can't be used
+  (e.g. it is locked by another process, or corrupt), or if the device of a fan can't be found (e.g. its driver loads
+  late; the state is kept and used by the next start or reload that finds the fan). If the config file is missing or
+  can't be parsed, the default <code>dbPath</code> is used: a database at another <code>dbPath</code> is not checked then. Without a working
+  database, the next run takes the manual state as the original one.</li>
+<li><strong><code>CurrentConfig</code> is global mutable state.</strong> Passing the config into the components is not done yet (out of scope
+  of #542).</li>
+<li><strong>The current directory comes first in the config search.</strong> Without <code>-c</code>, a <code>fan2go.yaml</code> in the current
+  directory wins over <code>/etc/fan2go/fan2go.yaml</code>, e.g. when a CLI command runs in a fan2go source checkout. The
+  daemon unit passes <code>-c</code>, so it isn't affected. Changing the order would break setups that rely on it.</li>
+<li><strong>The event stream has no resume.</strong> A reconnect (e.g. after a config reload) always starts with a full snapshot;
+  <code>Last-Event-ID</code> is ignored. A config reload ends all streams and starts a new, empty history.</li>
+<li><strong>The history of the event stream has gaps.</strong> The daemon only records while a stream client is connected, so the
+  <code>history</code> event only covers the times some client was connected in the last 15 minutes of the current config.</li>
+<li><strong>Non-config errors are retried forever</strong> by the systemd unit (every 10 s), e.g. when no configured fan is found.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../" class="md-footer__link md-footer__link--prev" aria-label="Previous: Design documentation">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Design documentation
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../sensors/" class="md-footer__link md-footer__link--next" aria-label="Next: Sensors">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Sensors
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

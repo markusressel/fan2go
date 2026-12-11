@@ -1,0 +1,2394 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/sensors/">
+      
+      
+      
+      
+        <link rel="prev" href="../daemon/">
+      
+      
+        <link rel="next" href="../curves/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Sensors - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Sensors
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sensor-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensor types
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sensors-are-polled-by-a-monitor-curves-never-read-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensors are polled by a monitor, curves never read hardware
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-read-failure-is-never-a-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A read failure is never a value
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#staleness-sensorstaletimeout-with-a-derived-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staleness: sensorStaleTimeout with a derived default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#duration-units" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Duration units
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#failures-are-logged-once-not-on-every-poll" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Failures are logged once, not on every poll
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-status-is-exported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reading status is exported
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#panics-in-a-sensor-backend-are-failed-readings" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panics in a sensor backend are failed readings
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exponential-moving-average-with-a-window-size-parameter" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Exponential moving average with a "window size" parameter
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hwmon-sensors-are-resolved-by-platform-regex-plus-channel" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        hwmon sensors are resolved by platform regex plus channel
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#libsensors-is-loaded-at-runtime-with-a-sysfs-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        libsensors is loaded at runtime, with a sysfs fallback
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nvidia-sensors-through-nvml-optional-at-build-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        NVIDIA sensors through NVML, optional at build time
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        cmd sensors: root-owned executables, timeouts and process groups
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#disk-sensors-stable-device-paths-sysfs-first-smart-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        disk sensors: stable device paths, sysfs first, SMART fallback
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sensors-are-recreated-on-reload" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensors are recreated on reload
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sensor-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensor types
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sensors-are-polled-by-a-monitor-curves-never-read-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensors are polled by a monitor, curves never read hardware
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-read-failure-is-never-a-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A read failure is never a value
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#staleness-sensorstaletimeout-with-a-derived-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staleness: sensorStaleTimeout with a derived default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#duration-units" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Duration units
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#failures-are-logged-once-not-on-every-poll" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Failures are logged once, not on every poll
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-status-is-exported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reading status is exported
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#panics-in-a-sensor-backend-are-failed-readings" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panics in a sensor backend are failed readings
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exponential-moving-average-with-a-window-size-parameter" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Exponential moving average with a "window size" parameter
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hwmon-sensors-are-resolved-by-platform-regex-plus-channel" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        hwmon sensors are resolved by platform regex plus channel
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#libsensors-is-loaded-at-runtime-with-a-sysfs-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        libsensors is loaded at runtime, with a sysfs fallback
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nvidia-sensors-through-nvml-optional-at-build-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        NVIDIA sensors through NVML, optional at build time
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        cmd sensors: root-owned executables, timeouts and process groups
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#disk-sensors-stable-device-paths-sysfs-first-smart-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        disk sensors: stable device paths, sysfs first, SMART fallback
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sensors-are-recreated-on-reload" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensors are recreated on reload
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/sensors.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="sensors-and-sensor-polling">Sensors and sensor polling<a class="headerlink" href="#sensors-and-sensor-polling" title="Permanent link">&para;</a></h1>
+<p>fan2go reads temperatures from sensors (hwmon chips, NVIDIA GPUs, files, external commands and disks). It does not
+read them when a curve needs a value. Instead, one sensor monitor per sensor polls the sensor at a fixed rate,
+smooths the values and records the last successful reading. Curves only use those recorded values, and a value that
+is too old counts as stale.</p>
+<p>The code lives in:</p>
+<ul>
+<li><code>internal/sensors</code>: the <code>Sensor</code> interface, one type per backend, <code>ReadingTracker</code> and <code>FreshReading</code>.</li>
+<li><code>internal/monitor.go</code>: the sensor monitor (<code>sensorMonitor.Run</code>, <code>updateSensor</code>).</li>
+<li><code>internal/factory.go</code>: <code>initializeSensors</code> creates the sensors at startup and on reload.</li>
+<li><code>internal/hwmon</code>: discovery of hwmon chips and resolution of hwmon sensor configs.</li>
+<li><code>internal/hwmon/lmsensors</code>: loads libsensors at runtime and lists its chips; the sysfs fallback without libsensors.</li>
+<li><code>internal/nvidia_base</code>: NVML initialization and device lookup for NVIDIA sensors (and fans).</li>
+<li><code>internal/configuration/sensors.go</code>, <code>config.go</code> and <code>validation.go</code>: config types, defaults and validation.</li>
+</ul>
+<p>What a curve does with a stale sensor and how a fan reacts to it is described in <a href="../curves/">curves</a> and
+<a href="../fan-controller/">fan controller</a>.</p>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>startup / reload (initializeSensors)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  hwmon: resolve platform + channel -&gt; sysfs temp input path
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  NewSensor(config)                 -&gt; one Sensor object per config entry
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>  GetValue() once                   -&gt; seeds MovingAvg and the last reading (only on success)
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>per sensor, one goroutine (sensorMonitor.Run), every tempSensorPollingRate:
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>  GetValue()
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ok    -&gt; MovingAvg = value (first successful reading)
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>             or EMA(MovingAvg, value, tempRollingWindowSize)
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>             RecordReading({value, now})        (resets the failure counter)
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    error, NaN or ±Inf
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>          -&gt; RecordFailure()                    (MovingAvg and last reading unchanged)
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>curve evaluation (CurveEvaluator, every fanController.adjustmentTickRate):
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>  FreshReading(sensor, now, sensorStaleTimeout)
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    fresh -&gt; linear/staircase use MovingAvg, pid uses the raw last reading
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    stale -&gt; error wrapping sensors.ErrSensorStale -&gt; fan applies onSensorFailure
+</span></code></pre></div>
+<p>Main types:</p>
+<ul>
+<li><code>sensors.Sensor</code>: <code>GetValue()</code> reads the hardware. <code>GetMovingAvg()</code>/<code>SetMovingAvg()</code> hold the smoothed value.
+  <code>RecordReading</code>, <code>RecordFailure</code>, <code>GetLastReading</code> and <code>GetConsecutiveFailures</code> track the reading state.</li>
+<li><code>sensors.ReadingTracker</code>: embedded in every sensor type. It stores the last successful <code>Reading</code>
+  (raw value and timestamp) and the number of consecutive failures, guarded by its own mutex.</li>
+<li><code>sensors.FreshReading</code>: returns the last reading if it is not older than the timeout, otherwise an error that
+  wraps <code>sensors.ErrSensorStale</code>.</li>
+</ul>
+<p>All values are in milli-units (millidegrees Celsius for temperatures). Backends that report whole degrees
+(NVIDIA, SMART) multiply by 1000.</p>
+<h2 id="sensor-types">Sensor types<a class="headerlink" href="#sensor-types" title="Permanent link">&para;</a></h2>
+<p>Each entry under <code>sensors:</code> has an <code>id</code> and exactly one of <code>hwmon</code>, <code>nvidia</code>, <code>file</code>, <code>cmd</code> or <code>disk</code>.
+<code>sensors.NewSensor</code> picks the type from the sub-config.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Reads</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hwmon</code></td>
+<td>the sysfs <code>tempN_input</code> file found through libsensors</td>
+<td>integer from the file</td>
+</tr>
+<tr>
+<td><code>nvidia</code></td>
+<td>NVML <code>GetTemperature(TEMPERATURE_GPU)</code></td>
+<td>degrees x 1000</td>
+</tr>
+<tr>
+<td><code>file</code></td>
+<td>any file (a leading <code>~/</code> is expanded to the home of the user running fan2go)</td>
+<td>integer from the file</td>
+</tr>
+<tr>
+<td><code>cmd</code></td>
+<td>stdout of an executable</td>
+<td>float, parsed with <code>util.ParseFiniteFloat</code> (rejects <code>NaN</code> and <code>Inf</code>)</td>
+</tr>
+<tr>
+<td><code>disk</code></td>
+<td>sysfs hwmon of the block device, fallback ATA SMART</td>
+<td>millidegrees</td>
+</tr>
+</tbody>
+</table>
+<p>There is also a <code>VirtualSensor</code> type in <code>internal/sensors/virtual.go</code>. It can't be configured. It was added for
+<code>fan2go curve list</code>, but the code that uses it is commented out, and the type no longer implements the <code>Sensor</code>
+interface.</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="sensors-are-polled-by-a-monitor-curves-never-read-hardware">Sensors are polled by a monitor, curves never read hardware<a class="headerlink" href="#sensors-are-polled-by-a-monitor-curves-never-read-hardware" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: Every sensor gets its own monitor goroutine (<code>startSensorMonitors</code> in <code>internal/daemon.go</code>). The
+monitor reads the sensor once right away, then every <code>tempSensorPollingRate</code>. Curves, the REST API and the
+Prometheus exporter only read the recorded values. They never call <code>GetValue()</code>. Together with the seeding read in
+<code>initializeSensors</code>, each sensor is read twice in quick succession at startup and on reload.</p>
+<p><strong>Why</strong>: Reading a sensor can be slow or block: a cmd sensor may run for up to its timeout, a SMART ioctl talks to
+the disk, NVML calls go to the driver. Before #551, the PID curve read its sensor synchronously, and one failed read
+stopped the fan controller. Before #550, each Prometheus scrape read every sensor, so anyone who could reach the port
+could trigger cmd scripts and SMART ioctls. With a single reader per sensor, the cost of a sensor is fixed by the
+polling rate and doesn't grow with the number of curves, fans or scrapes.</p>
+<p><strong>Who benefits</strong>: Users with cmd or disk sensors (no extra script runs or ioctls per curve or scrape). Everyone,
+because one slow sensor only delays its own monitor, not the curve evaluation or other sensors.</p>
+<p><strong>Alternatives considered</strong>: Reading sensors on demand in the curve. Rejected in #551: it couples the control
+loop to the latency and errors of each backend. An event-driven sensor, curve and fan pipeline is listed as a
+possible follow-up in #551, but isn't implemented.</p>
+<p><strong>Trade-offs</strong>: A curve sees a value that is up to one polling period old. One goroutine per sensor. Each sensor
+is polled even if no curve uses it (the config validation only warns about unused sensors).</p>
+<h3 id="a-read-failure-is-never-a-value">A read failure is never a value<a class="headerlink" href="#a-read-failure-is-never-a-value" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>GetValue()</code> returns an error for every failed read. The monitor then calls <code>RecordFailure()</code>, and
+leaves both the moving average and the last successful reading unchanged.</p>
+<p><strong>Why</strong>: Before #551, a failed file sensor read was reported as 0 °C. The average decayed towards 0, and fans slowed
+down or stopped while the real temperature was unknown. A sensor that couldn't be read at startup was seeded with 0
+too. Now, <code>FileSensor.GetValue</code> returns the error (with the comment "a failed read must never look like a valid
+reading"). <code>initializeSensors</code> only seeds the average and the last reading if the first read succeeds.</p>
+<p>A value that is NaN or infinite is a failed read too. <code>strconv.ParseFloat</code> accepts <code>nan</code>, <code>inf</code> and <code>-inf</code>, so a cmd
+sensor (and the RPM and PWM readback of a cmd fan) parses its output with <code>util.ParseFiniteFloat</code>, which rejects
+them. A cmd fan also rejects an RPM value outside <code>[0..math.MaxInt32]</code> and a PWM value outside <code>[0..255]</code>, because
+converting a huge value to <code>int</code> gives an arbitrary result. As a safety net for every sensor type, <code>updateSensor</code> records any non-finite value as a failed reading
+(wrapping <code>util.ErrNotFinite</code>), and starts the moving average over from the current value if it ever became
+non-finite. Before, a single NaN stayed in the moving average forever (<code>x + (NaN - x)/n</code> is NaN), but the reading
+still counted as fresh, so the sensor never became stale and <code>onSensorFailure</code> never applied. The curves returned NaN,
+which the default <code>direct</code> control algorithm froze at its last output, and which became PWM 0 with
+<code>useUnscaledCurveValues</code> (see <a href="../curves/">curves.md</a> and <a href="../fan-controller/">fan-controller.md</a> for the other layers
+of the defence). A NaN average also made the REST API fail to encode the sensor.</p>
+<p><strong>Who benefits</strong>: Safety. A broken sensor can no longer look like a cold component.</p>
+<p><strong>Trade-offs</strong>: The last good value stays visible as the moving average (e.g. in the API and in
+<code>fan2go_sensor_value</code>) while the sensor is failing. Consumers must check staleness to know if it is current: the
+API shows <code>stale</code>, <code>lastReadingTime</code>, <code>consecutiveFailures</code> and <code>readFailures</code>, and the metrics
+<code>fan2go_sensor_stale</code>, <code>fan2go_sensor_last_reading_timestamp_seconds</code> and <code>fan2go_sensor_read_failures_total</code>
+(see "Reading status is exported"). A sensor that was never read successfully has no <code>fan2go_sensor_value</code> sample
+(its average is meaningless), and its <code>value</code> and <code>lastReadingTime</code> are <code>null</code> in the REST API and the event stream.</p>
+<h3 id="staleness-sensorstaletimeout-with-a-derived-default">Staleness: sensorStaleTimeout with a derived default<a class="headerlink" href="#staleness-sensorstaletimeout-with-a-derived-default" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A sensor value is stale if the last successful reading is older than <code>sensorStaleTimeout</code>, or if
+there was no successful reading yet (<code>sensors.FreshReading</code>). If <code>sensorStaleTimeout</code> isn't set, the effective
+value is <code>max(10s, 10 x tempSensorPollingRate)</code> (<code>Configuration.GetSensorStaleTimeout</code>). An explicit value must be
+longer than <code>tempSensorPollingRate</code> (<code>validateSensorStaleTimeout</code>): a shorter one makes every sensor stale between two
+readings, so the fans would run at their <code>onSensorFailure</code> setting most of the time. Below 2 x
+<code>tempSensorPollingRate</code>, validation warns, because a single late or failed reading makes the sensor stale. The daemon
+logs the effective value when it starts the sensor monitors.</p>
+<p><strong>Why</strong>: Before #551, linear and staircase curves kept using the last average forever when a sensor disappeared
+(driver unloaded, GPU powered off, disk removed). The only sign was a warning on every poll. A timeout turns "no new
+data" into an explicit error that the curves and the fan controller can act on.</p>
+<p>The default scales with the polling rate, so a slow polling rate doesn't make sensors stale between two regular
+reads. The 10 s floor tolerates about 50 failed polls in a row at the default rate of 200 ms. A cmd sensor that
+times out on every run (default timeout 2 s) is stale after about 4-5 runs. The exact factors (10 periods, 10 s) aren't explained in the PR; they look like a conservative
+choice for the default polling rate.</p>
+<p><strong>Who benefits</strong>: Safety: fans don't run on a frozen value. Users with flaky or slow sensors can raise the timeout.</p>
+<p><strong>Alternatives considered</strong>: A per-sensor timeout is listed as a follow-up in #551, but isn't implemented.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>One global timeout for all sensors. A slow cmd sensor and a fast hwmon sensor share it.</li>
+<li>The timestamp of a reading is taken after <code>GetValue()</code> returns. For a slow command, the value is older than its
+  timestamp.</li>
+<li>No hysteresis: a sensor that alternates between stale and fresh triggers the failure handling each time
+  (noted as a follow-up in #551).</li>
+</ul>
+<h3 id="duration-units">Duration units<a class="headerlink" href="#duration-units" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: Every duration key needs a Go duration string, or <code>0</code>. Any other plain number is rejected at load.
+Keys added in 1.0 (<code>sensorStaleTimeout</code>, <code>fanController.sensorWaitTimeout</code>, <code>cmd.timeout</code> of sensors and fans,
+<code>kickStart.duration</code>, <code>controlAlgorithm.direct.timeConstant</code>) are a <code>UnitDuration</code> ("use a unit, e.g. 10s or
+500ms"). Keys that exist in 0.16 read a plain number as milliseconds (<code>time.Duration</code>) or seconds
+(<code>fanResponseDelay</code>, <code>SecondsOrDuration</code>) up to 0.16; their error names the replacement in that unit
+("write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)"). The removed <code>controllerAdjustmentTickRate</code>
+still reads plain milliseconds (<code>RemovedMillisecondsDuration</code>), so its migration error shows the replacement.</p>
+<p><strong>Why</strong>: Before, the new keys read a plain number either as milliseconds (<code>sensorStaleTimeout</code>, <code>cmd.timeout</code>) or as
+seconds (<code>kickStart.duration</code>, <code>timeConstant</code>). <code>sensorStaleTimeout: 10</code> loaded as 10 ms without a warning, so with
+the default polling rate every sensor was always stale. The older keys read plain numbers in two different units.
+Requiring a unit everywhere removes the guessing, and 1.0.0 is the release where breaking config changes are
+expected anyway.</p>
+<h3 id="failures-are-logged-once-not-on-every-poll">Failures are logged once, not on every poll<a class="headerlink" href="#failures-are-logged-once-not-on-every-poll" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>recordSensorFailure</code> logs only the first failure of a series ("further errors are not logged until
+it recovers"). <code>updateSensor</code> logs the recovery with the number of failed readings. The sensor monitor sends no
+desktop notifications. Notifications come from the fan controller when a curve can't be evaluated, and from
+<code>initializeSensors</code> when a sensor is skipped or the hwmon device of a sensor isn't found at startup or reload.</p>
+<p><strong>Why</strong>: At the default rate of 200 ms, one broken sensor produced 5 warnings per second (#551).</p>
+<p><strong>Who benefits</strong>: People running fan2go headless under systemd: the journal stays readable.</p>
+<p><strong>Trade-offs</strong>: Some backends still log on every failed read themselves. <code>util.SafeCmdExecution</code> warns on each
+timeout and failed command. <code>CmdSensor.GetValue</code> returns an unparsable or non-finite output as an error, which the
+monitor logs once.</p>
+<h3 id="reading-status-is-exported">Reading status is exported<a class="headerlink" href="#reading-status-is-exported" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>ReadingTracker</code> counts the consecutive and the total failed readings next to the last successful
+one. <code>GetReadingStatus</code> returns all of it as one snapshot (<code>ReadingStatus</code>), and <code>ReadingStatus.IsStale</code> applies the
+same rule as <code>FreshReading</code>. The REST API adds <code>lastReadingTime</code> (<code>null</code> until the first successful reading),
+<code>consecutiveFailures</code>, <code>readFailures</code> and <code>stale</code> to every sensor. The Prometheus collector exports
+<code>fan2go_sensor_stale</code>, <code>fan2go_sensor_last_reading_timestamp_seconds</code> (omitted until the first successful reading)
+and <code>fan2go_sensor_read_failures_total</code>, and omits <code>fan2go_sensor_value</code> until the first successful reading.</p>
+<p><strong>Why</strong>: Headless users couldn't see or alert on a stale sensor; the only signals were one log line and the
+notification of the fan controller. A never-read sensor exported 0, which looks like a cold component.</p>
+<p><strong>Who benefits</strong>: Users who monitor fan2go with Prometheus, and UI clients of the REST API.</p>
+<p><strong>Trade-offs</strong>: <code>stale</code> and <code>fan2go_sensor_stale</code> are computed when the API is read or the metrics are scraped
+(wall clock, global <code>sensorStaleTimeout</code>). The counters start at 0 on every reload, because the sensors are
+recreated.</p>
+<h3 id="panics-in-a-sensor-backend-are-failed-readings">Panics in a sensor backend are failed readings<a class="headerlink" href="#panics-in-a-sensor-backend-are-failed-readings" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>safeUpdateSensor</code> recovers a panic in <code>updateSensor</code>, logs it with a stack trace, and records it as a
+failed reading. The monitor keeps running. A panic elsewhere in the monitor stops only that monitor, and <code>Run</code>
+returns it as an error.</p>
+<p><strong>Why</strong>: The sensor backends include cgo (NVML) and a raw ioctl. Before #548, a panic in a monitor goroutine killed
+the whole daemon without restoring the fans.</p>
+<p><strong>Who benefits</strong>: Safety: the other fans stay controlled, and the affected fans go through the normal
+sensor failure handling once the value is stale.</p>
+<h3 id="exponential-moving-average-with-a-window-size-parameter">Exponential moving average with a "window size" parameter<a class="headerlink" href="#exponential-moving-average-with-a-window-size-parameter" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: After each successful read, the monitor updates the moving average with
+<code>util.UpdateExponentialMovingAvg(old, tempRollingWindowSize, value)</code>, i.e. <code>old + (value - old) / n</code>. If the result is
+less than 0.5 away from the new value, the new value is used exactly. The first successful reading replaces the
+average instead of being averaged with it.</p>
+<p><strong>Why</strong>: Raw temperature readings jitter, and fans that follow them directly change speed audibly. An EMA needs only
+the previous value, not a buffer. The snap to the exact value (#547) lets a constant input reach its value: before,
+a temperature that stayed exactly at a staircase step never reached that step. Replacing the average on the first
+reading (#551) avoids starting from 0.</p>
+<p><strong>Who benefits</strong>: Users who want quiet, smooth fan changes. Linear and staircase curves use the average.</p>
+<p><strong>Alternatives considered</strong>: A real sliding window over the last n readings. The name <code>tempRollingWindowSize</code>
+suggests that, but the code uses an EMA. <a href="../../how-it-works/#monitoring">Monitoring</a> explains that older readings still count with decreasing
+weight. The reason for an EMA isn't documented; likely simplicity and no buffer per sensor.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>After a step change, the average covers about &#8532; of the change after n readings, and about 95% after 3n. With
+  the defaults (200 ms, n = 10), that is about 2 s and 6 s.</li>
+<li>The PID curve uses the raw last reading, not the average, so it isn't smoothed by this setting (see
+  <a href="../curves/">curves</a>).</li>
+<li>After a recovery, the average continues from the value before the outage. It is not reset like on the first
+  reading. With the defaults, it catches up within a few seconds.</li>
+</ul>
+<h3 id="hwmon-sensors-are-resolved-by-platform-regex-plus-channel">hwmon sensors are resolved by platform regex plus channel<a class="headerlink" href="#hwmon-sensors-are-resolved-by-platform-regex-plus-channel" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: An hwmon sensor is configured with a <code>platform</code> regex and a <code>channel</code> (&gt;= 1). <code>hwmon.GetChips</code>
+discovers chips and their <code>tempN</code> features through libsensors, or in sysfs if libsensors is missing (see below).
+<code>hwmon.FindSensorForConfig</code> (used by <code>UpdateSensorConfigFromHwMonControllers</code>) then picks the first matching sensor
+and stores its index, channel and sysfs input path in the config. The daemon copies the label, min and max of the
+matched sensor into the runtime <code>HwmonSensor</code> (shown in the REST API; <code>-1</code> if the chip doesn't report min or max).
+<code>GetValue()</code> reads the input file directly.</p>
+<ul>
+<li><code>channel</code> is the <code>N</code> of <code>tempN_input</code>. It comes from the kernel and doesn't change when other inputs appear or
+  disappear (#452, issue #286).</li>
+<li><code>index</code> is the 1-based position among the temperature inputs of the chip, in libsensors order. fan2go still sets
+  it when it resolves the sensor (shown by the REST API). The config key <code>index</code> was the older option, deprecated
+  in favour of <code>channel</code> and removed in 1.0.0: validation rejects it (<code>removedHwmonSensorIndexError</code>) and points to
+  the <code>Channel</code> column of <code>fan2go detect</code>, whose rows are in the order the index counted. It doesn't name the
+  channel itself, because the index depends on the hardware and on <code>/etc/sensors3.conf</code>, which validation doesn't
+  read. A hard error instead of dropping the key keeps a
+  config from silently resolving to another input or to none (see "Removed config forms are config errors" in
+  <a href="../daemon/">daemon.md</a>).</li>
+<li><code>platform</code> is a case-insensitive regex that only has to match part of the name. It is matched against fan2go's
+  platform names first (<code>computeIdentifier</code>, shown by <code>fan2go detect</code>). Only if no sensor matches that way, it is
+  matched against the libsensors chip names (<code>computeLmSensorsName</code>, as printed by <code>sensors</code>) (#550, issue #535).</li>
+</ul>
+<p><strong>Why</strong>: The <code>hwmonN</code> directory numbers change between boots, so a fixed sysfs path isn't stable. A platform name
+plus a channel identifies the input independently of that numbering. The fan2go names and the libsensors names
+differ for PCI and ISA addresses &gt;= 0x1000 (<code>nvme-pci-05a00</code> vs. <code>nvme-pci-5a00</code>), so a name copied from <code>sensors</code>
+didn't match before #550. Matching the fan2go names first keeps existing configs resolving to the same sensor.
+The libsensors name is formatted in Go, because the libsensors function for it could crash on an error (#550).</p>
+<p><strong>Who benefits</strong>: Users who copy names from <code>sensors</code>, users with NVMe drives or other PCI chips at high addresses,
+and users whose chips expose several temperature inputs.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Resolution happens at startup and on reload. A sensor whose chip isn't found then is watched: when the chip appears
+  (e.g. a module loaded after fan2go started, or amdgpu still initializing during boot), the sensor is resolved in
+  place, without a reload (see "Wait for missing hwmon devices" in <a href="../daemon/">daemon.md</a>). If the sysfs path disappears, reads
+  fail and the sensor becomes stale; it isn't resolved again (e.g. to a new <code>hwmonN</code>) until the next reload.</li>
+<li>If the regex matches several chips, the first chip (in libsensors order) that has the channel wins.
+  A broad regex like <code>nvme</code> can pick a different drive when the chip order changes. Issue #435 shows that chip
+  numbering, e.g. <code>drivetemp-0-*</code> vs. <code>drivetemp-13-*</code>, can change between boots. The <code>disk</code> sensor type exists
+  for that case.</li>
+<li>A sensor that can't be resolved is created without an input, with a warning and a "Sensor Not Found"
+  notification. Its reads fail with <code>ErrHwmonDeviceNotFound</code>, so it is stale until its chip appears. The fans whose
+  curves use it wait up to <code>fanController.sensorWaitTimeout</code> without being touched, then apply <code>onSensorFailure</code>.</li>
+<li>libsensors is used only for discovery. fan2go reads the raw sysfs value, so <code>compute</code> statements from the
+  libsensors config don't apply to it.</li>
+</ul>
+<h3 id="libsensors-is-loaded-at-runtime-with-a-sysfs-fallback">libsensors is loaded at runtime, with a sysfs fallback<a class="headerlink" href="#libsensors-is-loaded-at-runtime-with-a-sysfs-fallback" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: fan2go doesn't link libsensors. <code>internal/hwmon/lmsensors</code> loads it with <code>dlopen()</code> the first time chips
+are detected, trying <code>libsensors.so.5</code>, <code>libsensors.so.4</code> and <code>libsensors.so</code> in this order, and resolves the few
+functions it uses with <code>dlsym()</code>. The C types are declared in fan2go, so the build needs no libsensors headers. CI
+checks that the release binaries have no <code>NEEDED</code> entry for libsensors. libsensors is initialized with
+<code>/etc/sensors3.conf</code> only, like before (gosensors did the same): <code>/etc/sensors.conf</code> and <code>/etc/sensors.d</code> are not
+read. If <code>/etc/sensors3.conf</code> doesn't exist, libsensors runs with an empty configuration (previously fan2go exited).</p>
+<p>If libsensors can't be loaded, or can't be initialized (e.g. <code>/etc/sensors3.conf</code> can't be read or has a syntax
+error), or fan2go was built without cgo, fan2go logs one warning with the reason and enumerates <code>/sys/class/hwmon</code>
+itself (<code>lmsensors.SysfsChips</code>). The fallback mirrors libsensors 3.6.2: the same chip prefixes, bus types and
+addresses (so the same platform names), the same features in the same order, and the same value scaling. A test compares both on the machine that runs the tests, if libsensors is installed.</p>
+<p><strong>Why</strong>: Debian, Ubuntu and Arch Linux ship libsensors as <code>libsensors.so.5</code>, Fedora, RHEL and openSUSE ship the
+same library as <code>libsensors.so.4</code>. A binary linked against one soname doesn't start on the other distributions.
+Loading at runtime lets one binary run everywhere, and fan2go keeps working where libsensors is missing (minimal
+systems, containers). libsensors itself only adds the configuration file on top of sysfs for what fan2go needs.</p>
+<p><strong>Who benefits</strong>: Users of the plain binaries on any distribution, packagers (no hard dependency), and users without
+lm-sensors.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Without libsensors, <code>ignore</code> and <code>compute</code> statements of <code>/etc/sensors3.conf</code> don't apply. An <code>ignore</code> changes
+  the <code>index</code> of the following inputs of a chip (shown for sensors, still configurable for hwmon fans), so it can
+  differ with and without libsensors. <code>channel</code> is not affected. <code>compute</code> only changes min, max and the value shown by
+  <code>fan2go detect</code>.</li>
+<li><code>ignore</code> statements in <code>/etc/sensors.d</code> were never applied, and still aren't.</li>
+<li>The libsensors version decides the details, and the fallback follows 3.6.2. libsensors 3.6.0 (Debian 12,
+  Ubuntu 22.04/24.04, Fedora) doesn't list <code>pwmN</code> as features (3.6.1+ shows them as fans with only a mode), and uses
+  a different address for some platform devices (e.g. <code>asus-ec-sensors-isa-0000</code> instead of <code>-000a</code>), so platform
+  names and fan lists can differ between distributions and between libsensors and the fallback. Leap 15.6 has 3.5.0.</li>
+<li>The libsensors ABI is declared in fan2go. It is stable since lm-sensors 3.0 (2007), and a missing symbol makes
+  loading fail, which falls back to sysfs.</li>
+</ul>
+<h3 id="nvidia-sensors-through-nvml-optional-at-build-time">NVIDIA sensors through NVML, optional at build time<a class="headerlink" href="#nvidia-sensors-through-nvml-optional-at-build-time" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>nvidia.device</code> is a case-insensitive regex matched against identifiers like
+<code>nvidia-10DE2489-0800</code> (vendor and device ID plus a PCI address computed like libsensors does, see
+<code>nvidia_base.GetDeviceID</code>). <code>CreateNvidiaSensor</code> looks up the device and reads the temperature once. If either
+fails, it returns an error and the sensor is skipped. <code>nvidia.index</code> is accepted but unused, because NVML exposes
+only one GPU temperature (<code>TEMPERATURE_GPU</code>). Builds with the <code>disable_nvml</code> tag (#396) contain a stub, and config
+validation rejects <code>nvidia</code> sensors there. Validation also rejects an empty <code>nvidia.device</code>, which would match the
+first GPU (#550).</p>
+<p><strong>Why</strong>: NVIDIA's proprietary driver doesn't expose GPU temperatures through hwmon. NVML is the official interface.
+The build tag lets packagers build fan2go without the NVML dependency.</p>
+<p><strong>Who benefits</strong>: Users with NVIDIA GPUs on the proprietary driver. Packagers and users without NVIDIA hardware.</p>
+<p><strong>Trade-offs</strong>: NVML is initialized once per process (<code>nvidia_base</code>). If that fails, e.g. because the driver isn't
+loaded yet, it isn't retried on reload. Only a restart finds the GPU then.</p>
+<h3 id="cmd-sensors-root-owned-executables-timeouts-and-process-groups">cmd sensors: root-owned executables, timeouts and process groups<a class="headerlink" href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A cmd sensor runs <code>exec</code> with <code>args</code> through <code>util.SafeCmdExecution</code> on every poll, and parses
+stdout as a finite float in milli-units (<code>NaN</code> and <code>Inf</code> make the read fail). Only newlines are stripped from the output, so trailing spaces or a <code>\r</code> make the
+read fail. Before each run, the executable must pass
+<code>util.CheckFilePermissionsForExecution</code>: owned by root, not writable by others, and not writable by its group
+unless that group is root. The config file itself must pass the same check if it contains a cmd sensor or fan.
+Each run has a timeout (<code>cmd.timeout</code>, default 2 s, configurable since #542). The command runs in its own process
+group. On timeout, the whole group is killed, and fan2go waits at most 500 ms more for the output (#548).</p>
+<p><strong>Why</strong>: fan2go runs as root, so a command that a regular user can modify would be a privilege escalation. The check was added together with the cmd sensor in #96.
+Before #548, a command that started a background process holding its stdout open blocked the call until that
+process exited, which also blocked the restore on shutdown. A failed start (e.g. a missing exec bit) panicked.</p>
+<p><strong>Who benefits</strong>: Users who integrate sensors fan2go doesn't support natively (IPMI, network sensors, custom
+scripts). Safety: a hanging script can't block fan2go beyond its timeout.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Only <code>exec</code> is checked. A script passed as an argument to an interpreter (as in the example of <a href="../../configuration/sensors/#cmd">Sensors</a> with
+  <code>/usr/bin/bash</code> and a script path) isn't checked.</li>
+<li>At the default polling rate, the command runs 5 times per second. Long-running commands cause skipped polls.
+  If a command needs longer than <code>sensorStaleTimeout</code> between successful runs, its sensor becomes stale.
+  Validation warns if <code>cmd.timeout</code> (incl. the default) is not shorter than the effective <code>sensorStaleTimeout</code>.</li>
+<li>Side effects of frequent runs (e.g. <code>nvidia-settings</code> waking a dGPU) are documented in <a href="../../guides/external-commands/#side-effects">External commands</a>.</li>
+</ul>
+<h3 id="disk-sensors-stable-device-paths-sysfs-first-smart-fallback">disk sensors: stable device paths, sysfs first, SMART fallback<a class="headerlink" href="#disk-sensors-stable-device-paths-sysfs-first-smart-fallback" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>disk.device</code> accepts an absolute path (<code>/dev/sda</code>, <code>/dev/disk/by-id/...</code>), a name under <code>/dev</code>
+(<code>sda</code>, <code>disk/by-id/...</code>) or a bare by-id name (<code>ata-...</code>, <code>nvme-...</code>). <code>DiskSensor.GetValue</code> resolves the
+symlinks to the block device. Then it tries:</p>
+<ol>
+<li>sysfs hwmon: <code>/sys/class/block/&lt;dev&gt;/device/hwmon/hwmon*/temp*_input</code> (SATA with <code>drivetemp</code>), and for NVMe also
+   <code>/sys/class/nvme/&lt;controller&gt;/hwmon*/temp*_input</code>. <code>temp1_input</code> is preferred.</li>
+<li>ATA SMART: an <code>HDIO_DRIVE_CMD</code> ioctl with SMART READ DATA. The temperature is the first raw byte of attribute 194
+   (temperature) or 190 (airflow temperature), whichever comes first in the attribute table.</li>
+</ol>
+<p>The device is resolved on every read. The <code>temp*_input</code> file found in sysfs is remembered for the resolved device
+name: while the device resolves to the same name, the next reads go to it directly, without globbing sysfs. If such
+a read fails, <code>GetValue</code> looks the file up again in the same call.</p>
+<p><strong>Why</strong>: Issue #435: with an HBA, the <code>drivetemp</code> hwmon chips were numbered differently on each boot, so fan2go
+failed to start. <code>/dev/disk/by-id</code> names are stable, and resolving them again after a failed read follows the
+device even if its <code>sdX</code> name changes, and a removed disk isn't read anymore. Globbing sysfs on every read cost
+about three times as much CPU as the read itself (pprof of a daemon with three disk sensors), so the found file is
+remembered. Resolving stays on every read: the kernel reuses free <code>sdX</code> names and hwmon numbers, so a remembered
+file alone could read a replacement disk in a hot-swap bay. The SMART fallback (#453) covers SATA disks without <code>drivetemp</code>. The SMART buffer layout was
+wrong until #550: the sector count was in the wrong byte, so every SMART read failed. The fix follows the kernel and
+smartmontools sources. The PR states that it wasn't tested on hardware.</p>
+<p><strong>Who benefits</strong>: Users with many disks, HBAs or hot-swap bays who drive case fans by disk temperature.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>When sysfs fails, the error of the SMART fallback is returned and the sysfs error is lost.</li>
+<li>The SMART fallback needs read access to the block device (fan2go runs as root). It runs on every poll, i.e. 5
+  times per second by default.</li>
+<li>If a drive reports both 190 and 194, the one that comes first in the attribute table wins. On drives that sort
+  the table by ID, that is 190.</li>
+<li>It isn't documented whether SMART reads or <code>drivetemp</code> reads wake a sleeping disk.</li>
+<li>Without sysfs hwmon (SMART fallback), the device is still resolved and sysfs globbed on every read.</li>
+</ul>
+<h3 id="sensors-are-recreated-on-reload">Sensors are recreated on reload<a class="headerlink" href="#sensors-are-recreated-on-reload" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: On a config reload with a valid config, the daemon first stops the old sensor monitors
+(<code>runOrchestratorCycle</code>), then
+<code>InitializeObjects</code> creates new sensor objects, resolves hwmon sensors again, and seeds them with one read. Reading
+state and averages of the old sensors are dropped.</p>
+<p><strong>Why</strong>: The reload (#498 added reloading on config file changes) rebuilds all objects from the new config instead
+of patching them, so changed sensor definitions, polling rates and window sizes take effect without special cases.
+The reason isn't documented beyond that; rebuilding is likely the simplest way to keep the objects consistent with
+the config.</p>
+<p><strong>Trade-offs</strong>: A sensor whose seeding read fails after a reload has no reading and is stale until the monitor reads
+it. The fan controller waits 2 s plus one <code>tempSensorPollingRate</code>, and then up to <code>fanController.sensorWaitTimeout</code>
+(60 s) for a valid curve result, before it touches a fan (see <a href="../fan-controller/">fan controller</a>), so a sensor that
+the monitor can read within that time doesn't trigger <code>onSensorFailure</code>. If its curve still fails after that, its fans
+go through the failure handling.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p>Global keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Validation</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tempSensorPollingRate</code></td>
+<td><code>200ms</code></td>
+<td>&gt; 0</td>
+<td>Interval of each sensor monitor.</td>
+</tr>
+<tr>
+<td><code>tempRollingWindowSize</code></td>
+<td><code>10</code></td>
+<td>&gt;= 1</td>
+<td><code>n</code> of the EMA: each reading moves the average by 1/n towards it.</td>
+</tr>
+<tr>
+<td><code>sensorStaleTimeout</code></td>
+<td>unset: <code>max(10s, 10 x tempSensorPollingRate)</code></td>
+<td>&gt; <code>tempSensorPollingRate</code> if set, warning below 2 x <code>tempSensorPollingRate</code></td>
+<td>Age after which the last successful reading is stale.</td>
+</tr>
+</tbody>
+</table>
+<p>All durations need a unit, e.g. <code>200ms</code> or <code>10s</code> (see "Duration units" above).</p>
+<p>Per sensor (<code>sensors[]</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Unique. Referenced by <code>linear</code>, <code>staircase</code> and <code>pid</code> curves.</td>
+</tr>
+<tr>
+<td><code>hwmon.platform</code></td>
+<td>Regex, see above.</td>
+</tr>
+<tr>
+<td><code>hwmon.channel</code></td>
+<td>Required, &gt;= 1. The <code>index</code> of older versions was removed in 1.0.0: validation rejects it and points to <code>fan2go detect</code>.</td>
+</tr>
+<tr>
+<td><code>nvidia.device</code></td>
+<td>Regex, not empty. Only in builds with NVML.</td>
+</tr>
+<tr>
+<td><code>nvidia.index</code></td>
+<td>Accepted, unused.</td>
+</tr>
+<tr>
+<td><code>file.path</code></td>
+<td>Integer in milli-units. A leading <code>~/</code> is expanded.</td>
+</tr>
+<tr>
+<td><code>cmd.exec</code>, <code>cmd.args</code></td>
+<td>Executable must be root-owned and not writable by others.</td>
+</tr>
+<tr>
+<td><code>cmd.timeout</code></td>
+<td>Default <code>2s</code> (<code>DefaultCmdTimeout</code>), <code>0</code> means default, negative is rejected. A unit is required. Warning if not shorter than <code>sensorStaleTimeout</code>.</td>
+</tr>
+<tr>
+<td><code>disk.device</code></td>
+<td>Required. Path or by-id name.</td>
+</tr>
+</tbody>
+</table>
+<p>Per fan, <code>onSensorFailure</code> (<code>restore</code> by default, or <code>max</code>) decides what happens to a fan while its curve can't be
+evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor option. See
+<a href="../fan-controller/">fan controller</a>.</p>
+<p>The CLI command <code>fan2go sensor --id &lt;id&gt;</code> resolves one sensor like the daemon (#545), reads it once with
+<code>GetValue()</code> and prints the value in °C (the millidegrees divided by 1000, e.g. <code>46.0 °C</code>). It doesn't use the monitor, the average or the staleness check.</p>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>One stale timeout for all sensors</strong>, no hysteresis between stale and fresh.</li>
+<li><strong>No re-resolution at runtime for NVIDIA GPUs.</strong> NVIDIA GPUs that appear after startup need a restart (NVML). hwmon
+  sensors whose chip appears later are resolved in place. A sensor whose hwmon path disappears while fan2go runs is
+  not resolved again.</li>
+<li><strong>cmd sensors:</strong> only the executable is permission-checked, not a script passed as an argument. Timeouts and
+  failures are logged on every poll by <code>SafeCmdExecution</code>, despite the log-once policy of the monitor.</li>
+<li><strong>File and cmd parsing differ:</strong> a file sensor needs an integer, a cmd sensor accepts a float.</li>
+<li><strong>Disk sensors</strong> poll SMART at the full polling rate if <code>drivetemp</code> isn't loaded. Whether that wakes sleeping disks
+  is untested. Attribute 194 isn't preferred over 190: the first of the two in the table wins.</li>
+<li><strong>cmd output parsing:</strong> only newlines are stripped, so output with trailing spaces or <code>\r\n</code> fails on every read.</li>
+<li><strong><code>VirtualSensor</code></strong> is dead code and doesn't implement <code>Sensor</code>.</li>
+<li><strong>The polling rate applies to all sensors.</strong> A slow cmd or disk sensor can't be polled less often than a fast
+  hwmon sensor.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../daemon/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Daemon">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Daemon
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../curves/" class="md-footer__link md-footer__link--next" aria-label="Next: Curves">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Curves
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>
