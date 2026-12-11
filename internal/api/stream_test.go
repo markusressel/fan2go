@@ -396,6 +396,75 @@ func TestStream_StalledClientTimesOut(t *testing.T) {
 	assert.Equal(t, 2, writer.writes, "the snapshot, then the blocked values event")
 }
 
+// slowWriter is a ResponseWriter of a slow client: a write takes delayPerKiB per KiB, and fails if it ends after the
+// write deadline.
+type slowWriter struct {
+	header      http.Header
+	delayPerKiB time.Duration
+	mu          sync.Mutex
+	deadline    time.Time
+	written     []byte
+}
+
+func (w *slowWriter) Header() http.Header { return w.header }
+func (w *slowWriter) WriteHeader(int)     {}
+func (w *slowWriter) Flush()              {}
+
+func (w *slowWriter) SetWriteDeadline(deadline time.Time) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.deadline = deadline
+	return nil
+}
+
+func (w *slowWriter) Write(p []byte) (int, error) {
+	time.Sleep(time.Duration(len(p)) * w.delayPerKiB / 1024)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.deadline.IsZero() && time.Now().After(w.deadline) {
+		return 0, os.ErrDeadlineExceeded
+	}
+	w.written = append(w.written, p...)
+	return len(p), nil
+}
+
+// Regression: one write deadline covered the snapshot and the history, so a slow client never got them. The
+// deadline is now extended per chunk: a client that keeps reading gets the initial events, however long they take.
+func TestStream_SlowClientGetsTheInitialEvents(t *testing.T) {
+	previousTimeout, previousChunkSize := streamWriteTimeout, streamWriteChunkSize
+	streamWriteTimeout = 100 * time.Millisecond
+	streamWriteChunkSize = 1024
+	t.Cleanup(func() { streamWriteTimeout, streamWriteChunkSize = previousTimeout, previousChunkSize })
+
+	reg := createTestRegistry(t)
+	hub, _, cancel := startHub(t, reg)
+	rest := CreateRestService(reg, hub)
+	// a chunk takes 50ms, the snapshot (about 4 KiB) more than the write timeout
+	writer := &slowWriter{header: http.Header{}, delayPerKiB: 50 * time.Millisecond}
+	ctx, cancelRequest := context.WithCancel(context.Background())
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		rest.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/stream/", nil).WithContext(ctx))
+	}()
+
+	require.Eventually(t, func() bool {
+		writer.mu.Lock()
+		defer writer.mu.Unlock()
+		return strings.Contains(string(writer.written), "event: values")
+	}, 10*time.Second, 10*time.Millisecond, "the snapshot and a values event arrive")
+	cancelRequest()
+	cancel()
+	waitReturned(t, returned)
+
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	snapshot, err := newSseReader(strings.NewReader(string(writer.written))).next()
+	require.NoError(t, err)
+	assert.Equal(t, apiv1.EventSnapshot, snapshot.eventType)
+	assert.Greater(t, len(snapshot.data), 3*streamWriteChunkSize, "the snapshot takes longer than one write deadline")
+}
+
 // startEchoServer serves rest like the daemon (graceful shutdown with a timeout of 5s) until ctx is done, and returns
 // its base URL and a channel that is closed when the server has stopped.
 func startEchoServer(t *testing.T, ctx context.Context, rest *echo.Echo) (string, <-chan struct{}) {

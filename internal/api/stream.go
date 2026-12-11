@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -16,11 +17,16 @@ import (
 // don't take it for dead (e.g. while a client's interval is long). A variable for tests.
 var streamPingInterval = 15 * time.Second
 
-// streamWriteTimeout is the time a write to the client of a stream may take. A client that stops reading (but keeps
-// the connection open) would otherwise block its handler in Write forever: neither the end of the hub nor the
-// server's graceful shutdown (which doesn't close connections when it times out) would end it, and the handler would
-// keep the registry of its config alive. A variable for tests.
+// streamWriteTimeout is the time a write of a chunk (streamWriteChunkSize) to the client of a stream may take. A
+// client that stops reading (but keeps the connection open) would otherwise block its handler in Write forever:
+// neither the end of the hub nor the server's graceful shutdown (which doesn't close connections when it times out)
+// would end it, and the handler would keep the registry of its config alive. A variable for tests.
 var streamWriteTimeout = 10 * time.Second
+
+// streamWriteChunkSize is the size of the chunks the events are written in, each with its own write deadline. With
+// one deadline for all initial events, a client would need about 800 KB/s to receive a history of 8 MiB within
+// streamWriteTimeout; per chunk of 64 KiB, about 6.5 KB/s are enough. A variable for tests.
+var streamWriteChunkSize = 64 << 10
 
 var streamPing = []byte(": ping\n\n")
 
@@ -69,15 +75,26 @@ func stream(c *echo.Context, hub *live.Hub) error {
 	response.WriteHeader(http.StatusOK)
 
 	controller := http.NewResponseController(response)
-	write := func(events ...[]byte) error {
+	extendDeadline := func() error {
 		// not supported by every ResponseWriter (e.g. httptest.ResponseRecorder), which can't block either
 		if err := controller.SetWriteDeadline(time.Now().Add(streamWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return err
 		}
+		return nil
+	}
+	write := func(events ...[]byte) error {
 		for _, event := range events {
-			if _, err := response.Write(event); err != nil {
-				return err
+			for chunk := range slices.Chunk(event, streamWriteChunkSize) {
+				if err := extendDeadline(); err != nil {
+					return err
+				}
+				if _, err := response.Write(chunk); err != nil {
+					return err
+				}
 			}
+		}
+		if err := extendDeadline(); err != nil {
+			return err
 		}
 		return controller.Flush()
 	}
