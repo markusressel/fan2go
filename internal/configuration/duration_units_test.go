@@ -179,8 +179,7 @@ func TestLoadConfig_OldDurationKeys_RejectPlainNumbers(t *testing.T) {
 			_, err := loadConfigFromYamlWithError(t, tc.yaml)
 
 			require.Error(t, err)
-			// the error names the field (e.g. 'Analysis.SettleTimeout'), see mapstructure
-			assert.Contains(t, strings.ToLower(err.Error()), strings.ToLower(tc.key))
+			assert.Contains(t, err.Error(), tc.key+": plain number")
 			assert.Contains(t, err.Error(), tc.expected)
 		})
 	}
