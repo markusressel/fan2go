@@ -242,7 +242,7 @@ func newKickTest(t *testing.T, fan *kickTestFan, controlLoop control_loop.Contro
 	setupStallTestConfig(t)
 	curveValue := 0.0
 	if controlLoop == nil {
-		controlLoop = control_loop.NewDirectControlLoop(nil)
+		controlLoop = control_loop.NewDirectControlLoop()
 	}
 	clock := util.NewFakeClock(time.Unix(1000, 0))
 	fan.clock = clock
@@ -1338,7 +1338,7 @@ func TestKickStart_It87FullDutyKick(t *testing.T) {
 	require.NoError(t, fan.AttachFanRpmCurveData(&map[int]float64{0: 0, 40: 300, 255: 1500}))
 	curveValue := 1.0
 	controller := NewFanController(mockPersistence{hasSavedPwmData: true}, fan, MockCurve{ID: "curve", Value: &curveValue},
-		control_loop.NewDirectControlLoop(nil), kickTestUpdateRate, false)
+		control_loop.NewDirectControlLoop(), kickTestUpdateRate, false)
 	controller.pwmMapping = createOneToOnePwmMap()
 	controller.setPwmToGetPwmMap, _ = util.InterpolateLinearlyInt(&map[int]int{0: 0, 255: 255}, 0, 255)
 	controller.pwmMapComputed = true

@@ -49,7 +49,7 @@ measurement succeeds. Stop the fan2go daemon first: the command refuses to run w
 			p,
 			fan,
 			curve,
-			control_loop.NewDirectControlLoop(nil),
+			control_loop.NewDirectControlLoop(),
 			configuration.CurrentConfig.FanController.AdjustmentTickRate,
 			assumePwmMapIdentity,
 		)

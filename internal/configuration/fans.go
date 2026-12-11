@@ -262,10 +262,10 @@ type ControlAlgorithmConfig struct {
 }
 
 type DirectControlAlgorithmConfig struct {
-	// MaxPwmChangePerCycle defines the maximum change of the curve value per cycle.
-	//
-	// Deprecated: depends on fanController.adjustmentTickRate, use RampUp and RampDown instead.
-	MaxPwmChangePerCycle *int `json:"maxPwmChangePerCycle,omitempty"`
+	// RemovedMaxPwmChangePerCycle holds the value of the removed maxPwmChangePerCycle key (replaced by RampUp and
+	// RampDown in 1.0.0), so that the config validation can reject it with the per-second equivalent. Its JSON name
+	// is kept, so the REST API output doesn't change; it is always nil in a valid config.
+	RemovedMaxPwmChangePerCycle *int `mapstructure:"maxPwmChangePerCycle" json:"maxPwmChangePerCycle,omitempty"`
 	// TimeConstant is the time constant of a first-order low-pass filter on the output (0 = off).
 	// Requires a unit.
 	TimeConstant UnitDuration `json:"timeConstant,omitempty"`

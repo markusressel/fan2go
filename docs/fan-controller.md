@@ -147,7 +147,7 @@ really its start PWM, which is higher than needed to keep a spinning fan turning
 
 | Domain | Values |
 |---|---|
-| Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown`, `maxPwmChangePerCycle` |
+| Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown` |
 | Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, metric `fan2go_controller_kick_start_pwm` |
 | Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `lastSetPwm`, `FanStateSnapshot.PwmValue`, metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
 

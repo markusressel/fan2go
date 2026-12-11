@@ -1330,24 +1330,33 @@ func validateDirectControlAlgorithm(fanID string, direct DirectControlAlgorithmC
 			fanID, key, direct.Deadband.Value())
 	}
 
-	maxPwmChangePerCycle := direct.MaxPwmChangePerCycle //nolint:staticcheck // deprecated, but still supported
-	if maxPwmChangePerCycle != nil {
-		if *maxPwmChangePerCycle <= 0 {
-			return fmt.Errorf("fan %s: invalid maxPwmChangePerCycle, must be > 0", fanID)
-		}
+	if direct.RemovedMaxPwmChangePerCycle != nil {
 		if direct.RampUp > 0 || direct.RampDown > 0 {
-			return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle can't be combined with rampUp or rampDown, "+
-				"remove the deprecated maxPwmChangePerCycle", fanID, key)
+			// it couldn't be combined with them before either
+			return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, remove it (rampUp and rampDown "+
+				"replace it)", fanID, key)
 		}
-		if tickRate > 0 {
-			perSecond := float64(*maxPwmChangePerCycle) / tickRate.Seconds()
-			ui.Warning("fan %s: %s.maxPwmChangePerCycle is deprecated, because it depends on fanController.adjustmentTickRate. "+
-				"With the current adjustmentTickRate of %s, %d per cycle is %v per second: "+
-				"use rampUp: %v and rampDown: %v instead",
-				fanID, key, tickRate, *maxPwmChangePerCycle, perSecond, perSecond, perSecond)
-		}
+		return removedMaxPwmChangePerCycleError(fanID, key, *direct.RemovedMaxPwmChangePerCycle, tickRate)
 	}
 	return nil
+}
+
+// removedMaxPwmChangePerCycleError returns the error for a direct control algorithm that still uses
+// maxPwmChangePerCycle, which was removed in 1.0.0. It limited the change per cycle, so it depended on
+// fanController.adjustmentTickRate: the error shows rampUp and rampDown with the same limit per second at the
+// configured tickRate.
+func removedMaxPwmChangePerCycleError(fanID, key string, maxPwmChangePerCycle int, tickRate time.Duration) error {
+	if maxPwmChangePerCycle <= 0 || tickRate <= 0 {
+		return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, replace it with rampUp and rampDown "+
+			"(the maximum change per second, in curve units)", fanID, key)
+	}
+	perSecond := float64(maxPwmChangePerCycle) / tickRate.Seconds()
+	return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, because it depended on "+
+		"fanController.adjustmentTickRate. With the current adjustmentTickRate of %s, %d per cycle is %v per second, "+
+		"replace it with:\n"+
+		"        rampUp: %v\n"+
+		"        rampDown: %v",
+		fanID, key, tickRate, maxPwmChangePerCycle, perSecond, perSecond, perSecond)
 }
 
 // validateCurveUnits checks that a CurveUnits value (a rate or a deadband) is >= 0 and finite.

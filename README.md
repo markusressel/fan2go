@@ -1846,7 +1846,7 @@ The top-level `controllerAdjustmentTickRate` of older versions was removed in 1.
 and shows the `fanController.adjustmentTickRate` that replaces it (with the same value).
 
 The time-based options of the direct control algorithm (`timeConstant`, `rampUp`, `rampDown`) don't depend on this
-setting. The deprecated `maxPwmChangePerCycle` and the PID control algorithm do.
+setting. The PID control algorithm does.
 
 If writing the PWM value to the hardware fails, fan2go tries again in the next cycle. Only the first failure, every
 25th failure in a row and the recovery are logged. If writing keeps failing for 10 seconds, fan2go stops controlling
@@ -1927,9 +1927,9 @@ Suggestions for `timeConstant` (set `controlAlgorithm.direct` with these values,
 To speed up quickly but slow down gently, add `rampDown` (for example `2%`: from full speed to off takes 50
 seconds).
 
-`maxPwmChangePerCycle` is deprecated, because it depends on the cycle rate. It still works, but fan2go logs a warning.
-To convert it, divide by the [cycle rate](#cycle) in seconds: `maxPwmChangePerCycle: 10` with the default
-`adjustmentTickRate` of `200ms` is 50 per second:
+`maxPwmChangePerCycle` was removed in 1.0.0, because it depended on the cycle rate. fan2go refuses to start with it and
+shows the `rampUp` and `rampDown` that replace it. To convert it, divide by the [cycle rate](#cycle) in seconds:
+`maxPwmChangePerCycle: 10` with the default `adjustmentTickRate` of `200ms` is 50 per second:
 
 ```yaml
     controlAlgorithm:
@@ -1938,8 +1938,6 @@ To convert it, divide by the [cycle rate](#cycle) in seconds: `maxPwmChangePerCy
         rampUp: 50
         rampDown: 50
 ```
-
-`maxPwmChangePerCycle` can't be combined with `rampUp` or `rampDown`.
 
 ### PID Control Algorithm
 

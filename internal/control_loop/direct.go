@@ -18,9 +18,6 @@ const stopThreshold = 1.0
 // DirectControlLoopOptions are the optional stages of the DirectControlLoop. The zero value is a pass-through.
 // All values are in curve units ([0..255]).
 type DirectControlLoopOptions struct {
-	// MaxPwmChangePerCycle limits the change of the output per cycle (in both directions), if set.
-	// It replaces RampUp and RampDown (the config validation doesn't allow both).
-	MaxPwmChangePerCycle *int
 	// TimeConstant is the time constant of the first-order low-pass filter on the output (0 = off).
 	TimeConstant time.Duration
 	// RampUp is the maximum increase of the output per second (0 = unlimited).
@@ -36,10 +33,10 @@ type DirectControlLoopOptions struct {
 //
 //  1. a first-order low-pass filter with TimeConstant,
 //  2. a deadband: a change of the output smaller than Deadband is not applied,
-//  3. a rate limit of RampUp/RampDown per second (or MaxPwmChangePerCycle per cycle).
+//  3. a rate limit of RampUp/RampDown per second.
 //
-// The output never moves away from the target. All stages except MaxPwmChangePerCycle use the time between
-// two cycles, so they don't depend on the cycle rate. Without options, it applies the target directly.
+// The output never moves away from the target. All stages use the time between two cycles, so they don't
+// depend on the cycle rate. Without options, it applies the target directly.
 type DirectControlLoop struct {
 	options DirectControlLoopOptions
 
@@ -51,13 +48,9 @@ type DirectControlLoop struct {
 	lastCycleTime time.Time
 }
 
-// NewDirectControlLoop creates a DirectControlLoop that applies the target directly, or, if
-// maxPwmChangePerCycle is set, approaches it by at most that much per cycle (in both directions).
-func NewDirectControlLoop(
-	// (optional) limits the maximum allowed pwm change per cycle (in both directions)
-	maxPwmChangePerCycle *int,
-) *DirectControlLoop {
-	return NewDirectControlLoopWithOptions(DirectControlLoopOptions{MaxPwmChangePerCycle: maxPwmChangePerCycle})
+// NewDirectControlLoop creates a DirectControlLoop that applies the target directly.
+func NewDirectControlLoop() *DirectControlLoop {
+	return NewDirectControlLoopWithOptions(DirectControlLoopOptions{})
 }
 
 // NewDirectControlLoopWithOptions creates a DirectControlLoop with the given options.
@@ -172,10 +165,6 @@ func (l *DirectControlLoop) isWithinDeadband(step float64) bool {
 
 // limitRate limits the change step of the output to the configured rate within dt.
 func (l *DirectControlLoop) limitRate(step float64, dt time.Duration) float64 {
-	if l.options.MaxPwmChangePerCycle != nil {
-		maxChange := float64(*l.options.MaxPwmChangePerCycle)
-		return util.Coerce(step, -maxChange, maxChange)
-	}
 	if step > 0 && l.options.RampUp > 0 {
 		return min(step, l.options.RampUp*dt.Seconds())
 	}
@@ -200,7 +189,7 @@ func (l *DirectControlLoop) Reset() {
 }
 
 // Preset makes the next cycle continue from value. That cycle counts as no time, so the low-pass filter and
-// the ramps return value and smooth from there on; maxPwmChangePerCycle (if set) limits the change from value.
+// the ramps return value and smooth from there on.
 // Without smoothing, the next cycle applies its target. A value that is NaN or infinite counts as 255.
 func (l *DirectControlLoop) Preset(value float64) {
 	l.seed(value)

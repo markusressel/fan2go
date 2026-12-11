@@ -1545,7 +1545,7 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "pid control algorithm with Inf d", fanExtra: pidAlgorithm("        i: 0.4\n        d: .inf"), wantErr: "fan fan: controlAlgorithm.pid.d must be a finite number, got +Inf"},
 		{name: "pid control algorithm with all gains 0", fanExtra: pidAlgorithm("        p: 0\n        i: 0\n        d: 0"), wantErr: "fan fan: all PID constants are zero"},
 		{name: "direct control algorithm", fanExtra: "    controlAlgorithm: direct"},
-		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        maxPwmChangePerCycle: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
+		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        rampUp: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
 
 		// removed controlLoop: an error with the replacement (omitted gains were 0)
 		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid. e.g.:\n    controlAlgorithm:\n      pid:\n        p: 0.05\n        i: 0.4\n        d: 0.01\nor remove it"},

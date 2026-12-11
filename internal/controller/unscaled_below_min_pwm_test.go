@@ -29,7 +29,7 @@ func newUnscaledTestController(t *testing.T, fan *MockFan, curveValue *float64, 
 		fan:         fan,
 		updateRate:  time.Duration(100),
 		curve:       MockCurve{ID: "MC", Value: curveValue},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 	if modify != nil {
 		controller.fan = &mockFanWithConfig{MockFan: fan, modify: modify}
