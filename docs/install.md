@@ -3,7 +3,7 @@
 On Arch Linux, use the AUR packages (see the [README](../README.md#installation)). This page covers everything else:
 the `.deb` and `.rpm` packages of the releases, the plain binaries, verifying a download, and building from source.
 
-## Debian / Ubuntu ![](https://img.shields.io/badge/.deb-A81D33?logo=debian&logoColor=white)
+## Debian / Ubuntu
 
 Releases after `0.16.0` have `.deb` packages for `amd64`, `arm64`, `ppc64el`, `s390x` and `riscv64`. There is no
 package repository: download the package of the release and install it with apt, which also installs the recommended
@@ -18,7 +18,7 @@ sudo apt install "./fan2go_${VERSION}_amd64.deb"
 For a pre-release, the package version is e.g. `1.0.0~rc.1`, so the final `1.0.0` upgrades it; the file name is
 `fan2go_1.0.0-rc.1_amd64.deb`.
 
-## Fedora / openSUSE ![](https://img.shields.io/badge/.rpm-51A2DA?logo=fedora&logoColor=white)
+## Fedora / openSUSE
 
 Releases after `0.16.0` have `.rpm` packages for `x86_64`, `aarch64`, `ppc64le`, `s390x` and `riscv64`. They need
 glibc 2.34 or newer (Fedora 35, RHEL 9, openSUSE Leap 15.6 or newer) and recommend `lm_sensors-libs` (Fedora/RHEL)
@@ -131,7 +131,7 @@ access.
 
 These packages are maintained by others, not by the fan2go project.
 
-### NixOS ![](https://img.shields.io/badge/nixpkgs-5277C3?logo=nixos&logoColor=white)
+### NixOS
 
 - Nix with [Flakes](https://nixos.wiki/wiki/Flakes):
 
