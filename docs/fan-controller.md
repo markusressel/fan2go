@@ -745,7 +745,7 @@ next cycle tries again.
 `sensorStaleTimeout`. A sensor that only succeeds now and then (a slow `cmd` sensor, a device that answers only
 sometimes) would otherwise hand the fan back and take it over again on every reading. Each switch writes the control
 mode (`pwm_enable` on hwmon), a read-modify-write that is risky on racy Super I/O buses (see "Confirm third party changes before
-reporting them, restore low values at once"), and each hand-back notifies the user. Twice the timeout needs at least two readings in a row that are at most
+reporting them"), and each hand-back notifies the user. Twice the timeout needs at least two readings in a row that are at most
 `sensorStaleTimeout` apart. The hold costs nothing in safety: the firmware controls the fan meanwhile. `max` has no
 hold time: its recovery doesn't switch the control mode, and keeping a fan at full speed longer than needed is
 only loud.
@@ -1157,7 +1157,7 @@ notification. Headless users couldn't alert on it.
 **Who benefits**: Users who monitor fan2go with Prometheus, and UI clients of the REST API.
 
 **Trade-offs**: The state is per run of the controller; a reload creates new controllers that start at `stopped`.
-The metric has one series per state and controller (8 per fan).
+The metric has one series per state and controller (9 per fan).
 
 ### Locking: leaf locks in the fans, snapshots for JSON
 
@@ -1233,7 +1233,7 @@ fan2go's own state).
 | `fans[].sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | Report PWM values that fan2go didn't set (it restores its value either way). |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.enabled` | `true` | Re-apply `controlMode.active` if the mode changed. |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration` | `10s` | Minimum time between two mode checks. |
-| `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `minPwm`. |
+| `fans[].sanityCheck.fanStalled.enabled` | `true` | Warn and notify once when a fan without `neverStop` doesn't spin at a target of at least `max(minPwm, 1)`. |
 | `fans[].kickStart.mode` | `auto` | `auto`, `fixed` or `off`, see [Kick start from standstill](#kick-start-from-standstill). |
 | `fans[].kickStart.pwm` | none | Kick PWM value (before the `pwmMap`), 1..255, at most a configured `maxPwm`. Required for `mode: fixed`; with `mode: auto` the first kick value (raised if it fails), and it lets `auto` kick a fan without a working RPM sensor. |
 | `fans[].kickStart.duration` | `0` (3 s) | 0..60 s, a unit is required (`3s`). The time a kick is held when fan2go can't read the RPM of the fan (default 3 s, at least 1 s). No effect with a working RPM sensor: the kick is held until the fan spins, `kickTimeout` is derived. |
