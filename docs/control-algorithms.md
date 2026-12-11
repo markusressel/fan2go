@@ -216,8 +216,8 @@ the ones the old config omits, because an omitted `controlLoop` gain was `0` whi
 warning for years. A hard error instead of dropping the key keeps such a config from silently switching to the
 default control algorithm (unknown keys only cause a warning).
 
-**Trade-offs**: a config that still uses `controlLoop` doesn't start until it is changed. The deprecated
-`controllerAdjustmentTickRate` and `maxPwmChangePerCycle` keep working.
+**Trade-offs**: a config that still uses `controlLoop` doesn't start until it is changed. The other deprecated
+config forms were removed the same way (see "Removed config forms are config errors" in [daemon.md](daemon.md)).
 
 ### Omitted PID gains take their defaults (1.0.0)
 

@@ -1207,7 +1207,7 @@ fan2go's own state).
 | Key | Default | Effect |
 |-----|---------|--------|
 | `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, so the fan update rate. Must be > 0. |
-| `controllerAdjustmentTickRate` | unset | Deprecated alias, copied to `fanController.adjustmentTickRate` with a warning. |
+| `controllerAdjustmentTickRate` | - | Removed in 1.0.0: validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it. |
 | `fanController.pwmSetDelay` | `5ms` | Minimum wait between set and read-back during PWM map detection and the analysis; the measured readback delay is used if longer ([fan-analysis.md](fan-analysis.md)). |
 | `fanController.sensorWaitTimeout` | `60s` | Longest wait at the start of `Run` for a valid curve result before the fan is touched; `0` disables it. See "Wait for the curve before taking control". |
 | `rpmPollingRate` | `1s` | RPM monitor rate; also the unit of the stall reaction period (3 periods). |

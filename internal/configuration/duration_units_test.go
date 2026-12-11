@@ -167,8 +167,8 @@ func TestLoadConfig_OldDurationKeys_KeepPlainNumberMeaning(t *testing.T) {
 fanResponseDelay: 3
 tempSensorPollingRate: 250
 rpmPollingRate: 1500
-controllerAdjustmentTickRate: 300
 fanController:
+  adjustmentTickRate: 300
   pwmSetDelay: 7
 analysis:
   sampleDelay: 150
@@ -188,7 +188,6 @@ fans:
 	assert.Equal(t, 3*time.Second, cfg.FanResponseDelay.Duration())
 	assert.Equal(t, 250*time.Millisecond, cfg.TempSensorPollingRate)
 	assert.Equal(t, 1500*time.Millisecond, cfg.RpmPollingRate)
-	// the deprecated controllerAdjustmentTickRate is moved to fanController.adjustmentTickRate
 	assert.Equal(t, 300*time.Millisecond, cfg.FanController.AdjustmentTickRate)
 	assert.Equal(t, 7*time.Millisecond, cfg.FanController.PwmSetDelay)
 	assert.Equal(t, 150*time.Millisecond, cfg.Analysis.SampleDelay)
@@ -298,7 +297,8 @@ func collectDurationKeys(t reflect.Type, prefix string, seen map[reflect.Type]bo
 	defer delete(seen, t)
 	for i := 0; i < t.NumField(); i++ {
 		field := t.Field(i)
-		if !field.IsExported() {
+		if !field.IsExported() || strings.HasPrefix(field.Name, "Removed") {
+			// a removed key is only decoded to reject it
 			continue
 		}
 		name := strings.Split(field.Tag.Get("json"), ",")[0]
@@ -376,7 +376,7 @@ func TestDurationKeys_MatchReadme(t *testing.T) {
 
 	// the keys that exist in 0.16 are the only ones that may accept a plain number
 	keysOf016 := []string{
-		"fanResponseDelay", "tempSensorPollingRate", "rpmPollingRate", "controllerAdjustmentTickRate",
+		"fanResponseDelay", "tempSensorPollingRate", "rpmPollingRate",
 		"fanController.adjustmentTickRate", "fanController.pwmSetDelay", "analysis.sampleDelay",
 		"analysis.settleTimeout", "fans[].pwmSetDelay", "fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration",
 	}

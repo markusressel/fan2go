@@ -1164,7 +1164,8 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "valid base config"},
 		{name: "adjustmentTickRate zero", globals: "fanController:\n  adjustmentTickRate: 0s", wantErr: "fanController.adjustmentTickRate must be > 0, got 0s"},
 		{name: "adjustmentTickRate negative", globals: "fanController:\n  adjustmentTickRate: -1s", wantErr: "fanController.adjustmentTickRate must be > 0, got -1s"},
-		{name: "deprecated controllerAdjustmentTickRate is applied before validation", globals: "controllerAdjustmentTickRate: 500ms\nfanController:\n  adjustmentTickRate: 0s"},
+		{name: "removed controllerAdjustmentTickRate", globals: "controllerAdjustmentTickRate: 500ms", wantErr: "controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n    fanController:\n      adjustmentTickRate: 500ms\n"},
+		{name: "removed controllerAdjustmentTickRate as a plain number", globals: "controllerAdjustmentTickRate: 300\nfanController:\n  adjustmentTickRate: 0s", wantErr: "controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n    fanController:\n      adjustmentTickRate: 300ms\n"},
 		{name: "rpmPollingRate zero", globals: "rpmPollingRate: 0s", wantErr: "rpmPollingRate must be > 0, got 0s"},
 		{name: "tempSensorPollingRate zero", globals: "tempSensorPollingRate: 0s", wantErr: "tempSensorPollingRate must be > 0, got 0s"},
 		{name: "tempRollingWindowSize zero", globals: "tempRollingWindowSize: 0", wantErr: "tempRollingWindowSize must be >= 1, got 0"},
@@ -1563,7 +1564,6 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "explicit pid control algorithm is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable"},
 		{name: "pid control algorithm with lower i is stable at 3s", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.05\n        d: 0.01")},
 		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
-		{name: "deprecated controllerAdjustmentTickRate is used for the stability check", globals: "controllerAdjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "is unstable with fanController.adjustmentTickRate 3s"},
 		// a slow fan runs the loop at a step of max(1s, adjustmentTickRate)
 		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
 		{name: "pid control algorithm with the default gains is stable at the gap time step", globals: "fanController:\n  adjustmentTickRate: 200ms", fanExtra: "    controlAlgorithm: pid"},
@@ -1571,7 +1571,7 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 	}
 
 	// warnings that the configs above may log, unrelated to the tested checks
-	unrelatedWarnings := []string{"Unused", "controllerAdjustmentTickRate is deprecated"}
+	unrelatedWarnings := []string{"Unused"}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

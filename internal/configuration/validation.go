@@ -23,7 +23,12 @@ func ValidateConfig(config *Configuration, path string) error {
 }
 
 func validateConfig(config *Configuration, path string) error {
-	err := validateSensors(config)
+	// first, so that the other checks don't report a consequence of a removed key
+	err := validateRemovedGlobalKeys(config)
+	if err != nil {
+		return err
+	}
+	err = validateSensors(config)
 	if err != nil {
 		return err
 	}
@@ -35,8 +40,6 @@ func validateConfig(config *Configuration, path string) error {
 	if err != nil {
 		return err
 	}
-	// runs on the loaded config, so the deprecated controllerAdjustmentTickRate
-	// (applied by applyDeprecations in LoadConfig) is covered too
 	err = validateGlobals(config)
 	if err != nil {
 		return err
@@ -55,6 +58,18 @@ func validateConfig(config *Configuration, path string) error {
 		}
 	}
 
+	return nil
+}
+
+// validateRemovedGlobalKeys returns an error for a top-level key that was removed, with its replacement.
+func validateRemovedGlobalKeys(config *Configuration) error {
+	if config.RemovedControllerAdjustmentTickRate != 0 {
+		return fmt.Errorf("controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n"+
+			"    fanController:\n"+
+			"      adjustmentTickRate: %s\n"+
+			"(it took precedence over fanController.adjustmentTickRate, so remove an existing adjustmentTickRate)",
+			config.RemovedControllerAdjustmentTickRate)
+	}
 	return nil
 }
 

@@ -291,6 +291,28 @@ Unknown config keys only produce a warning (`WarnUnknownKeys`), so typos in opti
 apart from that warning. Top-level keys starting with `x-` or `.` get no warning: they hold YAML anchors. Viper splits
 keys on `.`, so a `.templates` section shows up as an unused top-level key with an empty name.
 
+### Removed config forms are config errors (1.0.0)
+
+**Decision:** The deprecated config forms are removed in 1.0.0. A config that still uses one fails validation (exit
+code 78) with an error that names the exact replacement:
+
+| Removed | Replacement |
+|---|---|
+| `controllerAdjustmentTickRate` | `fanController.adjustmentTickRate`, with the same value |
+| fan `controlLoop` | `controlAlgorithm.pid` with the same gains (see [control-algorithms.md](control-algorithms.md)) |
+
+The removed keys are still decoded (`Configuration.RemovedControllerAdjustmentTickRate`,
+`FanConfig.RemovedControlLoop`), only to be rejected. A removed key whose field is shown by the REST API keeps its
+JSON name there, so the REST output doesn't change; its value is always the zero value.
+
+**Why:** every key that ships in 1.0.0 has to keep working until 2.0.0. Unknown keys only cause a warning, so
+dropping a key silently would change the behaviour of an existing config, e.g. a different cycle rate. A hard error
+with the replacement makes the change visible at the first start and tells the user what to write.
+
+**Trade-offs:** a daemon with a config that still uses a removed form doesn't start until the config is changed.
+Until then, it hands back the fans of an earlier run (see "Startup sequence") and doesn't control any fan, and systemd
+doesn't restart it (see "Exit codes").
+
 ### Exit codes: 78 for config errors, returned errors instead of `os.Exit`
 
 **Decision:** fan2go exits with one of three codes, defined in `cmd/exitcodes.go`:
@@ -690,7 +712,7 @@ version is tagged, after they already run the change. The Makefile's `VERSION` d
 | `rpmPollingRate` | `1s` | RPM monitor interval |
 | `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, i.e. fan update interval |
 | `fanController.sensorWaitTimeout` | `60s` | Longest wait of a fan controller at its start for a valid curve result (e.g. a missing hwmon sensor) before it takes control of the fan; `0` disables the wait. Must be >= 0 and needs a unit (e.g. `60s`). |
-| `controllerAdjustmentTickRate` | unset | Deprecated alias of the above |
+| `controllerAdjustmentTickRate` | - | Removed in 1.0.0, validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it |
 | `fanController.pwmSetDelay` | `5ms` | Minimum wait after a PWM write in the `setPwmToGetPwmMap` sweep and the fan analysis (the measured readback delay is used if longer) |
 | `fanResponseDelay` | `2` (seconds) | Only used by the fan analysis (readback retries, small steps); seconds or a duration |
 | `statistics.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9000` | Prometheus exporter |

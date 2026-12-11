@@ -281,7 +281,6 @@ silently mean 10 milliseconds.
 | `fanResponseDelay`                                                   | seconds                          |
 | `tempSensorPollingRate`, `rpmPollingRate`                            | milliseconds                     |
 | `fanController.adjustmentTickRate`, `fanController.pwmSetDelay`      | milliseconds                     |
-| `controllerAdjustmentTickRate` (deprecated)                          | milliseconds                     |
 | `analysis.sampleDelay`, `analysis.settleTimeout`                     | milliseconds                     |
 | `fans[].pwmSetDelay`                                                 | milliseconds                     |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration`     | milliseconds                     |
@@ -1842,6 +1841,9 @@ fanController:
   # The rate at which fan speed targets are updated
   adjustmentTickRate: 200ms
 ```
+
+The top-level `controllerAdjustmentTickRate` of older versions was removed in 1.0.0. fan2go refuses to start with it
+and shows the `fanController.adjustmentTickRate` that replaces it (with the same value).
 
 The time-based options of the direct control algorithm (`timeConstant`, `rampUp`, `rampDown`) don't depend on this
 setting. The deprecated `maxPwmChangePerCycle` and the PID control algorithm do.
