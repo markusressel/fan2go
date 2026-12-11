@@ -439,8 +439,9 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 
 	// the config the persistence and the profiling webserver were created with (they are not recreated on reload)
 	startupConfig := configuration.CurrentConfig
-	// the number of applied config reloads, part of the generation of the push API's streams
-	reloads := 0
+	// the number of cycles before the current one, the generation of the push API's streams. Every cycle has
+	// its own hub, which counts seq from 0, so a cycle after a failed reload needs a new generation too.
+	cycles := 0
 
 	for {
 		if ctx.Err() != nil {
@@ -449,7 +450,8 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 			return nil
 		}
 		// Run the active cycle. Blocks until app exit or until a reload request yields a valid config.
-		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator, live.Generation(processStart, reloads))
+		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator, live.Generation(processStart, cycles))
+		cycles++
 		if appExiting {
 			return nil
 		}
@@ -467,7 +469,6 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 		reg = newReg
 		fanControllers = newControllers
 		evaluator = newEvaluator
-		reloads++
 		ui.Info("Configuration reloaded successfully. Starting new monitors and controllers...")
 	}
 }

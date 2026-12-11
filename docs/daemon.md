@@ -677,8 +677,9 @@ none; there is no event if nothing (within the limit) was recorded.
 The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>` and `/curve/<id>` and
 the `configuration` field of `/sensor/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,
 also as the event `id:`. It counts the cycles the hub was active in, and only goes up within a generation.
-`generation` is `<daemon start in unix nanoseconds>-<number of config reloads>` today, but opaque for clients (compare
-it for equality only): a client that reconnects and sees another generation knows that the items may have changed. A `: ping` comment every 15 s keeps idle connections
+`generation` is `<daemon start in unix nanoseconds>-<number of the orchestrator cycle>` today (every reload starts
+a new cycle and hub, which counts `seq` from 0 again, even a reload that fails and keeps the old config), but opaque
+for clients (compare it for equality only): a client that reconnects and sees another generation knows that the items may have changed. A `: ping` comment every 15 s keeps idle connections
 (long intervals) alive through proxies; the stream also sets `X-Accel-Buffering: no` for nginx.
 
 **Lifecycle on reload:** the hub and the REST server of a cycle stop with the cycle's context. The hub closes all

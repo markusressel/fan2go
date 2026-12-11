@@ -22,10 +22,10 @@ var ErrClosed = errors.New("the event stream of this configuration has ended")
 // warnings. It is rounded up to whole cycles.
 const staticCheckInterval = time.Second
 
-// Generation returns the generation of the streams of a daemon that started at start, after the given number of
-// config reloads: "<start in unix nanoseconds>-<reloads>".
-func Generation(start time.Time, reloads int) string {
-	return fmt.Sprintf("%d-%d", start.UnixNano(), reloads)
+// Generation returns the generation of the streams of a daemon that started at start, in its cycle with the given
+// number (counted from 0, see runOrchestrator): "<start in unix nanoseconds>-<cycle>".
+func Generation(start time.Time, cycle int) string {
+	return fmt.Sprintf("%d-%d", start.UnixNano(), cycle)
 }
 
 // Options configure a Hub.
