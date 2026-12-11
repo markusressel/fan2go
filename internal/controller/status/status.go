@@ -18,20 +18,20 @@ const (
 	// StateWaitingForSensors: Run started, but the curve of the fan can't be evaluated yet (e.g. a sensor whose device
 	// appears late during boot). The controller waits for it up to fanController.sensorWaitTimeout before it touches
 	// the fan.
-	StateWaitingForSensors State = "waiting_for_sensors"
+	StateWaitingForSensors State = "waitingForSensors"
 	// StateRunning: the controller controls the fan according to its curve
 	StateRunning State = "running"
 	// StateSensorFailureMax: the curve can't be evaluated, the fan is held at its max PWM
 	// (onSensorFailure: max, or restore that couldn't hand the fan over)
-	StateSensorFailureMax State = "sensor_failure_max"
+	StateSensorFailureMax State = "sensorFailureMax"
 	// StateSensorFailureRestored: the curve can't be evaluated, the fan was handed back (onSensorFailure: restore)
-	StateSensorFailureRestored State = "sensor_failure_restored"
+	StateSensorFailureRestored State = "sensorFailureRestored"
 	// StateStoppedPwmWriteFailed: the controller stopped, because setting the PWM value kept failing
-	StateStoppedPwmWriteFailed State = "stopped_pwm_write_failed"
+	StateStoppedPwmWriteFailed State = "stoppedPwmWriteFailed"
 	// StateStoppedStalled: the controller stopped, because the fan (neverStop) didn't spin even at its max PWM
-	StateStoppedStalled State = "stopped_stalled"
+	StateStoppedStalled State = "stoppedStalled"
 	// StateStoppedError: the controller stopped because of another error (e.g. during the initialization)
-	StateStoppedError State = "stopped_error"
+	StateStoppedError State = "stoppedError"
 )
 
 // AllStates contains all states a fan controller can be in.

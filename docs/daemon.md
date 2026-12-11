@@ -254,7 +254,7 @@ appeared between the startup scan and the first rescan is found by the first res
 
 The fan controllers of fans whose curve uses a missing sensor don't apply `onSensorFailure` right away at startup:
 they wait up to `fanController.sensorWaitTimeout` (60 s) for their curve without touching the fan (state
-`waiting_for_sensors`, see "Wait for the curve before taking control" in [fan-controller.md](fan-controller.md)).
+`waitingForSensors`, see "Wait for the curve before taking control" in [fan-controller.md](fan-controller.md)).
 
 ### Shutdown
 
@@ -549,7 +549,7 @@ restarted.
 A sensor keeps exporting its last value while it is stale: it is a real past measurement, and `fan2go_sensor_stale`
 says it is old. A failed curve exports no value: its last good value no longer controls the fans (they are at max
 or handed back), so a dashboard would look normal while it isn't. The controller state is one enum-style metric
-(the usual Prometheus pattern for a state set), so `fan2go_controller_state{state=~"stopped_.+"} == 1` alerts on
+(the usual Prometheus pattern for a state set), so `fan2go_controller_state{state=~"stopped.+"} == 1` alerts on
 every controller that stopped because of an error.
 
 **Why:** The exporter used to listen on all interfaces and read every sensor and fan on every scrape: anyone who

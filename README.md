@@ -1381,10 +1381,10 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
 - `fan2go_controller_increased_minPwm_count`, `fan2go_controller_minPwm_offset`: the number of times fan2go raised
   the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
-  are `initializing`, `waiting_for_sensors` (the controller waits for its curve before it takes control of the
-  fan, see [Sensor failures](#sensor-failures)), `running`, `sensor_failure_max` (the curve fails, the fan runs at its max PWM),
-  `sensor_failure_restored` (the curve fails, the fan was handed back), `stopped_pwm_write_failed`,
-  `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`,
+  are `initializing`, `waitingForSensors` (the controller waits for its curve before it takes control of the
+  fan, see [Sensor failures](#sensor-failures)), `running`, `sensorFailureMax` (the curve fails, the fan runs at its max PWM),
+  `sensorFailureRestored` (the curve fails, the fan was handed back), `stoppedPwmWriteFailed`,
+  `stoppedStalled` (a `neverStop` fan didn't spin even at its max PWM), `stoppedError` and `stopped`,
 - `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total` and
   `fan2go_stream_disconnects_total{reason}`: the clients of the [event stream](#event-stream), the events sent to
   them, the `values` events slow clients skipped, and why streams ended (`client`, `write_timeout` or `closed`).
@@ -1393,7 +1393,7 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
 Counters end in `_total`. `fan2go_controller_unexpected_pwm_value_count`, `fan2go_controller_increased_minPwm_count`
 and `fan2go_controller_minPwm_offset` keep their names from fan2go 0.16 for compatibility.
 
-For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stopped_.+|sensor_failure_.+"} == 1` or
+For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stopped.+|sensorFailure.+"} == 1` or
 `increase(fan2go_controller_stalls_total[15m]) > 0` can be used as alerts.
 
 ## API

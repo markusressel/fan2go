@@ -1625,7 +1625,7 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	}
 	// only now, after the first update that could evaluate the curve: a controller whose curve fails when
 	// Run starts (e.g. again after a failed reload) goes from initializing straight to (or back to) its
-	// sensor_failure_* state on its first update, and never reports running in between
+	// sensorFailure* state on its first update, and never reports running in between
 	f.setState(status.StateRunning, nil)
 
 	f.ensureNoThirdPartyIsMessingWithUs()

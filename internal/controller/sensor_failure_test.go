@@ -442,7 +442,7 @@ func TestFanController_SensorFailure_Max_StateAfterRunStartsAgain(t *testing.T) 
 	test.clock.BlockUntil(1)
 	test.clock.Advance(defaultStartupSensorWarmup + configuration.CurrentConfig.TempSensorPollingRate)
 	// manual control is taken, the update loop waits for its startup delay: no update yet,
-	// so the controller must not report running (alerts on sensor_failure_* would resolve and fire again)
+	// so the controller must not report running (alerts on sensorFailure* would resolve and fire again)
 	test.clock.BlockUntil(2)
 	assert.Equal(t, status.StateInitializing, test.controller.GetStatus().State)
 	test.clock.Advance(defaultStartupUpdateDelay)
