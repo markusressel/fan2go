@@ -1236,7 +1236,7 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 |------|------------------------------------------------------------------------------------------------------------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded                       |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line                         |
-| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the `dbPath` directory isn't writable |
+| 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), the `dbPath` directory isn't writable, or the daemon finds a database written by a newer fan2go version |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
 invalid config. fan2go isn't restarted by systemd after a config error, since a restart can't fix it. "No fan could be
@@ -1667,6 +1667,11 @@ configuration. If the saved data of a fan can't be read because it is corrupt, i
 again. If the database itself can't be read (e.g. because another process keeps it locked for more than a minute), the
 fan is not analyzed again: its controller stops with an error and, if it already changed the fan's settings, hands the
 fan back (as configured in `controlMode.onExit`).
+
+The database has a format version. A newer fan2go reads the database of an older one. If you downgrade to a version
+that doesn't know the format of the database, fan2go refuses to start (exit code 78) and doesn't change the database:
+install the newer version again, or move the database away (e.g. `sudo mv /var/lib/fan2go/fan2go.db{,.bak}`), which
+makes fan2go analyze all fans again.
 
 To reduce risk while analyzing multiple fans, you can force fan2go to
 initialize only one fan at a time, using the `runFanInitializationInParallel: false` config option. The other fans wait

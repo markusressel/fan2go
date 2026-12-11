@@ -94,6 +94,11 @@ func openPersistenceExclusively(dbPath string) (p persistence.Persistence, relea
 		}
 		return nil, nil, err
 	}
+	// check before the command touches a fan (e.g. 'fan init' would analyze it and then fail to save the result)
+	if err := persistence.CheckFormatVersion(dbPath); err != nil {
+		release()
+		return nil, nil, err
+	}
 	return p, release, nil
 }
 

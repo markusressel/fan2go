@@ -58,6 +58,14 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 		return databaseAccessError(fmt.Errorf("unable to start: %w", err))
 	}
 	defer releaseLock()
+	// a database of a newer fan2go is neither read nor changed: refuse to start before any fan is touched, see
+	// persistence.FormatVersion. Other errors are reported by the accesses that need the database.
+	if err := persistence.CheckFormatVersion(configuration.CurrentConfig.DbPath); err != nil {
+		if errors.Is(err, persistence.ErrUnsupportedFormat) {
+			return configuration.NewConfigError(fmt.Errorf("unable to start: %w", err))
+		}
+		ui.Warning("Unable to check the format version of the database: %v", err)
+	}
 	warnAboutUntrustedDatabase(configuration.CurrentConfig.DbPath)
 
 	// subscribe to the signals before any fan is touched (the startup hands back fans of an earlier run), so a
