@@ -23,6 +23,22 @@ import (
 
 const webserverShutdownTimeout = 5 * time.Second
 
+// webserverReadHeaderTimeout and webserverIdleTimeout close connections that don't send a request header in time
+// or stay idle between requests, so they don't hold a goroutine forever. Neither limits the event stream, which
+// is one long response.
+const (
+	webserverReadHeaderTimeout = 10 * time.Second
+	webserverIdleTimeout       = 2 * time.Minute
+)
+
+// setServerTimeouts sets the timeouts of all webservers of the daemon. It sets no ReadTimeout or WriteTimeout:
+// the event stream and pprof profiles are long responses.
+func setServerTimeouts(s *http.Server) {
+	s.ReadTimeout = 0
+	s.ReadHeaderTimeout = webserverReadHeaderTimeout
+	s.IdleTimeout = webserverIdleTimeout
+}
+
 // runProfilingWebserver serves the pprof endpoints on address until ctx is done, then shuts the server down.
 // An error while starting the server is logged and doesn't stop the daemon, so it always returns nil.
 func runProfilingWebserver(ctx context.Context, address string) error {
@@ -43,6 +59,7 @@ func runProfilingWebserver(ctx context.Context, address string) error {
 	ui.Info("Profiling webserver listening on %s", listener.Addr().String())
 
 	server := &http.Server{Handler: mux}
+	setServerTimeouts(server)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()
 
@@ -139,7 +156,7 @@ func runWebserver(ctx context.Context, wg *sync.WaitGroup, name string, server *
 		},
 		BeforeServeFunc: func(s *http.Server) error {
 			// echo v5 sets a 30s ReadTimeout by default, echo v4 did not set any timeout
-			s.ReadTimeout = 0
+			setServerTimeouts(s)
 			return nil
 		},
 		GracefulTimeout: webserverShutdownTimeout,

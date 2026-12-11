@@ -689,6 +689,9 @@ connection open would otherwise block its handler forever, since the graceful sh
 it times out, and the handler would keep the old registry alive. New connections after the hub stopped get `503`. The client sees the end of the stream (`apiv1.Client.Stream`
 returns `io.ErrUnexpectedEOF`), reconnects to the new cycle's server and starts over with its snapshot. `Last-Event-ID`
 is not supported: a reconnect always gets a full snapshot.
+All webservers of the daemon (REST, statistics, profiling) close connections that don't send a request header
+within 10 s or stay idle between requests for 2 minutes. They set no read or write timeout for whole requests: the
+stream and pprof profiles are long responses.
 
 **Why:** UI clients (fan2go-tui) polled `/fan` every 500 ms. Each poll copied and encoded all items, even if the
 values hadn't changed, and the client still saw the values up to one poll late. The stream encodes the values once per
