@@ -29,6 +29,7 @@ device it identifies exactly. It never guesses from observed behaviour.
 | `thinkpad` | `thinkpad` | 8 EC levels (write `level = (pwm >> 5) & 7`), used for advice only. No readback formula: most models read back `level * 255 / 7`, but models with the ACPI `FANG`/`FANW` methods (e.g. E531) store the level in percent (`level * 100 / 7`, read `speed * 7 / 100`) and report other values, and the hwmon name is the same. Hint: fan control needs `thinkpad_acpi fan_control=1` (otherwise every write fails with EPERM). | [docs](https://docs.kernel.org/admin-guide/laptops/thinkpad-acpi.html), `thinkpad_acpi.c` `fan_pwm1_show`, `fan_pwm1_store`, `fan_set_level` | #47 |
 | `nzxtsmart2` | `nzxtsmart2` | `setPwmToGetPwmMap` from the driver formula (percent, positive values never become 0). Hint: `pwm_enable` only accepts the value it reports (1 if the device detected a fan on the channel when the driver was loaded). | [docs](https://docs.kernel.org/hwmon/nzxt-smart2.html), `nzxt-smart2.c` `scale_pwm_value`, `set_pwm_enable` | none |
 | `it87` | `it8603`, `it8606`, `it8613`, `it8622`, `it8625`, `it8655`, `it8665`, `it8686`, `it8688`, `it8689`, `it8696`, `it8698` (all channels); `it8620`, `it8628`, `it8732` (`pwm4` and above). Modalias `platform:it87*` only. | `pwm_enable` 0 together with `pwm` 255 counts as manual mode (see [it87: pwm_enable 0 at full duty](#it87-pwm_enable-0-at-full-duty)). Hint: on channels with fan on/off control, `pwm_enable` 0 means full speed without PWM control. | `it87.c` `pwm_mode`, `it87_devices`, `set_pwm`; out-of-tree [frankcrawford/it87](https://github.com/frankcrawford/it87) `it87.c` `pwm_mode`, `it87_devices` | none |
+| `nct6683` | `nct6683`, `nct6686`, `nct6687`, modalias `platform:nct6683` only | Hint: `pwm` is only writable on MiTAC boards. | [docs](https://docs.kernel.org/hwmon/nct6683.html), `nct6683.c` `nct6683_pwm_is_visible` | none |
 
 The source links with line numbers are in `internal/quirks/registry.go`.
 
@@ -248,7 +249,11 @@ handled with the regular config:
   current driver reads the PWM register back right after a write, and the mainline `nct6683` driver uses the same
   hwmon name. fan2go measures the readback delay during the analysis and waits for it (see
   [Fan analysis](fan-analysis.md)). If you still see stale values, set `pwmSetDelay` and `setPwmToGetPwmMap: identity`.
+  The entry `nct6683` tells the mainline driver from this one by its modalias, `platform:nct6683`.
 - **Mainline `nct6683`**: `pwm` is read-only, except on MiTAC boards. Use the out-of-tree driver for fan control.
+  Fan control for more boards (MSI boards with the NCT6687D-R, customer ID `0x20d`, and two ASRock boards) is in
+  `hwmon-next`, the tree of the maintainer of hwmon, queued for Linux 7.5; every other board needs its customer ID
+  added to the driver's list. Those boards get `pwmN_enable` (`1` manual, `2` automatic) besides `pwm`.
 
 ## Adding an entry
 
