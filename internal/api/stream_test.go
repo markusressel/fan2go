@@ -241,18 +241,26 @@ func TestStream_HandlerReturns(t *testing.T) {
 	t.Run("client disconnects", func(t *testing.T) {
 		hub, _, _ := startHub(t, reg)
 		server, returned := serveCounted(t, CreateRestService(reg, hub))
+		before := live.CurrentStats()
 		ctx, cancel := context.WithCancel(context.Background())
 		readSnapshot(t, openStream(t, ctx, server.URL+"/stream/"))
 		cancel()
 		waitReturned(t, returned)
+		after := live.CurrentStats()
+		assert.Equal(t, before.Disconnects[0]+1, after.Disconnects[0], "counted as reason client")
+		assert.Equal(t, before.Clients, after.Clients)
 	})
 
 	t.Run("hub stops", func(t *testing.T) {
 		hub, _, cancelHub := startHub(t, reg)
 		server, returned := serveCounted(t, CreateRestService(reg, hub))
+		before := live.CurrentStats()
 		readSnapshot(t, openStream(t, context.Background(), server.URL+"/stream/"))
 		cancelHub()
 		waitReturned(t, returned)
+		after := live.CurrentStats()
+		assert.Equal(t, before.Disconnects[2]+1, after.Disconnects[2], "counted as reason closed")
+		assert.Equal(t, before.Clients, after.Clients)
 	})
 }
 
@@ -310,12 +318,14 @@ func TestStream_StalledClientTimesOut(t *testing.T) {
 	rest := CreateRestService(reg, hub)
 	writer := &stalledWriter{header: http.Header{}, release: make(chan struct{})}
 	t.Cleanup(func() { close(writer.release) })
+	before := live.CurrentStats()
 	returned := make(chan struct{})
 	go func() {
 		defer close(returned)
 		rest.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/stream/", nil))
 	}()
 	waitReturned(t, returned)
+	assert.Equal(t, before.Disconnects[1]+1, live.CurrentStats().Disconnects[1], "counted as reason write_timeout")
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	assert.Equal(t, 2, writer.writes, "the snapshot, then the blocked values event")

@@ -1384,7 +1384,11 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   are `initializing`, `waiting_for_sensors` (the controller waits for its curve before it takes control of the
   fan, see [Sensor failures](#sensor-failures)), `running`, `sensor_failure_max` (the curve fails, the fan runs at its max PWM),
   `sensor_failure_restored` (the curve fails, the fan was handed back), `stopped_pwm_write_failed`,
-  `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`.
+  `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`,
+- `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total` and
+  `fan2go_stream_disconnects_total{reason}`: the clients of the [event stream](#event-stream), the events sent to
+  them, the `values` events slow clients skipped, and why streams ended (`client`, `write_timeout` or `closed`).
+  They count since fan2go started.
 
 Counters end in `_total`. `fan2go_controller_unexpected_pwm_value_count`, `fan2go_controller_increased_minPwm_count`
 and `fan2go_controller_minPwm_offset` keep their names from fan2go 0.16 for compatibility.

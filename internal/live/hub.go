@@ -264,6 +264,8 @@ func (h *Hub) Subscribe(interval time.Duration) (*Subscription, []byte, error) {
 		h.warningsVersion = warningsVersion
 	}
 	h.subscribers[s] = struct{}{}
+	stats.clients.Add(1)
+	stats.events[eventSnapshot].Add(1)
 	select {
 	case h.wake <- struct{}{}:
 	default:
@@ -300,6 +302,8 @@ type Subscription struct {
 
 	// ready receives a signal when events are pending
 	ready chan struct{}
+	// closeOnce makes Close idempotent, for the clients metric
+	closeOnce sync.Once
 
 	mu sync.Mutex
 	// values is the pending values event, replaced by a newer one (drop oldest)
@@ -331,22 +335,28 @@ func (s *Subscription) Pending() [][]byte {
 	for _, id := range s.pendingFanIds {
 		result = append(result, s.pendingFans[id])
 	}
+	stats.events[eventFan].Add(uint64(len(s.pendingFanIds)))
 	clear(s.pendingFans)
 	s.pendingFanIds = s.pendingFanIds[:0]
 	if s.warnings != nil {
 		result = append(result, s.warnings)
 		s.warnings = nil
+		stats.events[eventWarnings].Add(1)
 	}
 	if s.values != nil {
 		result = append(result, s.values)
 		s.values = nil
+		stats.events[eventValues].Add(1)
 	}
 	return result
 }
 
-// Close removes the subscription from the hub.
+// Close removes the subscription from the hub. Calling it again has no effect.
 func (s *Subscription) Close() {
-	s.hub.unsubscribe(s)
+	s.closeOnce.Do(func() {
+		s.hub.unsubscribe(s)
+		stats.clients.Add(-1)
+	})
 }
 
 // isDue returns whether a values event is due at seq. Must be called with the hub's workMu held.
@@ -359,6 +369,10 @@ func (s *Subscription) isDue(seq uint64) bool {
 func (s *Subscription) pushValues(frame []byte, seq uint64) {
 	s.lastValuesSeq = seq
 	s.mu.Lock()
+	if s.values != nil {
+		// the client didn't take the previous one
+		stats.valuesDropped.Add(1)
+	}
 	s.values = frame
 	s.mu.Unlock()
 	s.notify()

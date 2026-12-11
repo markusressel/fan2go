@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -78,7 +79,7 @@ func stream(c *echo.Context, hub *live.Hub) error {
 		return controller.Flush()
 	}
 	if err := write(snapshot); err != nil {
-		// the client is gone
+		live.RecordDisconnect(writeErrorReason(err))
 		return nil
 	}
 
@@ -88,17 +89,30 @@ func stream(c *echo.Context, hub *live.Hub) error {
 	for {
 		select {
 		case <-ctx.Done():
+			live.RecordDisconnect(live.DisconnectClient)
 			return nil
 		case <-subscription.Done():
+			live.RecordDisconnect(live.DisconnectClosed)
 			return nil
 		case <-ping.C:
 			if err := write(streamPing); err != nil {
+				live.RecordDisconnect(writeErrorReason(err))
 				return nil
 			}
 		case <-subscription.Ready():
 			if err := write(subscription.Pending()...); err != nil {
+				live.RecordDisconnect(writeErrorReason(err))
 				return nil
 			}
 		}
 	}
+}
+
+// writeErrorReason returns why a write to the client of a stream failed: it stopped reading (the write deadline
+// passed), or the connection is gone.
+func writeErrorReason(err error) live.DisconnectReason {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return live.DisconnectWriteTimeout
+	}
+	return live.DisconnectClient
 }

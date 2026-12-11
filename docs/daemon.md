@@ -525,6 +525,10 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_controller_failed_kick_starts_total{id}` | Kicks after which the RPM sensor didn't show the fan spinning |
 | `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (unlike `fan2go_fan_pwm`), 0 if there was none in this run |
 | `fan2go_controller_state{id,state}` | 1 for the controller's current state, 0 for the others (see [fan-controller.md](fan-controller.md#controller-state)) |
+| `fan2go_stream_clients` | Clients connected to the event stream of the REST API (`/stream/`) |
+| `fan2go_stream_events_total{type}` | Events handed to the stream clients, by `type` (`snapshot`, `values`, `fan`, `warnings`) |
+| `fan2go_stream_values_dropped_total` | `values` events a stream client never got, because a newer one replaced them before the client was ready (slow clients) |
+| `fan2go_stream_disconnects_total{reason}` | Streams that ended, by `reason`: `client` (the client left), `write_timeout` (it stopped reading) or `closed` (config reload or shutdown) |
 
 Counters end in `_total`, and names are snake_case. `fan2go_controller_unexpected_pwm_value_count`,
 `fan2go_controller_increased_minPwm_count` and `fan2go_controller_minPwm_offset` are the exceptions: they keep their
@@ -533,6 +537,9 @@ names from 0.16, since renaming them would break existing dashboards and alerts
 `fan2go_controller_kick_start_pwm` are in different domains: the first is the raw value written to the device, the
 second the target before the `pwmMap` (see
 [fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)).
+
+The `fan2go_stream_*` metrics count since the process started, not since the last config reload: the event stream
+ends on every reload, so per-reload counters would hide how often clients reconnect.
 
 The default Go and process collectors of `client_golang` are exported as well. The fan2go collectors are created
 for the objects of a config after all of them exist, and then replace the previous collectors in one step
@@ -662,7 +669,7 @@ ETags on the REST endpoints (still one request per update, and every request enc
 instead of all values (smaller events, but a client that missed one would need a new snapshot, and the values of a
 handful of fans are small).
 
-**Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters.
+**Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters. `fan2go_stream_values_dropped_total` counts the skipped events, `fan2go_stream_disconnects_total{reason="write_timeout"}` the clients cut off by the write timeout (see [Statistics](#statistics-local-only-no-hardware-reads-on-scrape)).
 `values` contains all items every time, also those that didn't change. The static data of the fans is compared
 about once per second, so a `fan` event can lag up to a second behind the change. The hub reads the config JSON and
 copies the RPM curve data of every fan for that check while a client is connected.

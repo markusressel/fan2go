@@ -505,3 +505,36 @@ func TestHub_Concurrency(t *testing.T) {
 	close(stop)
 	<-finished
 }
+
+func TestHub_Stats(t *testing.T) {
+	hub, _ := newTestHub(t, createTestRegistry(t))
+	before := CurrentStats()
+
+	s, _, err := hub.Subscribe(0)
+	require.NoError(t, err)
+	afterSubscribe := CurrentStats()
+	assert.Equal(t, before.Clients+1, afterSubscribe.Clients)
+	assert.Equal(t, before.Events[eventSnapshot]+1, afterSubscribe.Events[eventSnapshot])
+
+	// two cycles without reading: the first values event is replaced by the second
+	require.True(t, hub.tick())
+	require.True(t, hub.tick())
+	require.Len(t, s.Pending(), 1)
+	afterTicks := CurrentStats()
+	assert.Equal(t, before.ValuesDropped+1, afterTicks.ValuesDropped)
+	assert.Equal(t, before.Events[eventValues]+1, afterTicks.Events[eventValues])
+
+	s.Close()
+	s.Close()
+	assert.Equal(t, before.Clients, CurrentStats().Clients, "a second Close doesn't count")
+}
+
+func TestRecordDisconnect(t *testing.T) {
+	before := CurrentStats()
+	RecordDisconnect(DisconnectWriteTimeout)
+	RecordDisconnect(DisconnectReason("unknown"))
+	after := CurrentStats()
+	assert.Equal(t, before.Disconnects[1]+1, after.Disconnects[1])
+	assert.Equal(t, before.Disconnects[0], after.Disconnects[0])
+	assert.Equal(t, before.Disconnects[2], after.Disconnects[2])
+}
