@@ -1214,6 +1214,14 @@ fan2go's own state).
 | `rpmRollingWindowSize` | `10` | n of the RPM moving average (α = 1/n). |
 | `tempSensorPollingRate` | `200ms` | Added to the 2 s startup warm-up; also sets the default `sensorStaleTimeout`. |
 | `sensorStaleTimeout` | max(10s, 10 x `tempSensorPollingRate`) | When a sensor counts as stale, so when `onSensorFailure` applies. See [sensors.md](sensors.md). |
+| `fans[].id` | - | Required, unique. Used in logs, the CLI (`--id`), the API and as the key of the saved data in the database. |
+| `fans[].curve` | - | Required, the id of the curve that gives the fan's target. |
+| `fans[].hwMon.platform`, `index`, `rpmChannel`, `pwmChannel` | `pwmChannel`: the channel `fan2go detect` shows for the fan | hwmon fan: platform regex, and the fan by its `index` or `rpmChannel` (as shown by `fan2go detect`). The resolved sysfs paths (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `hwmonName`, `modalias`) are filled in by fan2go; setting one in the config is an error. |
+| `fans[].nvidia.device`, `index` | - | NVIDIA fan: device regex (not empty) and the 1-based fan index of the GPU. Only in builds with NVML. |
+| `fans[].file.path`, `rpmPath` | - | File fan: the file that gets the raw PWM value (0..255) and the optional file with the RPM. A leading `~/` is expanded. |
+| `fans[].cmd.setPwm`, `getPwm`, `getRpm` (`exec`, `args`) | - | Cmd fan: `setPwm` is required, `%pwm%` in its `args` is the raw PWM value; without `getPwm` the original PWM value is unknown, without `getRpm` the fan has no RPM sensor. |
+| `fans[].pwmSetDelay` | `fanController.pwmSetDelay` | Per fan override, a duration (a plain number is ms). |
+| `fans[].controlAlgorithm` | `direct` with `timeConstant: 2s`, `deadband: 1%` | See [control-algorithms.md](control-algorithms.md#configuration). |
 | `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. Validation rejects it on a file or cmd fan whose `minPwm` (else `startPwm`, else 0) is written as raw PWM 0 (directly or through the configured `pwmMap`). |
 | `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range); without RPM curve data `minPwm` = configured `startPwm`, else 0 | Range for scaling, for every fan type (target values, before the `pwmMap`); validation requires `minPwm`, `startPwm` <= `maxPwm` if set and warns about a `maxPwm` that looks like a raw value of the `pwmMap`; derived values are clamped. |
 | `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |

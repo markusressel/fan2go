@@ -940,23 +940,44 @@ nanoseconds, points in time RFC 3339.
 
 ## Configuration
 
-| Key | Default | Notes |
-|---|---|---|
-| `dbPath` | `/var/lib/fan2go/fan2go.db` | Persistence of fan analysis results ([fan-analysis.md](fan-analysis.md)), not reloadable |
-| `tempSensorPollingRate` | `200ms` | Sensor monitor interval, also part of the startup warm-up |
-| `rpmPollingRate` | `1s` | RPM monitor interval |
-| `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, i.e. fan update interval |
-| `fanController.sensorWaitTimeout` | `60s` | Longest wait of a fan controller at its start for a valid curve result (e.g. a missing hwmon sensor) before it takes control of the fan; `0` disables the wait. Must be >= 0 and needs a unit (e.g. `60s`). |
-| `controllerAdjustmentTickRate` | - | Removed in 1.0.0, validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it |
-| `fanController.pwmSetDelay` | `5ms` | Minimum wait after a PWM write in the `setPwmToGetPwmMap` sweep and the fan analysis (the measured readback delay is used if longer) |
-| `fanResponseDelay` | `2` (seconds) | Only used by the fan analysis (readback retries, small steps); seconds or a duration |
-| `statistics.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9000` | Prometheus exporter |
-| `api.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9001` | REST API |
-| `api.maxStreamClients` | `10` | Clients of the event stream at the same time, more get `503` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)) |
-| `profiling.enabled` / `host` / `port` | `false` / `127.0.0.1` / `6060` | pprof, not reloadable |
+All top-level and nested global keys (defaults from `setDefaultValues` in `internal/configuration/config.go`). A
+duration is written with a unit (`200ms`, `10s`); see "Durations" in the README for the keys that also accept a plain
+number, and what it means for them.
 
-CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`. Fan, sensor, curve, analysis and
-failure-handling keys are described in the subsystem documents.
+| Key | Default | Unit | Notes |
+|---|---|---|---|
+| `dbPath` | `/var/lib/fan2go/fan2go.db` | path | Persistence of fan analysis results and original fan states ([fan-analysis.md](fan-analysis.md)), not reloadable |
+| `runFanInitializationInParallel` | `true` | - | `false` analyzes one fan at a time ([fan-analysis.md](fan-analysis.md#optional-serialized-initialization-runfaninitializationinparallel)) |
+| `maxRpmDiffForSettledFan` | `20` | RPM | Lower bound of the allowed drift while the fan analysis waits for a fan to settle, and of the flat RPM curve check. Must be >= 0 |
+| `fanResponseDelay` | `2` | seconds, or a duration | Only used by the fan analysis (readback retries, small steps). Must be >= 0 |
+| `tempSensorPollingRate` | `200ms` | duration (a plain number is ms) | Sensor monitor interval, also part of the startup warm-up. Must be > 0 |
+| `tempRollingWindowSize` | `10` | readings | `n` of the sensor moving average, each reading moves it by 1/n ([sensors.md](sensors.md#exponential-moving-average-with-a-window-size-parameter)). Must be >= 1 |
+| `sensorStaleTimeout` | `max(10s, 10 x tempSensorPollingRate)` | duration, unit required | Age of the last successful reading after which a sensor is stale ([sensors.md](sensors.md#staleness-sensorstaletimeout-with-a-derived-default)). Must be longer than `tempSensorPollingRate` |
+| `rpmPollingRate` | `1s` | duration (a plain number is ms) | RPM monitor interval. Must be > 0 |
+| `rpmRollingWindowSize` | `10` | readings | `n` of the RPM moving average ([fan-controller.md](fan-controller.md#rpm-monitoring-with-an-exponential-moving-average)). Must be >= 1 |
+| `analysis.coarseStep` | `16` | distinct PWM values | Step of the max boundary scan of the fan analysis; the interior uses `max(2 x coarseStep, 8)` ([fan-analysis.md](fan-analysis.md#the-rpm-curve-measurement)). Values below 1 are used as 1 |
+| `analysis.sampleCount` | `3` | samples | RPM samples per point of the fan analysis (median). Must be >= 1 |
+| `analysis.sampleDelay` | `200ms` | duration (a plain number is ms) | Time between two samples. Must be >= 0 |
+| `analysis.settleTimeout` | `30s` | duration (a plain number is ms) | Longest wait for a fan to settle at a point of the analysis. Must be >= 0 |
+| `fanController.adjustmentTickRate` | `200ms` | duration (a plain number is ms) | Curve evaluator cycle, i.e. fan update interval. Must be > 0 |
+| `fanController.pwmSetDelay` | `5ms` | duration (a plain number is ms) | Minimum wait after a PWM write in the `setPwmToGetPwmMap` sweep and the fan analysis (the measured readback delay is used if longer); `fans[].pwmSetDelay` overrides it per fan. Must be >= 0 |
+| `fanController.sensorWaitTimeout` | `60s` | duration, unit required | Longest wait of a fan controller at its start for a valid curve result (e.g. a missing hwmon sensor) before it takes control of the fan; `0` disables the wait. Must be >= 0 |
+| `controllerAdjustmentTickRate` | - | - | Removed in 1.0.0, validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it |
+| `statistics.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9000` | - | Prometheus exporter |
+| `api.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9001` | - | REST API and event stream |
+| `api.maxStreamClients` | `10` | clients | Clients of the event stream at the same time, more get `503` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)). Must be >= 1 |
+| `profiling.enabled` / `host` / `port` | `false` / `127.0.0.1` / `6060` | - | pprof, not reloadable |
+| `fans`, `sensors`, `curves` | empty | lists | See below |
+
+The keys of the list entries are described in the `Configuration` sections of the subsystem documents:
+
+- `fans[]`: [fan-controller.md](fan-controller.md#configuration) (limits, control mode, failure handling, sanity
+  checks, kick start, fan types), [control-algorithms.md](control-algorithms.md#configuration) (`controlAlgorithm`),
+  [fan-analysis.md](fan-analysis.md#configuration) (`pwmMap`, `setPwmToGetPwmMap`, `maxPwmRule`, `quirks`).
+- `sensors[]`: [sensors.md](sensors.md#configuration).
+- `curves[]`: [curves.md](curves.md#configuration).
+
+CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`.
 
 Environment variables override config keys (`bindEnvironmentVariables` in `internal/configuration/config.go`). The
 name is `FAN2GO_` plus the key path in upper case, with `_` between the levels: `FAN2GO_DBPATH` for `dbPath`,
