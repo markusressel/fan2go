@@ -140,7 +140,7 @@ func TestInitializeSensors_HwmonSensorHasTheDetectedLabelChannelMinAndMax(t *tes
 
 	// WHEN
 	require.NoError(t, initializeSensors(controllers, reg, []configuration.SensorConfig{
-		{ID: "cpu", HwMon: &configuration.HwMonSensorConfig{Platform: "coretemp", Index: 1}},
+		{ID: "cpu", HwMon: &configuration.HwMonSensorConfig{Platform: "coretemp", Channel: 2}},
 	}))
 
 	// THEN

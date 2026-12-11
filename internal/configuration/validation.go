@@ -23,7 +23,12 @@ func ValidateConfig(config *Configuration, path string) error {
 }
 
 func validateConfig(config *Configuration, path string) error {
-	err := validateSensors(config)
+	// first, so that the other checks don't report a consequence of a removed key
+	err := validateRemovedGlobalKeys(config)
+	if err != nil {
+		return err
+	}
+	err = validateSensors(config)
 	if err != nil {
 		return err
 	}
@@ -35,8 +40,6 @@ func validateConfig(config *Configuration, path string) error {
 	if err != nil {
 		return err
 	}
-	// runs on the loaded config, so the deprecated controllerAdjustmentTickRate
-	// (applied by applyDeprecations in LoadConfig) is covered too
 	err = validateGlobals(config)
 	if err != nil {
 		return err
@@ -55,6 +58,18 @@ func validateConfig(config *Configuration, path string) error {
 		}
 	}
 
+	return nil
+}
+
+// validateRemovedGlobalKeys returns an error for a top-level key that was removed, with its replacement.
+func validateRemovedGlobalKeys(config *Configuration) error {
+	if config.RemovedControllerAdjustmentTickRate != 0 {
+		return fmt.Errorf("controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n"+
+			"    fanController:\n"+
+			"      adjustmentTickRate: %s\n"+
+			"(it took precedence over fanController.adjustmentTickRate, so remove an existing adjustmentTickRate)",
+			config.RemovedControllerAdjustmentTickRate)
+	}
 	return nil
 }
 
@@ -442,10 +457,12 @@ func validateSensors(config *Configuration) error {
 		}
 
 		if sensorConfig.HwMon != nil {
-			hasIndex := sensorConfig.HwMon.Index > 0
-			hasChannel := sensorConfig.HwMon.Channel > 0
-			if (hasIndex && hasChannel) || (!hasIndex && !hasChannel) {
-				return fmt.Errorf("sensor %s: must have exactly one of index or channel, must be >= 1", sensorConfig.ID)
+			if sensorConfig.HwMon.Index != 0 {
+				return removedHwmonSensorIndexError(sensorConfig)
+			}
+			if sensorConfig.HwMon.Channel <= 0 {
+				return fmt.Errorf("sensor %s: hwMon.channel must be >= 1, got %d (the N of tempN_input, shown by "+
+					"`fan2go detect`)", sensorConfig.ID, sensorConfig.HwMon.Channel)
 			}
 		}
 
@@ -457,6 +474,21 @@ func validateSensors(config *Configuration) error {
 	}
 
 	return nil
+}
+
+// removedHwmonSensorIndexError returns the error for an hwmon sensor that still uses index, which was removed in
+// 1.0.0. The index counted the temperature inputs of the chip (in libsensors order, without the ignored ones), so the
+// channel it resolves to depends on the hardware and /etc/sensors3.conf, which the validation doesn't read: the error
+// points to fan2go detect instead.
+func removedHwmonSensorIndexError(sensorConfig SensorConfig) error {
+	action := "replace it with hwMon.channel"
+	if sensorConfig.HwMon.Channel > 0 {
+		action = "remove it (hwMon.channel replaces it)"
+	}
+	return fmt.Errorf("sensor %s: hwMon.index was removed in 1.0.0, %s. The channel is the N of tempN_input "+
+		"and can differ from the index: run `fan2go detect` and use the number in the Channel column of the sensor "+
+		"in the table of platform %s (the index counted the rows of that table, from 1)",
+		sensorConfig.ID, action, sensorConfig.HwMon.Platform)
 }
 
 func isSensorConfigInUse(config SensorConfig, curves []CurveConfig) bool {
@@ -1374,24 +1406,33 @@ func validateDirectControlAlgorithm(fanID string, direct DirectControlAlgorithmC
 			fanID, key, direct.Deadband.Value())
 	}
 
-	maxPwmChangePerCycle := direct.MaxPwmChangePerCycle //nolint:staticcheck // deprecated, but still supported
-	if maxPwmChangePerCycle != nil {
-		if *maxPwmChangePerCycle <= 0 {
-			return fmt.Errorf("fan %s: invalid maxPwmChangePerCycle, must be > 0", fanID)
-		}
+	if direct.RemovedMaxPwmChangePerCycle != nil {
 		if direct.RampUp > 0 || direct.RampDown > 0 {
-			return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle can't be combined with rampUp or rampDown, "+
-				"remove the deprecated maxPwmChangePerCycle", fanID, key)
+			// it couldn't be combined with them before either
+			return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, remove it (rampUp and rampDown "+
+				"replace it)", fanID, key)
 		}
-		if tickRate > 0 {
-			perSecond := float64(*maxPwmChangePerCycle) / tickRate.Seconds()
-			ui.Warning("fan %s: %s.maxPwmChangePerCycle is deprecated, because it depends on fanController.adjustmentTickRate. "+
-				"With the current adjustmentTickRate of %s, %d per cycle is %v per second: "+
-				"use rampUp: %v and rampDown: %v instead",
-				fanID, key, tickRate, *maxPwmChangePerCycle, perSecond, perSecond, perSecond)
-		}
+		return removedMaxPwmChangePerCycleError(fanID, key, *direct.RemovedMaxPwmChangePerCycle, tickRate)
 	}
 	return nil
+}
+
+// removedMaxPwmChangePerCycleError returns the error for a direct control algorithm that still uses
+// maxPwmChangePerCycle, which was removed in 1.0.0. It limited the change per cycle, so it depended on
+// fanController.adjustmentTickRate: the error shows rampUp and rampDown with the same limit per second at the
+// configured tickRate.
+func removedMaxPwmChangePerCycleError(fanID, key string, maxPwmChangePerCycle int, tickRate time.Duration) error {
+	if maxPwmChangePerCycle <= 0 || tickRate <= 0 {
+		return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, replace it with rampUp and rampDown "+
+			"(the maximum change per second, in curve units)", fanID, key)
+	}
+	perSecond := float64(maxPwmChangePerCycle) / tickRate.Seconds()
+	return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, because it depended on "+
+		"fanController.adjustmentTickRate. With the current adjustmentTickRate of %s, %d per cycle is %v per second, "+
+		"replace it with:\n"+
+		"        rampUp: %v\n"+
+		"        rampDown: %v",
+		fanID, key, tickRate, maxPwmChangePerCycle, perSecond, perSecond, perSecond)
 }
 
 // validateCurveUnits checks that a CurveUnits value (a rate or a deadband) is >= 0 and finite.

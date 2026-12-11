@@ -147,7 +147,7 @@ really its start PWM, which is higher than needed to keep a spinning fan turning
 
 | Domain | Values |
 |---|---|
-| Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown`, `maxPwmChangePerCycle` |
+| Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown` |
 | Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, `targetPwm` (API), metrics `fan2go_fan_target_pwm` and `fan2go_controller_kick_start_pwm` |
 | Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `FanStateSnapshot.PwmValue`, `pwm` (API, the value read back), metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
 
@@ -1207,7 +1207,7 @@ fan2go's own state).
 | Key | Default | Effect |
 |-----|---------|--------|
 | `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, so the fan update rate. Must be > 0. |
-| `controllerAdjustmentTickRate` | unset | Deprecated alias, copied to `fanController.adjustmentTickRate` with a warning. |
+| `controllerAdjustmentTickRate` | - | Removed in 1.0.0: validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it. |
 | `fanController.pwmSetDelay` | `5ms` | Minimum wait between set and read-back during PWM map detection and the analysis; the measured readback delay is used if longer ([fan-analysis.md](fan-analysis.md)). |
 | `fanController.sensorWaitTimeout` | `60s` | Longest wait at the start of `Run` for a valid curve result before the fan is touched; `0` disables it. See "Wait for the curve before taking control". |
 | `rpmPollingRate` | `1s` | RPM monitor rate; also the unit of the stall reaction period (3 periods). |

@@ -22,7 +22,7 @@ What a curve does with a stale sensor and how a fan reacts to it is described in
 
 ```
 startup / reload (initializeSensors)
-  hwmon: resolve platform + index/channel -> sysfs temp input path
+  hwmon: resolve platform + channel -> sysfs temp input path
   NewSensor(config)                 -> one Sensor object per config entry
   GetValue() once                   -> seeds MovingAvg and the last reading (only on success)
 
@@ -240,11 +240,10 @@ weight. The reason for an EMA isn't documented; likely simplicity and no buffer 
 - After a recovery, the average continues from the value before the outage. It is not reset like on the first
   reading. With the defaults, it catches up within a few seconds.
 
-### hwmon sensors are resolved by platform regex plus index or channel
+### hwmon sensors are resolved by platform regex plus channel
 
-**Decision**: An hwmon sensor is configured with a `platform` regex and exactly one of `index` or `channel`
-(both >= 1). `hwmon.GetChips` discovers chips and their `tempN` features through libsensors, or in sysfs if
-libsensors is missing (see below).
+**Decision**: An hwmon sensor is configured with a `platform` regex and a `channel` (>= 1). `hwmon.GetChips`
+discovers chips and their `tempN` features through libsensors, or in sysfs if libsensors is missing (see below).
 `hwmon.FindSensorForConfig` (used by `UpdateSensorConfigFromHwMonControllers`) then picks the first matching sensor
 and stores its index, channel and sysfs input path in the config. The daemon copies the label, min and max of the
 matched sensor into the runtime `HwmonSensor` (shown in the REST API; `-1` if the chip doesn't report min or max).
@@ -252,8 +251,14 @@ matched sensor into the runtime `HwmonSensor` (shown in the REST API; `-1` if th
 
 - `channel` is the `N` of `tempN_input`. It comes from the kernel and doesn't change when other inputs appear or
   disappear (#452, issue #286).
-- `index` is the 1-based position among the temperature inputs of the chip, in libsensors order. It is the older
-  option. The code comment marks it as deprecated in favor of `channel`.
+- `index` is the 1-based position among the temperature inputs of the chip, in libsensors order. fan2go still sets
+  it when it resolves the sensor (shown by the REST API). The config key `index` was the older option, deprecated
+  in favour of `channel` and removed in 1.0.0: validation rejects it (`removedHwmonSensorIndexError`) and points to
+  the `Channel` column of `fan2go detect`, whose rows are in the order the index counted. It doesn't name the
+  channel itself, because the index depends on the hardware and on `/etc/sensors3.conf`, which validation doesn't
+  read. A hard error instead of dropping the key keeps a
+  config from silently resolving to another input or to none (see "Removed config forms are config errors" in
+  [daemon.md](daemon.md)).
 - `platform` is a case-insensitive regex that only has to match part of the name. It is matched against fan2go's
   platform names first (`computeIdentifier`, shown by `fan2go detect`). Only if no sensor matches that way, it is
   matched against the libsensors chip names (`computeLmSensorsName`, as printed by `sensors`) (#550, issue #535).
@@ -273,7 +278,7 @@ and users whose chips expose several temperature inputs.
   (e.g. a module loaded after fan2go started, or amdgpu still initializing during boot), the sensor is resolved in
   place, without a reload (see "Wait for missing hwmon devices" in [daemon.md](daemon.md)). If the sysfs path disappears, reads
   fail and the sensor becomes stale; it isn't resolved again (e.g. to a new `hwmonN`) until the next reload.
-- If the regex matches several chips, the first chip (in libsensors order) that has the index or channel wins.
+- If the regex matches several chips, the first chip (in libsensors order) that has the channel wins.
   A broad regex like `nvme` can pick a different drive when the chip order changes. Issue #435 shows that chip
   numbering, e.g. `drivetemp-0-*` vs. `drivetemp-13-*`, can change between boots. The `disk` sensor type exists
   for that case.
@@ -308,8 +313,8 @@ lm-sensors.
 **Trade-offs**:
 
 - Without libsensors, `ignore` and `compute` statements of `/etc/sensors3.conf` don't apply. An `ignore` changes
-  the `index` of the following inputs of a chip, so an `index` based config can resolve to a different input with
-  and without libsensors. `channel` is not affected. `compute` only changes min, max and the value shown by
+  the `index` of the following inputs of a chip (shown for sensors, still configurable for hwmon fans), so it can
+  differ with and without libsensors. `channel` is not affected. `compute` only changes min, max and the value shown by
   `fan2go detect`.
 - `ignore` statements in `/etc/sensors.d` were never applied, and still aren't.
 - The libsensors version decides the details, and the fallback follows 3.6.2. libsensors 3.6.0 (Debian 12,
@@ -436,7 +441,7 @@ Per sensor (`sensors[]`):
 |---|---|
 | `id` | Unique. Referenced by `linear`, `staircase` and `pid` curves. |
 | `hwmon.platform` | Regex, see above. |
-| `hwmon.index` / `hwmon.channel` | Exactly one, >= 1. Prefer `channel`. |
+| `hwmon.channel` | Required, >= 1. The `index` of older versions was removed in 1.0.0: validation rejects it and points to `fan2go detect`. |
 | `nvidia.device` | Regex, not empty. Only in builds with NVML. |
 | `nvidia.index` | Accepted, unused. |
 | `file.path` | Integer in milli-units. A leading `~/` is expanded. |

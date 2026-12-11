@@ -178,8 +178,8 @@ failure (#553).
 **Who benefits**: everyone: all fans see the same cycle, and one stuck fan doesn't delay the others.
 
 **Trade-offs**: a slow controller skips cycles instead of catching up. That is intended: it always acts on the
-latest result. The control algorithm still runs once per update, so `maxPwmChangePerCycle` counts updates, not
-evaluator cycles.
+latest result. The control algorithm still runs once per update; its time-based options use the time between two
+updates, so they don't depend on how many cycles were skipped.
 
 ### Curves never read sensors
 

@@ -651,7 +651,7 @@ func TestCalculateTargetSpeedLinear(t *testing.T) {
 		speedCurve:      &LinearFan,
 	}
 
-	controlLoop := control_loop.NewDirectControlLoop(nil)
+	controlLoop := control_loop.NewDirectControlLoop()
 
 	controller := DefaultFanController{
 		persistence: mockPersistence{},
@@ -689,7 +689,7 @@ func TestCalculateTargetSpeedNeverStop(t *testing.T) {
 		speedCurve:      &NeverStoppingFan,
 	}
 
-	controlLoop := control_loop.NewDirectControlLoop(nil)
+	controlLoop := control_loop.NewDirectControlLoop()
 
 	controller := DefaultFanController{
 		persistence: mockPersistence{},
@@ -764,7 +764,7 @@ func TestFanController_UpdateFanSpeed_FanCurveGaps(t *testing.T) {
 	}
 	fan.PwmMap = &configuration.PwmMapConfig{Values: &pts}
 
-	controlLoop := control_loop.NewDirectControlLoop(nil)
+	controlLoop := control_loop.NewDirectControlLoop()
 
 	controller := DefaultFanController{
 		persistence: mockPersistence{},
@@ -1018,7 +1018,7 @@ func TestFanController_RunStopsOnFanStallError(t *testing.T) {
 			ID:    "curve",
 			Value: &curveValue,
 		},
-		controlLoop:         control_loop.NewDirectControlLoop(nil),
+		controlLoop:         control_loop.NewDirectControlLoop(),
 		lastTarget:          &lastTarget,
 		clock:               clock,
 		startupSensorWarmup: defaultStartupSensorWarmup,
@@ -1107,7 +1107,7 @@ func TestFanController_RunKeepsRunningOnCurveEvaluationError(t *testing.T) {
 			Value: nil,
 			Err:   errors.New("evaluation failed"),
 		},
-		controlLoop:         control_loop.NewDirectControlLoop(nil),
+		controlLoop:         control_loop.NewDirectControlLoop(),
 		clock:               clock,
 		startupSensorWarmup: defaultStartupSensorWarmup,
 		startupUpdateDelay:  defaultStartupUpdateDelay,
@@ -1168,7 +1168,7 @@ func TestFanController_PwmMapping2(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	// WHEN
@@ -1224,7 +1224,7 @@ func TestFanController_PwmMapping3(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	// WHEN
@@ -1283,7 +1283,7 @@ func TestFanController_PwmMapping4(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	// WHEN
@@ -1343,7 +1343,7 @@ func TestFanController_UseUnscaledCurveValues(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	// WHEN
@@ -1423,7 +1423,7 @@ func TestFanController_UseScaledCurveValues(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	// WHEN
@@ -1525,7 +1525,7 @@ func TestFanController_AlwaysSetPwmMode(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	clock := util.NewFakeClock(time.Unix(1000, 0))
@@ -1577,7 +1577,7 @@ func TestFanController_AlwaysSetPwmModeDisabled(t *testing.T) {
 			ID:    "MC",
 			Value: &curveValue,
 		},
-		controlLoop: control_loop.NewDirectControlLoop(nil),
+		controlLoop: control_loop.NewDirectControlLoop(),
 	}
 
 	err := controller.computeFanSpecificMappings(context.Background())

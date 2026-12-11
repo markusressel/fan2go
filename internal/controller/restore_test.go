@@ -357,7 +357,7 @@ func TestFanController_Run_FanWithoutPwmReadback_CurveAtZero_SetsFullSpeedOnExit
 		fan:                 fan,
 		curve:               MockCurve{ID: "curve", Value: &curveValue},
 		updateRate:          time.Hour,
-		controlLoop:         control_loop.NewDirectControlLoop(nil),
+		controlLoop:         control_loop.NewDirectControlLoop(),
 		clock:               clock,
 		startupSensorWarmup: defaultStartupSensorWarmup,
 		startupUpdateDelay:  defaultStartupUpdateDelay,

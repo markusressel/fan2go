@@ -201,7 +201,7 @@ func TestUpdateConfigFromHwMonControllers_PlatformNames(t *testing.T) {
 		t.Run("sensor, "+tt.tn, func(t *testing.T) {
 			config := configuration.SensorConfig{
 				ID:    "sensor",
-				HwMon: &configuration.HwMonSensorConfig{Platform: tt.platform, Index: 1},
+				HwMon: &configuration.HwMonSensorConfig{Platform: tt.platform, Channel: 1},
 			}
 
 			err := UpdateSensorConfigFromHwMonControllers(highAddressNvmeControllers(), &config)
@@ -254,7 +254,7 @@ func TestUpdateConfigFromHwMonControllers_InvalidPlatformRegex(t *testing.T) {
 
 	sensorConfig := configuration.SensorConfig{
 		ID:    "sensor",
-		HwMon: &configuration.HwMonSensorConfig{Platform: "nvme-(", Index: 1},
+		HwMon: &configuration.HwMonSensorConfig{Platform: "nvme-(", Channel: 1},
 	}
 	err = UpdateSensorConfigFromHwMonControllers(highAddressNvmeControllers(), &sensorConfig)
 	assert.ErrorContains(t, err, "failed to match platform regex of sensor (nvme-()")
@@ -421,19 +421,6 @@ func TestUpdateSensorConfigFromHwMonControllers(t *testing.T) {
 		wantConfig    *configuration.HwMonSensorConfig
 		wantErr       string
 	}{{
-		tn: "match by index",
-		hwmonSensors: map[int]*sensors.HwmonSensor{
-			3: {Index: 1, Channel: 3, Input: "/sys/hwmon1/temp3_input"},
-		},
-		configConfig: configuration.HwMonSensorConfig{
-			Index: 1,
-		},
-		wantConfig: &configuration.HwMonSensorConfig{
-			Index:     1,
-			Channel:   3,
-			TempInput: "/sys/hwmon1/temp3_input",
-		},
-	}, {
 		tn: "match by channel",
 		hwmonSensors: map[int]*sensors.HwmonSensor{
 			3: {Index: 1, Channel: 3, Input: "/sys/hwmon1/temp3_input"},
@@ -449,16 +436,7 @@ func TestUpdateSensorConfigFromHwMonControllers(t *testing.T) {
 	}, {
 		tn: "no hwmon sensors",
 		configConfig: configuration.HwMonSensorConfig{
-			Index: 1,
-		},
-		wantErr: "no hwmon sensor matched sensor config",
-	}, {
-		tn: "no matching index",
-		hwmonSensors: map[int]*sensors.HwmonSensor{
-			3: {Index: 2, Channel: 3, Input: "/sys/hwmon1/temp3_input"},
-		},
-		configConfig: configuration.HwMonSensorConfig{
-			Index: 1,
+			Channel: 1,
 		},
 		wantErr: "no hwmon sensor matched sensor config",
 	}, {
@@ -477,7 +455,7 @@ func TestUpdateSensorConfigFromHwMonControllers(t *testing.T) {
 		},
 		hwMonPlatform: "abc",
 		configConfig: configuration.HwMonSensorConfig{
-			Index: 1,
+			Channel: 3,
 		},
 		wantErr: "no hwmon sensor matched sensor config",
 	}}

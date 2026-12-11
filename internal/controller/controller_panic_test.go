@@ -162,7 +162,7 @@ func newRunTestController(fan fans.Fan, curve curves.SpeedCurve, updateRate time
 		mockPersistence{hasSavedPwmData: true},
 		fan,
 		curve,
-		control_loop.NewDirectControlLoop(nil),
+		control_loop.NewDirectControlLoop(),
 		updateRate,
 		false,
 	)

@@ -692,7 +692,7 @@ func newStallCheckTestForFan(t *testing.T, s stallTestFan) *stallCheckTest {
 		mockPersistence{hasSavedPwmData: true},
 		s.fan,
 		MockCurve{ID: "curve", Value: &curveValue},
-		control_loop.NewDirectControlLoop(nil),
+		control_loop.NewDirectControlLoop(),
 		time.Millisecond,
 		false,
 	)

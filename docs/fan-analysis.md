@@ -868,7 +868,7 @@ Per-fan keys:
 
 | Key                 | Default      | Used for                                                          |
 |---------------------|--------------|-------------------------------------------------------------------|
-| `pwmMap`            | `autodetect` | `identity`, `linear`, `values` skip detection and the database    |
+| `pwmMap`            | `autodetect` | `identity`, `linear`, `values` skip detection and the database. The bare map without `linear` or `values` was removed in 1.0.0: validation rejects it and shows the `values` block that replaces it |
 | `setPwmToGetPwmMap` | `autodetect` | `identity`, `linear`, `values` skip the sweep and the database    |
 | `minPwm`, `startPwm`, `maxPwm` | measured (`maxPwm`: full range) | override the values derived from the curve |
 | `maxPwmRule`        | `fullRange`  | `saturation` uses the saturation point as `maxPwm` and verifies the curve top during the analysis |

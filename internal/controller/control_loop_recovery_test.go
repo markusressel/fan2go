@@ -91,13 +91,13 @@ func TestFanController_Pid_RecoveryFromMax_RampsDownFromMaxPwm(t *testing.T) {
 	assert.InDelta(t, pwmAfter, pwms[len(pwms)-1], 2)
 }
 
-// direct with maxPwmChangePerCycle ramps down from maxPwm after the recovery from onSensorFailure: max,
+// direct with rampDown ramps down from maxPwm after the recovery from onSensorFailure: max,
 // instead of jumping back to its speed before the failure.
-func TestFanController_DirectMaxChange_RecoveryFromMax_RampsDownFromMaxPwm(t *testing.T) {
-	// GIVEN
+func TestFanController_DirectRampDown_RecoveryFromMax_RampsDownFromMaxPwm(t *testing.T) {
+	// GIVEN: 50 per second is 10 curve units per tick
 	fan := newRecoveryTestFan(configuration.OnSensorFailureMax)
-	maxChange := 10
-	controller, curve, clock := newRecoveryTestController(t, fan, control_loop.NewDirectControlLoop(&maxChange))
+	loop := control_loop.NewDirectControlLoopWithOptions(control_loop.DirectControlLoopOptions{RampDown: 50})
+	controller, curve, clock := newRecoveryTestController(t, fan, loop)
 	updateAndTick(t, controller, clock)
 	require.Equal(t, 78, fan.PWM)
 
@@ -108,7 +108,10 @@ func TestFanController_DirectMaxChange_RecoveryFromMax_RampsDownFromMaxPwm(t *te
 	curve.set(100, nil)
 	updateAndTick(t, controller, clock)
 
-	// THEN: one step (10 curve units) below max: 0 + round(244/254 * 200)
+	// THEN: the first cycle after the recovery counts as no time, so it stays at max
+	assert.Equal(t, 200, fan.PWM)
+	// one step (10 curve units) below max: 0 + round(244/254 * 200)
+	updateAndTick(t, controller, clock)
 	assert.Equal(t, 192, fan.PWM)
 	updateAndTick(t, controller, clock)
 	assert.Equal(t, 184, fan.PWM) // 0 + round(234/254 * 200)

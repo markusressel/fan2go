@@ -24,7 +24,7 @@ func newIdentityMappedController(fan fans.Fan, curveValue float64) *DefaultFanCo
 		mockPersistence{hasSavedPwmData: true},
 		fan,
 		MockCurve{ID: "curve", Value: &curveValue},
-		control_loop.NewDirectControlLoop(nil),
+		control_loop.NewDirectControlLoop(),
 		time.Millisecond,
 		false,
 	)

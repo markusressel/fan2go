@@ -281,7 +281,6 @@ silently mean 10 milliseconds.
 | `fanResponseDelay`                                                   | seconds                          |
 | `tempSensorPollingRate`, `rpmPollingRate`                            | milliseconds                     |
 | `fanController.adjustmentTickRate`, `fanController.pwmSetDelay`      | milliseconds                     |
-| `controllerAdjustmentTickRate` (deprecated)                          | milliseconds                     |
 | `analysis.sampleDelay`, `analysis.settleTimeout`                     | milliseconds                     |
 | `fans[].pwmSetDelay`                                                 | milliseconds                     |
 | `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration`     | milliseconds                     |
@@ -304,21 +303,21 @@ $ fan2go detect
 =========== hwmon: ============
 
 > Platform: nct6798-isa-0290
- Fans     Index  Channel  Label        RPM   PWM  Mode
-          1      1        hwmon4/fan1  0     153  Manual
-          2      2        hwmon4/fan2  1223  104  Manual
-          3      3        hwmon4/fan3  677   107  Manual
- Sensors   Index   Label    Value
-           1       SYSTIN   41000
-           2       CPUTIN   64000
+ Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
+          1      1            1            hwmon4/fan1  0     153  Manual  -
+          2      2            2            hwmon4/fan2  1223  104  Manual  -
+          3      3            3            hwmon4/fan3  677   107  Manual  -
+ Sensors  Channel  Label                  Value
+          1        SYSTIN (temp1_input)   41000
+          2        CPUTIN (temp2_input)   64000
 
 > Platform: amdgpu-pci-0031
- Fans     Index  Channel  Label        RPM   PWM  Mode
-          1      1        hwmon8/fan1  561   43   Manual
- Sensors   Index   Label      Value
-           1       edge       58000
-           2       junction   61000
-           3       mem        56000
+ Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
+          1      1            1            hwmon8/fan1  561   43   Manual  -
+ Sensors  Channel  Label                  Value
+          1        edge (temp1_input)     58000
+          2        junction (temp2_input) 61000
+          3        mem (temp3_input)      56000
 
 =========== nvidia: ===========
 
@@ -627,6 +626,9 @@ fans:
     #     0: 0
     #     64: 128
     #     192: 255
+    #
+    # The points without linear or values (e.g. pwmMap: {0: 0, 255: 255}) were removed in 1.0.0.
+    # fan2go refuses to start with them and shows the values block that replaces them.
     # (Optional) Configure how fan2go determines the mapping from a PWM value it sets
     # to the value the fan hardware reports back. Some fans do not echo the exact value
     # written due to hardware or driver quirks. If omitted, fan2go auto-detects this
@@ -775,9 +777,15 @@ sensors:
       # "coretemp", "it8620", "corsaircpro-*" etc.
       # The chip name printed by `sensors` (lm-sensors) works too, see "Platform names" in the fan section.
       platform: coretemp
-      # The index of this sensor as displayed by `fan2go detect`
-      index: 1
+      # The channel of this sensor as displayed by `fan2go detect`
+      # (the N of its tempN_input file)
+      channel: 1
 ```
+
+The `index` of older versions was removed in 1.0.0, because it counted the temperature inputs of the chip and could
+resolve to a different input (see [docs/sensors.md](docs/sensors.md)). fan2go refuses to start with it. Use the
+number in the `Channel` column of `fan2go detect` instead: it is the N of `tempN_input` and can differ from the old
+index.
 
 #### NVIDIA
 
@@ -1623,8 +1631,8 @@ values in sysfs directly.
 
 If libsensors is not installed, or `/etc/sensors3.conf` can't be read or parsed, fan2go logs a warning once and finds
 the chips in `/sys/class/hwmon` itself, the same way libsensors 3.6.2 does. Everything works, but
-`/etc/sensors3.conf` doesn't apply. Note that sensor and fan `index` values count only the inputs that are not
-ignored, so an `ignore` statement can change them; `channel` is not affected. Use `fan2go detect` to check the result. See [docs/sensors.md](docs/sensors.md) for details.
+`/etc/sensors3.conf` doesn't apply. Note that fan `index` values count only the inputs that are not ignored, so an
+`ignore` statement can change them; `channel` is not affected. Use `fan2go detect` to check the result. See [docs/sensors.md](docs/sensors.md) for details.
 
 ## Known hardware quirks
 
@@ -1953,8 +1961,11 @@ fanController:
   adjustmentTickRate: 200ms
 ```
 
+The top-level `controllerAdjustmentTickRate` of older versions was removed in 1.0.0. fan2go refuses to start with it
+and shows the `fanController.adjustmentTickRate` that replaces it (with the same value).
+
 The time-based options of the direct control algorithm (`timeConstant`, `rampUp`, `rampDown`) don't depend on this
-setting. The deprecated `maxPwmChangePerCycle` and the PID control algorithm do.
+setting. The PID control algorithm does.
 
 If writing the PWM value to the hardware fails, fan2go tries again in the next cycle. Only the first failure, every
 25th failure in a row and the recovery are logged. If writing keeps failing for 10 seconds, fan2go stops controlling
@@ -2035,9 +2046,9 @@ Suggestions for `timeConstant` (set `controlAlgorithm.direct` with these values,
 To speed up quickly but slow down gently, add `rampDown` (for example `2%`: from full speed to off takes 50
 seconds).
 
-`maxPwmChangePerCycle` is deprecated, because it depends on the cycle rate. It still works, but fan2go logs a warning.
-To convert it, divide by the [cycle rate](#cycle) in seconds: `maxPwmChangePerCycle: 10` with the default
-`adjustmentTickRate` of `200ms` is 50 per second:
+`maxPwmChangePerCycle` was removed in 1.0.0, because it depended on the cycle rate. fan2go refuses to start with it and
+shows the `rampUp` and `rampDown` that replace it. To convert it, divide by the [cycle rate](#cycle) in seconds:
+`maxPwmChangePerCycle: 10` with the default `adjustmentTickRate` of `200ms` is 50 per second:
 
 ```yaml
     controlAlgorithm:
@@ -2046,8 +2057,6 @@ To convert it, divide by the [cycle rate](#cycle) in seconds: `maxPwmChangePerCy
         rampUp: 50
         rampDown: 50
 ```
-
-`maxPwmChangePerCycle` can't be combined with `rampUp` or `rampDown`.
 
 ### PID Control Algorithm
 

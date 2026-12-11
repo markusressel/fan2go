@@ -136,11 +136,10 @@ func createControlLoop(config configuration.FanConfig, tickRate time.Duration) c
 // newDirectControlLoop creates the direct control loop with the given config.
 func newDirectControlLoop(config configuration.DirectControlAlgorithmConfig) control_loop.ControlLoop {
 	return control_loop.NewDirectControlLoopWithOptions(control_loop.DirectControlLoopOptions{
-		MaxPwmChangePerCycle: config.MaxPwmChangePerCycle, //nolint:staticcheck // deprecated, but still supported
-		TimeConstant:         config.TimeConstant.Duration(),
-		RampUp:               config.RampUp.Value(),
-		RampDown:             config.RampDown.Value(),
-		Deadband:             config.Deadband.Value(),
+		TimeConstant: config.TimeConstant.Duration(),
+		RampUp:       config.RampUp.Value(),
+		RampDown:     config.RampDown.Value(),
+		Deadband:     config.Deadband.Value(),
 	})
 }
 

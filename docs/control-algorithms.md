@@ -63,8 +63,8 @@ for the other state that is reset then).
 
 - First cycle (and the first cycle after `Reset`): return the target. The low-pass state starts there too.
 - `Preset(value)` sets the output and the low-pass state to `value` and makes the next cycle count as no time. So
-  with smoothing, the next cycle returns `value` and smoothing continues from it; with `maxPwmChangePerCycle`, the
-  next step starts from `value`; without options, the next cycle applies its target.
+  with smoothing, the next cycle returns `value` and smoothing continues from it; without options, the next cycle
+  applies its target.
 - Later cycles, with `dt` = the time since the last cycle (`0` if the clock went backwards):
   1. **Low-pass** (`timeConstant` τ > 0): `filtered += (1 - exp(-dt/τ)) * (target - filtered)`, then
      `filtered = target` once they are less than `0.5` apart. Without a time constant, `filtered = target`.
@@ -73,8 +73,7 @@ for the other state that is reset then).
      `neverStop` stops, see [fan-controller.md](fan-controller.md)).
   3. If moving to `filtered` would move the output away from the target, the output doesn't change.
   4. **Rate limit**: the output moves towards `filtered` by at most `rampUp x dt` upwards and `rampDown x dt`
-     downwards (`0` = no limit). With the deprecated `maxPwmChangePerCycle`, by at most that per cycle in both
-     directions instead.
+     downwards (`0` = no limit).
 
 Without options (explicit `controlAlgorithm: direct`), every cycle returns the clamped target.
 
@@ -127,8 +126,9 @@ feedback loop.
 
 **Alternatives considered**:
 
-- Linear ramp (`direct` with `maxPwmChangePerCycle`). It was added in #267 (issue #266) as a replacement for the
-  PID approach, which at that time didn't reach its targets. Both were kept, and the user picks one per fan.
+- Linear ramp (`direct` with `maxPwmChangePerCycle`, replaced by `rampUp`/`rampDown`). It was added in #267
+  (issue #266) as a replacement for the PID approach, which at that time didn't reach its targets. Both were kept,
+  and the user picks one per fan.
 - A time-based low-pass (`direct` with `timeConstant`). Added for 1.0.0 and the default since then (see below).
 - RPM feedback. Not implemented.
 
@@ -216,8 +216,8 @@ the ones the old config omits, because an omitted `controlLoop` gain was `0` whi
 warning for years. A hard error instead of dropping the key keeps such a config from silently switching to the
 default control algorithm (unknown keys only cause a warning).
 
-**Trade-offs**: a config that still uses `controlLoop` doesn't start until it is changed. The deprecated
-`controllerAdjustmentTickRate` and `maxPwmChangePerCycle` keep working.
+**Trade-offs**: a config that still uses `controlLoop` doesn't start until it is changed. The other deprecated
+config forms were removed the same way (see "Removed config forms are config errors" in [daemon.md](daemon.md)).
 
 ### Omitted PID gains take their defaults (1.0.0)
 
@@ -250,7 +250,7 @@ default values). On every start and config reload the fan dropped to near its mi
 matters for systems that reload the config often.
 
 **Alternatives considered**: Users who want a slow start can use `direct` with `rampUp` (#552 named
-`maxPwmChangePerCycle`, which is deprecated now).
+`maxPwmChangePerCycle`, which was removed in 1.0.0).
 
 **Trade-offs**: With `i: 0` the preset couldn't hold the output, because only the I term holds a value at steady
 state. Validation rejects `i <= 0` (see "Validation computes the stability of the PID algorithm").
@@ -262,8 +262,8 @@ state. Validation rejects `i <= 0` (see "Validation computes the stability of th
 the time between two cycles (`now` from the fan controller's clock), not the number of cycles. There is no separate
 smoothing algorithm.
 
-**Why**: the `pid` algorithm and `maxPwmChangePerCycle` depend on `adjustmentTickRate` (see above and below). Users
-raise the tick rate to save CPU wakeups and then get overshoot, or ramps that are five times slower. Other fan
+**Why**: the `pid` algorithm and the removed `maxPwmChangePerCycle` depend on `adjustmentTickRate` (see above and
+below). Users raise the tick rate to save CPU wakeups and then get overshoot, or ramps that are five times slower. Other fan
 control tools model smoothing as modifiers applied to the curve value: a rate limit per second, often separate for
 up and down, and sometimes a minimum step. `direct` with all stages off is the plain pass-through, so one algorithm
 with options avoids two names for the same thing.
@@ -332,23 +332,25 @@ conversion.
 **Trade-offs**: after a non-finite target, the fan runs at full speed for at least one cycle, and comes down with the
 time constant or ramps (immediately without smoothing).
 
-### `maxPwmChangePerCycle` counts cycles (deprecated)
+### `maxPwmChangePerCycle` is removed (1.0.0)
 
-**Decision**: `maxPwmChangePerCycle` limits the change per call of `Cycle`, in curve value units. It still works as
-before, but it is deprecated: the config validation logs a warning with the equivalent per second at the configured
-`adjustmentTickRate` (`maxPwmChangePerCycle / adjustmentTickRate`), and rejects it together with `rampUp` or
-`rampDown`. It can be combined with `timeConstant` and `deadband`; it replaces the ramps then.
+**Decision**: `maxPwmChangePerCycle` limited the change per call of `Cycle`, in curve value units. It was deprecated
+in favour of `rampUp`/`rampDown` and is removed in 1.0.0. `DirectControlAlgorithmConfig.RemovedMaxPwmChangePerCycle`
+only catches the key, and validation rejects a config that uses it with the `rampUp` and `rampDown` that replace it:
+the same limit per second at the configured `adjustmentTickRate` (`maxPwmChangePerCycle / adjustmentTickRate`, e.g.
+`10` at `200ms` is `50`). If the config sets `rampUp` or `rampDown` as well (which was rejected before), the error
+says to remove it.
 
 **Why**: It was originally named `PwmChangePerSecond` (#267) and renamed to `maxPwmChangePerCycle` in the config
-rework, because the limit applies per cycle. `rampUp`/`rampDown` replace it with a per-second rate. It is kept so
-existing configs keep working.
+rework, because the limit applied per cycle. So the ramp speed depended on `adjustmentTickRate`, and slowed down for
+a fan whose updates are slow (a slow `cmd` fan, a long `pwmSetDelay`), because its controller skips evaluator cycles.
+`rampUp`/`rampDown` replace it with a per-second rate. A hard error, like for `controlLoop`, keeps a config from
+silently losing its rate limit (unknown keys only cause a warning).
 
-**Trade-offs**:
-
-- The ramp speed is `maxPwmChangePerCycle / adjustmentTickRate`. With `maxPwmChangePerCycle: 10` and the default
-  `200ms`, that is 50 per second, so a full `0` to `255` change takes about 5 s. With `1s` it takes about 26 s.
-- If a fan's updates are slow (for example a slow `cmd` fan, or a long `pwmSetDelay`), its controller skips
-  evaluator cycles, and its ramp slows down too.
+**Trade-offs**: a config that still uses it doesn't start until it is changed. The replacement ramps by time, so it
+differs in details: the first cycle after a preset (e.g. the recovery from `onSensorFailure: max`) counts as no time
+and keeps the preset value, where the per-cycle limit already moved one step; a fan with slow updates ramps at the
+configured speed instead of slower.
 
 ### Both algorithms clamp to [0..255] and store the clamped value (#552)
 
@@ -382,7 +384,7 @@ handle that.
 - `max` (also the `restore` fallback to max): `Preset` at `255`, the curve value that maps to `maxPwm`, or the
   fail-safe speed itself (the configured `maxPwm`, else 255) with `useUnscaledCurveValues`. The `pid` algorithm and `direct` with a time constant or ramps return that
   value on the first cycle and smooth down from there (the default algorithm comes down with its time constant of
-  2 s). `direct` with `maxPwmChangePerCycle` ramps down from it; without options it applies the target.
+  2 s); without options, `direct` applies the target.
 - `restore`: `Reset`. fan2go doesn't know the speed the fan ran at while it was handed back, so the loop starts at
   the target like on startup.
 
@@ -505,10 +507,10 @@ fans:
 | `controlAlgorithm.direct.timeConstant` | `0` (off) | Duration (`2s`, `500ms`). A unit is required, a plain number other than `0` is rejected. Must be `>= 0`; warning below `100ms` (except `0`) and above `1m`. |
 | `controlAlgorithm.direct.rampUp`, `.rampDown` | `0` (no limit) | Curve units per second, or `"N%"` (= `N x 2.55`). Must be `>= 0` and finite. Warning if a full increase takes more than 60 s. |
 | `controlAlgorithm.direct.deadband` | `0` (off) | Curve units or `"N%"`. Must be `>= 0`, finite and `< 255`; warning above 10 %. |
-| `controlAlgorithm.direct.maxPwmChangePerCycle` | not set (no limit) | Deprecated (warning with the per-second equivalent). Must be `> 0`. In curve value units per cycle. Can't be combined with `rampUp`/`rampDown`. |
+| `controlAlgorithm.direct.maxPwmChangePerCycle` | - | Removed in 1.0.0. Validation rejects it and shows the `rampUp` and `rampDown` with the same limit per second at the configured `adjustmentTickRate`. |
 | `controlAlgorithm.pid.p`, `.i`, `.d` | see above; in the object form, each omitted key takes its default | `i` must be `> 0`. Unstable combinations with `adjustmentTickRate` are rejected, overshoot causes a warning. |
 | `controlLoop` | - | Removed in 1.0.0 (deprecated since 0.9.0). Validation rejects it and shows the `controlAlgorithm.pid` block that replaces it. |
-| `fanController.adjustmentTickRate` (global) | `200ms` | Sets the cycle rate. Changes the ramp speed of `maxPwmChangePerCycle` and the response of `pid`, not the time-based options of `direct`. |
+| `fanController.adjustmentTickRate` (global) | `200ms` | Sets the cycle rate. Changes the response of `pid`, not the options of `direct`. |
 
 Validation rejects a `controlAlgorithm` with both `direct` and `pid`, an empty one (e.g. `direct:` without a value,
 which would otherwise get the default instead of the pass-through), and the removed `controlLoop`.
@@ -518,5 +520,5 @@ which would otherwise get the default instead of the pass-through), and the remo
 - **No feedback on the fan.** Neither algorithm corrects for a fan that doesn't reach the expected speed. The
   `neverStop` stall check in the fan controller is the only RPM-based correction.
 - **Values in the curve value space.** Both algorithms run before the scaling to `minPwm`..`maxPwm`. The meaning of
-  the ramps, the deadband and `maxPwmChangePerCycle` in actual PWM depends on the fan's range.
+  the ramps and the deadband in actual PWM depends on the fan's range.
 - **No per-hardware smoothing defaults.** Every fan gets the same default, whatever its type.

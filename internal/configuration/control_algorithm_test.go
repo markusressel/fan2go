@@ -97,7 +97,7 @@ func TestLoadConfig_DirectControlAlgorithmOptions(t *testing.T) {
 	assert.InDelta(t, 25.5, direct.RampUp.Value(), 1e-12)
 	assert.Equal(t, CurveUnits(3), direct.RampDown)
 	assert.InDelta(t, 1.275, direct.Deadband.Value(), 1e-12)
-	assert.Nil(t, direct.MaxPwmChangePerCycle) //nolint:staticcheck // deprecated, but still supported
+	assert.Nil(t, direct.RemovedMaxPwmChangePerCycle)
 }
 
 func TestLoadConfig_DirectTimeConstant_RequiresUnit(t *testing.T) {
@@ -171,7 +171,7 @@ func TestGetControlAlgorithm_DefaultIsDirectWithTimeConstantAndDeadband(t *testi
 	assert.InDelta(t, 2.55, algorithm.Direct.Deadband.Value(), 1e-12)
 	assert.Zero(t, algorithm.Direct.RampUp)
 	assert.Zero(t, algorithm.Direct.RampDown)
-	assert.Nil(t, algorithm.Direct.MaxPwmChangePerCycle) //nolint:staticcheck // deprecated, but still supported
+	assert.Nil(t, algorithm.Direct.RemovedMaxPwmChangePerCycle)
 }
 
 func TestGetControlAlgorithm_DefaultIsNotShared(t *testing.T) {
@@ -223,12 +223,19 @@ func TestValidateDirectControlAlgorithm_Errors(t *testing.T) {
 			"fan fan: controlAlgorithm.direct.deadband must be >= 0, got -1"},
 		{"deadband of 100%", DirectControlAlgorithmConfig{Deadband: 255},
 			"fan fan: controlAlgorithm.direct.deadband must be < 255 (100%), got 255"},
-		{"maxPwmChangePerCycle 0", DirectControlAlgorithmConfig{MaxPwmChangePerCycle: &zero},
-			"fan fan: invalid maxPwmChangePerCycle, must be > 0"},
-		{"maxPwmChangePerCycle with rampUp", DirectControlAlgorithmConfig{MaxPwmChangePerCycle: &maxChange, RampUp: 10},
-			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle can't be combined with rampUp or rampDown, remove the deprecated maxPwmChangePerCycle"},
-		{"maxPwmChangePerCycle with rampDown", DirectControlAlgorithmConfig{MaxPwmChangePerCycle: &maxChange, RampDown: 10},
-			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle can't be combined with rampUp or rampDown, remove the deprecated maxPwmChangePerCycle"},
+		// removed maxPwmChangePerCycle: an error with the equivalent per second (200ms per cycle)
+		{"removed maxPwmChangePerCycle", DirectControlAlgorithmConfig{RemovedMaxPwmChangePerCycle: &maxChange},
+			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle was removed in 1.0.0, because it depended on fanController.adjustmentTickRate. " +
+				"With the current adjustmentTickRate of 200ms, 10 per cycle is 50 per second, replace it with:\n        rampUp: 50\n        rampDown: 50"},
+		{"removed maxPwmChangePerCycle with others", DirectControlAlgorithmConfig{RemovedMaxPwmChangePerCycle: &maxChange, TimeConstant: UnitDuration(time.Second), Deadband: 2.55},
+			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle was removed in 1.0.0, because it depended on fanController.adjustmentTickRate. " +
+				"With the current adjustmentTickRate of 200ms, 10 per cycle is 50 per second, replace it with:\n        rampUp: 50\n        rampDown: 50"},
+		{"removed maxPwmChangePerCycle 0", DirectControlAlgorithmConfig{RemovedMaxPwmChangePerCycle: &zero},
+			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle was removed in 1.0.0, replace it with rampUp and rampDown (the maximum change per second, in curve units)"},
+		{"removed maxPwmChangePerCycle with rampUp", DirectControlAlgorithmConfig{RemovedMaxPwmChangePerCycle: &maxChange, RampUp: 10},
+			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle was removed in 1.0.0, remove it (rampUp and rampDown replace it)"},
+		{"removed maxPwmChangePerCycle with rampDown", DirectControlAlgorithmConfig{RemovedMaxPwmChangePerCycle: &maxChange, RampDown: 10},
+			"fan fan: controlAlgorithm.direct.maxPwmChangePerCycle was removed in 1.0.0, remove it (rampUp and rampDown replace it)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -238,36 +245,33 @@ func TestValidateDirectControlAlgorithm_Errors(t *testing.T) {
 }
 
 func TestValidateDirectControlAlgorithm_Valid(t *testing.T) {
-	maxChange := 10
 	for name, direct := range map[string]DirectControlAlgorithmConfig{
-		"pass-through":                     {},
-		"default":                          *DefaultControlAlgorithmConfig().Direct,
-		"all options":                      {TimeConstant: UnitDuration(5 * time.Second), RampUp: 25.5, RampDown: 5.1, Deadband: 5.1},
-		"maxPwmChangePerCycle with others": {MaxPwmChangePerCycle: &maxChange, TimeConstant: UnitDuration(time.Second), Deadband: 2.55},
+		"pass-through": {},
+		"default":      *DefaultControlAlgorithmConfig().Direct,
+		"all options":  {TimeConstant: UnitDuration(5 * time.Second), RampUp: 25.5, RampDown: 5.1, Deadband: 5.1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			warnings := captureWarnings(t)
 
 			assert.NoError(t, validateFans(newDirectValidationConfig(direct)))
-			if direct.MaxPwmChangePerCycle == nil { //nolint:staticcheck // deprecated, but still supported
-				assert.Empty(t, warnings.String())
-			}
+			assert.Empty(t, warnings.String())
 		})
 	}
 }
 
-func TestValidateDirectControlAlgorithm_MaxPwmChangePerCycleIsDeprecated(t *testing.T) {
-	// GIVEN
-	maxChange := 10
-	warnings := captureWarnings(t)
-
+func TestLoadConfig_RemovedMaxPwmChangePerCycle(t *testing.T) {
 	// WHEN
-	err := validateFans(newDirectValidationConfig(DirectControlAlgorithmConfig{MaxPwmChangePerCycle: &maxChange}))
+	fan := loadFanConfigFromYaml(t, `
+    controlAlgorithm:
+      direct:
+        maxPwmChangePerCycle: 10
+`)
 
-	// THEN: still valid, with a warning that names the equivalent per second at the current tick rate
-	assert.NoError(t, err)
-	assert.Contains(t, warnings.String(), "fan fan: controlAlgorithm.direct.maxPwmChangePerCycle is deprecated")
-	assert.Contains(t, warnings.String(), "With the current adjustmentTickRate of 200ms, 10 per cycle is 50 per second: use rampUp: 50 and rampDown: 50 instead")
+	// THEN: decoded, so that the validation can reject it
+	require.NotNil(t, fan.ControlAlgorithm)
+	require.NotNil(t, fan.ControlAlgorithm.Direct)
+	require.NotNil(t, fan.ControlAlgorithm.Direct.RemovedMaxPwmChangePerCycle)
+	assert.Equal(t, 10, *fan.ControlAlgorithm.Direct.RemovedMaxPwmChangePerCycle)
 }
 
 func TestValidateDirectControlAlgorithm_Warnings(t *testing.T) {

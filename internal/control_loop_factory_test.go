@@ -56,18 +56,6 @@ func TestCreateControlLoop_DirectOptions(t *testing.T) {
 	assert.InDelta(t, 105.1, stepResponse(loop), 1e-9)
 }
 
-func TestCreateControlLoop_MaxPwmChangePerCycle(t *testing.T) {
-	maxChange := 10
-	loop := createControlLoop(configuration.FanConfig{
-		ID: "fan",
-		ControlAlgorithm: &configuration.ControlAlgorithmConfig{Direct: &configuration.DirectControlAlgorithmConfig{
-			MaxPwmChangePerCycle: &maxChange, //nolint:staticcheck // deprecated, but still supported
-		}},
-	}, factoryTestTick)
-
-	assert.Equal(t, 110.0, stepResponse(loop))
-}
-
 func TestCreateControlLoop_Pid(t *testing.T) {
 	for name, config := range map[string]configuration.FanConfig{
 		"controlAlgorithm.pid": {ID: "fan", ControlAlgorithm: &configuration.ControlAlgorithmConfig{

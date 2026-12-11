@@ -39,8 +39,10 @@ type Configuration struct {
 	RpmPollingRate       time.Duration `json:"rpmPollingRate"`
 	RpmRollingWindowSize int           `json:"rpmRollingWindowSize"`
 
-	// Deprecated: use FanControllerConfig.AdjustmentTickRate instead
-	ControllerAdjustmentTickRate time.Duration `json:"controllerAdjustmentTickRate"`
+	// RemovedControllerAdjustmentTickRate holds the value of the removed controllerAdjustmentTickRate key (replaced
+	// by FanController.AdjustmentTickRate in 1.0.0), so that the config validation can reject it with the replacement.
+	// Its JSON name is kept, so the REST API output doesn't change; the value is always 0 in a valid config.
+	RemovedControllerAdjustmentTickRate time.Duration `mapstructure:"controllerAdjustmentTickRate" json:"controllerAdjustmentTickRate"`
 
 	Analysis      AnalysisConfig      `json:"analysis"`
 	FanController FanControllerConfig `json:"fanController"`
@@ -161,7 +163,8 @@ func isEnvLeafType(t reflect.Type) bool {
 	return envLeafStructTypes[t] || t.Implements(textUnmarshalerType) || reflect.PointerTo(t).Implements(textUnmarshalerType)
 }
 
-// envKeys returns the viper keys of the fields of t that have a single value, recursing into nested structs.
+// envKeys returns the viper keys (the mapstructure name, or else the field name) of the fields of t that have a single
+// value, recursing into nested structs.
 // Lists and maps are skipped.
 func envKeys(t reflect.Type, prefix string) []string {
 	var keys []string
@@ -169,7 +172,11 @@ func envKeys(t reflect.Type, prefix string) []string {
 		if !field.IsExported() {
 			continue
 		}
-		key := prefix + strings.ToLower(field.Name)
+		name := field.Name
+		if tag := strings.Split(field.Tag.Get("mapstructure"), ",")[0]; tag != "" {
+			name = tag
+		}
+		key := prefix + strings.ToLower(name)
 		fieldType := field.Type
 		if fieldType.Kind() == reflect.Pointer {
 			fieldType = fieldType.Elem()
@@ -240,7 +247,7 @@ func setDefaultValues() {
 	viper.SetDefault("Profiling.Host", "127.0.0.1")
 	viper.SetDefault("Profiling.Port", 6060)
 
-	// set default of deprecated value to 0 to detect unset value
+	// set default of the removed value to 0 to detect unset value
 	viper.SetDefault("ControllerAdjustmentTickRate", 0*time.Millisecond)
 	viper.SetDefault("FanController.AdjustmentTickRate", 200*time.Millisecond)
 	viper.SetDefault("FanController.PwmSetDelay", 5*time.Millisecond)
@@ -378,10 +385,6 @@ func loadConfig() (Configuration, error) {
 		return cfg, err
 	}
 
-	if err = applyDeprecations(&cfg); err != nil {
-		return cfg, err
-	}
-
 	return cfg, nil
 }
 
@@ -449,15 +452,6 @@ func transformCurveSteps(ID *string, Steps *map[int]float64, InSteps *map[int]st
 		(*Steps)[temp] = speed
 	}
 
-	return nil
-}
-
-// apply deprecations and migrate values
-func applyDeprecations(cfg *Configuration) error {
-	if cfg.ControllerAdjustmentTickRate > 0 {
-		ui.Warning("controllerAdjustmentTickRate is deprecated, use fanController.adjustmentTickRate instead")
-		cfg.FanController.AdjustmentTickRate = cfg.ControllerAdjustmentTickRate
-	}
 	return nil
 }
 

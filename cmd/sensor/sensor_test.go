@@ -43,19 +43,6 @@ func TestResolveHwmonSensorConfig_ByChannel(t *testing.T) {
 	assert.Equal(t, 2, config.HwMon.Index)
 }
 
-func TestResolveHwmonSensorConfig_ByIndex(t *testing.T) {
-	config := configuration.SensorConfig{
-		ID:    "sfp28_temp",
-		HwMon: &configuration.HwMonSensorConfig{Platform: "ice-pci-0100", Index: 2},
-	}
-
-	err := resolveHwmonSensorConfig(testControllers(), &config)
-
-	assert.NoError(t, err)
-	assert.Equal(t, "/sys/class/hwmon/hwmon5/temp3_input", config.HwMon.TempInput)
-	assert.Equal(t, 3, config.HwMon.Channel)
-}
-
 func TestResolveHwmonSensorConfig_PlatformRegexSkipsControllersWithoutTheChannel(t *testing.T) {
 	// GIVEN a generic platform regex that matches several controllers
 	config := configuration.SensorConfig{

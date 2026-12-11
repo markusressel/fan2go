@@ -77,7 +77,7 @@ func getSensor(id string) (sensors.Sensor, error) {
 }
 
 // resolveHwmonSensorConfig fills in the sysfs temp input of a hwmon sensor
-// config, matching it by index or by channel exactly like the daemon does
+// config, matching it by channel exactly like the daemon does
 // (see hwmon.UpdateSensorConfigFromHwMonControllers).
 func resolveHwmonSensorConfig(controllers []*hwmon.HwMonController, config *configuration.SensorConfig) error {
 	if err := hwmon.UpdateSensorConfigFromHwMonControllers(controllers, config); err != nil {

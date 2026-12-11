@@ -3,8 +3,10 @@ package configuration
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,9 +58,9 @@ func (b DefaultTrueBool) MarshalJSON() ([]byte, error) {
 // pwmMapPointsHookFunc returns a mapstructure decode hook that handles:
 //  1. Key-type conversion for PwmMapLinearConfig and PwmMapValuesConfig
 //     (interface{} keys from YAML → int).
-//  2. Legacy bare-map format for PwmMapConfig: a numeric-keyed map with no
-//     "linear"/"values"/"autodetect"/"identity" string keys is treated as the
-//     old "values" format and decoded into PwmMapConfig{Values: &pts}.
+//  2. The removed bare-map format for PwmMapConfig: a numeric-keyed map with no
+//     "linear"/"values"/"autodetect"/"identity" string keys is rejected with the
+//     "values" block that replaces it (see removedBarePwmMapError).
 func pwmMapPointsHookFunc() mapstructure.DecodeHookFuncType {
 	linearType := reflect.TypeOf(PwmMapLinearConfig{})
 	valuesType := reflect.TypeOf(PwmMapValuesConfig{})
@@ -109,20 +111,31 @@ func pwmMapPointsHookFunc() mapstructure.DecodeHookFuncType {
 			return cfg, nil
 		}
 
-		// 3b — legacy bare-map backwards compat for PwmMapConfig
-		if t == pwmMapType {
-			if isBarePwmMap(data) {
-				pts, err := parsePwmIntMap(data)
-				if err != nil {
-					return nil, fmt.Errorf("pwmMap (legacy format): %w", err)
-				}
-				cfg := PwmMapValuesConfig(pts)
-				return PwmMapConfig{Values: &cfg}, nil
-			}
+		// 3b — the removed bare-map format of PwmMapConfig
+		if t == pwmMapType && isBarePwmMap(data) {
+			return nil, removedBarePwmMapError(data)
 		}
 
 		return data, nil
 	}
+}
+
+// removedBarePwmMapError returns the error for a pwmMap in the bare-map form (e.g. pwmMap: {0: 0, 255: 255}),
+// which was removed in 1.0.0. It was read like the values form, so the error shows its points under values.
+func removedBarePwmMapError(data interface{}) error {
+	const message = "pwmMap without linear or values (e.g. pwmMap: {0: 0, 255: 255}) was removed in 1.0.0, " +
+		"put the points under values (step interpolation, like before)"
+	points, err := parsePwmIntMap(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", message, err)
+	}
+	keys := slices.Sorted(maps.Keys(points))
+	var block strings.Builder
+	block.WriteString("    pwmMap:\n      values:")
+	for _, key := range keys {
+		fmt.Fprintf(&block, "\n        %d: %d", key, points[key])
+	}
+	return fmt.Errorf("%s:\n%s", message, block.String())
 }
 
 // isBarePwmMap returns true when data is a map whose keys are all numeric
