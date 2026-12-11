@@ -1,25 +1,70 @@
 # Notes for contributors and coding agents
 
-## Design documentation
+## Documentation
 
-The [`docs/`](docs/README.md) folder describes how fan2go's core systems work and why: design decisions,
-alternatives, defaults, config keys and known limitations.
+The [`docs/`](docs/index.md) folder is the documentation site (Zensical, see `zensical.toml`), published to GitHub
+Pages by `.github/workflows/docs.yml`: `dev` for master, a version per release. Its sections are folders, as in the
+navigation:
 
-- When a change affects one of these systems, update the matching document in the same pull request. This includes
-  new or changed behaviour, defaults, config keys, fixed limitations and new known limitations.
+| Folder | Holds |
+|---|---|
+| `index.md`, `how-it-works.md` | What fan2go is, one example, and what it does with a fan from detection to control |
+| `getting-started/` | Install, first steps |
+| `configuration/` | Every option: what it does, its default, an example (an overview, `fans.md`, `sensors.md`, `curves.md`) |
+| `guides/` | One goal from start to end (running fan2go and its systemd unit, external commands, FAQ) |
+| `reference/` | Commands and exit codes, the API, metrics, known hardware quirks |
+| `development/` | The design documents: how the core systems work and why, decisions, alternatives, known limitations |
+
+- A new page goes into the folder of its kind and into `nav` of `zensical.toml`.
+- When a change affects one of these systems, update the matching pages in the same pull request. This includes new
+  or changed behaviour, defaults, config keys, fixed limitations and new known limitations.
+- `make docs` builds the site and must pass: a broken link or anchor fails. `make docs-serve` previews it on
+  http://localhost:8001. Links between pages are relative (`../configuration/fans.md#advanced-options`, anchors as
+  the site makes them); links to files outside `docs/` are absolute GitHub URLs.
+- Notes use the site's admonitions (`!!! note`, `!!! warning "Title"`), not GitHub's `> [!NOTE]`. The README is for
+  GitHub and keeps `> [!NOTE]`.
 - Before a release, check the documents against the code and fix any drift (see [RELEASING.md](RELEASING.md)).
+
+## Writing docs
+
+The user pages (all but `development/`) are for someone who meets fan2go for the first time. On a page:
+
+- Full sentences with their verbs. A list of several things is a bulleted list.
+- Explain a term with things the reader knows, the first time it appears, then an example. Never explain a term with
+  two other new terms.
+- Show before you tell: a concept gets a short example of the configuration, and the text says which parts of the
+  example are which ("`cpu` is a fan, `cpu_curve` a curve").
+- Concrete beats general when it is as short: "the BIOS", not "an external controller".
+- One word for one thing. A value fan2go writes is a "PWM value" (0..255); a value of a curve is a "curve value";
+  the glossary in `development/daemon.md` has the others. Config keys stay as they are.
+- Each detail has one home, by section, and the others link to it:
+    - Home, How it works and Getting started: what it is, why, and one example. No defaults, timings or edge cases.
+    - Configuration: every option, what it does, its default, an example.
+    - Guides: one goal from start to end; options only as far as the goal needs them.
+    - Reference: everything else for users: every command and its output, the API, metrics, edge cases.
+    - Development: why it works that way.
+- Check a page with a cold read: `make cold-read PAGE=docs/<page>.md` runs a reader that knows only the front page,
+  How it works and that page, and reports what it understood, what it had to guess, the sentences it stumbled over
+  (with a severity) and contradictions. A page is done when the reader explains it back right and reports no
+  severity 2 or 3. A cold reader can't see a vague word or a detail on the wrong level: that takes a review by
+  someone who knows the code.
+- Check the docs as a whole with blind research: `scripts/doc-research.py scripts/doc-questions.json <out>/` gives
+  each user question in `scripts/doc-questions.json` (with its answer, checked in the code) to a reader that only has
+  the user pages, their navigation and their links. Its report has the answer, the pages it read and their words,
+  and what contradicts or repeats between pages. Grade the answers against the file. Longer is not better: a change
+  keeps every answer right and doesn't make a reader read more words for it. A new feature gets a question.
 
 ## Known hardware quirks
 
 Device-specific behaviour goes into the registry in `internal/quirks/registry.go`, never into heuristics. See
-[docs/hardware-quirks.md](docs/hardware-quirks.md#adding-an-entry):
+[docs/reference/hardware-quirks.md](docs/reference/hardware-quirks.md#adding-an-entry):
 
 - Identify the device exactly (hwmon `name`, optionally a modalias glob).
 - Back every behaviour of an entry with a primary source: a kernel doc or driver source link, pinned to a commit,
   first in `Sources`. Behaviour that is only known from a user report is documented as a config recipe instead.
 - Increment the entry's `Version` on every change of its readback formula. The daemon doesn't analyze the affected
   fans again on its own (the analysis stops them): it keeps their data and logs a warning on every start that
-  recommends `fan init` (see [Persistence](docs/hardware-quirks.md#persistence)). Mention that in the PR's upgrade
+  recommends `fan init` (see [Persistence](docs/reference/hardware-quirks.md#persistence)). Mention that in the PR's upgrade
   notes.
 - Add a fake sysfs tree under `internal/hwmon/testdata/sysfs/`, tests for formulas and advice, and a row in the docs.
 

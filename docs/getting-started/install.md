@@ -1,7 +1,29 @@
 # Installing fan2go
 
-On Arch Linux, use the AUR packages (see the [README](../README.md#installation)). This page covers everything else:
-the `.deb` and `.rpm` packages of the releases, the plain binaries, verifying a download, and building from source.
+fan2go uses the hwmon devices of the kernel for temperature and RPM sensor readings, as well as PWM controls.
+[lm-sensors](https://github.com/lm-sensors/lm-sensors) helps to find and load the kernel modules for your hardware,
+so you should [set it up first](https://wiki.archlinux.org/index.php/Lm_sensors#Installation). fan2go loads the
+libsensors library of lm-sensors at runtime if it is installed (see [Device detection](../how-it-works.md#device-detection)).
+
+## Arch Linux
+
+Stable releases:
+
+```shell
+yay -S fan2go
+```
+
+Development version, built from the latest `master`. It contains unreleased changes, including breaking ones:
+
+```shell
+yay -S fan2go-git
+```
+
+Both packages install the [example configuration](https://github.com/markusressel/fan2go/blob/master/fan2go.yaml) as `/usr/share/fan2go/fan2go.yaml`. Copy it to
+`/etc/fan2go/fan2go.yaml` and adapt it (see [First steps](first-steps.md)).
+
+Both packages print upgrade notes when an update contains breaking changes. The full notes for every version are on
+the [releases page](https://github.com/markusressel/fan2go/releases).
 
 ## Debian / Ubuntu
 
@@ -36,12 +58,12 @@ sudo zypper install --allow-unsigned-rpm "./fan2go-${VERSION}-1.x86_64.rpm"
 The `.deb` and `.rpm` packages install:
 
 - the binary as `/usr/bin/fan2go` (with NVIDIA GPU support, see below),
-- the [systemd unit](../README.md#systemd) as `/usr/lib/systemd/system/fan2go.service`,
-- the [example configuration](/fan2go.yaml) as `/usr/share/doc/fan2go/fan2go.yaml.example`, and an empty
+- the [systemd unit](../guides/service.md#systemd) as `/usr/lib/systemd/system/fan2go.service`,
+- the [example configuration](https://github.com/markusressel/fan2go/blob/master/fan2go.yaml) as `/usr/share/doc/fan2go/fan2go.yaml.example`, and an empty
   `/etc/fan2go` directory.
 
 The packages don't install a configuration, and the service is not enabled or started. Copy the example and adapt it
-to your hardware first (see [Configuration](../README.md#configuration)), then enable the service:
+to your hardware first (see [Configuration](../configuration/index.md)), then enable the service:
 
 ```shell
 sudo cp /usr/share/doc/fan2go/fan2go.yaml.example /etc/fan2go/fan2go.yaml
@@ -50,7 +72,7 @@ sudo systemctl enable --now fan2go
 ```
 
 Minimal container images (e.g. the `ubuntu` Docker image) exclude `/usr/share/doc` from installed packages; there,
-download [fan2go.yaml](/fan2go.yaml) from the repository instead. Upgrades restart a running service, so it runs the
+download [fan2go.yaml](https://github.com/markusressel/fan2go/blob/master/fan2go.yaml) from the repository instead. Upgrades restart a running service, so it runs the
 new version. Before that, the upgrade checks the service's config with `fan2go config validate`. If the new version
 rejects it, the service is not restarted: the old version keeps running, and the upgrade prints a warning with the
 error. Fix the config, then run `sudo systemctl restart fan2go`. The check covers only the config file, not whether
@@ -69,7 +91,7 @@ Every release also has the plain binaries:
 `<arch>` is one of `amd64`, `arm64`, `ppc64le`, `s390x` and `riscv64`. The binaries need glibc 2.34 or newer (e.g.
 Debian 12, Ubuntu 22.04, Fedora 35, RHEL 9, openSUSE Leap 15.6 or newer). The same binary runs on all of them.
 libsensors is optional (`libsensors5` on Debian/Ubuntu, `lm_sensors-libs` on Fedora/RHEL, `libsensors4` on
-openSUSE, `lm_sensors` on Arch Linux), see [Device detection](how-it-works.md#device-detection). `notify-send` (libnotify) is
+openSUSE, `lm_sensors` on Arch Linux), see [Device detection](../how-it-works.md#device-detection). `notify-send` (libnotify) is
 optional, for desktop notifications.
 
 ```shell

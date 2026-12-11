@@ -204,7 +204,7 @@ jobs:
         with:
           subject-checksums: attestation-subjects.txt
 
-      # for verification without the GitHub CLI, e.g. with cosign (see README)
+      # for verification without the GitHub CLI, e.g. with cosign (see docs/getting-started/install.md)
       - name: Upload the attestation bundle
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

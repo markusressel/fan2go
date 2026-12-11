@@ -1,10 +1,30 @@
 # fan2go metrics
 
-fan2go exports Prometheus metrics at `/metrics` on the statistics port. How to turn it on is in the
-[README](../README.md#statistics).
+fan2go has a built-in Prometheus exporter. It is configured in the `statistics` section:
+
+```yaml
+statistics:
+  # Whether to enable the prometheus exporter or not
+  enabled: true
+  # The host to listen for connections (default: 127.0.0.1, i.e. only local scrapes),
+  # use 0.0.0.0 to allow remote scrapes
+  host: 127.0.0.1
+  # The port to expose the exporter on
+  port: 9000
+```
+
+The metrics are at [http://localhost:9000/metrics](http://localhost:9000/metrics) while the daemon runs. This page lists the
+metrics, their units, the 0.16 names they replace and example alerts.
+
+!!! note
+
+    Before fan2go 1.0.0, the exporter listened on all interfaces by default. If a Prometheus server on another machine
+    scrapes fan2go, set `host: 0.0.0.0` (or the address of a specific interface).
+    When fan2go runs with the provided systemd unit, remote scrapes also need a drop-in that allows them, see
+    [As a Service](../guides/service.md#systemd).
 
 A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric has the same name and
-meaning as the matching API field (see the [glossary](daemon.md#glossary)). All metrics except `fan2go_stream_*` have
+meaning as the matching API field (see the [glossary](../development/daemon.md#glossary)). All metrics except `fan2go_stream_*` have
 the label `id` (of the sensor, curve or fan).
 
 ## Sensors
@@ -36,12 +56,12 @@ the label `id` (of the sensor, curve or fan).
 
 | Metric | Meaning |
 |---|---|
-| `fan2go_controller_state{id, state}` | 1 for the controller's current state, 0 for the others. States: `initializing`, `waitingForSensors` (waiting for the curve before taking control, see [Sensor failures](how-it-works.md#sensor-failures)), `running`, `sensorFailureMax` (curve fails, fan at max PWM), `sensorFailureRestored` (curve fails, fan handed back), `stoppedPwmWriteFailed`, `stoppedStalled` (a `neverStop` fan didn't spin even at max PWM), `stoppedError`, `stopped`. |
-| `fan2go_controller_stalls_total` | Times the fan stopped although fan2go set a PWM value at which it should spin, with or without `neverStop`. One stall counts once until the fan spins again, however often fan2go raises the `minPwm` of a `neverStop` fan meanwhile (see [Stalled fans](how-it-works.md#stalled-fans)). |
-| `fan2go_controller_kick_starts_total` | Kicks to start the fan from standstill (see [Kick start](how-it-works.md#kick-start-from-standstill)). |
+| `fan2go_controller_state{id, state}` | 1 for the controller's current state, 0 for the others. States: `initializing`, `waitingForSensors` (waiting for the curve before taking control, see [Sensor failures](../how-it-works.md#sensor-failures)), `running`, `sensorFailureMax` (curve fails, fan at max PWM), `sensorFailureRestored` (curve fails, fan handed back), `stoppedPwmWriteFailed`, `stoppedStalled` (a `neverStop` fan didn't spin even at max PWM), `stoppedError`, `stopped`. |
+| `fan2go_controller_stalls_total` | Times the fan stopped although fan2go set a PWM value at which it should spin, with or without `neverStop`. One stall counts once until the fan spins again, however often fan2go raises the `minPwm` of a `neverStop` fan meanwhile (see [Stalled fans](../how-it-works.md#stalled-fans)). |
+| `fan2go_controller_kick_starts_total` | Kicks to start the fan from standstill (see [Kick start](../how-it-works.md#kick-start-from-standstill)). |
 | `fan2go_controller_failed_kick_starts_total` | Kicks that didn't start the fan. |
 | `fan2go_controller_kick_start_pwm` | PWM value (0-255) of the last kick, 0 if none since fan2go started or reloaded. A target value before the `pwmMap`, like `minPwm`, `startPwm` and `kickStart.pwm`. |
-| `fan2go_controller_unexpected_pwm_values_total` | PWM changes by another program that fan2go confirmed, by a second read or by 3 restores within 60 seconds (see the [FAQ](../README.md#warning-pwm-of-fan-was-changed-by-third-party)). |
+| `fan2go_controller_unexpected_pwm_values_total` | PWM changes by another program that fan2go confirmed, by a second read or by 3 restores within 60 seconds (see the [FAQ](../guides/faq.md#warning-pwm-of-fan-was-changed-by-third-party)). |
 | `fan2go_controller_pwm_read_glitches_total` | Unexpected PWM values that a second read didn't confirm. |
 | `fan2go_controller_control_mode_read_glitches_total` | Unexpected control modes that a second read didn't confirm. |
 | `fan2go_controller_pwm_restores_total` | Times the fan reported a different PWM value than fan2go set, and fan2go wrote its value again right away, before a second read could confirm a change by another program. Repeated restores shortly after one write count once. |

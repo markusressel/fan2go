@@ -11,7 +11,7 @@ import (
 	"github.com/markusressel/fan2go/internal/util"
 )
 
-// Kick start from standstill (see docs/fan-controller.md, "Kick start from standstill"):
+// Kick start from standstill (see docs/development/fan-controller.md, "Kick start from standstill"):
 // a fan needs more power to start than to keep spinning (static friction). Every time the update loop sets a target
 // that should make a stopped fan spin (after a stopping target, or at the first update of a run), it supervises the
 // start until the RPM readings show the fan spinning. If the fan stands still, it first sets a higher PWM value (the

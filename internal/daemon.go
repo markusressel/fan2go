@@ -417,7 +417,7 @@ func databaseAccessError(err error) error {
 	return configuration.NewConfigError(fmt.Errorf("%w. The directory of dbPath (%s) must exist and be writable for "+
 		"fan2go. Run fan2go as root. With the systemd unit, only /var/lib/fan2go (the default), /etc/fan2go, "+
 		"/var/log/fan2go and /run/fan2go are writable: create the directory "+
-		"(sudo mkdir -p %s), then add a drop-in with 'ReadWritePaths=%s' (see \"As a Service\" in the README)",
+		"(sudo mkdir -p %s), then add a drop-in with 'ReadWritePaths=%s' (see https://markusressel.github.io/fan2go/guides/service/#systemd)",
 		err, dir, dir, dir))
 }
 

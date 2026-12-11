@@ -1,0 +1,99 @@
+# The documentation site, built with Zensical (https://zensical.org):
+#   make docs-serve     # preview on http://localhost:8001, rebuilt on changes
+#   make docs           # build into site/; a broken link or anchor fails
+# .github/workflows/docs.yml publishes it to GitHub Pages, a version per release (see [project.extra.version] and
+# RELEASING.md).
+
+[project]
+site_name = "fan2go"
+site_description = "A daemon to control the fans of your computer"
+site_author = "Markus Ressel"
+site_url = "https://markusressel.github.io/fan2go/"
+repo_url = "https://github.com/markusressel/fan2go"
+repo_name = "markusressel/fan2go"
+edit_uri = "edit/master/docs/"
+copyright = "Copyright &copy; Markus Ressel, AGPL-3.0"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    { "Install" = "getting-started/install.md" },
+    { "First steps" = "getting-started/first-steps.md" },
+  ] },
+  { "How it works" = "how-it-works.md" },
+  { "Configuration" = [
+    "configuration/index.md",
+    { "Fans" = "configuration/fans.md" },
+    { "Sensors" = "configuration/sensors.md" },
+    { "Curves" = "configuration/curves.md" },
+  ] },
+  { "Guides" = [
+    { "Running fan2go" = "guides/service.md" },
+    { "External commands" = "guides/external-commands.md" },
+    { "FAQ" = "guides/faq.md" },
+  ] },
+  { "Reference" = [
+    { "Commands" = "reference/cli.md" },
+    { "API" = "reference/api.md" },
+    { "Metrics" = "reference/metrics.md" },
+    { "Known hardware quirks" = "reference/hardware-quirks.md" },
+  ] },
+  { "Development" = [
+    "development/index.md",
+    { "Daemon" = "development/daemon.md" },
+    { "Sensors" = "development/sensors.md" },
+    { "Curves" = "development/curves.md" },
+    { "Control algorithms" = "development/control-algorithms.md" },
+    { "Fan controller" = "development/fan-controller.md" },
+    { "Fan analysis" = "development/fan-analysis.md" },
+  ] },
+  { "Releases" = "https://github.com/markusressel/fan2go/releases" },
+]
+
+[project.theme]
+language = "en"
+logo = "images/fan2go_icon.svg"
+favicon = "images/fan2go_icon.svg"
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+# A version selector in the header: the versions are deployed with mike (Zensical's fork, until Zensical versions
+# documentation itself) to the branch gh-pages: `dev` for master, X.Y.Z for each release, the newest one also as
+# `latest`.
+[project.extra.version]
+provider = "mike"
+alias = true
+
+[project.plugins.mike]
+# an alias (latest) redirects to its version; GitHub Pages doesn't need to follow symlinks
+alias_type = "redirect"
+canonical_version = "latest"

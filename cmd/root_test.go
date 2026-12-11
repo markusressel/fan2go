@@ -248,7 +248,7 @@ func TestExitCode(t *testing.T) {
 	assert.Equal(t, 78, ExitCodeConfigError, "fan2go.service relies on this value (RestartPreventExitStatus)")
 	notSupported := fmt.Errorf("fan cpu has no RPM sensor: %w", global.ErrNotSupported)
 	assert.Equal(t, ExitCodeNotSupported, exitCode(notSupported))
-	assert.Equal(t, 69, ExitCodeNotSupported, "documented in the README (Exit codes)")
+	assert.Equal(t, 69, ExitCodeNotSupported, "documented in docs/reference/cli.md (Exit codes)")
 }
 
 func TestRootCommand_ConfigLoadingErrorFails(t *testing.T) {
