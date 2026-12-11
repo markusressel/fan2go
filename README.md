@@ -1512,8 +1512,8 @@ Each event has a type (`event:`) and its data as JSON on one line (`data:`):
 | Event      | Sent                                                     | Data                                                                                    |
 |------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | `snapshot` | first, once per connection                               | Everything: all fans, sensors, curves, controller states and warnings, with their config |
-| `history`  | right after the snapshot, if values were recorded        | The values of the last minutes, one entry per control cycle, oldest first: `times`, and per fan the series `pwm`, `rpm` and `rpmMovingAvg`, per sensor and per curve `value` |
-| `values`   | every `interval`                                         | The values that change during control: PWM and RPM of the fans, sensor values and reading status, curve results, controller states |
+| `history`  | right after the snapshot, if values were recorded        | The values of the last minutes, one entry per control cycle, oldest first: `times`, and per fan the series `pwm`, `targetPwm`, `rpm` and `rpmMovingAvg`, per sensor and per curve `value` |
+| `values`   | every `interval`                                         | The values that change during control: PWM (read and target) and RPM of the fans, sensor values and reading status, curve results, controller states |
 | `fan`      | when the config, RPM curve or PWM limits of a fan change | The fan's `id` and all its data, as in the snapshot                                     |
 | `warnings` | when a warning is set or cleared                         | All current warnings, as in `/warnings`                                                 |
 
@@ -1534,8 +1534,11 @@ minutes); ask for less with `history` if you don't need it all.
 
 The data types and a client for Go are in the package
 [`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values
-are their moving average. The PWM limits and the keys of the RPM curve of a fan are target values (before
-`pwmMap`), the `pwm` in `values` is the raw value the fan reported (after `pwmMap`), like `pwm` of `/fan/<id>`.
+are their moving average. The PWM limits, the keys of the RPM curve and `targetPwm` of a fan are target values (before
+`pwmMap`), `pwm` is the raw value the fan reported (after `pwmMap`), like `pwm` of `/fan/<id>` (see the
+[glossary](docs/daemon.md#glossary)). Every field is always present: a value an item doesn't have is `null`, not 0
+(e.g. `rpm` of a fan without RPM sensor, `pwm` of a fan that can't report its PWM value, `targetPwm` while fan2go
+doesn't control the fan, `value` of a sensor before its first reading); `0` is a value (a stopped fan).
 Clients ignore fields, event types and values (warning kinds and codes, controller states) they don't know. The
 import path follows fan2go's major version: with fan2go 2.0.0 it becomes `github.com/markusressel/fan2go/v2/pkg/api/v1`. Daemons older than the event stream answer `/stream` with `404 Not Found`; clients can fall
 back to polling the REST endpoints then.

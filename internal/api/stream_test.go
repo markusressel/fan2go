@@ -484,11 +484,11 @@ func TestStream_EndToEndWithClient(t *testing.T) {
 		require.Equal(t, apiv1.EventSnapshot, types[0])
 		require.NotNil(t, snapshot)
 		assert.Equal(t, "gen-1", snapshot.Generation)
-		assert.Equal(t, 1234.5, snapshot.Fans["hwmon_fan"].RpmMovingAvg)
+		assert.Equal(t, floatPtr(1234.5), snapshot.Fans["hwmon_fan"].RpmMovingAvg)
 		assert.Equal(t, "running", snapshot.Controllers["hwmon_fan"].State)
 		for i, v := range values {
 			assert.Equal(t, "gen-1", v.Generation)
-			assert.Equal(t, 128, v.Fans["hwmon_fan"].Pwm)
+			assert.Equal(t, intPtr(128), v.Fans["hwmon_fan"].Pwm)
 			if i > 0 {
 				assert.GreaterOrEqual(t, v.Seq-values[i-1].Seq, uint64(2), "interval of 2 cycles")
 			}

@@ -35,10 +35,10 @@
         }
       }
     },
-    "movingAvg": 3,
+    "movingAvg": 0,
     "rpm": 500,
     "pwm": 50,
-    "rpmMovingAvg": 0,
+    "rpmMovingAvg": null,
     "warnings": []
   },
   "file_fan": {
@@ -63,10 +63,10 @@
         "rpmPath": "/tmp/file_fan_rpm"
       }
     },
-    "movingAvg": 12.5,
+    "movingAvg": 0,
     "pwm": 100,
     "rpm": 1000,
-    "rpmMovingAvg": 0,
+    "rpmMovingAvg": null,
     "warnings": []
   },
   "hwmon_fan": {

@@ -42,6 +42,7 @@ type history struct {
 
 type fanRing struct {
 	pwm          []int32
+	targetPwm    []int32
 	rpm          []int32
 	rpmMovingAvg []float64
 }
@@ -65,6 +66,7 @@ func (r *history) init(values *apiv1.Values) {
 	for i := range r.fans {
 		r.fans[i] = fanRing{
 			pwm:          make([]int32, r.capacity),
+			targetPwm:    make([]int32, r.capacity),
 			rpm:          make([]int32, r.capacity),
 			rpmMovingAvg: make([]float64, r.capacity),
 		}
@@ -101,26 +103,17 @@ func (r *history) record(values *apiv1.Values) {
 	r.loc = values.Time.Location()
 	for i, id := range r.fanIds {
 		ring := &r.fans[i]
-		v, ok := values.Fans[id]
-		if !ok {
-			ring.pwm[pos], ring.rpm[pos], ring.rpmMovingAvg[pos] = noInt, noInt, math.NaN()
-			continue
-		}
-		ring.pwm[pos] = int32(v.Pwm)
-		ring.rpm[pos] = int32(v.Rpm)
-		ring.rpmMovingAvg[pos] = v.RpmMovingAvg
+		v := values.Fans[id]
+		ring.pwm[pos] = intOrGap(v.Pwm)
+		ring.targetPwm[pos] = intOrGap(v.TargetPwm)
+		ring.rpm[pos] = intOrGap(v.Rpm)
+		ring.rpmMovingAvg[pos] = floatOrGap(v.RpmMovingAvg)
 	}
 	for i, id := range r.sensorIds {
-		r.sensors[i][pos] = math.NaN()
-		if v, ok := values.Sensors[id]; ok {
-			r.sensors[i][pos] = v.Value
-		}
+		r.sensors[i][pos] = floatOrGap(values.Sensors[id].Value)
 	}
 	for i, id := range r.curveIds {
-		r.curves[i][pos] = math.NaN()
-		if v, ok := values.Curves[id]; ok {
-			r.curves[i][pos] = v.Value
-		}
+		r.curves[i][pos] = floatOrGap(values.Curves[id].Value)
 	}
 	r.next = (pos + 1) % r.capacity
 	r.length = min(r.length+1, r.capacity)
@@ -178,6 +171,7 @@ func (r *history) history(generation string, since time.Time) *apiv1.History {
 		ring := &r.fans[j]
 		result.Fans[id] = apiv1.FanSeries{
 			Pwm:          intSeries(ring.pwm, count, position),
+			TargetPwm:    intSeries(ring.targetPwm, count, position),
 			Rpm:          intSeries(ring.rpm, count, position),
 			RpmMovingAvg: floatSeries(ring.rpmMovingAvg, count, position),
 		}
@@ -189,6 +183,22 @@ func (r *history) history(generation string, since time.Time) *apiv1.History {
 		result.Curves[id] = apiv1.CurveSeries{Value: floatSeries(r.curves[j], count, position)}
 	}
 	return result
+}
+
+// intOrGap returns *v for a ring, noInt if v is nil (a missing item has nil values).
+func intOrGap(v *int) int32 {
+	if v == nil {
+		return noInt
+	}
+	return int32(*v)
+}
+
+// floatOrGap returns *v for a ring, NaN if v is nil.
+func floatOrGap(v *float64) float64 {
+	if v == nil {
+		return math.NaN()
+	}
+	return *v
 }
 
 // intSeries returns the count values of ring at position(0..count-1), nil for a gap (noInt). The values share one
@@ -234,7 +244,7 @@ func entryLimit(fanCount int, valueCount int) int {
 		// the ids and the JSON around the series, generously
 		perItem = 512
 	)
-	perEntry := perTime + fanCount*(2*perInt+perFloat) + valueCount*perFloat
+	perEntry := perTime + fanCount*(3*perInt+perFloat) + valueCount*perFloat
 	budget := maxHistoryEventSize - 1024 - (fanCount+valueCount)*perItem
 	return max(1, budget/perEntry)
 }
@@ -243,6 +253,6 @@ func entryLimit(fanCount int, valueCount int) int {
 func (r *history) sizeHint(count int) int {
 	const perValue = len("1234.5678901234,")
 	perEntry := len(`"2026-12-11T10:00:00.123456789+01:00",`) +
-		(3*len(r.fanIds)+len(r.sensorIds)+len(r.curveIds))*perValue
+		(4*len(r.fanIds)+len(r.sensorIds)+len(r.curveIds))*perValue
 	return 1024 + count*perEntry
 }

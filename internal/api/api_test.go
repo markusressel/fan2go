@@ -28,6 +28,8 @@ var updateGolden = flag.Bool("update", false, "update the golden files in testda
 
 func intPtr(v int) *int { return &v }
 
+func floatPtr(v float64) *float64 { return &v }
+
 // createTestRegistry creates a registry with one fan, sensor and curve of every type
 // (except nvidia, which needs hardware), all in a fixed state.
 func createTestRegistry(t testing.TB) *registry.Registry {
@@ -38,7 +40,7 @@ func createTestRegistry(t testing.TB) *registry.Registry {
 	reg.RegisterFan(&fans.HwMonFan{
 		Label:        "hwmon_fan",
 		Index:        1,
-		RpmMovingAvg: 1234.5,
+		RpmMovingAvg: floatPtr(1234.5),
 		Config: configuration.FanConfig{
 			ID:        "hwmon_fan",
 			Curve:     "linear_curve",
@@ -68,8 +70,8 @@ func createTestRegistry(t testing.TB) *registry.Registry {
 		StartPwm:     intPtr(40),
 		MaxPwm:       intPtr(250),
 		FanCurveData: &map[int]float64{0: 0, 128: 900.5, 255: 1800},
-		Rpm:          1200,
-		Pwm:          128,
+		Rpm:          intPtr(1200),
+		Pwm:          intPtr(128),
 	})
 	reg.RegisterFan(&fans.FileFan{
 		Config: configuration.FanConfig{
@@ -77,9 +79,8 @@ func createTestRegistry(t testing.TB) *registry.Registry {
 			Curve: "pid_curve",
 			File:  &configuration.FileFanConfig{Path: "/tmp/file_fan_pwm", RpmPath: "/tmp/file_fan_rpm"},
 		},
-		MovingAvg: 12.5,
-		Pwm:       100,
-		Rpm:       1000,
+		Pwm: intPtr(100),
+		Rpm: intPtr(1000),
 	})
 	reg.RegisterFan(&fans.CmdFan{
 		Config: configuration.FanConfig{
@@ -91,9 +92,8 @@ func createTestRegistry(t testing.TB) *registry.Registry {
 				GetRpm: &configuration.ExecConfig{Exec: "/usr/bin/getrpm", Args: []string{"-a"}},
 			},
 		},
-		MovingAvg: 3,
-		Pwm:       50,
-		Rpm:       500,
+		Pwm: intPtr(50),
+		Rpm: intPtr(500),
 	})
 
 	reg.RegisterSensor(&sensors.HwmonSensor{
@@ -140,7 +140,7 @@ func createTestRegistry(t testing.TB) *registry.Registry {
 
 	reg.RegisterFanController(&fakeFanController{status: status.Status{
 		FanId: "hwmon_fan", State: status.StateRunning, Since: time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
-	}})
+	}, targetPwm: intPtr(120)})
 	reg.RegisterFanController(&fakeFanController{status: status.Status{
 		FanId: "file_fan", State: status.StateSensorFailureMax, Since: time.Date(2024, 1, 2, 3, 4, 6, 0, time.UTC),
 		Error: "curve pid_curve: sensor cmd_sensor: sensor value is stale: no successful reading yet",
@@ -155,10 +155,18 @@ func createTestRegistry(t testing.TB) *registry.Registry {
 // fakeFanController returns a fixed status
 type fakeFanController struct {
 	status status.Status
+	// targetPwm is nil while the controller doesn't control the fan
+	targetPwm *int
 }
 
 func (c *fakeFanController) GetFanId() string         { return c.status.FanId }
 func (c *fakeFanController) GetStatus() status.Status { return c.status }
+func (c *fakeFanController) GetTargetPwm() (int, bool) {
+	if c.targetPwm == nil {
+		return 0, false
+	}
+	return *c.targetPwm, true
+}
 
 func get(t *testing.T, handler http.Handler, path string) (int, string) {
 	t.Helper()

@@ -21,8 +21,8 @@
     }
   },
   "movingAvg": 0,
-  "pwm": 0,
-  "rpm": 0,
-  "rpmMovingAvg": 0,
+  "pwm": null,
+  "rpm": null,
+  "rpmMovingAvg": null,
   "warnings": []
 }

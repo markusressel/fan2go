@@ -17,14 +17,14 @@ import (
 type NvidiaFan struct {
 	Label        string                  `json:"label"`
 	Index        int                     `json:"index"`
-	RpmMovingAvg float64                 `json:"rpmMovingAvg"`
+	RpmMovingAvg *float64                `json:"rpmMovingAvg"`
 	Config       configuration.FanConfig `json:"config"`
 	MinPwm       *int                    `json:"minPwm"`
 	StartPwm     *int                    `json:"startPwm"`
 	MaxPwm       *int                    `json:"maxPwm"`
 	FanCurveData *map[int]float64        `json:"fanCurveData"`
-	Rpm          int                     `json:"rpm"`
-	Pwm          int                     `json:"pwm"`
+	Rpm          *int                    `json:"rpm"`
+	Pwm          *int                    `json:"pwm"`
 
 	RunAtMaxSpeed     bool // to emulate PWM mode 0
 	CanReadRPM        bool
@@ -45,14 +45,14 @@ type NvidiaFan struct {
 type nvidiaFanJson struct {
 	Label        string                  `json:"label"`
 	Index        int                     `json:"index"`
-	RpmMovingAvg float64                 `json:"rpmMovingAvg"`
+	RpmMovingAvg *float64                `json:"rpmMovingAvg"`
 	Config       configuration.FanConfig `json:"config"`
 	MinPwm       *int                    `json:"minPwm"`
 	StartPwm     *int                    `json:"startPwm"`
 	MaxPwm       *int                    `json:"maxPwm"`
 	FanCurveData *map[int]float64        `json:"fanCurveData"`
-	Rpm          int                     `json:"rpm"`
-	Pwm          int                     `json:"pwm"`
+	Rpm          *int                    `json:"rpm"`
+	Pwm          *int                    `json:"pwm"`
 
 	RunAtMaxSpeed     bool
 	CanReadRPM        bool
@@ -64,7 +64,14 @@ type nvidiaFanJson struct {
 func (fan *NvidiaFan) LastReadings() LastReadings {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return LastReadings{Pwm: fan.Pwm, Rpm: fan.Rpm, RpmMovingAvg: fan.RpmMovingAvg}
+	return LastReadings{Pwm: copyIntPtr(fan.Pwm), Rpm: copyIntPtr(fan.Rpm), RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg)}
+}
+
+// PwmLimits returns the PWM limits of the fan, nil while it has none of its own (see PwmLimits).
+func (fan *NvidiaFan) PwmLimits() PwmLimits {
+	fan.mu.RLock()
+	defer fan.mu.RUnlock()
+	return PwmLimits{Min: copyIntPtr(fan.MinPwm), Start: copyIntPtr(fan.StartPwm), Max: copyIntPtr(fan.MaxPwm)}
 }
 
 // MarshalJSON serializes a snapshot of the fan that is taken under its lock.
@@ -73,14 +80,14 @@ func (fan *NvidiaFan) MarshalJSON() ([]byte, error) {
 	snapshot := nvidiaFanJson{
 		Label:             fan.Label,
 		Index:             fan.Index,
-		RpmMovingAvg:      fan.RpmMovingAvg,
+		RpmMovingAvg:      copyFloatPtr(fan.RpmMovingAvg),
 		Config:            fan.Config,
 		MinPwm:            copyIntPtr(fan.MinPwm),
 		StartPwm:          copyIntPtr(fan.StartPwm),
 		MaxPwm:            copyIntPtr(fan.MaxPwm),
 		FanCurveData:      copyCurveData(fan.FanCurveData),
-		Rpm:               fan.Rpm,
-		Pwm:               fan.Pwm,
+		Rpm:               copyIntPtr(fan.Rpm),
+		Pwm:               copyIntPtr(fan.Pwm),
 		RunAtMaxSpeed:     fan.RunAtMaxSpeed,
 		CanReadRPM:        fan.CanReadRPM,
 		CanReadPWM:        fan.CanReadPWM,
@@ -236,7 +243,7 @@ func (fan *NvidiaFan) GetRpm() (int, error) {
 	}
 	// kept for LastReadings and the REST API, like HwMonFan does
 	fan.mu.Lock()
-	fan.Rpm = rpm
+	fan.Rpm = &rpm
 	fan.mu.Unlock()
 	return rpm, nil
 }
@@ -244,13 +251,13 @@ func (fan *NvidiaFan) GetRpm() (int, error) {
 func (fan *NvidiaFan) GetRpmAvg() float64 {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return fan.RpmMovingAvg
+	return valueOrZero(fan.RpmMovingAvg)
 }
 
 func (fan *NvidiaFan) SetRpmAvg(rpm float64) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
-	fan.RpmMovingAvg = rpm
+	fan.RpmMovingAvg = &rpm
 }
 
 // GetPwm returns the fan speed NVML reports (the measured speed in percent, see Supports), converted to the
@@ -261,12 +268,9 @@ func (fan *NvidiaFan) GetPwm() (int, error) {
 	if ret != nvml.SUCCESS {
 		return MinPwmValue, nvError(ret) // this is what HwMonFan does
 	}
-	pwm := NvidiaPercentToPwm(int(speed))
-	// kept for LastReadings and the REST API, like HwMonFan does
-	fan.mu.Lock()
-	fan.Pwm = pwm
-	fan.mu.Unlock()
-	return pwm, nil
+	// not kept for LastReadings: it is the measured speed, not the PWM value (see Supports), so the fan has no PWM
+	// readback
+	return NvidiaPercentToPwm(int(speed)), nil
 }
 
 // SetPwm sets the fan speed to the given PWM value (0..255), which NVML takes in percent (see NvidiaPwmToPercent:

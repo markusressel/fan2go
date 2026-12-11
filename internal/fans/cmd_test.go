@@ -206,9 +206,10 @@ func TestCmdFan_GetRpm_NoSupport(t *testing.T) {
 	// WHEN
 	result, err := fan.GetRpm()
 
-	// THEN
-	assert.NoError(t, err)
+	// THEN: an error, not 0 (a stopped fan)
+	assert.Error(t, err)
 	assert.Equal(t, 0, result)
+	assert.Nil(t, LastReadingsOf(fan).Rpm, "unknown")
 }
 
 func TestCmdFan_GetRpm_Timeout(t *testing.T) {

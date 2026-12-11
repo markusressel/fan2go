@@ -20,6 +20,9 @@ type FanController interface {
 	GetFanId() string
 	// GetStatus returns the current state of the controller, safe to call while it is running
 	GetStatus() status.Status
+	// GetTargetPwm returns the PWM value the controller last chose for its fan (before the pwmMap), and false while
+	// it doesn't control the fan. Safe to call while it is running.
+	GetTargetPwm() (int, bool)
 }
 
 type Registry struct {

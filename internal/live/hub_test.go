@@ -28,12 +28,42 @@ var testStart = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 func intPtr(v int) *int { return &v }
 
+func floatPtr(v float64) *float64 { return &v }
+
 type fakeFanController struct {
 	status status.Status
+	// targetPwm is nil while the controller doesn't control the fan
+	targetPwm *int
 }
 
 func (c *fakeFanController) GetFanId() string         { return c.status.FanId }
 func (c *fakeFanController) GetStatus() status.Status { return c.status }
+func (c *fakeFanController) GetTargetPwm() (int, bool) {
+	if c.targetPwm == nil {
+		return 0, false
+	}
+	return *c.targetPwm, true
+}
+
+// evaluatedCurve is a curve whose last evaluation succeeded at testStart, with the value set by SetValue (the
+// curves can't be evaluated here: the staleness of their sensors uses the real time).
+type evaluatedCurve struct {
+	curves.SpeedCurve
+}
+
+func (c evaluatedCurve) CurrentResult() curves.CurveResult {
+	result := c.SpeedCurve.CurrentResult()
+	result.Err, result.EvaluatedAt = nil, testStart
+	return result
+}
+
+func (c evaluatedCurve) SetValue(value float64) {
+	c.SpeedCurve.(interface{ SetValue(float64) }).SetValue(value)
+}
+
+func (c evaluatedCurve) MarshalJSON() ([]byte, error) {
+	return json.Marshal(c.SpeedCurve)
+}
 
 // createTestRegistry returns a registry with a fan, a sensor, a curve and a fan controller.
 func createTestRegistry(t *testing.T) *registry.Registry {
@@ -41,7 +71,7 @@ func createTestRegistry(t *testing.T) *registry.Registry {
 	reg := registry.NewRegistry()
 	reg.RegisterFan(&fans.HwMonFan{
 		Label:        "Fan 1",
-		RpmMovingAvg: 1234.5,
+		RpmMovingAvg: floatPtr(1234.5),
 		Config: configuration.FanConfig{
 			ID: "fan", Curve: "curve",
 			HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", Index: 1, PwmPath: "/sys/class/hwmon/hwmon4/pwm1"},
@@ -50,8 +80,8 @@ func createTestRegistry(t *testing.T) *registry.Registry {
 		StartPwm:     intPtr(40),
 		MaxPwm:       intPtr(250),
 		FanCurveData: &map[int]float64{0: 0, 255: 1800},
-		Rpm:          1200,
-		Pwm:          128,
+		Rpm:          intPtr(1200),
+		Pwm:          intPtr(128),
 	})
 	sensor := &sensors.FileSensor{
 		Config:    configuration.SensorConfig{ID: "sensor", File: &configuration.FileSensorConfig{Path: "/tmp/sensor"}},
@@ -64,8 +94,11 @@ func createTestRegistry(t *testing.T) *registry.Registry {
 	})
 	require.NoError(t, err)
 	curve.(interface{ SetValue(float64) }).SetValue(100)
-	reg.RegisterCurve(curve)
-	reg.RegisterFanController(&fakeFanController{status: status.Status{FanId: "fan", State: status.StateRunning, Since: testStart}})
+	reg.RegisterCurve(evaluatedCurve{curve})
+	reg.RegisterFanController(&fakeFanController{
+		status:    status.Status{FanId: "fan", State: status.StateRunning, Since: testStart},
+		targetPwm: intPtr(120),
+	})
 	return reg
 }
 
@@ -172,11 +205,11 @@ func TestHub_Snapshot(t *testing.T) {
 	require.Contains(t, snapshot.Fans, "fan")
 	fan := snapshot.Fans["fan"]
 	assert.Equal(t, "Fan 1", fan.Label)
-	assert.Equal(t, 30, fan.MinPwm)
-	assert.Equal(t, 40, fan.StartPwm)
-	assert.Equal(t, 250, fan.MaxPwm)
+	assert.Equal(t, intPtr(30), fan.MinPwm)
+	assert.Equal(t, intPtr(40), fan.StartPwm)
+	assert.Equal(t, intPtr(250), fan.MaxPwm)
 	assert.Equal(t, map[int]float64{0: 0, 255: 1800}, fan.FanCurveData)
-	assert.Equal(t, apiv1.FanValues{Pwm: 128, Rpm: 1200, RpmMovingAvg: 1234.5}, fan.FanValues)
+	assert.Equal(t, apiv1.FanValues{Pwm: intPtr(128), TargetPwm: intPtr(120), Rpm: intPtr(1200), RpmMovingAvg: floatPtr(1234.5)}, fan.FanValues)
 
 	// the config is the "config" / "configuration" field of the REST API
 	restFan, _ := reg.GetFan("fan")
@@ -187,18 +220,24 @@ func TestHub_Snapshot(t *testing.T) {
 	assert.JSONEq(t, restField(t, restCurve, "config"), string(snapshot.Curves["curve"].Config))
 
 	sensor := snapshot.Sensors["sensor"]
-	assert.Equal(t, 45000.0, sensor.Value)
+	assert.Equal(t, floatPtr(45000), sensor.Value)
+	require.NotNil(t, sensor.LastReadingTime)
 	assert.True(t, sensor.LastReadingTime.Equal(testStart))
 	assert.False(t, sensor.Stale)
-	assert.Equal(t, 100.0, snapshot.Curves["curve"].Value)
-	assert.Empty(t, snapshot.Curves["curve"].Error, "no error before the first evaluation, like the REST API")
-	assert.Equal(t, apiv1.ControllerState{State: "running", Since: testStart}, normalize(snapshot.Controllers["fan"]))
+	curve := snapshot.Curves["curve"]
+	assert.Equal(t, floatPtr(100), curve.Value)
+	assert.Empty(t, curve.Error)
+	require.NotNil(t, curve.EvaluatedAt)
+	assert.Equal(t, apiv1.ControllerState{State: "running", Since: &testStart}, normalize(snapshot.Controllers["fan"]))
 	assert.Equal(t, []apiv1.WarningEntry{{Kind: "fan", ID: "fan", Code: "flatRpmCurve", Message: "flat"}}, snapshot.Warnings)
 }
 
 // normalize drops the location of the times, so that they compare equal
 func normalize(state apiv1.ControllerState) apiv1.ControllerState {
-	state.Since = state.Since.UTC()
+	if state.Since != nil {
+		since := state.Since.UTC()
+		state.Since = &since
+	}
 	return state
 }
 
@@ -243,9 +282,9 @@ func TestHub_ValuesPerCycle(t *testing.T) {
 	assert.Equal(t, "42-3", values.Generation)
 	assert.Equal(t, uint64(1), values.Seq)
 	assert.True(t, values.Time.Equal(testStart.Add(testTickRate)))
-	assert.Equal(t, apiv1.FanValues{Pwm: 128, Rpm: 1200, RpmMovingAvg: 999}, values.Fans["fan"])
-	assert.Equal(t, 45000.0, values.Sensors["sensor"].Value)
-	assert.Equal(t, 100.0, values.Curves["curve"].Value)
+	assert.Equal(t, apiv1.FanValues{Pwm: intPtr(128), TargetPwm: intPtr(120), Rpm: intPtr(1200), RpmMovingAvg: floatPtr(999)}, values.Fans["fan"])
+	assert.Equal(t, floatPtr(45000), values.Sensors["sensor"].Value)
+	assert.Equal(t, floatPtr(100), values.Curves["curve"].Value)
 	assert.Equal(t, "running", values.Controllers["fan"].State)
 
 	// nothing else pending
@@ -331,7 +370,7 @@ func TestHub_FanAndWarningsEvents(t *testing.T) {
 	update := decode[apiv1.FanUpdate](t, events[0])
 	assert.Equal(t, "fan", update.ID)
 	assert.Equal(t, map[int]float64{0: 0, 100: 900, 255: 1800}, update.Fan.FanCurveData)
-	assert.Equal(t, 128, update.Fan.Pwm)
+	assert.Equal(t, intPtr(128), update.Fan.Pwm)
 	assert.Empty(t, tickUntilStaticCheck(), "sent once")
 
 	// WHEN the config changes at runtime
@@ -538,4 +577,47 @@ func TestRecordDisconnect(t *testing.T) {
 	assert.Equal(t, before.Disconnects[1]+1, after.Disconnects[1])
 	assert.Equal(t, before.Disconnects[0], after.Disconnects[0])
 	assert.Equal(t, before.Disconnects[2], after.Disconnects[2])
+}
+
+// Values an item doesn't have are null, not 0: a fan without PWM readback and RPM sensor, a controller that doesn't
+// control its fan, a sensor before its first reading and a curve before its first evaluation.
+func TestHub_MissingValuesAreNull(t *testing.T) {
+	reg := registry.NewRegistry()
+	reg.RegisterFan(&fans.CmdFan{Config: configuration.FanConfig{
+		ID: "fan", Curve: "curve", Cmd: &configuration.CmdFanConfig{SetPwm: &configuration.ExecConfig{Exec: "/bin/true"}},
+	}})
+	reg.RegisterSensor(&sensors.FileSensor{
+		Config: configuration.SensorConfig{ID: "sensor", File: &configuration.FileSensorConfig{Path: "/tmp/sensor"}},
+	})
+	curve, err := curves.NewSpeedCurve(configuration.CurveConfig{
+		ID: "curve", Linear: &configuration.LinearCurveConfig{Sensor: "sensor", Min: 30, Max: 80},
+	})
+	require.NoError(t, err)
+	reg.RegisterCurve(curve)
+	reg.RegisterFanController(&fakeFanController{status: status.Status{FanId: "fan", State: status.StateStopped}})
+	hub, _ := newTestHub(t, reg)
+
+	s, frames, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer s.Close()
+
+	e := parseEvent(t, frames[0])
+	var raw struct {
+		Fans        map[string]map[string]json.RawMessage
+		Sensors     map[string]map[string]json.RawMessage
+		Curves      map[string]map[string]json.RawMessage
+		Controllers map[string]map[string]json.RawMessage
+	}
+	require.NoError(t, json.Unmarshal([]byte(e.data), &raw))
+	for _, field := range []string{"pwm", "targetPwm", "rpm", "rpmMovingAvg"} {
+		assert.Equal(t, "null", string(raw.Fans["fan"][field]), field)
+	}
+	// a cmd fan knows its limits from the config
+	assert.Equal(t, "0", string(raw.Fans["fan"]["minPwm"]))
+	assert.Equal(t, "null", string(raw.Sensors["sensor"]["value"]))
+	assert.Equal(t, "null", string(raw.Sensors["sensor"]["lastReadingTime"]))
+	assert.Equal(t, "null", string(raw.Curves["curve"]["value"]))
+	assert.Equal(t, "null", string(raw.Curves["curve"]["evaluatedAt"]))
+	assert.Equal(t, `""`, string(raw.Curves["curve"]["error"]))
+	assert.Equal(t, "null", string(raw.Controllers["fan"]["since"]))
 }

@@ -13,10 +13,10 @@ type FileFan struct {
 	Config    configuration.FanConfig `json:"config"`
 	MovingAvg float64                 `json:"movingAvg"`
 
-	Pwm int `json:"pwm"`
-	Rpm int `json:"rpm"`
+	Pwm *int `json:"pwm"`
+	Rpm *int `json:"rpm"`
 	// RpmMovingAvg is the moving average of Rpm, kept by the fan controller
-	RpmMovingAvg float64 `json:"rpmMovingAvg"`
+	RpmMovingAvg *float64 `json:"rpmMovingAvg"`
 
 	// mu protects all fields above, since the fan is accessed from different goroutines.
 	// It is a leaf lock: no I/O and no calls to other fan methods while holding it.
@@ -28,16 +28,16 @@ type fileFanJson struct {
 	Config    configuration.FanConfig `json:"config"`
 	MovingAvg float64                 `json:"movingAvg"`
 
-	Pwm          int     `json:"pwm"`
-	Rpm          int     `json:"rpm"`
-	RpmMovingAvg float64 `json:"rpmMovingAvg"`
+	Pwm          *int     `json:"pwm"`
+	Rpm          *int     `json:"rpm"`
+	RpmMovingAvg *float64 `json:"rpmMovingAvg"`
 }
 
 // LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
 func (fan *FileFan) LastReadings() LastReadings {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return LastReadings{Pwm: fan.Pwm, Rpm: fan.Rpm, RpmMovingAvg: fan.RpmMovingAvg}
+	return LastReadings{Pwm: copyIntPtr(fan.Pwm), Rpm: copyIntPtr(fan.Rpm), RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg)}
 }
 
 // MarshalJSON serializes a snapshot of the fan that is taken under its lock.
@@ -46,9 +46,9 @@ func (fan *FileFan) MarshalJSON() ([]byte, error) {
 	snapshot := fileFanJson{
 		Config:       fan.Config,
 		MovingAvg:    fan.MovingAvg,
-		Pwm:          fan.Pwm,
-		RpmMovingAvg: fan.RpmMovingAvg,
-		Rpm:          fan.Rpm,
+		Pwm:          copyIntPtr(fan.Pwm),
+		RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg),
+		Rpm:          copyIntPtr(fan.Rpm),
 	}
 	fan.mu.RUnlock()
 	return json.Marshal(snapshot)
@@ -117,7 +117,7 @@ func (fan *FileFan) GetRpm() (result int, err error) {
 	}
 	result = integer
 	fan.mu.Lock()
-	fan.Rpm = result
+	fan.Rpm = &result
 	fan.mu.Unlock()
 	return result, err
 }
@@ -125,13 +125,13 @@ func (fan *FileFan) GetRpm() (result int, err error) {
 func (fan *FileFan) GetRpmAvg() float64 {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return fan.RpmMovingAvg
+	return valueOrZero(fan.RpmMovingAvg)
 }
 
 func (fan *FileFan) SetRpmAvg(rpm float64) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
-	fan.RpmMovingAvg = rpm
+	fan.RpmMovingAvg = &rpm
 }
 
 func (fan *FileFan) GetPwm() (result int, err error) {
@@ -146,7 +146,7 @@ func (fan *FileFan) GetPwm() (result int, err error) {
 	}
 	result = integer
 	fan.mu.Lock()
-	fan.Pwm = result
+	fan.Pwm = &result
 	fan.mu.Unlock()
 	return result, err
 }

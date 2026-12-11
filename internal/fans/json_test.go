@@ -32,20 +32,20 @@ func TestFans_JsonSnapshotTypesMatchFanTypes(t *testing.T) {
 	assert.Equal(t, exportedFields(reflect.TypeOf(CmdFan{})), exportedFields(reflect.TypeOf(cmdFanJson{})))
 }
 
-// LastReadings returns the values that the REST API shows as pwm, rpm and rpmMovingAvg.
+// LastReadings returns the values that the REST API shows as pwm, rpm and rpmMovingAvg, nil (null) if unknown.
 func TestFans_LastReadingsMatchJson(t *testing.T) {
 	for name, fan := range map[string]Fan{
-		"hwmon": &HwMonFan{Config: configuration.FanConfig{ID: "a", HwMon: &configuration.HwMonFanConfig{}}, Pwm: 10, Rpm: 20, RpmMovingAvg: 30.5},
-		"file":  &FileFan{Config: configuration.FanConfig{ID: "b", File: &configuration.FileFanConfig{}}, Pwm: 11, Rpm: 21, RpmMovingAvg: 31.5},
-		"cmd":   &CmdFan{Config: configuration.FanConfig{ID: "c", Cmd: &configuration.CmdFanConfig{}}, Pwm: 12, Rpm: 22, RpmMovingAvg: 32.5},
+		"hwmon": &HwMonFan{Config: configuration.FanConfig{ID: "a", HwMon: &configuration.HwMonFanConfig{}}, Pwm: intPtr(10), Rpm: intPtr(20), RpmMovingAvg: floatPtr(30.5)},
+		"file":  &FileFan{Config: configuration.FanConfig{ID: "b", File: &configuration.FileFanConfig{}}, Pwm: intPtr(11), Rpm: intPtr(21), RpmMovingAvg: floatPtr(31.5)},
+		"cmd":   &CmdFan{Config: configuration.FanConfig{ID: "c", Cmd: &configuration.CmdFanConfig{}}, Pwm: intPtr(12), Rpm: intPtr(22)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			data, err := json.Marshal(fan)
 			require.NoError(t, err)
 			var fromJson struct {
-				Pwm          int     `json:"pwm"`
-				Rpm          int     `json:"rpm"`
-				RpmMovingAvg float64 `json:"rpmMovingAvg"`
+				Pwm          *int     `json:"pwm"`
+				Rpm          *int     `json:"rpm"`
+				RpmMovingAvg *float64 `json:"rpmMovingAvg"`
 			}
 			require.NoError(t, json.Unmarshal(data, &fromJson))
 			assert.Equal(t, LastReadings{Pwm: fromJson.Pwm, Rpm: fromJson.Rpm, RpmMovingAvg: fromJson.RpmMovingAvg}, LastReadingsOf(fan))

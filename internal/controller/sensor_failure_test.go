@@ -221,6 +221,8 @@ func TestFanController_SensorFailure_Restore_HandsFanBackAndRetakesControl(t *te
 	test.tick(5)
 	assert.Equal(t, writes, test.fan.getWrites(), "fan2go leaves the fan alone while the curve fails")
 	assert.Len(t, test.getNotified(), 1)
+	_, controlled := test.controller.GetTargetPwm()
+	assert.False(t, controlled, "no target while the fan is handed back")
 
 	// the BIOS changes the speed of the handed back fan
 	require.NoError(t, test.fan.MockFan.SetPwm(120))
@@ -231,6 +233,9 @@ func TestFanController_SensorFailure_Restore_HandsFanBackAndRetakesControl(t *te
 	// THEN: manual control is taken again, and normal control resumes
 	test.awaitPwm(80)
 	assertState(t, test.controller, status.StateRunning, "")
+	target, controlled := test.controller.GetTargetPwm()
+	assert.True(t, controlled)
+	assert.Equal(t, 80, target)
 	assert.Equal(t, 0, test.controller.GetStatistics().UnexpectedPwmValueCount, "a PWM value set while handed back is no third party change")
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM, fans.ControlModeAutomatic, fans.ControlModePWM}, test.fan.getControlModeWrites())
 
@@ -242,6 +247,8 @@ func TestFanController_SensorFailure_Restore_HandsFanBackAndRetakesControl(t *te
 
 	// exit while the fan is handed back doesn't restore it a second time
 	test.stop()
+	_, controlled = test.controller.GetTargetPwm()
+	assert.False(t, controlled, "no target after Run")
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM, fans.ControlModeAutomatic, fans.ControlModePWM, fans.ControlModeAutomatic},
 		test.fan.getControlModeWrites())
 }

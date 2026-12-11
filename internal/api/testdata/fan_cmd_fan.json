@@ -34,9 +34,9 @@
       }
     }
   },
-  "movingAvg": 3,
+  "movingAvg": 0,
   "rpm": 500,
   "pwm": 50,
-  "rpmMovingAvg": 0,
+  "rpmMovingAvg": null,
   "warnings": []
 }

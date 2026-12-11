@@ -628,8 +628,9 @@ A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's regis
 - It only works while a client is connected. Without one, it doesn't receive the cycle signals (the evaluator drops
   them, as for any slow subscriber), so the stream costs nothing until it is used.
 - Per cycle, it reads the values through the items' accessors (each takes the item's lock, no I/O, no copies of the
-  items): the last PWM and RPM readings and the RPM moving average of the fans (`fans.LastReadingsOf`), the moving
-  average and reading status of the sensors, the stored curve results and the controller states. It records them in
+  items): the last PWM and RPM readings and the RPM moving average of the fans (`fans.LastReadingsOf`), the target
+  PWM value of their controllers (`GetTargetPwm`), the moving average and reading status of the sensors, the stored
+  curve results and the controller states. It records them in
   the history (every cycle), and if a client's interval has passed, it encodes one `apiv1.Values` once, as a complete
   event, and hands the same bytes to every client whose interval has passed.
 - Each client has an interval (`?interval=`, a Go duration), rounded up to whole cycles; `0` (the default) means every
@@ -645,7 +646,7 @@ A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's regis
 
 **History:** right after the snapshot, a new client gets a `history` event (`apiv1.History`) with the values of the
 cycles the hub recorded in the last 15 minutes (`live.Options.HistoryRetention`), one entry per cycle, oldest first: the times and,
-per item, a series each of the fans' PWM, RPM and RPM moving average, the sensor values and the curve values. It has
+per item, a series each of the fans' PWM, target PWM, RPM and RPM moving average, the sensor values and the curve values. It has
 no `id:`. `?history=` (a Go duration) limits it to the cycles after snapshot time minus that duration, `0` asks for
 none; there is no event if nothing (within the limit) was recorded.
 
@@ -653,9 +654,9 @@ none; there is no event if nothing (within the limit) was recorded.
   due for a `values` event), from the same reads that build the `values` event: no extra reads of the items and no
   encoding per cycle. Recording a cycle doesn't allocate.
 - The values are kept in columns, in rings of a fixed capacity (the cycles of 15 minutes at the tick rate, 4500 at
-  200 ms) that all share the position: a ring of times (unix nanoseconds), and per fan rings of PWM and RPM
-  (`int32`) and RPM moving average, per sensor and per curve a ring of values (`float64`). With 4 fans, 6 sensors and
-  5 curves, that is 160 bytes per cycle, 720 KB for a full buffer. The rings are allocated when the first client
+  200 ms) that all share the position: a ring of times (unix nanoseconds), and per fan rings of PWM, target PWM and
+  RPM (`int32`) and RPM moving average, per sensor and per curve a ring of values (`float64`). With 4 fans, 6 sensors
+  and 5 curves, that is 176 bytes per cycle, 790 KB for a full buffer. The rings are allocated when the first client
   connects, not before.
 - The items are fixed per hub: they are taken from the first recorded cycle. The values of an item missing from a
   cycle (can't happen within a config) are `null` in the event, and so is a value that is NaN or infinite (JSON has
@@ -674,6 +675,16 @@ none; there is no event if nothing (within the limit) was recorded.
   of the history is the cycle of the snapshot (if the hub was active until then), and the first `values` event the
   next cycle, so nothing is missing or duplicated between them except that last cycle, whose values the snapshot
   reads again.
+
+**Missing values:** every field of the `apiv1` types is always present; a number, time, map or object an item
+doesn't have is `null` (pointers in Go), strings without a value are empty. So `null` means "not supported" or "not
+known yet" and `0` is a value: a fan without RPM sensor has `rpm: null`, a stopped fan `rpm: 0`. The sources say
+which values they have: `fans.LastReadings` has pointers that a fan sets on its first successful read (a cmd fan
+without `getRpm` returns an error, not 0; an nvidia fan never sets `pwm`, NVML reports the measured speed, not the
+PWM value), `fans.PwmLimitsOf` returns nil for the limits an hwmon or nvidia fan has neither configured nor derived
+from its RPM curve, and the controller's target is nil while it doesn't control the fan. A single rule is simpler for
+clients than "omitted" for some fields and "zero" for others, and keeps the fields visible for exploration with
+`curl`.
 
 The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>` and `/curve/<id>` and
 the `configuration` field of `/sensor/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,

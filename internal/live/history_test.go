@@ -109,6 +109,7 @@ func TestHub_History_RecordsWhileSubscribed(t *testing.T) {
 	assert.Equal(t, ints(1200, 1200, 1200, 1200, 1200), history.Fans["fan"].Rpm)
 	assert.Equal(t, floats(45000, 45000, 45000, 45000, 45000), history.Sensors["sensor"].Value)
 	assert.Equal(t, floats(100, 100, 100, 100, 100), history.Curves["curve"].Value)
+	assert.Equal(t, ints(120, 120, 120, 120, 120), history.Fans["fan"].TargetPwm)
 }
 
 // A subscriber with a long interval gets no values event in most cycles, but every cycle is recorded.
@@ -230,13 +231,13 @@ func TestHistory_MissingItems(t *testing.T) {
 			Time:    testStart.Add(time.Duration(cycle) * testTickRate),
 			Fans:    map[string]apiv1.FanValues{},
 			Sensors: map[string]apiv1.SensorValues{},
-			Curves:  map[string]apiv1.CurveValues{"curve": {Value: float64(cycle)}},
+			Curves:  map[string]apiv1.CurveValues{"curve": {Value: floatPtr(float64(cycle))}},
 		}
 		if withFan {
-			v.Fans["fan"] = apiv1.FanValues{Pwm: cycle, Rpm: 10 * cycle, RpmMovingAvg: float64(cycle) + 0.5}
+			v.Fans["fan"] = apiv1.FanValues{Pwm: intPtr(cycle), Rpm: intPtr(10 * cycle), RpmMovingAvg: floatPtr(float64(cycle) + 0.5)}
 		}
 		if withSensor {
-			v.Sensors["sensor"] = apiv1.SensorValues{Value: float64(cycle)}
+			v.Sensors["sensor"] = apiv1.SensorValues{Value: floatPtr(float64(cycle))}
 		}
 		return v
 	}
@@ -247,6 +248,7 @@ func TestHistory_MissingItems(t *testing.T) {
 	history := decodeHistory(t, r)
 	assert.Equal(t, apiv1.FanSeries{
 		Pwm:          []*int{intPtr(1), nil, intPtr(3)},
+		TargetPwm:    []*int{nil, nil, nil},
 		Rpm:          []*int{intPtr(10), nil, intPtr(30)},
 		RpmMovingAvg: floats(1.5, math.NaN(), 3.5),
 	}, history.Fans["fan"])
@@ -294,9 +296,9 @@ func TestHistory_NonFiniteValues(t *testing.T) {
 	for i, f := range []float64{math.NaN(), 1.5, math.Inf(1), math.NaN(), 2.5, math.Inf(-1)} {
 		r.record(&apiv1.Values{
 			Time:    testStart.Add(time.Duration(i) * testTickRate),
-			Fans:    map[string]apiv1.FanValues{"fan": {Pwm: 1, Rpm: 2, RpmMovingAvg: f}},
-			Sensors: map[string]apiv1.SensorValues{"sensor": {Value: f}},
-			Curves:  map[string]apiv1.CurveValues{"curve": {Value: f}},
+			Fans:    map[string]apiv1.FanValues{"fan": {Pwm: intPtr(1), Rpm: intPtr(2), RpmMovingAvg: &f}},
+			Sensors: map[string]apiv1.SensorValues{"sensor": {Value: &f}},
+			Curves:  map[string]apiv1.CurveValues{"curve": {Value: &f}},
 		})
 	}
 
@@ -325,11 +327,11 @@ func TestHistory_EventSizeLimit(t *testing.T) {
 		Curves:  map[string]apiv1.CurveValues{},
 	}
 	for i := range fanCount {
-		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: math.MinInt32 + 1, Rpm: math.MinInt32 + 1, RpmMovingAvg: -1.2345678901234567e-123}
+		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: intPtr(math.MinInt32 + 1), TargetPwm: intPtr(math.MinInt32 + 1), Rpm: intPtr(math.MinInt32 + 1), RpmMovingAvg: floatPtr(-1.2345678901234567e-123)}
 	}
 	for i := range valueCount / 2 {
-		values.Sensors[fmt.Sprintf("a-long-sensor-id-%04d", i)] = apiv1.SensorValues{Value: -1.2345678901234567e-123}
-		values.Curves[fmt.Sprintf("a-long-curve-id-%04d", i)] = apiv1.CurveValues{Value: -1.2345678901234567e-123}
+		values.Sensors[fmt.Sprintf("a-long-sensor-id-%04d", i)] = apiv1.SensorValues{Value: floatPtr(-1.2345678901234567e-123)}
+		values.Curves[fmt.Sprintf("a-long-curve-id-%04d", i)] = apiv1.CurveValues{Value: floatPtr(-1.2345678901234567e-123)}
 	}
 	for range limit + 1 {
 		r.record(values)
@@ -412,13 +414,13 @@ func fullHistory() *history {
 	for i := 0; i < r.capacity; i++ {
 		values.Time = start.Add(time.Duration(i)*200*time.Millisecond + time.Duration(i*7919)%time.Millisecond)
 		for j, id := range ids[:4] {
-			values.Fans[id] = apiv1.FanValues{Pwm: 80 + (i+j)%100, Rpm: 900 + (i*7+j)%800, RpmMovingAvg: 900 + float64((i*7+j)%800)/3}
+			values.Fans[id] = apiv1.FanValues{Pwm: intPtr(80 + (i+j)%100), TargetPwm: intPtr(70 + (i+j)%100), Rpm: intPtr(900 + (i*7+j)%800), RpmMovingAvg: floatPtr(900 + float64((i*7+j)%800)/3)}
 		}
 		for j, id := range ids {
-			values.Sensors[id] = apiv1.SensorValues{Value: 40000 + float64((i*13+j)%20000)/7}
+			values.Sensors[id] = apiv1.SensorValues{Value: floatPtr(40000 + float64((i*13+j)%20000)/7)}
 		}
 		for j, id := range ids[:5] {
-			values.Curves[id] = apiv1.CurveValues{Value: float64(30+(i+j)%200) / 3}
+			values.Curves[id] = apiv1.CurveValues{Value: floatPtr(float64(30+(i+j)%200) / 3)}
 		}
 		r.record(values)
 	}
