@@ -104,7 +104,7 @@ they can't parse.
      version from the tag) and attaches the assets to the published release (a few minutes later), keeping its title
      and notes. The assets are the binaries (`fan2go-linux-<arch>[-no-nvml]`), the `.deb` and `.rpm` packages, a source
      archive with vendored Go modules, `SHA256SUMS` and the attestation bundle `fan2go-<version>.sigstore.json`.
-     Every asset gets a signed build provenance attestation (see "Verify a download" in the [README](README.md)).
+     Every asset gets a signed build provenance attestation (see "Verify a download" in [docs/install.md](docs/install.md#verify-a-download)).
      The workflow sets the release title to the tag and marks the release as a pre-release exactly if the tag has a
      pre-release suffix (e.g. `1.0.0-rc.1`), so edit neither in the draft. If no published release exists for the
      tag (e.g. the tag was pushed by hand), the workflow fails without uploading anything: publish the draft for the
