@@ -8,7 +8,9 @@ device it identifies exactly. It never guesses from observed behaviour.
 
 1. `hwmon.GetChips` reads the raw `name` file of every hwmon device (`HwMonController.HwmonName`, e.g.
    `corsaircpro`) and its `device/modalias`. `UpdateFanConfigFromHwMonControllers` copies both into the runtime
-   part of the fan config (`HwMonFanConfig.HwmonName`, `Modalias`).
+   part of the fan config (`HwMonFanConfig.HwmonName`, `Modalias`). The config file can't set them (a validation
+   error, see [daemon.md](daemon.md#fail-early-on-config-errors-but-skip-missing-hardware)), so a config can't select
+   the entry of another device.
 2. `fans.NewFan` looks up the entry for a hwmon fan (`quirks.ForFan`) and stores it in the fan.
    `fans.KnownQuirksOf(fan)` returns it, or nil for no entry and for non-hwmon fans.
 3. The daemon logs one INFO line per fan with an entry, when it creates the fan (on start and on every reload).
