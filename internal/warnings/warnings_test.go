@@ -103,3 +103,29 @@ func TestStore_Concurrency(t *testing.T) {
 	assert.Len(t, s.All(), 2)
 	assert.Equal(t, []Warning{{Code: CodeFlatRpmCurve, Message: "final"}}, s.For(KindFan, "fan0"))
 }
+
+// Version changes exactly when the set of warnings changes.
+func TestStore_Version(t *testing.T) {
+	var nilStore *Store
+	assert.Equal(t, uint64(0), nilStore.Version())
+
+	s := NewStore()
+	v := s.Version()
+	changed := func() bool {
+		next := s.Version()
+		result := next != v
+		v = next
+		return result
+	}
+
+	s.Set(KindFan, "fan", CodeFlatRpmCurve, "a")
+	assert.True(t, changed(), "new warning")
+	s.Set(KindFan, "fan", CodeFlatRpmCurve, "a")
+	assert.False(t, changed(), "same message")
+	s.Set(KindFan, "fan", CodeFlatRpmCurve, "b")
+	assert.True(t, changed(), "new message")
+	s.Clear(KindFan, "other", CodeFlatRpmCurve)
+	assert.False(t, changed(), "clearing a warning that isn't set")
+	s.Clear(KindFan, "fan", CodeFlatRpmCurve)
+	assert.True(t, changed(), "cleared")
+}

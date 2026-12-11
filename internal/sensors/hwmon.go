@@ -19,7 +19,7 @@ type HwmonSensor struct {
 	Input     string                     `json:"input"`
 	Max       int                        `json:"max"`
 	Min       int                        `json:"min"`
-	Config    configuration.SensorConfig `json:"configuration"`
+	Config    configuration.SensorConfig `json:"config"`
 	MovingAvg float64                    `json:"movingAvg"`
 
 	ReadingTracker
