@@ -636,6 +636,7 @@ func setValidGlobals(config *Configuration) {
 	config.RpmRollingWindowSize = 10
 	config.FanController.AdjustmentTickRate = 200 * time.Millisecond
 	config.Analysis.SampleCount = 3
+	config.Api.MaxStreamClients = 10
 }
 
 // helper: minimal valid config with a file fan for PwmMap validation tests
@@ -1184,6 +1185,8 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "onSensorFailure invalid", fanExtra: "    onSensorFailure: stop", wantErr: "fan fan: invalid onSensorFailure \"stop\", must be one of: max | restore"},
 		{name: "fanResponseDelay negative", globals: "fanResponseDelay: -1", wantErr: "fanResponseDelay must be >= 0, got -1s"},
 		{name: "fanResponseDelay negative duration", globals: "fanResponseDelay: -500ms", wantErr: "fanResponseDelay must be >= 0, got -500ms"},
+		{name: "api.maxStreamClients zero", globals: "api:\n  maxStreamClients: 0", wantErr: "api.maxStreamClients must be >= 1, got 0"},
+		{name: "api.maxStreamClients 1 is allowed", globals: "api:\n  maxStreamClients: 1"},
 		{name: "analysis.sampleCount zero", globals: "analysis:\n  sampleCount: 0", wantErr: "analysis.sampleCount must be >= 1, got 0"},
 		{name: "analysis.sampleDelay negative", globals: "analysis:\n  sampleDelay: -1ms", wantErr: "analysis.sampleDelay must be >= 0, got -1ms"},
 		{name: "analysis.settleTimeout negative", globals: "analysis:\n  settleTimeout: -1s", wantErr: "analysis.settleTimeout must be >= 0, got -1s"},

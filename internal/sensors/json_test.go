@@ -20,6 +20,10 @@ func exportedFields(t reflect.Type) []string {
 			// has no exported fields, so it adds nothing to the JSON of a sensor
 			continue
 		}
+		if field.Name == "MovingAvg" {
+			// the snapshot has it as the value of its reading status (null before the first reading)
+			continue
+		}
 		if field.IsExported() {
 			result = append(result, field.Name+" "+field.Type.String()+" `"+string(field.Tag)+"`")
 		}
@@ -61,7 +65,7 @@ func TestSensors_Json_ReadingStatus(t *testing.T) {
 				s.RecordFailure()
 				s.RecordReading(Reading{Value: 1, Time: at})
 			},
-			expected: map[string]any{"lastReadingTime": at.Format(time.RFC3339), "consecutiveFailures": 0.0, "readFailures": 2.0, "stale": false},
+			expected: map[string]any{"value": 0.0, "lastReadingTime": at.Format(time.RFC3339), "consecutiveFailures": 0.0, "readFailures": 2.0, "stale": false},
 		},
 		{
 			name: "stale",
@@ -69,7 +73,7 @@ func TestSensors_Json_ReadingStatus(t *testing.T) {
 				s.RecordReading(Reading{Value: 1, Time: at.Add(-staleTimeout)})
 				s.RecordFailure()
 			},
-			expected: map[string]any{"lastReadingTime": at.Add(-staleTimeout).Format(time.RFC3339), "consecutiveFailures": 1.0, "readFailures": 1.0, "stale": true},
+			expected: map[string]any{"value": 0.0, "lastReadingTime": at.Add(-staleTimeout).Format(time.RFC3339), "consecutiveFailures": 1.0, "readFailures": 1.0, "stale": true},
 		},
 	}
 	for _, tt := range tests {
@@ -82,13 +86,10 @@ func TestSensors_Json_ReadingStatus(t *testing.T) {
 
 				var fields map[string]any
 				require.NoError(t, json.Unmarshal(data, &fields))
-				for _, key := range []string{"lastReadingTime", "consecutiveFailures", "readFailures", "stale"} {
-					expected, ok := tt.expected[key]
-					if !ok {
-						assert.NotContains(t, fields, key, "%T: %s", sensor, data)
-						continue
-					}
-					assert.Equal(t, expected, fields[key], "%T %s: %s", sensor, key, data)
+				for _, key := range []string{"value", "lastReadingTime", "consecutiveFailures", "readFailures", "stale"} {
+					// null if not expected
+					require.Contains(t, fields, key, "%T: %s", sensor, data)
+					assert.Equal(t, tt.expected[key], fields[key], "%T %s: %s", sensor, key, data)
 				}
 			}
 		})

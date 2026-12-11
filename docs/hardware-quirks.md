@@ -18,7 +18,7 @@ device it identifies exactly. It never guesses from observed behaviour.
 5. `fan2go config validate` matches the configured fans against the hardware in the same way. For every fan with an
    entry, it prints the entry's advice (tips and warnings). See [Advice](#advice-in-fan2go-config-validate).
 6. `fan2go detect` shows the entry id in the `Quirks` column. The REST API shows
-   `"quirks": {"id": ..., "version": ...}` in the JSON of a hwmon fan with an entry.
+   `"quirks": {"id": ..., "version": ...}` in the JSON of a hwmon fan with an entry (`null` for other fans).
 
 ## Entries
 

@@ -719,7 +719,8 @@ next to the daemon anyway (see "`fan2go fan init`" below).
 `Load`/`Save`/`Delete` opens the database, runs one transaction and closes it again. bbolt takes an exclusive
 file lock on open and waits up to 1 minute (`bolt.Options{Timeout: 1 * time.Minute}`) before it gives up.
 
-Data format: five buckets, keyed by fan `id`, values are JSON:
+Data format: five buckets, keyed by fan `id`, values are JSON, and the `meta` bucket with the format version of the
+database (see [Database format version](#database-format-version-refuse-a-newer-one)):
 
 | Bucket                 | Content                                  | Example                       |
 |------------------------|------------------------------------------|-------------------------------|
@@ -756,6 +757,33 @@ serialize on it. If another process keeps the file open for more than a minute, 
 controllers stop (see above). Analysis data of fans that were removed from the config is never cleaned up.
 `fanOriginalState` is not analysis data: it is described in [fan-controller.md](fan-controller.md), uses a 5 s lock
 timeout, and its entries of removed fans are deleted at daemon start.
+
+### Database format version: refuse a newer one
+
+**Decision**: The `meta` bucket holds the key `formatVersion`, a decimal number (`persistence.FormatVersion`, 1). Every
+open of the database (`openPersistenceFile`) checks it. A database without it has version 1 (the format of the
+versions before it was introduced) and gets it written. A database with a newer version, or one that can't be read
+as a number, is closed again without reading or changing anything: every `Load`/`Save`/`Delete` returns an error that
+wraps `persistence.ErrUnsupportedFormat`, which is not `IsMissingOrCorrupt`, so no entry is deleted as corrupt and no
+fan is analyzed again. The daemon checks the version right after it took the process lock, before it touches a fan
+(`persistence.CheckFormatVersion`), and exits with a config error (code 78), so systemd doesn't restart it. `fan init`
+and `fan reset` check it before they touch a fan (`openPersistenceExclusively`). The error says to install the newer
+version again or to move the database away. RELEASING.md says when to increment the version.
+
+**Why**: Without a version, an older fan2go (after a downgrade) deletes the entries that it can't parse as corrupt
+(see above) and analyzes the fans again, which stops them. Worse, it may parse an entry whose meaning has changed and
+control the fans with wrong data. Refusing to start leaves the fans with the firmware or driver, as before fan2go ran,
+and keeps the data for the newer version. Running without the database was rejected: every fan without usable data
+would have to be analyzed (and stopped) on every start, and the original fan states for the hand back after a crash
+couldn't be saved.
+
+**Who benefits**: Users who downgrade after a problem with a new release: the newer version keeps its data, and the
+older one doesn't stop the fans for an analysis or run them with misread data.
+
+**Trade-offs**: A downgrade across a format version needs the user to act (move the database away, which means a
+new analysis). Releases up to 0.16.0 don't check the version: they ignore the `meta` bucket and may delete entries
+they can't parse. While the daemon refuses to start, fans that a crashed newer version didn't hand back stay as it
+left them: their saved original states are in the database the older version doesn't read.
 
 ### `fan2go fan init`: fresh data, replaced on success, and hand-back
 

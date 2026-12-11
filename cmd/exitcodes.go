@@ -15,7 +15,8 @@ const (
 	// Restarting fan2go may help with these (e.g. a driver that is loaded late).
 	ExitCodeError = 1
 	// ExitCodeConfigError (EX_CONFIG from sysexits.h) is used when the config file can't be found, read, decoded or
-	// validated, or when the objects it describes can't be created (see configuration.ConfigError).
+	// validated, or when the objects it describes can't be created (see configuration.ConfigError). The daemon also
+	// uses it for a dbPath it can't write and for a database written by a newer fan2go.
 	// fan2go.service doesn't restart fan2go after this code (RestartPreventExitStatus=78), since a restart
 	// can't fix the config.
 	ExitCodeConfigError = 78

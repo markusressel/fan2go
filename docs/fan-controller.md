@@ -37,8 +37,8 @@ Main types and state:
 - `FanStateSnapshot` holds the control mode and raw PWM value the fan had before fan2go touched it, and for hwmon
   fans the driver value behind "automatic" (e.g. `pwm_enable=5`). All are pointers; `nil` means "unknown". While
   fan2go controls the fan, the snapshot is also saved in the database (see below).
-- `lastTarget` is the last target fan2go wrote, before the `pwmMap`. `lastSetPwm` is the raw value after the
-  `pwmMap`, exposed to statistics through `GetLastSetPwm`.
+- `lastTarget` is the last target fan2go wrote, before the `pwmMap`. `targetPwm` is the same value while the
+  controller controls the fan (nil otherwise), exposed to the APIs and the statistics through `GetTargetPwm`.
 - `minPwmOffset`, `pwmFloorSetAt`, `rpmAvgSeeded` (stall detection); `stallCheckSince`, `stallCheckTarget`,
   `stallReported`, `lastRpmReading`, `rpmSpinSeen`, `rpmReadFailing` (stall check of fans without `neverStop`); `kick`,
   `rpmSample`, `breakawayPwm`, `tachInterval`, `spinUpDelay`, `coastDown` (kick start from standstill); `sensorFailureAction`, `pwmWriteFailures`,
@@ -104,8 +104,8 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
    - otherwise output `[1..255]` is mapped linearly to `[minPwm..maxPwm]`
      (`minPwm + round((output-1)/254 * (maxPwm-minPwm))`). With `neverStop`, an output below 1 is treated like 1.
 3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` is raised to
-   `minPwm`, for every fan type. Only 0 stops the fan, like in scaled mode. A configured `maxPwm` doesn't cap
-   unscaled values (see below).
+   `minPwm`, for every fan type. Only a value that rounds to 0 (below 0.5) stops the fan; in scaled mode, every
+   output below 1 does. A configured `maxPwm` doesn't cap unscaled values (see below).
 4. With `neverStop`, the target is raised to at least `minPwm + minPwmOffset` (see stall detection).
 5. If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
    (see [Kick start from standstill](#kick-start-from-standstill)).
@@ -148,8 +148,8 @@ really its start PWM, which is higher than needed to keep a spinning fan turning
 | Domain | Values |
 |---|---|
 | Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown`, `maxPwmChangePerCycle` |
-| Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, metric `fan2go_controller_kick_start_pwm` |
-| Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `lastSetPwm`, `FanStateSnapshot.PwmValue`, metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
+| Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, `targetPwm` (API), metrics `fan2go_fan_target_pwm` and `fan2go_controller_kick_start_pwm` |
+| Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `FanStateSnapshot.PwmValue`, `pwm` (API, the value read back), metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
 
 ### One set of PWM rules for every fan type
 
@@ -262,7 +262,7 @@ be converted; percent curves do that.
 **Decision**: If the fan can report its PWM (`FeaturePwmSensor`), `setTargetPwm` compares the reported value with
 the value the write would produce (looked up in `setPwmToGetPwmMap`). It skips the write if they match, and writes
 otherwise, on the same update. For an unchanged target, that write restores fan2go's value after something else
-changed it (or after a read glitch), in both directions. `lastTarget` and `lastSetPwm` are only updated after a
+changed it (or after a read glitch), in both directions. `lastTarget` and `targetPwm` are only updated after a
 successful write or a skipped write.
 
 This doesn't depend on `sanityCheck.pwmValueChangedByThirdParty`. The check reads the PWM before each normal update
@@ -322,7 +322,7 @@ A pending mismatch is resolved like this:
   of the expected value, without a write of fan2go in between (a value cached by the driver can't change back and
   forth; this catches a third party that writes again faster than the delay). A write of fan2go starts over,
   because a readback that lags behind may show fan2go's previous value after it (e.g. during a ramp). The PWM check
-  counts it in `UnexpectedPwmValueCount` (metric `fan2go_controller_unexpected_pwm_value_count`) and warns
+  counts it in `UnexpectedPwmValueCount` (metric `fan2go_controller_unexpected_pwm_values_total`) and warns
   (rate-limited: the first change, every 25th in a row and the recovery).
 - **Restored**: a read after the delay shows the expected value after fan2go restored it. That was a read glitch or
   a third party change that the restore undid; fan2go can't tell. It is logged at debug level. Every restore is
@@ -430,7 +430,7 @@ the controller after 10 s.
 **Decision**: `takeManualControl` writes `controlMode.active` (default `pwm`) through `fan.SetControlMode`. There
 is no fallback to another mode: if the write fails and the fan doesn't read back as manual PWM anyway, the error
 (`fan2go can't control the fan: can't switch fan X to control mode pwm (1): <cause>`) is returned. `Run` then stops
-with state `stopped_error` and that error (status, `fan2go_controller_state`, `/controller`), hands the fan back
+with state `stoppedError` and that error (status, `fan2go_controller_state`, `/controller`), hands the fan back
 (see below), and the daemon warns and notifies; other fans keep running. If the write fails but the fan reads back
 as manual PWM (e.g. a read-only `pwm_enable` that is 1 already), the error is ignored. When the recovery after
 `onSensorFailure: restore` can't take manual control again, the fan stays handed back (see "Controller state"). The fan analysis and the
@@ -494,7 +494,7 @@ Special cases:
   `onExit` sets no `speed`): write the mapped value of 255 (full speed). Nobody controls the fan after fan2go, and
   the last speed fan2go set may be low or 0. This counts as a complete restore: the original PWM can't be known
   better. If the original mode is unknown and switching to automatic fails, full speed is written too (like a failed
-  mode write: handed over, not complete).
+  mode write: neither handed over nor complete).
 - `onExit.speed` and the full-speed fallback go through the `pwmMap` (see "`onExit.speed` is a target value"
   below).
 - Errors before fan2go may have written to the fan (`mayHaveWrittenToFan`) don't restore anything, so a fan fan2go
@@ -696,7 +696,7 @@ next cycle tries again.
   writing the original control mode fails, `restoreControlMode` sets full speed itself, but doesn't count that as
   handed over: the mode didn't change, and nobody else keeps the fan at full speed (the EC, the driver or another
   tool may lower it). So this is a fallback to `max` as well: fan2go writes the fail-safe speed on every cycle, the
-  state is `sensor_failure_max`, `restoreOnce` is armed again, and a stop restores the fan again.
+  state is `sensorFailureMax`, `restoreOnce` is armed again, and a stop restores the fan again.
 - `max`: write the fail-safe speed (the configured `maxPwm`, else 255; through the `pwmMap`) on every
   cycle while the failure lasts. The saturation point (`maxPwmRule: saturation`) is not used: it is below full speed. A failed write is
   logged once per failure state, and it does not count towards the PWM write timeout.
@@ -705,12 +705,12 @@ next cycle tries again.
   `sensorStaleTimeout`, so 20 s by default while `tempSensorPollingRate` is at most 1 s) first. The hold has no upper
   limit: with a long `sensorStaleTimeout` (e.g. 5 min for a slow `cmd` sensor), the fan stays with the firmware for
   twice that time after each failure. A failure in between starts the hold over
-  (`curveEvaluableSince`). Meanwhile the fan stays handed back, and the state stays `sensor_failure_restored` with an
+  (`curveEvaluableSince`). Meanwhile the fan stays handed back, and the state stays `sensorFailureRestored` with an
   error that names the hold time. Then fan2go saves the original state again (`markMayWriteToFan`), arms a
   new `restoreOnce` and takes manual control again (like at startup). After that, it resets `pwmFloorSetAt`, so a
   `neverStop` fan that the firmware stopped meanwhile gets the full reaction period to spin up before its `minPwm` is
   raised, like at startup. If taking manual control fails, the fan stays handed back, the
-  state stays `sensor_failure_restored` with the error, and fan2go tries again on every cycle. The first failed
+  state stays `sensorFailureRestored` with the error, and fan2go tries again on every cycle. The first failed
   attempt is warned about and notified once; the following ones are only logged at debug level. Only after manual
   control was taken again (logged once), a later failed attempt notifies again; a new curve failure in between
   doesn't (its error replaces the one in the state). `restoreOnce` is armed before the attempt, because the failed
@@ -772,7 +772,7 @@ flaps.
 **Decision**: After the sensor warm-up, `Run` checks the result of the fan's curve (`waitForCurve`). If it can't be
 used (an error, or not finite), the controller waits on the curve evaluator's cycles until it can, at most
 `fanController.sensorWaitTimeout` (default 60 s), before it touches the fan: before the analysis, the `pwmMap`
-detection and taking manual control. The state is `waiting_for_sensors` with the curve error. When the curve
+detection and taking manual control. The state is `waitingForSensors` with the curve error. When the curve
 recovers, `Run` goes on as usual. After the timeout, it logs a warning and goes on too: the first update then applies
 `onSensorFailure`. A stop while it waits returns without touching the fan. `0` disables the wait.
 
@@ -1136,20 +1136,20 @@ and the REST API (`/controller`, `/controller/<fan id>`) show it.
 |---|---|
 | `stopped` | Not started yet, or stopped cleanly (shutdown, reload, cancelled during startup) |
 | `initializing` | `Run` started: sensor warm-up, fan initialization, `setPwm -> getPwm` detection, until the first update |
-| `waiting_for_sensors` | `Run` waits for its curve before touching the fan (up to `fanController.sensorWaitTimeout`), with the curve error |
+| `waitingForSensors` | `Run` waits for its curve before touching the fan (up to `fanController.sensorWaitTimeout`), with the curve error |
 | `running` | Normal control (set by the first update that could evaluate the curve) |
-| `sensor_failure_max` | The curve fails, the fan is held at `maxPwm` (`onSensorFailure: max`, or `restore` that couldn't hand the fan over) |
-| `sensor_failure_restored` | The curve fails, the fan was handed back (`onSensorFailure: restore`) |
-| `stopped_pwm_write_failed` | Stopped after `ErrPwmWriteFailed` |
-| `stopped_stalled` | Stopped after `ErrFanStalledAtMaxPwm` |
-| `stopped_error` | `Run` returned another error (e.g. initialization, manual control, panic) |
+| `sensorFailureMax` | The curve fails, the fan is held at `maxPwm` (`onSensorFailure: max`, or `restore` that couldn't hand the fan over) |
+| `sensorFailureRestored` | The curve fails, the fan was handed back (`onSensorFailure: restore`) |
+| `stoppedPwmWriteFailed` | Stopped after `ErrPwmWriteFailed` |
+| `stoppedStalled` | Stopped after `ErrFanStalledAtMaxPwm` |
+| `stoppedError` | `Run` returned another error (e.g. initialization, manual control, panic) |
 
 The update loop records the reason when it stops the controller (`stopAfterUpdateError`); `Run` doesn't overwrite
 it when it returns. A `Run` that starts again (after a failed reload) starts with `initializing`. While the curve
-fails, every update sets the `sensor_failure_*` state again. `running` is only set by an update that could evaluate
+fails, every update sets the `sensorFailure*` state again. `running` is only set by an update that could evaluate
 the curve, so a controller whose curve still fails when `Run` starts again re-enters the failure state on its first
 update, without reporting `running` in between: alerts on the failure state don't resolve and fire again. If the
-curve recovers but manual control can't be taken again, the state stays `sensor_failure_restored` with that error.
+curve recovers but manual control can't be taken again, the state stays `sensorFailureRestored` with that error.
 
 **Why**: Before, a fan in a failure state or a stopped controller was only visible in the log and a desktop
 notification. Headless users couldn't alert on it.
@@ -1163,8 +1163,8 @@ The metric has one series per state and controller (8 per fan).
 
 **Decision**: Each fan has a `sync.RWMutex` that protects all mutable fields. It is a leaf lock: no sysfs, NVML or
 command I/O and no call to another fan method happens while it is held. Paths are copied under the lock, the I/O
-runs unlocked, results are stored under the lock. `GetFanRpmCurveData` returns a copy. `MarshalJSON` serializes a
-snapshot taken under the lock. In the controller, `statsMutex` protects the statistics and `lastSetPwm`,
+runs unlocked, results are stored under the lock. `GetFanRpmCurveData` returns a copy, and so do `LastReadings` and
+`PwmLimits` (for the APIs and the statistics). In the controller, `statsMutex` protects the statistics and `targetPwm`,
 `curveMutex` protects the curve reference, and `rpmAvgSeeded` is an `atomic.Bool`. Everything else (`lastTarget`,
 `minPwmOffset`, failure states) is only used by the update loop.
 

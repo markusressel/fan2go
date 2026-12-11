@@ -107,7 +107,7 @@ func TestRunOrchestratorCycle_StopsCurveEvaluatorAfterFanControllers(t *testing.
 	reloadChan := make(chan struct{}, 1)
 	done := make(chan bool, 1)
 	go func() {
-		_, appExiting := runOrchestratorCycle(context.Background(), reloadChan, reg, map[fans.Fan]controller.FanController{fan: fanController}, evaluator)
+		_, appExiting := runOrchestratorCycle(context.Background(), reloadChan, reg, map[fans.Fan]controller.FanController{fan: fanController}, evaluator, "test")
 		done <- appExiting
 	}()
 	<-fanController.started

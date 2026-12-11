@@ -1,6 +1,6 @@
 {
   "name": "cmd",
-  "configuration": {
+  "config": {
     "id": "cmd_sensor",
     "cmd": {
       "exec": "/usr/bin/temp",
@@ -9,7 +9,8 @@
       ]
     }
   },
-  "movingAvg": 38000,
+  "value": null,
+  "lastReadingTime": null,
   "consecutiveFailures": 0,
   "readFailures": 0,
   "stale": true,

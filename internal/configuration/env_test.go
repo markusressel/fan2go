@@ -57,6 +57,7 @@ func TestEnv_UnprefixedVariableIsIgnored(t *testing.T) {
 	assert.Equal(t, "/tmp/from-file.db", cfg.DbPath)
 	assert.Equal(t, 200*time.Millisecond, cfg.TempSensorPollingRate)
 	assert.Equal(t, 9001, cfg.Api.Port)
+	assert.Equal(t, 10, cfg.Api.MaxStreamClients, "the default")
 	assert.Equal(t, 2*time.Second, cfg.FanResponseDelay.Duration())
 }
 

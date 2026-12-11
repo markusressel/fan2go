@@ -20,11 +20,11 @@ func registerSensorEndpoints(rest *echo.Echo, reg *registry.Registry) {
 }
 
 func getSensors(c *echo.Context, reg *registry.Registry) error {
-	data, err := allWithWarnings(reg.SnapshotSensors(), reg.Warnings(), warnings.KindSensor)
+	data, err := allItemsJson(reg.Sensors(), reg.Warnings(), warnings.KindSensor)
 	if err != nil {
 		return err
 	}
-	return c.JSONPretty(http.StatusOK, data, indentationChar)
+	return c.JSONBlob(http.StatusOK, data)
 }
 
 func getSensor(c *echo.Context, reg *registry.Registry) error {
@@ -34,9 +34,9 @@ func getSensor(c *echo.Context, reg *registry.Registry) error {
 	if !exists {
 		return returnNotFound(c, id)
 	}
-	data, err := withWarnings(sensor, reg.Warnings(), warnings.KindSensor, id)
+	data, err := itemJson(sensor, reg.Warnings(), warnings.KindSensor, id)
 	if err != nil {
 		return err
 	}
-	return c.JSONPretty(http.StatusOK, data, indentationChar)
+	return c.JSONBlob(http.StatusOK, data)
 }
