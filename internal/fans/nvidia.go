@@ -348,17 +348,24 @@ func (fan *NvidiaFan) GetControlMode() (ControlMode, error) {
 	return ctrlMode, nil
 }
 
+// setRunAtMaxSpeed records whether the fan runs at full speed to emulate ControlModeDisabled, which
+// GetControlMode reports for a fan with the manual policy. Every other mode clears it.
+func (fan *NvidiaFan) setRunAtMaxSpeed(value bool) {
+	fan.mu.Lock()
+	fan.RunAtMaxSpeed = value
+	fan.mu.Unlock()
+}
+
 func (fan *NvidiaFan) SetControlMode(value ControlMode) (err error) {
 	device := fan.device
 	fanIdx := fan.getNvFanIndex()
 	var ret nvml.Return
 	switch value {
 	case ControlModeDisabled:
-		fan.mu.Lock()
-		fan.RunAtMaxSpeed = true
-		fan.mu.Unlock()
+		fan.setRunAtMaxSpeed(true)
 		ret = nvml.DeviceSetFanSpeed_v2(device, fanIdx, 100) // NVML speeds are percent: full speed
 	case ControlModePWM:
+		fan.setRunAtMaxSpeed(false)
 		ret = device.SetFanControlPolicy(fanIdx, nvml.FAN_POLICY_MANUAL)
 		// fan2go starts setting a curve-based PWM value very soon
 		// after calling this, but out of an abundance of caution,
@@ -367,6 +374,7 @@ func (fan *NvidiaFan) SetControlMode(value ControlMode) (err error) {
 	case ControlModeUnknown:
 		fallthrough // auto is a safe default
 	case ControlModeAutomatic:
+		fan.setRunAtMaxSpeed(false)
 		ret = nvml.DeviceSetDefaultFanSpeed_v2(device, fanIdx)
 	default:
 		return fmt.Errorf("fan %s: control mode %d is not supported by nvidia fans", fan.GetId(), value)

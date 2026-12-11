@@ -99,3 +99,24 @@ func TestNvidiaFan_GetPwm_KeepsLastReading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, LastReadings{Pwm: pwm}, LastReadingsOf(fan))
 }
+
+func TestNvidiaFan_SetControlMode_PwmAfterDisabled(t *testing.T) {
+	for _, mode := range []ControlMode{ControlModePWM, ControlModeAutomatic} {
+		// GIVEN: a fan that was set to full speed (ControlModeDisabled) before
+		fan, _ := newMockNvidiaFan(100)
+		device := fan.device.(*mock.Device)
+		device.GetFanControlPolicy_v2Func = func(fan int) (nvml.FanControlPolicy, nvml.Return) {
+			return nvml.FAN_POLICY_MANUAL, nvml.SUCCESS
+		}
+		device.SetDefaultFanSpeed_v2Func = func(fan int) nvml.Return { return nvml.SUCCESS }
+		require.NoError(t, fan.SetControlMode(ControlModeDisabled))
+
+		// WHEN
+		require.NoError(t, fan.SetControlMode(mode))
+
+		// THEN: a manual policy is PWM control again, not the emulated full speed
+		got, err := fan.GetControlMode()
+		require.NoError(t, err)
+		assert.Equal(t, ControlModePWM, got, "after switching to mode %d", mode)
+	}
+}
