@@ -475,18 +475,19 @@ func TestHub_Run_OwnTicker(t *testing.T) {
 	require.NoError(t, err)
 	defer s.Close()
 	for i := 1; i <= 3; i++ {
-		// wait until the ticker exists, then advance the clock past its next tick
+		// wait until the ticker exists, then advance the clock past its next tick. A signal of Ready can be left over
+		// from events a previous Pending already took, so wait for events, not only for the signal.
+		var events []event
 		require.Eventually(t, func() bool {
 			clock.Advance(testTickRate)
 			select {
 			case <-s.Ready():
-				return true
+				events = pendingEvents(t, s)
+				return len(events) > 0
 			default:
 				return false
 			}
 		}, 5*time.Second, time.Millisecond)
-		events := pendingEvents(t, s)
-		require.NotEmpty(t, events)
 		assert.Equal(t, apiv1.EventValues, events[len(events)-1].eventType)
 	}
 }

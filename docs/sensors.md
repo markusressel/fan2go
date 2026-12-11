@@ -366,17 +366,24 @@ scripts). Safety: a hanging script can't block fan2go beyond its timeout.
 ### disk sensors: stable device paths, sysfs first, SMART fallback
 
 **Decision**: `disk.device` accepts an absolute path (`/dev/sda`, `/dev/disk/by-id/...`), a name under `/dev`
-(`sda`, `disk/by-id/...`) or a bare by-id name (`ata-...`, `nvme-...`). On every read, `DiskSensor.GetValue`
-resolves the symlinks to the block device. Then it tries:
+(`sda`, `disk/by-id/...`) or a bare by-id name (`ata-...`, `nvme-...`). `DiskSensor.GetValue` resolves the
+symlinks to the block device. Then it tries:
 
 1. sysfs hwmon: `/sys/class/block/<dev>/device/hwmon/hwmon*/temp*_input` (SATA with `drivetemp`), and for NVMe also
    `/sys/class/nvme/<controller>/hwmon*/temp*_input`. `temp1_input` is preferred.
 2. ATA SMART: an `HDIO_DRIVE_CMD` ioctl with SMART READ DATA. The temperature is the first raw byte of attribute 194
    (temperature) or 190 (airflow temperature), whichever comes first in the attribute table.
 
+The device is resolved on every read. The `temp*_input` file found in sysfs is remembered for the resolved device
+name: while the device resolves to the same name, the next reads go to it directly, without globbing sysfs. If such
+a read fails, `GetValue` looks the file up again in the same call.
+
 **Why**: Issue #435: with an HBA, the `drivetemp` hwmon chips were numbered differently on each boot, so fan2go
-failed to start. `/dev/disk/by-id` names are stable, and resolving them on every read follows the device even if
-its `sdX` name changes. The SMART fallback (#453) covers SATA disks without `drivetemp`. The SMART buffer layout was
+failed to start. `/dev/disk/by-id` names are stable, and resolving them again after a failed read follows the
+device even if its `sdX` name changes, and a removed disk isn't read anymore. Globbing sysfs on every read cost
+about three times as much CPU as the read itself (pprof of a daemon with three disk sensors), so the found file is
+remembered. Resolving stays on every read: the kernel reuses free `sdX` names and hwmon numbers, so a remembered
+file alone could read a replacement disk in a hot-swap bay. The SMART fallback (#453) covers SATA disks without `drivetemp`. The SMART buffer layout was
 wrong until #550: the sector count was in the wrong byte, so every SMART read failed. The fix follows the kernel and
 smartmontools sources. The PR states that it wasn't tested on hardware.
 
@@ -390,6 +397,7 @@ smartmontools sources. The PR states that it wasn't tested on hardware.
 - If a drive reports both 190 and 194, the one that comes first in the attribute table wins. On drives that sort
   the table by ID, that is 190.
 - It isn't documented whether SMART reads or `drivetemp` reads wake a sleeping disk.
+- Without sysfs hwmon (SMART fallback), the device is still resolved and sysfs globbed on every read.
 
 ### Sensors are recreated on reload
 
