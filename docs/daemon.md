@@ -571,7 +571,7 @@ There are no metrics for failed fan RPM reads or PWM writes yet.
 stream `/stream` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)). It has no write endpoints:
 other methods on these paths get `405 Method Not Allowed`. There is no authentication.
 
-Besides their state, sensors show their reading status (`lastReadingTime`, `consecutiveFailures`, `readFailures`,
+Besides their `value` (moving average), sensors show their reading status (`lastReadingTime`, `consecutiveFailures`, `readFailures`,
 `stale`), curves the result of their last evaluation (`error`, `evaluatedAt`), and `/controller` the state of each
 fan controller (`fanId`, `state`, `since`, `error`, see [fan-controller.md](fan-controller.md#controller-state)).
 
@@ -606,8 +606,8 @@ nvidia fans had internal flags under their Go names.
 
 **Trade-offs:** The JSON shape of sensors and curves is their internal structure, so internal refactorings can
 change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in the README are
-covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config` and
-`configuration` objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the
+covered by semantic versioning (see [Versioning](#versioning-and-upgrade-notes)); the embedded `config`
+objects follow the config keys. Durations are nanoseconds rather than strings like `"2s"`, so the
 0.16 fields keep their format and all durations have one unit. `fanResponseDelay` was an integer number of seconds in
 0.16 and serializes as nanoseconds now, but no endpoint returns the global config.
 
@@ -692,8 +692,8 @@ from its RPM curve, and the controller's target is nil while it doesn't control 
 clients than "omitted" for some fields and "zero" for others, and keeps the fields visible for exploration with
 `curl`.
 
-The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>` and `/curve/<id>` and
-the `configuration` field of `/sensor/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,
+The `config` of each item in the snapshot is the same JSON as the `config` field of `/fan/<id>`, `/sensor/<id>` and
+`/curve/<id>`. `snapshot` and `values` events carry `seq`, the number of the cycle,
 also as the event `id:`. It counts the cycles the hub was active in, and only goes up within a generation.
 `generation` is `<daemon start in unix nanoseconds>-<number of the orchestrator cycle>` today (every reload starts
 a new cycle and hub, which counts `seq` from 0 again, even a reload that fails and keeps the old config), but opaque

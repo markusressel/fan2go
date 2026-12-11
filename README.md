@@ -1493,7 +1493,8 @@ item. New releases can add kinds and codes; `id` can be empty for a warning that
 |----------------|------|--------------------------------------------------------------------------------|
 | `flatRpmCurve` | fan  | The RPM doesn't change with PWM ([details](docs/fan-analysis.md#how-the-result-is-used)) |
 
-Sensors include their reading status: `lastReadingTime` (missing until the first successful reading),
+A sensor's `value` is the moving average of its readings, the value the curves use (`null` until the first
+successful reading). Sensors include their reading status: `lastReadingTime` (`null` until the first successful reading),
 `consecutiveFailures`, `readFailures` and `stale`. Curves include the `error` and the time (`evaluatedAt`) of their
 last evaluation.
 
@@ -1556,8 +1557,7 @@ From fan2go 1.0.0 on, the endpoints and the fields documented above are covered 
 release. New fields can be added in any release, so clients should ignore fields they don't know. This includes the
 event stream, its event types and the types of `pkg/api/v1`; clients should ignore event types they don't know.
 
-Fans and curves include their configuration as `config`, sensors as `configuration` (in the event stream, all of
-them as `config`). These objects follow the config
+Fans, sensors and curves include their configuration as `config`, as in the event stream. These objects follow the config
 file, plus values fan2go fills in (e.g. the sysfs paths `sysfsPath`, `pwmPath` and `tempInput` of hwmon devices):
 they change with the config keys. All keys are camelCase. Durations are integer nanoseconds (e.g. `2000000000` for
 `2s`), as in fan2go 0.16, whatever unit a plain number has in the config file.

@@ -211,11 +211,11 @@ func TestHub_Snapshot(t *testing.T) {
 	assert.Equal(t, map[int]float64{0: 0, 255: 1800}, fan.FanCurveData)
 	assert.Equal(t, apiv1.FanValues{Pwm: intPtr(128), TargetPwm: intPtr(120), Rpm: intPtr(1200), RpmMovingAvg: floatPtr(1234.5)}, fan.FanValues)
 
-	// the config is the "config" / "configuration" field of the REST API
+	// the config is the "config" field of the REST API
 	restFan, _ := reg.GetFan("fan")
 	assert.JSONEq(t, restField(t, restFan, "config"), string(fan.Config))
 	restSensor, _ := reg.GetSensor("sensor")
-	assert.JSONEq(t, restField(t, restSensor, "configuration"), string(snapshot.Sensors["sensor"].Config))
+	assert.JSONEq(t, restField(t, restSensor, "config"), string(snapshot.Sensors["sensor"].Config))
 	restCurve, _ := reg.GetCurve("curve")
 	assert.JSONEq(t, restField(t, restCurve, "config"), string(snapshot.Curves["curve"].Config))
 

@@ -269,14 +269,14 @@ func TestRestApi_HwmonPathsDecodeIntoClientsOf016(t *testing.T) {
 
 	_, body = get(t, rest, "/sensor/hwmon_sensor/")
 	var sensor struct {
-		Configuration struct {
+		Config struct {
 			HwMon struct {
 				TempInput string
 			} `json:"hwMon"`
-		} `json:"configuration"`
+		} `json:"config"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &sensor))
-	assert.Equal(t, "/sys/class/hwmon/hwmon2/temp1_input", sensor.Configuration.HwMon.TempInput)
+	assert.Equal(t, "/sys/class/hwmon/hwmon2/temp1_input", sensor.Config.HwMon.TempInput)
 }
 
 // All durations are integer nanoseconds, the format of fan2go 0.16, also those added in 1.0.
