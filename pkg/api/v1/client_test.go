@@ -31,11 +31,19 @@ func TestClient_Stream_DecodesEvents(t *testing.T) {
 	defer server.Close()
 
 	var events []Event
-	err := (&Client{BaseURL: server.URL + "/"}).Stream(context.Background(), StreamOptions{Interval: 500 * time.Millisecond}, func(e Event) error {
+	pingsBeforeFirstEvent := -1
+	pings := 0
+	opts := StreamOptions{Interval: 500 * time.Millisecond, OnPing: func() { pings++ }}
+	err := (&Client{BaseURL: server.URL + "/"}).Stream(context.Background(), opts, func(e Event) error {
+		if pingsBeforeFirstEvent < 0 {
+			pingsBeforeFirstEvent = pings
+		}
 		events = append(events, e)
 		return nil
 	})
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Equal(t, 1, pingsBeforeFirstEvent, "the ping is reported in order, before the snapshot")
+	assert.Equal(t, 1, pings)
 	assert.Equal(t, "interval=500ms", gotQuery)
 
 	require.Len(t, events, 4)
@@ -126,7 +134,7 @@ func parse(t *testing.T, body string) ([]Event, error) {
 	err := readEvents(strings.NewReader(body), func(e Event) error {
 		events = append(events, e)
 		return nil
-	})
+	}, nil)
 	return events, err
 }
 
@@ -171,7 +179,7 @@ func TestReadEvents_DispatchesWithoutWaitingForMoreData(t *testing.T) {
 		_ = readEvents(reader, func(e Event) error {
 			events <- e
 			return nil
-		})
+		}, nil)
 	}()
 	defer func() { _ = writer.Close() }()
 

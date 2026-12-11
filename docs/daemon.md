@@ -764,8 +764,9 @@ The `config` of each item in the snapshot is the same JSON as the `config` field
 also as the event `id:`. It counts the cycles the hub was active in, and only goes up within a generation.
 `generation` is `<daemon start in unix nanoseconds>-<number of the orchestrator cycle>` today (every reload starts
 a new cycle and hub, which counts `seq` from 0 again, even a reload that fails and keeps the old config), but opaque
-for clients (compare it for equality only): a client that reconnects and sees another generation knows that the items may have changed. A `: ping` comment every 15 s keeps idle connections
-(long intervals) alive through proxies; the stream also sets `X-Accel-Buffering: no` for nginx.
+for clients (compare it for equality only): a client that reconnects and sees another generation knows that the items may have changed. A `: ping` comment every 15 s (`apiv1.PingInterval`, part of the contract) keeps idle connections
+(long intervals, long control cycles) alive through proxies and lets clients detect dead connections without knowing the
+cycle: the Go client passes the comments on through `StreamOptions.OnPing`; the stream also sets `X-Accel-Buffering: no` for nginx.
 
 **Lifecycle on reload:** the hub and the REST server of a cycle stop with the cycle's context. The hub closes all
 subscriptions then, which ends the stream handlers, so the server's graceful shutdown (5 s timeout) doesn't wait for
