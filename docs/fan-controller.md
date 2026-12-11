@@ -104,8 +104,8 @@ deterministic tests under `-race`); users (shutdown isn't delayed by waits).
    - otherwise output `[1..255]` is mapped linearly to `[minPwm..maxPwm]`
      (`minPwm + round((output-1)/254 * (maxPwm-minPwm))`). With `neverStop`, an output below 1 is treated like 1.
 3. With `useUnscaledCurveValues`, the output is used as is, but a value between 1 and `minPwm` is raised to
-   `minPwm`, for every fan type. Only 0 stops the fan, like in scaled mode. A configured `maxPwm` doesn't cap
-   unscaled values (see below).
+   `minPwm`, for every fan type. Only a value that rounds to 0 (below 0.5) stops the fan; in scaled mode, every
+   output below 1 does. A configured `maxPwm` doesn't cap unscaled values (see below).
 4. With `neverStop`, the target is raised to at least `minPwm + minPwmOffset` (see stall detection).
 5. If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
    (see [Kick start from standstill](#kick-start-from-standstill)).
@@ -494,7 +494,7 @@ Special cases:
   `onExit` sets no `speed`): write the mapped value of 255 (full speed). Nobody controls the fan after fan2go, and
   the last speed fan2go set may be low or 0. This counts as a complete restore: the original PWM can't be known
   better. If the original mode is unknown and switching to automatic fails, full speed is written too (like a failed
-  mode write: handed over, not complete).
+  mode write: neither handed over nor complete).
 - `onExit.speed` and the full-speed fallback go through the `pwmMap` (see "`onExit.speed` is a target value"
   below).
 - Errors before fan2go may have written to the fan (`mayHaveWrittenToFan`) don't restore anything, so a fan fan2go
