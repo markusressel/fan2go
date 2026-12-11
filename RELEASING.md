@@ -120,7 +120,8 @@ directly, the next release overwrites them.
 
 - `fan2go`: built from the release tarball. Its `pkgver` and checksum are set by `publish.sh`.
 - `fan2go-git`: built from `master`. It contains unreleased changes, including breaking ones; its upgrade warnings
-  only fire once the corresponding version has been tagged.
+  only fire once the corresponding version has been tagged. Every install and upgrade of it prints a note that says so
+  and points to `fan2go`.
 
 Publishing is deliberately manual (`packaging/aur/publish.sh`): an AUR SSH key grants push access to every package of
 the account, and a PKGBUILD runs code on users' machines, so the key is not stored in GitHub.
