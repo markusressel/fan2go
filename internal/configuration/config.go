@@ -42,7 +42,7 @@ type Configuration struct {
 	// RemovedControllerAdjustmentTickRate holds the value of the removed controllerAdjustmentTickRate key (replaced
 	// by FanController.AdjustmentTickRate in 1.0.0), so that the config validation can reject it with the replacement.
 	// Its JSON name is kept, so the REST API output doesn't change; the value is always 0 in a valid config.
-	RemovedControllerAdjustmentTickRate time.Duration `mapstructure:"controllerAdjustmentTickRate" json:"-"`
+	RemovedControllerAdjustmentTickRate time.Duration `mapstructure:"controllerAdjustmentTickRate" json:"controllerAdjustmentTickRate"`
 
 	Analysis      AnalysisConfig      `json:"analysis"`
 	FanController FanControllerConfig `json:"fanController"`
