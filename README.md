@@ -1116,15 +1116,15 @@ Available Commands:
   detect      Detect fans and sensors
   fan         Fan related commands
   help        Help about any command
-  sensor      Sensor related commands
+  sensor      Print the current value of a sensor
   version     Print the version number of fan2go
 
 Flags:
-  -c, --config string   config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)
-  -h, --help            help for fan2go
-      --no-color        Disable all terminal output coloration
-      --no-style        Disable all terminal output styling
-  -v, --verbose         More verbose output
+  -c, --config string           config file (default: the first fan2go.yaml found in ./, $HOME/ and /etc/fan2go/)
+  -h, --help[=true|false]       help for fan2go
+      --no-color[=true|false]   Disable all terminal output coloration
+      --no-style[=true|false]   Disable all terminal output styling
+  -v, --verbose[=true|false]    More verbose output
 
 Use "fan2go [command] --help" for more information about a command.
 > sudo fan2go
@@ -1268,10 +1268,10 @@ devices that you have specified within your config.
 > fan2go fan --id cpu speed 100
 
 > fan2go fan --id cpu speed
-255
+100 (39 %)
 
 > fan2go fan --id cpu rpm
-RPM: 546
+546 RPM
 
 > fan2go fan --id cpu mode
 No control, 100% all the time (0)
@@ -1287,7 +1287,9 @@ instead. Reading values works while the daemon runs: `fan speed` and `fan mode` 
 `fan curve`.
 
 `fan speed` (without a value), `fan rpm` and `sensor` print the value with its unit, e.g. `128 (50 %)`, `1200 RPM`
-and `46.0 °C`. The output of the CLI is meant for humans and can change in any release (see
+and `46.0 °C`. `fan speed` reads and writes raw PWM values (0..255, the percentage is of 255): a value is written as it
+is, without the `minPwm`..`maxPwm` scaling and the `pwmMap` of the fan. `fan mode <value>` takes `auto`, `pwm`,
+`disabled` or the `pwm_enable` value `0` (disabled), `1` (pwm) or `2` (auto). The output of the CLI is meant for humans and can change in any release (see
 [RELEASING.md](RELEASING.md)); for programs, use the [REST API](#api) or the event stream. If the fan can't provide the
 value (`fan rpm` for a fan without an RPM sensor, `fan speed` for a fan whose PWM value can't be read back), the
 command prints an error to stderr and exits with code 69 (see [Exit codes](#exit-codes)); a failed read exits with 1.
@@ -1296,8 +1298,15 @@ command prints an error to stderr and exits with code 69 (see [Exit codes](#exit
 
 ```shell
 > fan2go sensor --id cpu_package
-46000
+46.0 °C
 ```
+
+`sensor` reads the sensor once and prints the value in degrees Celsius (the raw value in millidegrees divided by
+1000), not the moving average the curves use.
+
+### Print curves
+
+`fan2go curve list` prints the configuration of all curves, or of the curve given with `--id`.
 
 ### Print fan curve data
 
@@ -1305,21 +1314,27 @@ For each newly configured fan **fan2go** measures its fan curve and stores it in
 a look at this measurement using the following command:
 
 ```shell
-> sudo fan2go fan --id cpu curve 
+> sudo fan2go fan --id cpu curve
 cpu
-                
-  Min PWM    30 
-  Start PWM  30 
-  Max PWM    255
+
+  Min PWM             30
+  Start PWM           30
+  Max PWM             255
+  Max PWM Rule        fullRange: the full range
+  Measured Start PWM  -
+  Measured Max PWM    -
 
 No fan curve data yet...
 
-> sudo fan2go fan --id in_front curve 
-nct6798 -> pwm2
+> sudo fan2go fan --id in_front curve
+in_front
 
-  Min PWM     0 
-  Start PWM   0
-  Max PWM     194
+  Min PWM             0
+  Start PWM           0
+  Max PWM             194
+  Max PWM Rule        saturation: the lowest PWM value with 98% of the peak RPM
+  Measured Start PWM  0
+  Measured Max PWM    194
 
  1994 ┤                                                                          ╭────────────────────────
  1900 ┤                                                                       ╭──╯
@@ -1337,8 +1352,12 @@ nct6798 -> pwm2
   766 ┤       ╭─────╯
   671 ┤ ╭─────╯
   577 ┼─╯
-                                                    RPM / PWM
+                                               RPM / PWM (256 points)
 ```
+
+The PWM values in the table and the x axis of the graph are target values (before the `pwmMap`, see the
+[glossary](docs/daemon.md#glossary)), the y axis is RPM. With `--verbose`, the command also prints the saved RPM curve
+as JSON.
 
 ## Statistics
 
