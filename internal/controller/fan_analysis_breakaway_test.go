@@ -167,6 +167,39 @@ func TestMeasureBreakawayPwm_OneOffSpinningGlitch(t *testing.T) {
 	assert.LessOrEqual(t, *result.Pwm, 120)
 }
 
+// A garbage reading that the driver caches for a tach interval (it87 updates the RPM value about every 1.5 s and
+// reports the cached value on every read in between) is one reading, not about 15, and doesn't count as a start.
+func TestMeasureBreakawayPwm_CachedSpinningGlitch(t *testing.T) {
+	setUpAnalysisTestConfig(t)
+	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
+	fan := newAnalysisTestFan(clock)
+	real := staticFrictionRpm(clock, 32, 116, time.Second)
+	var glitchUntil time.Time
+	glitched := false
+	fan.rpm = func(raw int) float64 {
+		rpm := real(raw)
+		now := clock.Now()
+		if raw == 40 && rpm == 0 && !glitched {
+			glitched = true
+			glitchUntil = now.Add(1500 * time.Millisecond)
+		}
+		if now.Before(glitchUntil) {
+			return 830
+		}
+		return rpm
+	}
+	controller := identityMapped(newAnalysisTestController(newFakePersistence(), fan, clock))
+	analyzer := NewFanCurveAnalyzer(controller)
+
+	result, err := analyzer.measureBreakawayPwm(context.Background(), fan, controller.targetValuesWithDistinctPWMValue, 40)
+
+	require.NoError(t, err)
+	require.True(t, glitched)
+	require.NotNil(t, result.Pwm)
+	assert.GreaterOrEqual(t, *result.Pwm, 116)
+	assert.LessOrEqual(t, *result.Pwm, 120)
+}
+
 // A fan that starts at its start boundary needs only one try.
 func TestMeasureBreakawayPwm_FanWithoutStaticFriction(t *testing.T) {
 	setUpAnalysisTestConfig(t)

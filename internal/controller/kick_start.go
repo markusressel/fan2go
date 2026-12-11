@@ -164,7 +164,13 @@ func (f *DefaultFanController) recordRpmSample(rpm int, now time.Time) {
 // same sample: 3/4 of the measured tach interval, within [minSpinningRepeatWindow, maxSpinningRepeatWindow] (a
 // driver may cache a value longer than its tach interval, e.g. data without a measured interval).
 func (f *DefaultFanController) spinningRepeatWindow() time.Duration {
-	return util.Coerce(f.tachInterval*3/4, minSpinningRepeatWindow, maxSpinningRepeatWindow)
+	return spinningRepeatWindowFor(f.tachInterval)
+}
+
+// spinningRepeatWindowFor returns the spinningRepeatWindow for a tach interval, see
+// DefaultFanController.spinningRepeatWindow.
+func spinningRepeatWindowFor(tachInterval time.Duration) time.Duration {
+	return util.Coerce(tachInterval*3/4, minSpinningRepeatWindow, maxSpinningRepeatWindow)
 }
 
 // kickStartReadings returns whether the last kickStartJudgeReadings (2) samples of the RPM monitor, all taken at or

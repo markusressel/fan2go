@@ -591,8 +591,12 @@ the timing of the kick start:
    between. Each try first waits until the fan reports the written value (up to `fanResponseDelay`, for drivers
    that apply a value late), then gives the fan max(6 s, 3 tach intervals) to start: BLDC fans with locked-rotor
    protection only retry every few seconds. A try counts as started if 2 readings in a row show at least 50 RPM (a
-   failed reading breaks the row); a spinning reading at the end of the window gets up to 2 more tach intervals to be
-   confirmed.
+   failed reading breaks the row). A spinning reading that repeats the value of the last counted one within the
+   spinning repeat window (3/4 of the tach interval, 2.5–5 s, the same window as the kick start uses) is the same
+   reading and doesn't count again: drivers like it87 update the RPM value only every tach interval (about 1.5 s) and
+   report the cached value in between, so one wrong value would otherwise count as about 15 readings and save a
+   breakaway value that is too low. A spinning reading at the end of the window gets up to max(2 tach intervals, the
+   repeat window plus one reading) more to be confirmed.
    The value below the start boundary can't start the fan (it doesn't even keep it spinning).
 4. Refine: bisect between the last value that didn't start the fan and the first that did, from standstill (step 2)
    each time, until they are at most a quarter of a coarse step apart (4 of 256 values). The result must have
