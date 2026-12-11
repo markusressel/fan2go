@@ -2,10 +2,7 @@ package configuration
 
 import (
 	"bytes"
-	"os"
 	"reflect"
-	"regexp"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -160,51 +157,49 @@ func TestLoadConfig_NewDurationKeys_InvalidString(t *testing.T) {
 	}
 }
 
-// TestLoadConfig_OldDurationKeys_KeepPlainNumberMeaning checks that the duration keys that exist in 0.16 read a
-// plain number like 0.16 does: as milliseconds, except fanResponseDelay (seconds).
-func TestLoadConfig_OldDurationKeys_KeepPlainNumberMeaning(t *testing.T) {
+func TestLoadConfig_OldDurationKeys_RejectPlainNumbers(t *testing.T) {
+	tests := []struct {
+		yaml     string
+		key      string
+		expected string
+	}{
+		{"fanResponseDelay: 3\n", "fanResponseDelay", "write 3s (before fan2go 1.0.0, a plain number meant seconds)"},
+		{"tempSensorPollingRate: 250\n", "tempSensorPollingRate", "write 250ms (before fan2go 1.0.0, a plain number meant milliseconds)"},
+		{"rpmPollingRate: 1500\n", "rpmPollingRate", "write 1.5s"},
+		{"fanController:\n  adjustmentTickRate: 300\n", "adjustmentTickRate", "write 300ms"},
+		{"fanController:\n  pwmSetDelay: 7\n", "pwmSetDelay", "write 7ms"},
+		{"analysis:\n  sampleDelay: 150\n", "sampleDelay", "write 150ms"},
+		{"analysis:\n  settleTimeout: 20000\n", "settleTimeout", "write 20s"},
+		{"tempSensorPollingRate: 0.5\n", "tempSensorPollingRate", "write 500µs"},
+		{"fans:\n  - id: fan\n    curve: curve\n    file:\n      path: /tmp/pwm\n    pwmSetDelay: 12\n", "pwmSetDelay", "write 12ms"},
+		{"fans:\n  - id: fan\n    curve: curve\n    file:\n      path: /tmp/pwm\n    sanityCheck:\n      fanModeChangedByThirdParty:\n        throttleDuration: 5000\n", "throttleDuration", "write 5s"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.yaml, func(t *testing.T) {
+			_, err := loadConfigFromYamlWithError(t, tc.yaml)
+
+			require.Error(t, err)
+			// the error names the field (e.g. 'Analysis.SettleTimeout'), see mapstructure
+			assert.Contains(t, strings.ToLower(err.Error()), strings.ToLower(tc.key))
+			assert.Contains(t, err.Error(), tc.expected)
+		})
+	}
+}
+
+func TestLoadConfig_OldDurationKeys_ZeroAndUnitsAreAccepted(t *testing.T) {
 	cfg, err := loadConfigFromYamlWithError(t, `
-fanResponseDelay: 3
-tempSensorPollingRate: 250
-rpmPollingRate: 1500
+fanResponseDelay: 500ms
+tempSensorPollingRate: 250ms
+rpmPollingRate: "1.5s"
 fanController:
-  adjustmentTickRate: 300
-  pwmSetDelay: 7
-analysis:
-  sampleDelay: 150
-  settleTimeout: 20000
-fans:
-  - id: fan
-    curve: curve
-    file:
-      path: /tmp/pwm
-    pwmSetDelay: 12
-    sanityCheck:
-      fanModeChangedByThirdParty:
-        throttleDuration: 5000
+  pwmSetDelay: 0
 `)
 
 	require.NoError(t, err)
-	assert.Equal(t, 3*time.Second, cfg.FanResponseDelay.Duration())
+	assert.Equal(t, 500*time.Millisecond, cfg.FanResponseDelay.Duration())
 	assert.Equal(t, 250*time.Millisecond, cfg.TempSensorPollingRate)
 	assert.Equal(t, 1500*time.Millisecond, cfg.RpmPollingRate)
-	assert.Equal(t, 300*time.Millisecond, cfg.FanController.AdjustmentTickRate)
-	assert.Equal(t, 7*time.Millisecond, cfg.FanController.PwmSetDelay)
-	assert.Equal(t, 150*time.Millisecond, cfg.Analysis.SampleDelay)
-	assert.Equal(t, 20*time.Second, cfg.Analysis.SettleTimeout)
-	require.Len(t, cfg.Fans, 1)
-	require.NotNil(t, cfg.Fans[0].PwmSetDelay)
-	assert.Equal(t, 12*time.Millisecond, *cfg.Fans[0].PwmSetDelay)
-	assert.Equal(t, 5*time.Second, cfg.Fans[0].SanityCheck.FanModeChangedByThirdParty.ThrottleDuration)
-}
-
-func TestLoadConfig_OldDurationKeys_FractionIsMilliseconds(t *testing.T) {
-	cfg, err := loadConfigFromYamlWithError(t, "tempSensorPollingRate: 0.5\nrpmPollingRate: 1.5\n")
-
-	require.NoError(t, err)
-	// like in 0.16: a fraction of a millisecond
-	assert.Equal(t, 500*time.Microsecond, cfg.TempSensorPollingRate)
-	assert.Equal(t, 1500*time.Microsecond, cfg.RpmPollingRate)
+	assert.Equal(t, time.Duration(0), cfg.FanController.PwmSetDelay)
 }
 
 func TestLoadConfig_OldDurationKeys_AcceptUnits(t *testing.T) {
@@ -316,73 +311,34 @@ func collectDurationKeys(t reflect.Type, prefix string, seen map[reflect.Type]bo
 	}
 }
 
-// readmeDurationKeys parses the table of the README section "Durations" into key -> meaning of a plain number.
-func readmeDurationKeys(t *testing.T) map[string]string {
-	t.Helper()
-	data, err := os.ReadFile("../../README.md")
-	require.NoError(t, err)
-	readme := string(data)
-	start := strings.Index(readme, "\n### Durations\n")
-	require.NotEqual(t, -1, start, "README has no section Durations")
-	section := readme[start+1:]
-	if end := strings.Index(section[1:], "\n#"); end != -1 {
-		section = section[:end+1]
-	}
+// TestDurationKeys_RejectPlainNumbers makes sure that every duration key of the config (outside of the lists)
+// rejects a plain number other than 0: since 1.0.0, every duration needs a unit.
+func TestDurationKeys_RejectPlainNumbers(t *testing.T) {
+	keys := map[string]string{}
+	collectDurationKeys(reflect.TypeOf(Configuration{}), "", map[reflect.Type]bool{}, keys)
+	require.NotEmpty(t, keys)
 
-	keyPattern := regexp.MustCompile("`([^`]+)`")
-	braces := regexp.MustCompile(`^(.*)\{([^}]*)\}(.*)$`)
-	result := map[string]string{}
-	for _, line := range strings.Split(section, "\n") {
-		cells := strings.Split(line, "|")
-		if len(cells) < 4 || !strings.Contains(cells[1], "`") {
+	for key := range keys {
+		if strings.Contains(key, "[]") {
+			// keys of fans, sensors and curves, see TestLoadConfig_OldDurationKeys_RejectPlainNumbers
 			continue
 		}
-		meaning := strings.TrimSpace(cells[2])
-		for _, match := range keyPattern.FindAllStringSubmatch(cells[1], -1) {
-			key := match[1]
-			if parts := braces.FindStringSubmatch(key); parts != nil {
-				for _, alternative := range strings.Split(parts[2], ",") {
-					result[parts[1]+alternative+parts[3]] = meaning
+		t.Run(key, func(t *testing.T) {
+			// e.g. "fanController.pwmSetDelay" => "fanController:\n  pwmSetDelay: 7\n"
+			var yaml strings.Builder
+			parts := strings.Split(key, ".")
+			for i, part := range parts {
+				yaml.WriteString(strings.Repeat("  ", i) + part + ":")
+				if i == len(parts)-1 {
+					yaml.WriteString(" 7")
 				}
-				continue
+				yaml.WriteString("\n")
 			}
-			result[key] = meaning
-		}
-	}
-	return result
-}
 
-// TestDurationKeys_MatchReadme makes sure that every duration key of the config is listed in the README table
-// "Durations" with the meaning of a plain number for its type. A new key must use UnitDuration.
-func TestDurationKeys_MatchReadme(t *testing.T) {
-	fromConfig := map[string]string{}
-	collectDurationKeys(reflect.TypeOf(Configuration{}), "", map[reflect.Type]bool{}, fromConfig)
-	fromReadme := readmeDurationKeys(t)
+			_, err := loadConfigFromYamlWithError(t, yaml.String())
 
-	keys := func(m map[string]string) []string {
-		var result []string
-		for k := range m {
-			result = append(result, k)
-		}
-		sort.Strings(result)
-		return result
-	}
-	assert.Equal(t, keys(fromConfig), keys(fromReadme), "duration keys in the config structs vs. README \"Durations\"")
-	for key, meaning := range fromConfig {
-		if readmeMeaning, ok := fromReadme[key]; ok {
-			assert.Equal(t, meaning, readmeMeaning, "meaning of a plain number for %s", key)
-		}
-	}
-
-	// the keys that exist in 0.16 are the only ones that may accept a plain number
-	keysOf016 := []string{
-		"fanResponseDelay", "tempSensorPollingRate", "rpmPollingRate",
-		"fanController.adjustmentTickRate", "fanController.pwmSetDelay", "analysis.sampleDelay",
-		"analysis.settleTimeout", "fans[].pwmSetDelay", "fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration",
-	}
-	for key, meaning := range fromConfig {
-		if meaning != durationTypes[reflect.TypeOf(UnitDuration(0))] {
-			assert.Contains(t, keysOf016, key, "%s is new since 0.16 and must use UnitDuration", key)
-		}
+			require.Error(t, err, yaml.String())
+			assert.Contains(t, err.Error(), "plain number 7 has no unit")
+		})
 	}
 }

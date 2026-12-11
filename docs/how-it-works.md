@@ -108,8 +108,7 @@ value for a change by another program. Fans analyzed by an older version have no
 `fan init`. `pwmSetDelay` sets a minimum wait after each write.
 
 If the analysis of a fan fails, the fan may need more time to react. Raise `fanResponseDelay` in the config, or pass
-`--fan-response-delay <delay>` to `fan init`. The default is 2 seconds; plain numbers are seconds, or use a duration
-like `500ms` (see [Durations](../README.md#durations)).
+`--fan-response-delay <delay>` to `fan init`. The default is `2s`; like every duration it needs a unit, e.g. `500ms` (see [Durations](../README.md#durations)).
 
 More: [fan-analysis.md](fan-analysis.md).
 

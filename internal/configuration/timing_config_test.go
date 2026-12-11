@@ -2,6 +2,7 @@ package configuration
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func decodeSecondsOrDuration(t *testing.T, input interface{}) (SecondsOrDuration, error) {
@@ -38,11 +40,6 @@ func TestSecondsOrDurationHookFunc(t *testing.T) {
 		input    interface{}
 		expected time.Duration
 	}{
-		{name: "int is seconds", input: 2, expected: 2 * time.Second},
-		{name: "int64 is seconds", input: int64(3), expected: 3 * time.Second},
-		{name: "uint is seconds", input: uint(4), expected: 4 * time.Second},
-		{name: "float is seconds", input: 0.5, expected: 500 * time.Millisecond},
-		{name: "numeric string is seconds", input: "2", expected: 2 * time.Second},
 		{name: "duration string with seconds", input: "2s", expected: 2 * time.Second},
 		{name: "duration string with milliseconds", input: "500ms", expected: 500 * time.Millisecond},
 		{name: "zero", input: 0, expected: 0},
@@ -53,6 +50,26 @@ func TestSecondsOrDurationHookFunc(t *testing.T) {
 			value, err := decodeSecondsOrDuration(t, tt.input)
 			assert.NoError(t, err)
 			assert.Equal(t, tt.expected, value.Duration())
+		})
+	}
+}
+
+func TestSecondsOrDurationHookFunc_RejectsPlainNumbers(t *testing.T) {
+	tests := []struct {
+		input    interface{}
+		expected string
+	}{
+		{input: 2, expected: "write 2s (before fan2go 1.0.0, a plain number meant seconds)"},
+		{input: int64(3), expected: "write 3s"},
+		{input: uint(4), expected: "write 4s"},
+		{input: 0.5, expected: "write 500ms"},
+		{input: "2", expected: "write 2s"},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%v (%T)", tt.input, tt.input), func(t *testing.T) {
+			_, err := decodeSecondsOrDuration(t, tt.input)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.expected)
 		})
 	}
 }
@@ -71,10 +88,8 @@ func TestLoadConfig_FanResponseDelayFromFlagAndEnv(t *testing.T) {
 		env      *string
 		expected time.Duration
 	}{
-		{name: "flag with plain number is seconds", flag: ptr("3"), expected: 3 * time.Second},
 		{name: "flag with duration", flag: ptr("500ms"), expected: 500 * time.Millisecond},
 		{name: "flag default is 2 seconds", expected: 2 * time.Second},
-		{name: "env with plain number is seconds", env: ptr("4"), expected: 4 * time.Second},
 		{name: "env with duration", env: ptr("750ms"), expected: 750 * time.Millisecond},
 	}
 	for _, tt := range tests {
@@ -84,7 +99,7 @@ func TestLoadConfig_FanResponseDelayFromFlagAndEnv(t *testing.T) {
 			setDefaultValues()
 			// same flag definition as `fan2go fan init`
 			flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
-			flags.StringP("fan-response-delay", "e", "2", "")
+			flags.StringP("fan-response-delay", "e", "2s", "")
 			assert.NoError(t, viper.BindPFlag("FanResponseDelay", flags.Lookup("fan-response-delay")))
 			if tt.flag != nil {
 				assert.NoError(t, flags.Parse([]string{"--fan-response-delay", *tt.flag}))
@@ -128,10 +143,9 @@ func TestLoadConfig_FanResponseDelay(t *testing.T) {
 		expected time.Duration
 	}{
 		{name: "default is 2 seconds", yaml: "dbPath: /tmp/x.db\n", expected: 2 * time.Second},
-		{name: "plain number is seconds (backwards compatible)", yaml: "fanResponseDelay: 2\n", expected: 2 * time.Second},
+		{name: "zero needs no unit", yaml: "fanResponseDelay: 0\n", expected: 0},
 		{name: "duration string with seconds", yaml: "fanResponseDelay: 2s\n", expected: 2 * time.Second},
 		{name: "duration string with milliseconds", yaml: "fanResponseDelay: 500ms\n", expected: 500 * time.Millisecond},
-		{name: "fraction of seconds", yaml: "fanResponseDelay: 0.5\n", expected: 500 * time.Millisecond},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

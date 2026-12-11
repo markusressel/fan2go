@@ -217,11 +217,11 @@ func anyToInt(v interface{}) (int, error) {
 	}
 }
 
-// durationMillisecondsHookFunc allows numeric duration values in configuration.
-// Integer and float values are interpreted as milliseconds for backwards compatibility
-// with configs that use plain numbers (e.g. 200 => 200ms). A string that is a plain number
-// (e.g. "200" from an environment variable) is read the same way, so an environment variable
-// means the same as the number in the config file.
+// durationMillisecondsHookFunc rejects plain numbers (other than 0) for time.Duration fields. Before 1.0.0, these
+// keys read a plain number as milliseconds (e.g. 200 => 200ms); since 1.0.0 every duration needs a unit, and the error
+// says what the number meant and what to write instead. A string that is a plain number (e.g. "200" from an
+// environment variable) is rejected the same way. Duration strings (e.g. "200ms") are left to
+// StringToTimeDurationHookFunc.
 func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 	durationType := reflect.TypeOf(time.Duration(0))
 
@@ -235,85 +235,111 @@ func durationMillisecondsHookFunc() mapstructure.DecodeHookFuncType {
 		}
 
 		switch v := data.(type) {
+		case time.Duration:
+			// e.g. a default, already a duration
+			return v, nil
 		case string:
 			number, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
 			if err != nil {
 				// e.g. "200ms", left to StringToTimeDurationHookFunc
 				return data, nil
 			}
-			return millisecondsToDuration(number)
+			return rejectPlainNumber(number, time.Millisecond, "milliseconds")
 		}
 
-		// only the plain types: a time.Duration (e.g. a default) is already a duration
-		switch v := data.(type) {
-		case int:
-			return intMillisecondsToDuration(int64(v))
-		case int8:
-			return intMillisecondsToDuration(int64(v))
-		case int16:
-			return intMillisecondsToDuration(int64(v))
-		case int32:
-			return intMillisecondsToDuration(int64(v))
-		case int64:
-			return intMillisecondsToDuration(v)
-		case uint:
-			return uintMillisecondsToDuration(uint64(v))
-		case uint8:
-			return uintMillisecondsToDuration(uint64(v))
-		case uint16:
-			return uintMillisecondsToDuration(uint64(v))
-		case uint32:
-			return uintMillisecondsToDuration(uint64(v))
-		case uint64:
-			return uintMillisecondsToDuration(v)
-		case float32:
-			return millisecondsToDuration(float64(v))
-		case float64:
-			return millisecondsToDuration(v)
+		value := reflect.ValueOf(data)
+		switch value.Kind() {
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			return rejectPlainNumber(float64(value.Int()), time.Millisecond, "milliseconds")
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			return rejectPlainNumber(float64(value.Uint()), time.Millisecond, "milliseconds")
+		case reflect.Float32, reflect.Float64:
+			return rejectPlainNumber(value.Float(), time.Millisecond, "milliseconds")
 		default:
 			return data, nil
 		}
 	}
 }
 
-// intMillisecondsToDuration converts a plain number of milliseconds to a duration, see millisecondsToDuration
-func intMillisecondsToDuration(ms int64) (time.Duration, error) {
-	if ms > maxDurationMilliseconds || ms < -maxDurationMilliseconds {
-		return 0, fmt.Errorf("%d milliseconds is out of range for a duration", ms)
+// rejectPlainNumber accepts 0 (which needs no unit) and rejects every other plain number of a duration key that
+// accepted plain numbers before 1.0.0, read in oldUnit. The error says what the number meant and what to write.
+func rejectPlainNumber(number float64, oldUnit time.Duration, oldUnitName string) (time.Duration, error) {
+	if number == 0 {
+		return 0, nil
 	}
-	return time.Duration(ms) * time.Millisecond, nil
+	hint := "use a unit, e.g. 10s or 500ms"
+	if !math.IsNaN(number) && !math.IsInf(number, 0) && math.Abs(number*float64(oldUnit)) < float64(math.MaxInt64) {
+		hint = fmt.Sprintf("write %s (before fan2go 1.0.0, a plain number meant %s)",
+			time.Duration(number*float64(oldUnit)), oldUnitName)
+	}
+	return 0, fmt.Errorf("plain number %v has no unit: %s", number, hint)
 }
 
-// uintMillisecondsToDuration converts a plain number of milliseconds to a duration, see millisecondsToDuration
-func uintMillisecondsToDuration(ms uint64) (time.Duration, error) {
-	if ms > uint64(maxDurationMilliseconds) {
-		return 0, fmt.Errorf("%d milliseconds is out of range for a duration", ms)
-	}
-	return time.Duration(ms) * time.Millisecond, nil
+// RemovedMillisecondsDuration is the type of removed duration keys that read a plain number as milliseconds
+// (controllerAdjustmentTickRate). It still accepts plain numbers, so that the config validation can reject the key
+// with its replacement in the right unit instead of failing on the missing unit first.
+type RemovedMillisecondsDuration time.Duration
+
+// Duration returns the value as a time.Duration.
+func (d RemovedMillisecondsDuration) Duration() time.Duration {
+	return time.Duration(d)
 }
 
-// maxDurationMilliseconds is the largest number of milliseconds a time.Duration can hold
-const maxDurationMilliseconds = math.MaxInt64 / int64(time.Millisecond)
-
-// millisecondsToDuration converts a plain number of milliseconds to a duration. It rejects NaN, infinity and numbers
-// that don't fit into a time.Duration: converting those to an integer isn't defined in Go and gives different
-// results on different CPUs (e.g. the largest duration on arm64, which would pass validation).
-func millisecondsToDuration(ms float64) (time.Duration, error) {
-	if math.IsNaN(ms) || math.IsInf(ms, 0) {
-		return 0, fmt.Errorf("%v is not a duration", ms)
-	}
-	// float64(math.MaxInt64) is 2^63, which doesn't fit either
-	if nanoseconds := ms * float64(time.Millisecond); math.Abs(nanoseconds) >= float64(math.MaxInt64) {
-		return 0, fmt.Errorf("%v milliseconds is out of range for a duration", ms)
-	}
-	return time.Duration(ms * float64(time.Millisecond)), nil
+func (d RemovedMillisecondsDuration) String() string {
+	return time.Duration(d).String()
 }
 
-// SecondsOrDuration is a duration that is configured either as a plain number of seconds
-// (e.g. `2`, `0.5`, or `"2"` from the command line) or as a Go duration string (e.g. `"500ms"`, `"2s"`).
-// Unlike plain time.Duration fields, where durationMillisecondsHookFunc reads a plain number as
-// milliseconds, a plain number means seconds here. This keeps fields that used to be an integer
-// number of seconds (fanResponseDelay) backwards compatible. New keys use UnitDuration instead.
+// removedMillisecondsDurationHookFunc decodes plain numbers (milliseconds) and Go duration strings into a
+// RemovedMillisecondsDuration.
+func removedMillisecondsDurationHookFunc() mapstructure.DecodeHookFuncType {
+	targetType := reflect.TypeOf(RemovedMillisecondsDuration(0))
+
+	return func(
+		f reflect.Type,
+		t reflect.Type,
+		data interface{},
+	) (interface{}, error) {
+		if t != targetType {
+			return data, nil
+		}
+
+		var number float64
+		value := reflect.ValueOf(data)
+		switch value.Kind() {
+		case reflect.String:
+			text := strings.TrimSpace(value.String())
+			parsed, err := strconv.ParseFloat(text, 64)
+			if err != nil {
+				duration, err := time.ParseDuration(text)
+				if err != nil {
+					return nil, fmt.Errorf("cannot parse %q as a duration: %w", text, err)
+				}
+				return RemovedMillisecondsDuration(duration), nil
+			}
+			number = parsed
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			if value.Type() == reflect.TypeOf(time.Duration(0)) {
+				return RemovedMillisecondsDuration(value.Int()), nil
+			}
+			number = float64(value.Int())
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			number = float64(value.Uint())
+		case reflect.Float32, reflect.Float64:
+			number = value.Float()
+		default:
+			return data, nil
+		}
+		nanoseconds := number * float64(time.Millisecond)
+		if math.IsNaN(nanoseconds) || math.Abs(nanoseconds) >= float64(math.MaxInt64) {
+			return nil, fmt.Errorf("%v milliseconds is out of range for a duration", number)
+		}
+		return RemovedMillisecondsDuration(time.Duration(nanoseconds)), nil
+	}
+}
+
+// SecondsOrDuration is the type of fanResponseDelay, which read a plain number as seconds before 1.0.0 (it used to
+// be an integer number of seconds). Since 1.0.0 it needs a unit like every duration (e.g. `2s`, `500ms`); a plain
+// number other than 0 is rejected with an error that says what it meant.
 type SecondsOrDuration time.Duration
 
 // Duration returns the value as a time.Duration.
@@ -325,8 +351,8 @@ func (d SecondsOrDuration) String() string {
 	return time.Duration(d).String()
 }
 
-// secondsOrDurationHookFunc decodes numbers (seconds) and strings (a plain number of seconds
-// or a Go duration) into a SecondsOrDuration.
+// secondsOrDurationHookFunc decodes Go duration strings into a SecondsOrDuration and rejects plain numbers (except
+// 0), see SecondsOrDuration.
 func secondsOrDurationHookFunc() mapstructure.DecodeHookFuncType {
 	targetType := reflect.TypeOf(SecondsOrDuration(0))
 
@@ -345,34 +371,37 @@ func secondsOrDurationHookFunc() mapstructure.DecodeHookFuncType {
 		case time.Duration:
 			return SecondsOrDuration(v), nil
 		case string:
-			if seconds, err := strconv.ParseFloat(v, 64); err == nil {
-				return secondsToDuration(seconds)
+			if number, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+				d, err := rejectPlainNumber(number, time.Second, "seconds")
+				return SecondsOrDuration(d), err
 			}
-			parsed, err := time.ParseDuration(v)
+			parsed, err := time.ParseDuration(strings.TrimSpace(v))
 			if err != nil {
-				return nil, fmt.Errorf("cannot parse %q as a number of seconds or a duration (e.g. \"500ms\"): %w", v, err)
+				return nil, fmt.Errorf("cannot parse %q as a duration, use a unit, e.g. 2s or 500ms: %w", v, err)
 			}
 			return SecondsOrDuration(parsed), nil
 		}
 
+		var number float64
 		value := reflect.ValueOf(data)
 		switch value.Kind() {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			return secondsToDuration(float64(value.Int()))
+			number = float64(value.Int())
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			return secondsToDuration(float64(value.Uint()))
+			number = float64(value.Uint())
 		case reflect.Float32, reflect.Float64:
-			return secondsToDuration(value.Float())
+			number = value.Float()
 		default:
 			return data, nil
 		}
+		d, err := rejectPlainNumber(number, time.Second, "seconds")
+		return SecondsOrDuration(d), err
 	}
 }
 
 // UnitDuration is a duration that must be configured with a unit (e.g. `"10s"`, `"500ms"`). A plain number
-// other than 0 is rejected, because older keys read it differently: as milliseconds (time.Duration) or as
-// seconds (SecondsOrDuration). Use it for all new duration keys. Accepting plain numbers later is possible
-// without breaking configs, the other way around it isn't.
+// other than 0 is rejected. It is the type of the keys that never accepted plain numbers; the older keys
+// (time.Duration, SecondsOrDuration) reject them too since 1.0.0, but their errors say what the number meant before.
 type UnitDuration time.Duration
 
 // Duration returns the value as a time.Duration.
@@ -438,16 +467,6 @@ func plainNumberToUnitDuration(number float64) (UnitDuration, error) {
 		return 0, nil
 	}
 	return 0, fmt.Errorf("plain number %v has no unit, use a unit, e.g. 10s or 500ms", number)
-}
-
-// maxSeconds is the first number of seconds that doesn't fit into a time.Duration (2^63 ns).
-var maxSeconds = float64(math.MaxInt64) / float64(time.Second)
-
-func secondsToDuration(seconds float64) (SecondsOrDuration, error) {
-	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || math.Abs(seconds) >= maxSeconds {
-		return 0, fmt.Errorf("%v is not a valid number of seconds", seconds)
-	}
-	return SecondsOrDuration(time.Duration(seconds * float64(time.Second))), nil
 }
 
 // DefaultTrueBoolHookFunc returns a mapstructure decode hook function for DefaultTrueBool.

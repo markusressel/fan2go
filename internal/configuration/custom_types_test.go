@@ -47,32 +47,37 @@ func TestDefaultTrueBool_MarshalJSON(t *testing.T) {
 	}
 }
 
-func TestDurationMillisecondsHookFunc_NumberToDuration(t *testing.T) {
+func TestDurationMillisecondsHookFunc_RejectsPlainNumbers(t *testing.T) {
 	type TestConfig struct {
-		TempSensorPollingRate        time.Duration `mapstructure:"tempSensorPollingRate"`
-		RpmPollingRate               time.Duration `mapstructure:"rpmPollingRate"`
-		ControllerAdjustmentTickRate time.Duration `mapstructure:"controllerAdjustmentTickRate"`
+		TempSensorPollingRate time.Duration `mapstructure:"tempSensorPollingRate"`
+		RpmPollingRate        time.Duration `mapstructure:"rpmPollingRate"`
 	}
 
-	var cfg TestConfig
-	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
-		DecodeHook: mapstructure.ComposeDecodeHookFunc(
-			durationMillisecondsHookFunc(),
-			mapstructure.StringToTimeDurationHookFunc(),
-		),
-		Result: &cfg,
-	})
-	assert.NoError(t, err)
+	decode := func(input map[string]interface{}) (TestConfig, error) {
+		var cfg TestConfig
+		decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+			DecodeHook: mapstructure.ComposeDecodeHookFunc(
+				durationMillisecondsHookFunc(),
+				mapstructure.StringToTimeDurationHookFunc(),
+			),
+			Result: &cfg,
+		})
+		require.NoError(t, err)
+		return cfg, decoder.Decode(input)
+	}
 
-	err = decoder.Decode(map[string]interface{}{
-		"tempSensorPollingRate":        5000,
-		"rpmPollingRate":               1500,
-		"controllerAdjustmentTickRate": 200,
-	})
-	assert.NoError(t, err)
-	assert.Equal(t, 5*time.Second, cfg.TempSensorPollingRate)
+	_, err := decode(map[string]interface{}{"tempSensorPollingRate": 5000})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "plain number 5000 has no unit: write 5s (before fan2go 1.0.0, a plain number meant milliseconds)")
+
+	_, err = decode(map[string]interface{}{"rpmPollingRate": "1500"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write 1.5s")
+
+	cfg, err := decode(map[string]interface{}{"tempSensorPollingRate": 0, "rpmPollingRate": "1500ms"})
+	require.NoError(t, err)
+	assert.Equal(t, time.Duration(0), cfg.TempSensorPollingRate)
 	assert.Equal(t, 1500*time.Millisecond, cfg.RpmPollingRate)
-	assert.Equal(t, 200*time.Millisecond, cfg.ControllerAdjustmentTickRate)
 }
 
 func TestDurationMillisecondsHookFunc_LeavesStringDurationsUntouched(t *testing.T) {

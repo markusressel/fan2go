@@ -42,7 +42,7 @@ type Configuration struct {
 	// RemovedControllerAdjustmentTickRate holds the value of the removed controllerAdjustmentTickRate key (replaced
 	// by FanController.AdjustmentTickRate in 1.0.0), so that the config validation can reject it with the replacement.
 	// Its JSON name is kept, so the REST API output doesn't change; the value is always 0 in a valid config.
-	RemovedControllerAdjustmentTickRate time.Duration `mapstructure:"controllerAdjustmentTickRate" json:"controllerAdjustmentTickRate"`
+	RemovedControllerAdjustmentTickRate RemovedMillisecondsDuration `mapstructure:"controllerAdjustmentTickRate" json:"controllerAdjustmentTickRate"`
 
 	Analysis      AnalysisConfig      `json:"analysis"`
 	FanController FanControllerConfig `json:"fanController"`
@@ -204,7 +204,7 @@ func setDefaultValues() {
 	viper.SetDefault("dbpath", defaultDbPath)
 	viper.SetDefault("RunFanInitializationInParallel", true)
 	viper.SetDefault("MaxRpmDiffForSettledFan", 20.0)
-	viper.SetDefault("FanResponseDelay", 2)
+	viper.SetDefault("FanResponseDelay", 2*time.Second)
 	viper.SetDefault("TempSensorPollingRate", 200*time.Millisecond)
 	viper.SetDefault("TempRollingWindowSize", 10)
 	viper.SetDefault("RpmPollingRate", 1*time.Second)
@@ -358,6 +358,7 @@ func loadConfig() (Configuration, error) {
 				pidControlAlgorithmDefaultsHookFunc(),
 				DefaultTrueBoolHookFunc(),
 				unitDurationHookFunc(),
+				removedMillisecondsDurationHookFunc(),
 				secondsOrDurationHookFunc(),
 				durationMillisecondsHookFunc(),
 				mapstructure.StringToTimeDurationHookFunc(),

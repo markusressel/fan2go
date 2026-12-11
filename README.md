@@ -132,27 +132,15 @@ fans:
 
 ### Durations
 
-Write durations with a unit, e.g. `500ms`, `10s`, `1m` or `1m30s` (Go duration syntax: `ns`, `us`, `ms`, `s`, `m`,
-`h`). For historical reasons, older keys also accept a plain number without a unit, and read it in different ways.
-Newer keys reject a plain number (other than `0`) with an error, so a value like `sensorStaleTimeout: 10` can't
-silently mean 10 milliseconds.
+Every duration needs a unit, e.g. `500ms`, `10s`, `1m` or `1m30s` (Go duration syntax: `ns`, `us`, `ms`, `s`, `m`,
+`h`). Only `0` works without one. This also applies to quoted numbers (`"10"`) and environment variables
+(`FAN2GO_TEMPSENSORPOLLINGRATE=10`).
 
-| Key                                                                  | A plain number (e.g. `10`) means |
-|----------------------------------------------------------------------|----------------------------------|
-| `fanResponseDelay`                                                   | seconds                          |
-| `tempSensorPollingRate`, `rpmPollingRate`                            | milliseconds                     |
-| `fanController.adjustmentTickRate`, `fanController.pwmSetDelay`      | milliseconds                     |
-| `analysis.sampleDelay`, `analysis.settleTimeout`                     | milliseconds                     |
-| `fans[].pwmSetDelay`                                                 | milliseconds                     |
-| `fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration`     | milliseconds                     |
-| `sensorStaleTimeout`                                                 | not allowed, a unit is required  |
-| `fanController.sensorWaitTimeout`                                   | not allowed, a unit is required  |
-| `sensors[].cmd.timeout`, `fans[].cmd.{setPwm,getPwm,getRpm}.timeout` | not allowed, a unit is required  |
-| `fans[].kickStart.duration`                                          | not allowed, a unit is required  |
-| `fans[].controlAlgorithm.direct.timeConstant`                        | not allowed, a unit is required  |
-
-A quoted number (`"10"`) and an environment variable (`FAN2GO_TEMPSENSORPOLLINGRATE=10`) mean the same as the plain
-number. A number too large for a duration (more than about 292 years) is an error.
+> [!NOTE]
+> Up to fan2go 0.16, some keys accepted a plain number: `fanResponseDelay` read it as seconds, the others (e.g.
+> `tempSensorPollingRate`, `rpmPollingRate`, `fanController.adjustmentTickRate`, `pwmSetDelay`) as milliseconds.
+> fan2go 1.0.0 rejects plain numbers and says what to write instead, e.g. `tempSensorPollingRate: 200` gives
+> `plain number 200 has no unit: write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)`.
 
 ### Global options
 
@@ -168,7 +156,7 @@ runFanInitializationInParallel: true
 # Fan analysis: the drift (in RPM) below which a fan counts as settled at a PWM value.
 maxRpmDiffForSettledFan: 20
 # Fan analysis: the time to wait for a fan to respond to a change, in seconds (or a duration like 500ms).
-fanResponseDelay: 2
+fanResponseDelay: 2s
 # How often the sensors are read, and the smoothing of their values (see "Monitoring" in docs/how-it-works.md).
 tempSensorPollingRate: 200ms
 tempRollingWindowSize: 10
