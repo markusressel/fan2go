@@ -1536,13 +1536,15 @@ A short overview. The full explanation, with all the details, is in [docs/how-it
   itself if libsensors isn't installed. A few devices have [known hardware quirks](docs/how-it-works.md#known-hardware-quirks)
   that fan2go handles automatically.
 - **Initialization:** the first time fan2go sees a fan, it measures the fan's RPM curve and its start and maximum PWM
-  values. This takes a few minutes per fan and **stops the fan**, also with `neverStop: true`
+  values. This takes a few minutes per fan and **stops the fan** if it is a hwmon or nvidia fan with an RPM
+  sensor, also with `neverStop: true`
   ([how to avoid that](docs/how-it-works.md#fans-that-must-never-stop)). The results are saved in the database at
   `dbPath`; `fan2go fan --id <id> init` measures a fan again.
 - **Monitoring:** sensors and fan RPM are read continuously and smoothed. A stopped fan gets a short
   [kick](docs/how-it-works.md#kick-start-from-standstill) to start it. A `neverStop` fan that stalls gets more power.
 - **Sensor failures:** when a fan's curve can't be evaluated (e.g. a sensor stopped delivering values), the fan is
-  handed back to the BIOS (`onSensorFailure: restore`, the default) or set to full speed (`max`). See
+  handed back like on exit, usually to the BIOS (`onSensorFailure: restore`, the default), or set to full speed
+  (`max`, also used by `restore` when the hand back would leave the fan at a fixed PWM value). See
   [Sensor failures](docs/how-it-works.md#sensor-failures).
 - **Control:** every `fanController.adjustmentTickRate` (200 ms), fan2go evaluates all curves, smooths each fan's
   target with its control algorithm ([direct](docs/how-it-works.md#direct-control-algorithm) by default, or
