@@ -109,9 +109,9 @@ type FanConfig struct {
 	ControlMode *ControlModeConfig `json:"controlMode,omitempty"`
 	// Curve is the id of the speed curve associated with this fan.
 	Curve string `json:"curve"`
-	// By default speed values from the curve are scaled from 1..255 (or 1%..100%) to MinPwm..MaxPwm
+	// By default speed values from the curve are scaled from 1..255 to MinPwm..MaxPwm
 	// before they're mapped with PwmMap (the value looked up in PwmMap is then used to actually
-	// set the speed in the fan's controlling device) - 0(%) is mapped to 0 (unless NeverStop is set).
+	// set the speed in the fan's controlling device) - 0 is mapped to 0 (unless NeverStop is set).
 	// If UseUnscaledCurveValues is set to true, the values from the curve for a specific temperature
 	// are directly mapped with PwmMap, **without** scaling them first.
 	// Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if NeverStop is also set to true,
@@ -158,8 +158,8 @@ const (
 type MaxPwmRule string
 
 const (
-	// MaxPwmFullRange uses the highest value of the fan (255; 100 for nvidia fans) as maxPwm, so curve value
-	// 255 (100%) is full speed. The default.
+	// MaxPwmFullRange uses the highest value of the fan (255) as maxPwm, so curve value 255 is full
+	// speed. The default.
 	MaxPwmFullRange MaxPwmRule = "fullRange"
 	// MaxPwmSaturation uses the saturation point of the fan as maxPwm: the lowest PWM value at which the fan reaches
 	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/fan-analysis.md). The

@@ -273,10 +273,11 @@ func GetFans(chip lmsensors.Chip) []*fans.HwMonFan {
 			ui.Debug("Found fan mode %d for feature '%s'", int(mode), feature.Name)
 		}
 
-		rpmAverage := 0.0
+		var rpmAverage *float64
 		inputSubFeature := getSubFeature(subfeatures, lmsensors.SubFeatureTypeFanInput)
 		if inputSubFeature != nil {
-			rpmAverage = inputSubFeature.GetValue()
+			rpm := inputSubFeature.GetValue()
+			rpmAverage = &rpm
 		} else {
 			rpmChannel = -1
 		}

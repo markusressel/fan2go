@@ -88,3 +88,35 @@ func TestNvidiaFan_SetControlModePwm_WritesStartPwmInPercent(t *testing.T) {
 	// THEN
 	assert.Equal(t, []int{100}, *written)
 }
+
+// GetPwm doesn't keep the value it read: NVML reports the measured speed, not the PWM value, so the fan has no PWM
+// readback, and the APIs show null.
+func TestNvidiaFan_GetPwm_IsNoReadback(t *testing.T) {
+	fan, _ := newMockNvidiaFan(30)
+
+	_, err := fan.GetPwm()
+
+	require.NoError(t, err)
+	assert.Equal(t, LastReadings{}, LastReadingsOf(fan))
+}
+
+func TestNvidiaFan_SetControlMode_PwmAfterDisabled(t *testing.T) {
+	for _, mode := range []ControlMode{ControlModePWM, ControlModeAutomatic} {
+		// GIVEN: a fan that was set to full speed (ControlModeDisabled) before
+		fan, _ := newMockNvidiaFan(100)
+		device := fan.device.(*mock.Device)
+		device.GetFanControlPolicy_v2Func = func(fan int) (nvml.FanControlPolicy, nvml.Return) {
+			return nvml.FAN_POLICY_MANUAL, nvml.SUCCESS
+		}
+		device.SetDefaultFanSpeed_v2Func = func(fan int) nvml.Return { return nvml.SUCCESS }
+		require.NoError(t, fan.SetControlMode(ControlModeDisabled))
+
+		// WHEN
+		require.NoError(t, fan.SetControlMode(mode))
+
+		// THEN: a manual policy is PWM control again, not the emulated full speed
+		got, err := fan.GetControlMode()
+		require.NoError(t, err)
+		assert.Equal(t, ControlModePWM, got, "after switching to mode %d", mode)
+	}
+}

@@ -8,8 +8,8 @@ dbPath: "/var/lib/fan2go/fan2go.db"
 runFanInitializationInParallel: false
 # The maximum difference between consecutive RPM measurements to
 # consider a fan speed "settled"
-# Note: This parameter is only used for initial analysis of fan curve
-#       and has no effect during normal operation
+# Note: This parameter is used for the initial analysis of the fan curve
+#       and to detect a flat RPM curve (the flatRpmCurve warning)
 maxRpmDiffForSettledFan: 20
 # The time to wait before checking that a fan has responded to a control change.
 # Either a plain number of seconds (e.g. 2 or 0.5) or a duration (e.g. 500ms).
@@ -341,14 +341,17 @@ api:
   # Whether to enable the API or not
   enabled: false
   # The host to listen for connections
-  host: localhost
+  host: 127.0.0.1
   # The port to listen for connections
   port: 9001
+  # The maximum number of clients of the event stream (/stream) at the same time, more are answered with
+  # 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.
+  maxStreamClients: 10
 
 profiling:
   # Whether to enable the profiling webserver
   enabled: false
   # The host to listen for connections
-  host: localhost
+  host: 127.0.0.1
   # The port to listen for connections
   port: 6060

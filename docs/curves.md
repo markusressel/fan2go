@@ -254,7 +254,7 @@ value (the old behaviour, not fail-safe).
 - One flaky sensor in a function curve applies `onSensorFailure` to every fan that uses that function curve.
 - Keeping the last value on error means `CurrentValue()` reports a stale value without saying so. The REST API shows
   the `error` field next to `value`. The Prometheus collector reads `CurrentResult()`: it exports
-  `fan2go_curve_error` (1 while the last evaluation failed) and omits `fan2go_curve_value` then, so a dashboard
+  `fan2go_curve_failing` (1 while the last evaluation failed) and omits `fan2go_curve_value` then, so a dashboard
   doesn't show the old value while the fans run at max.
 - Recovery has no hysteresis on the curve side. With `onSensorFailure: restore`, the fan controller waits for
   twice the `sensorStaleTimeout` without errors before it takes a handed back fan over again (see

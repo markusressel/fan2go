@@ -230,12 +230,14 @@ func setDefaultValues() {
 	viper.SetDefault("Statistics.Port", 9000)
 
 	viper.SetDefault("Api", ApiConfig{
-		Enabled: false,
-		Host:    "127.0.0.1",
-		Port:    9001,
+		Enabled:          false,
+		Host:             "127.0.0.1",
+		Port:             9001,
+		MaxStreamClients: 10,
 	})
 	viper.SetDefault("Api.Host", "127.0.0.1")
 	viper.SetDefault("Api.Port", 9001)
+	viper.SetDefault("Api.MaxStreamClients", 10)
 
 	viper.SetDefault("Profiling", ProfilingConfig{
 		Enabled: false,
