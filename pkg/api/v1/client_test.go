@@ -216,7 +216,7 @@ func TestClient_Stream_History(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotQuery = r.URL.RawQuery
 				w.Header().Set("Content-Type", "text/event-stream")
-				_, _ = fmt.Fprint(w, "event: history\ndata: {\"generation\":\"g\",\"times\":[\"2026-12-11T10:00:00Z\",\"2026-12-11T10:00:00.2Z\"],\"fans\":{\"cpu\":{\"pwm\":[100,110],\"rpm\":[900,950],\"rpmMovingAvg\":[900,940]}},\"sensors\":{\"t\":{\"value\":[42000,42100]}},\"curves\":{\"c\":{\"value\":[50,51]}}}\n\n")
+				_, _ = fmt.Fprint(w, "event: history\ndata: {\"generation\":\"g\",\"times\":[\"2026-12-11T10:00:00Z\",\"2026-12-11T10:00:00.2Z\"],\"fans\":{\"cpu\":{\"pwm\":[100,null],\"rpm\":[900,950],\"rpmMovingAvg\":[900,940]}},\"sensors\":{\"t\":{\"value\":[42000,null]}},\"curves\":{\"c\":{\"value\":[null,51]}}}\n\n")
 			}))
 			defer server.Close()
 
@@ -231,9 +231,10 @@ func TestClient_Stream_History(t *testing.T) {
 			history := events[0].History
 			require.NotNil(t, history)
 			assert.Len(t, history.Times, 2)
-			assert.Equal(t, []int{100, 110}, history.Fans["cpu"].Pwm)
-			assert.Equal(t, []float64{42000, 42100}, history.Sensors["t"].Value)
-			assert.Equal(t, []float64{50, 51}, history.Curves["c"].Value)
+			pwm, sensor, curve := 100, 42000.0, 51.0
+			assert.Equal(t, []*int{&pwm, nil}, history.Fans["cpu"].Pwm, "null is a gap")
+			assert.Equal(t, []*float64{&sensor, nil}, history.Sensors["t"].Value)
+			assert.Equal(t, []*float64{nil, &curve}, history.Curves["c"].Value)
 		})
 	}
 }

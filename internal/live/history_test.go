@@ -104,11 +104,11 @@ func TestHub_History_RecordsWhileSubscribed(t *testing.T) {
 	gapStart := testStart.Add(3*testTickRate + time.Minute)
 	assertTimes(t, append(times(testStart, 1, 2, 3), times(gapStart, 1, 2)...), history.Times)
 	require.Contains(t, history.Fans, "fan")
-	assert.Equal(t, []float64{1, 2, 3, 4, 5}, history.Fans["fan"].RpmMovingAvg)
-	assert.Equal(t, []int{128, 128, 128, 128, 128}, history.Fans["fan"].Pwm)
-	assert.Equal(t, []int{1200, 1200, 1200, 1200, 1200}, history.Fans["fan"].Rpm)
-	assert.Equal(t, []float64{45000, 45000, 45000, 45000, 45000}, history.Sensors["sensor"].Value)
-	assert.Equal(t, []float64{100, 100, 100, 100, 100}, history.Curves["curve"].Value)
+	assert.Equal(t, floats(1, 2, 3, 4, 5), history.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, ints(128, 128, 128, 128, 128), history.Fans["fan"].Pwm)
+	assert.Equal(t, ints(1200, 1200, 1200, 1200, 1200), history.Fans["fan"].Rpm)
+	assert.Equal(t, floats(45000, 45000, 45000, 45000, 45000), history.Sensors["sensor"].Value)
+	assert.Equal(t, floats(100, 100, 100, 100, 100), history.Curves["curve"].Value)
 }
 
 // A subscriber with a long interval gets no values event in most cycles, but every cycle is recorded.
@@ -122,7 +122,7 @@ func TestHub_History_RecordsEveryCycle(t *testing.T) {
 
 	history := subscribeHistory(t, hub, SubscribeOptions{})
 	require.NotNil(t, history)
-	assert.Equal(t, []float64{1, 2, 3, 4}, history.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, floats(1, 2, 3, 4), history.Fans["fan"].RpmMovingAvg)
 }
 
 // When the rings are full, the oldest cycles are replaced.
@@ -144,7 +144,7 @@ func TestHub_History_WrapAround(t *testing.T) {
 			expectedAvg = append(expectedAvg, float64(cycle))
 		}
 		assertTimes(t, times(testStart, expected...), history.Times)
-		assert.Equal(t, expectedAvg, history.Fans["fan"].RpmMovingAvg, "after %d cycles", total)
+		assert.Equal(t, floats(expectedAvg...), history.Fans["fan"].RpmMovingAvg, "after %d cycles", total)
 		assert.Len(t, history.Sensors["sensor"].Value, len(expected))
 	}
 }
@@ -222,8 +222,7 @@ func TestHub_History_Stats(t *testing.T) {
 	assert.Equal(t, "history", EventTypes[eventHistory])
 }
 
-// An item missing from a cycle repeats its last value (0 before the first one); items that appear later are not
-// recorded.
+// The values of an item missing from a cycle are gaps (null); items that appear later are not recorded.
 func TestHistory_MissingItems(t *testing.T) {
 	r := newHistory(10*testTickRate, testTickRate)
 	values := func(cycle int, withFan bool, withSensor bool) *apiv1.Values {
@@ -246,10 +245,34 @@ func TestHistory_MissingItems(t *testing.T) {
 	r.record(values(3, true, true))
 
 	history := decodeHistory(t, r)
-	assert.Equal(t, apiv1.FanSeries{Pwm: []int{1, 1, 3}, Rpm: []int{10, 10, 30}, RpmMovingAvg: []float64{1.5, 1.5, 3.5}}, history.Fans["fan"])
-	assert.Equal(t, []float64{1, 2, 3}, history.Curves["curve"].Value)
+	assert.Equal(t, apiv1.FanSeries{
+		Pwm:          []*int{intPtr(1), nil, intPtr(3)},
+		Rpm:          []*int{intPtr(10), nil, intPtr(30)},
+		RpmMovingAvg: floats(1.5, math.NaN(), 3.5),
+	}, history.Fans["fan"])
+	assert.Equal(t, floats(1, 2, 3), history.Curves["curve"].Value)
 	assert.NotContains(t, history.Sensors, "sensor", "appeared after the first record")
 	assert.Empty(t, history.Sensors)
+}
+
+// ints returns pointers to the given values.
+func ints(values ...int) []*int {
+	result := make([]*int, len(values))
+	for i := range values {
+		result[i] = &values[i]
+	}
+	return result
+}
+
+// floats returns pointers to the given values, nil for NaN.
+func floats(values ...float64) []*float64 {
+	result := make([]*float64, len(values))
+	for i := range values {
+		if !math.IsNaN(values[i]) {
+			result[i] = &values[i]
+		}
+	}
+	return result
 }
 
 // decodeHistory returns the decoded history event of all recorded cycles of r.
@@ -264,8 +287,8 @@ func decodeHistory(t *testing.T, r *history) apiv1.History {
 	return history
 }
 
-// A value that is NaN or infinite repeats the last recorded value (0 before the first one): JSON has no such numbers,
-// and encoding/json would fail on the whole event.
+// A value that is NaN or infinite is a gap (null): JSON has no such numbers, and encoding/json would fail on the
+// whole event.
 func TestHistory_NonFiniteValues(t *testing.T) {
 	r := newHistory(10*testTickRate, testTickRate)
 	for i, f := range []float64{math.NaN(), 1.5, math.Inf(1), math.NaN(), 2.5, math.Inf(-1)} {
@@ -278,7 +301,7 @@ func TestHistory_NonFiniteValues(t *testing.T) {
 	}
 
 	history := decodeHistory(t, r)
-	expected := []float64{0, 1.5, 1.5, 1.5, 2.5, 2.5}
+	expected := floats(math.NaN(), 1.5, math.NaN(), math.NaN(), 2.5, math.NaN())
 	assert.Equal(t, expected, history.Fans["fan"].RpmMovingAvg)
 	assert.Equal(t, expected, history.Sensors["sensor"].Value)
 	assert.Equal(t, expected, history.Curves["curve"].Value)
@@ -302,7 +325,7 @@ func TestHistory_EventSizeLimit(t *testing.T) {
 		Curves:  map[string]apiv1.CurveValues{},
 	}
 	for i := range fanCount {
-		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: math.MinInt32, Rpm: math.MinInt32, RpmMovingAvg: -1.2345678901234567e-123}
+		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: math.MinInt32 + 1, Rpm: math.MinInt32 + 1, RpmMovingAvg: -1.2345678901234567e-123}
 	}
 	for i := range valueCount / 2 {
 		values.Sensors[fmt.Sprintf("a-long-sensor-id-%04d", i)] = apiv1.SensorValues{Value: -1.2345678901234567e-123}

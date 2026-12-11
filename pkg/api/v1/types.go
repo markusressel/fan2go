@@ -187,7 +187,8 @@ type WarningEntry struct {
 // The daemon records the values of the last minutes while at least one client is connected (it does no work
 // without clients), so the times can have gaps. A config reload starts a new history. The values of a cycle in
 // Times[i] are at index i of every series; all series have the same length as Times. A value that was missing or
-// not a finite number in a cycle repeats the previous one. The last entry can be the same cycle as the snapshot.
+// not a finite number in a cycle is null (nil): a gap in the series, not 0. The last entry can be the same cycle as
+// the snapshot.
 // The daemon keeps the event below 8 MiB: with many items or a short tick rate, it covers less time.
 type History struct {
 	Generation string      `json:"generation"`
@@ -200,17 +201,17 @@ type History struct {
 
 // FanSeries are the recorded values of a fan, see History.
 type FanSeries struct {
-	Pwm          []int     `json:"pwm"`
-	Rpm          []int     `json:"rpm"`
-	RpmMovingAvg []float64 `json:"rpmMovingAvg"`
+	Pwm          []*int     `json:"pwm"`
+	Rpm          []*int     `json:"rpm"`
+	RpmMovingAvg []*float64 `json:"rpmMovingAvg"`
 }
 
 // SensorSeries are the recorded values of a sensor (SensorValues.Value), see History.
 type SensorSeries struct {
-	Value []float64 `json:"value"`
+	Value []*float64 `json:"value"`
 }
 
 // CurveSeries are the recorded values of a curve (CurveValues.Value), see History.
 type CurveSeries struct {
-	Value []float64 `json:"value"`
+	Value []*float64 `json:"value"`
 }

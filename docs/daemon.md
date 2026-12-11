@@ -657,9 +657,10 @@ none; there is no event if nothing (within the limit) was recorded.
   (`int32`) and RPM moving average, per sensor and per curve a ring of values (`float64`). With 4 fans, 6 sensors and
   5 curves, that is 160 bytes per cycle, 720 KB for a full buffer. The rings are allocated when the first client
   connects, not before.
-- The items are fixed per hub: they are taken from the first recorded cycle. An item missing from a cycle (can't
-  happen within a config) repeats its last recorded value, 0 before the first one. So does a value that is NaN or
-  infinite: JSON has no such numbers.
+- The items are fixed per hub: they are taken from the first recorded cycle. The values of an item missing from a
+  cycle (can't happen within a config) are `null` in the event, and so is a value that is NaN or infinite (JSON has
+  no such numbers): a gap, which a graph shows as such, instead of a repeated or made-up value. The rings mark gaps
+  with `math.MinInt32` and NaN, so recording doesn't need a second array.
 - The event is limited to 8 MiB (`maxHistoryEventSize`), half the event size the client of `pkg/api/v1` accepts: the
   capacity of the rings is at most the entries that fit, with the longest encoding of every value. This only
   shortens the history with about 100 items or more at 200 ms, or with very short tick rates.
