@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newLastSetPwmTestController(t *testing.T, fan *MockFan) *DefaultFanController {
+func newTargetPwmTestController(t *testing.T, fan *MockFan) *DefaultFanController {
 	t.Helper()
 	controller := &DefaultFanController{
 		persistence: mockPersistence{hasPwmMap: false},
@@ -21,15 +21,15 @@ func newLastSetPwmTestController(t *testing.T, fan *MockFan) *DefaultFanControll
 	return controller
 }
 
-func TestFanController_GetLastSetPwm_UnknownUntilSet(t *testing.T) {
-	controller := newLastSetPwmTestController(t, &MockFan{ID: "fan", speedCurve: &LinearFan})
+func TestFanController_GetTargetPwm_UnknownUntilSet(t *testing.T) {
+	controller := newTargetPwmTestController(t, &MockFan{ID: "fan", speedCurve: &LinearFan})
 
-	_, ok := controller.GetLastSetPwm()
+	_, ok := controller.GetTargetPwm()
 
 	assert.False(t, ok)
 }
 
-func TestFanController_GetLastSetPwm_IsRawValueAfterPwmMap(t *testing.T) {
+func TestFanController_GetTargetPwm_IsTargetBeforePwmMap(t *testing.T) {
 	// GIVEN a fan with a pwmMap that maps target 100 to raw value 39
 	fan := &MockFan{
 		ID:         "fan",
@@ -39,55 +39,37 @@ func TestFanController_GetLastSetPwm_IsRawValueAfterPwmMap(t *testing.T) {
 			return &configuration.PwmMapConfig{Values: &pts}
 		}(),
 	}
-	controller := newLastSetPwmTestController(t, fan)
+	controller := newTargetPwmTestController(t, fan)
 
 	// WHEN
 	require.NoError(t, controller.setTargetPwm(100))
 
 	// THEN
-	pwm, ok := controller.GetLastSetPwm()
+	target, ok := controller.GetTargetPwm()
 	assert.True(t, ok)
-	assert.Equal(t, 39, pwm)
+	assert.Equal(t, 100, target)
 	assert.Equal(t, 39, fan.PWM)
 }
 
-func TestFanController_GetLastSetPwm_FanAlreadyAtTarget(t *testing.T) {
+func TestFanController_GetTargetPwm_FanAlreadyAtTarget(t *testing.T) {
 	// GIVEN a fan that already runs at the target, so setTargetPwm doesn't write it again
 	fan := &MockFan{ID: "fan", PWM: 0, speedCurve: &LinearFan}
-	controller := newLastSetPwmTestController(t, fan)
+	controller := newTargetPwmTestController(t, fan)
 	fan.PWM = 100
 
 	// WHEN
 	require.NoError(t, controller.setTargetPwm(100))
 
 	// THEN
-	pwm, ok := controller.GetLastSetPwm()
+	target, ok := controller.GetTargetPwm()
 	assert.True(t, ok)
-	assert.Equal(t, 100, pwm)
+	assert.Equal(t, 100, target)
 }
 
-func TestFanController_GetRpmAvg_UnknownUntilSeeded(t *testing.T) {
-	// GIVEN
-	fan := &MockFan{ID: "fan", RPM: 1200, speedCurve: &LinearFan}
-	controller := newLastSetPwmTestController(t, fan)
-
-	// THEN the average is unknown before the RPM monitor has measured the fan
-	_, ok := controller.GetRpmAvg()
-	assert.False(t, ok)
-
-	// WHEN the RPM monitor measures the fan
-	controller.measureRpm(fan)
-
-	// THEN
-	rpm, ok := controller.GetRpmAvg()
-	assert.True(t, ok)
-	assert.Equal(t, 1200.0, rpm)
-}
-
-func TestFanController_GetLastSetPwm_NotUpdatedWhenWriteFails(t *testing.T) {
+func TestFanController_GetTargetPwm_NotUpdatedWhenWriteFails(t *testing.T) {
 	// GIVEN a fan that was set to 100 successfully
 	fan := &MockFan{ID: "fan", speedCurve: &LinearFan}
-	controller := newLastSetPwmTestController(t, fan)
+	controller := newTargetPwmTestController(t, fan)
 	require.NoError(t, controller.setTargetPwm(100))
 
 	// WHEN writing the next value fails
@@ -96,7 +78,7 @@ func TestFanController_GetLastSetPwm_NotUpdatedWhenWriteFails(t *testing.T) {
 
 	// THEN the last successfully set value is kept
 	assert.Error(t, err)
-	pwm, ok := controller.GetLastSetPwm()
+	target, ok := controller.GetTargetPwm()
 	assert.True(t, ok)
-	assert.Equal(t, 100, pwm)
+	assert.Equal(t, 100, target)
 }

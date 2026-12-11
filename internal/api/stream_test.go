@@ -391,7 +391,7 @@ func TestStream_StalledClientTimesOut(t *testing.T) {
 		rest.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/stream/", nil))
 	}()
 	waitReturned(t, returned)
-	assert.Equal(t, before.Disconnects[1]+1, live.CurrentStats().Disconnects[1], "counted as reason write_timeout")
+	assert.Equal(t, before.Disconnects[1]+1, live.CurrentStats().Disconnects[1], "counted as reason writeTimeout")
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	assert.Equal(t, 2, writer.writes, "the snapshot, then the blocked values event")

@@ -9,7 +9,7 @@ const (
 	// DisconnectClient: the client closed the connection, or writing to it failed
 	DisconnectClient DisconnectReason = "client"
 	// DisconnectWriteTimeout: the client stopped reading, a write didn't finish within the write timeout
-	DisconnectWriteTimeout DisconnectReason = "write_timeout"
+	DisconnectWriteTimeout DisconnectReason = "writeTimeout"
 	// DisconnectClosed: the hub stopped (config reload or shutdown)
 	DisconnectClosed DisconnectReason = "closed"
 )

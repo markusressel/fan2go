@@ -31,7 +31,7 @@ func NewStreamCollector() *StreamCollector {
 			nil, nil,
 		),
 		disconnects: prometheus.NewDesc(prometheus.BuildFQName(namespace, subsystemStream, "disconnects_total"),
-			"Number of event streams that ended, by reason: client (the client left), write_timeout (the client stopped reading) or closed (config reload or shutdown)",
+			"Number of event streams that ended, by reason: client (the client left), writeTimeout (the client stopped reading) or closed (config reload or shutdown)",
 			[]string{"reason"}, nil,
 		),
 	}

@@ -161,10 +161,10 @@ func TestFanController_SensorFailure_Max_SetsMaxPwmAndRecovers(t *testing.T) {
 	assertState(t, test.controller, status.StateSensorFailureMax, "sensor value is stale")
 	assert.Contains(t, test.getNotified()[0], "max PWM")
 	assert.Equal(t, []fans.ControlMode{fans.ControlModePWM}, test.fan.getControlModeWrites())
-	// the statistics report the max PWM as the last PWM set by fan2go
-	lastSetPwm, ok := test.controller.GetLastSetPwm()
+	// the APIs and the statistics report the max PWM as the target of fan2go
+	targetPwm, ok := test.controller.GetTargetPwm()
 	assert.True(t, ok)
-	assert.Equal(t, 200, lastSetPwm)
+	assert.Equal(t, 200, targetPwm)
 
 	// WHEN: the curve recovers, normal control resumes at once (no hold time: the control mode didn't change)
 	test.curve.set(80, nil)
@@ -486,9 +486,9 @@ func TestFanController_SensorFailure_Restore_SecondRunHandlesFailureAgain(t *tes
 func TestFanController_SecondRun_ResetsRuntimeState(t *testing.T) {
 	test := startSensorFailureTest(t, configuration.OnSensorFailureMax, nil)
 	test.controller.increaseMinPwmOffset()
-	test.stop()
-	_, ok := test.controller.GetLastSetPwm()
+	_, ok := test.controller.GetTargetPwm()
 	require.True(t, ok)
+	test.stop()
 	loop := &resetCountingControlLoop{ControlLoop: test.controller.controlLoop}
 	test.controller.controlLoop = loop
 
@@ -499,7 +499,7 @@ func TestFanController_SecondRun_ResetsRuntimeState(t *testing.T) {
 	test.clock.BlockUntil(1)
 
 	// THEN: the state is reset before the controller touches the fan
-	_, ok = test.controller.GetLastSetPwm()
+	_, ok = test.controller.GetTargetPwm()
 	assert.False(t, ok)
 	assert.Equal(t, 0, test.controller.GetStatistics().MinPwmOffset)
 	assert.Equal(t, 1, test.controller.GetStatistics().IncreasedMinPwmCount, "the counter is kept")

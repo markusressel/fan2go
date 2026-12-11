@@ -845,9 +845,10 @@ temperature sensors.
 >
 > fan2go uses three kinds of values. Curve values (and `deadband`, `rampUp`, `rampDown`) are scaled as above.
 > `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed` and unscaled curve values are
-> target values: fan2go maps them through the `pwmMap` of the fan before it writes them. The values of the
-> `pwmMap`, `setPwmToGetPwmMap`, `fan2go fan speed <value>` and the metric `fan2go_fan_pwm` are raw values,
-> written to (or read from) the device as they are.
+> target values: fan2go maps them through the `pwmMap` of the fan before it writes them, and so are `targetPwm` of
+> the API and the metric `fan2go_fan_target_pwm`. The values of the `pwmMap`, `setPwmToGetPwmMap`,
+> `fan2go fan speed <value>`, `pwm` of the API and the metric `fan2go_fan_pwm` are raw values, written to (or read
+> from) the device as they are.
 
 #### Linear
 
@@ -1355,13 +1356,17 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   until the first one,
 - `fan2go_sensor_read_failures_total`: the number of failed readings of the sensor since fan2go started (or
   reloaded its config),
-- `fan2go_fan_pwm`: the PWM value fan2go last set to the fan (raw value, after applying the `pwmMap`); missing until
-  fan2go has set one,
-- `fan2go_fan_rpm`: the moving average of the fan's RPM; missing until fan2go starts monitoring the fan's RPM (after
-  the fan initialization),
+- `fan2go_fan_pwm`: the PWM value the fan reported when fan2go read it last (raw value, after the `pwmMap`, like
+  `pwm` of the API); missing if the fan can't report its PWM value (e.g. nvidia fans, cmd fans without `getPwm`),
+- `fan2go_fan_target_pwm`: the PWM value fan2go last chose for the fan (target value, before the `pwmMap`, in the
+  same range as `minPwm` and `maxPwm`, like `targetPwm` of the API); missing while fan2go doesn't control the fan
+  (e.g. during the fan initialization, or after it handed the fan back),
+- `fan2go_fan_rpm`: the RPM value the fan reported when fan2go read it last; missing if the fan has no RPM sensor,
+- `fan2go_fan_rpm_moving_avg`: the moving average of the fan's RPM (`rpmRollingWindowSize`), which fan2go uses for
+  its decisions; missing if the fan has no RPM sensor,
 - `fan2go_curve_value`: the value of the curve; missing while the curve can't be evaluated (e.g. a sensor is
   stale), since the fans don't follow it then,
-- `fan2go_curve_error`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
+- `fan2go_curve_failing`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
   action), 0 otherwise; missing before the first evaluation,
 - `fan2go_controller_stalls_total`: the number of stalls of the fan, with or without `neverStop`: times it stopped
   spinning although fan2go set a PWM value at which it should spin. A stall counts once until the fan spins again,
@@ -1369,16 +1374,16 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
 - `fan2go_controller_kick_starts_total`, `fan2go_controller_failed_kick_starts_total`: the number of kicks that
   should start a fan from standstill, and of those that didn't start it (see [Kick start](#kick-start-from-standstill)),
 - `fan2go_controller_kick_start_pwm`: the PWM value of the last kick (0 if there was none since fan2go started or
-  reloaded its config). Unlike `fan2go_fan_pwm`, this is the value *before* applying the `pwmMap`, in the same range
-  as `minPwm`, `startPwm` and `kickStart.pwm`,
-- `fan2go_controller_unexpected_pwm_value_count`: the number of PWM changes by a third party that fan2go confirmed,
+  reloaded its config). Like `fan2go_fan_target_pwm`, this is the value *before* applying the `pwmMap`, in the same
+  range as `minPwm`, `startPwm` and `kickStart.pwm`,
+- `fan2go_controller_unexpected_pwm_values_total`: the number of PWM changes by a third party that fan2go confirmed,
   by a second read or by 3 restores within 60 seconds (see [PWM of `<fan>` was changed by third party](#warning-pwm-of-fan-was-changed-by-third-party)),
 - `fan2go_controller_pwm_read_glitches_total`, `fan2go_controller_control_mode_read_glitches_total`: unexpected PWM
   values and control modes that a second read didn't confirm (read glitches),
 - `fan2go_controller_pwm_restores_total`: the number of times the fan reported another PWM value than fan2go set
   (lower or higher), and fan2go set its value again at once, before a second read could confirm a third party
   change (a read glitch, or a third party). Repeated restores shortly after one write count once,
-- `fan2go_controller_increased_minPwm_count`, `fan2go_controller_minPwm_offset`: the number of times fan2go raised
+- `fan2go_controller_min_pwm_increases_total`, `fan2go_controller_min_pwm_offset`: the number of times fan2go raised
   the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
   are `initializing`, `waitingForSensors` (the controller waits for its curve before it takes control of the
@@ -1387,11 +1392,21 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   `stoppedStalled` (a `neverStop` fan didn't spin even at its max PWM), `stoppedError` and `stopped`,
 - `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total` and
   `fan2go_stream_disconnects_total{reason}`: the clients of the [event stream](#event-stream), the events sent to
-  them, the `values` events slow clients skipped, and why streams ended (`client`, `write_timeout` or `closed`).
+  them, the `values` events slow clients skipped, and why streams ended (`client`, `writeTimeout` or `closed`).
   They count since fan2go started.
 
-Counters end in `_total`. `fan2go_controller_unexpected_pwm_value_count`, `fan2go_controller_increased_minPwm_count`
-and `fan2go_controller_minPwm_offset` keep their names from fan2go 0.16 for compatibility.
+Counters end in `_total`, names are snake_case, and label values (states, reasons) are camelCase, like the values in
+the config and the API. A metric has the same name and meaning as the field of the API (see the
+[glossary](docs/daemon.md#glossary)).
+
+> [!NOTE]
+> fan2go 1.0.0 renamed metrics of 0.16: `fan2go_controller_unexpected_pwm_value_count` is
+> `fan2go_controller_unexpected_pwm_values_total`, `fan2go_controller_increased_minPwm_count` is
+> `fan2go_controller_min_pwm_increases_total`, `fan2go_controller_minPwm_offset` is
+> `fan2go_controller_min_pwm_offset`. `fan2go_fan_pwm` was the raw value fan2go wrote and is the value it read now
+> (use `fan2go_fan_target_pwm` for what fan2go chose), and `fan2go_fan_rpm` was the moving average and is the last
+> reading now (the average is `fan2go_fan_rpm_moving_avg`). The controller states are camelCase
+> (`sensorFailureMax` instead of `sensor_failure_max`).
 
 For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stopped.+|sensorFailure.+"} == 1` or
 `increase(fan2go_controller_stalls_total[15m]) > 0` can be used as alerts.
@@ -2113,7 +2128,7 @@ one. Every restore is counted in the `fan2go_controller_pwm_restores_total` metr
 runs slower or faster than expected now and then without a warning, check it.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are
-logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric
+logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_values_total` metric
 (see [Statistics](#statistics)).
 
 Another common reason this message can occur is when the driver of the fan in question does not actually support

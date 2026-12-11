@@ -37,8 +37,8 @@ Main types and state:
 - `FanStateSnapshot` holds the control mode and raw PWM value the fan had before fan2go touched it, and for hwmon
   fans the driver value behind "automatic" (e.g. `pwm_enable=5`). All are pointers; `nil` means "unknown". While
   fan2go controls the fan, the snapshot is also saved in the database (see below).
-- `lastTarget` is the last target fan2go wrote, before the `pwmMap`. `lastSetPwm` is the raw value after the
-  `pwmMap`, exposed to statistics through `GetLastSetPwm`.
+- `lastTarget` is the last target fan2go wrote, before the `pwmMap`. `targetPwm` is the same value while the
+  controller controls the fan (nil otherwise), exposed to the APIs and the statistics through `GetTargetPwm`.
 - `minPwmOffset`, `pwmFloorSetAt`, `rpmAvgSeeded` (stall detection); `stallCheckSince`, `stallCheckTarget`,
   `stallReported`, `lastRpmReading`, `rpmSpinSeen`, `rpmReadFailing` (stall check of fans without `neverStop`); `kick`,
   `rpmSample`, `breakawayPwm`, `tachInterval`, `spinUpDelay`, `coastDown` (kick start from standstill); `sensorFailureAction`, `pwmWriteFailures`,
@@ -148,8 +148,8 @@ really its start PWM, which is higher than needed to keep a spinning fan turning
 | Domain | Values |
 |---|---|
 | Curve value (`0..255`, `0%..100%`) | curve values, control loop output, `deadband`, `rampUp`/`rampDown`, `maxPwmChangePerCycle` |
-| Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, metric `fan2go_controller_kick_start_pwm` |
-| Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `lastSetPwm`, `FanStateSnapshot.PwmValue`, metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
+| Target (before the `pwmMap`) | `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed`, `pwmMap` keys, unscaled curve values, `lastTarget`, `targetPwm` (API), metrics `fan2go_fan_target_pwm` and `fan2go_controller_kick_start_pwm` |
+| Raw (written to the device) | `pwmMap` values, `setPwmToGetPwmMap` keys and values, `FanStateSnapshot.PwmValue`, `pwm` (API, the value read back), metric `fan2go_fan_pwm`, `fan2go fan speed <value>` |
 
 ### One set of PWM rules for every fan type
 
@@ -262,7 +262,7 @@ be converted; percent curves do that.
 **Decision**: If the fan can report its PWM (`FeaturePwmSensor`), `setTargetPwm` compares the reported value with
 the value the write would produce (looked up in `setPwmToGetPwmMap`). It skips the write if they match, and writes
 otherwise, on the same update. For an unchanged target, that write restores fan2go's value after something else
-changed it (or after a read glitch), in both directions. `lastTarget` and `lastSetPwm` are only updated after a
+changed it (or after a read glitch), in both directions. `lastTarget` and `targetPwm` are only updated after a
 successful write or a skipped write.
 
 This doesn't depend on `sanityCheck.pwmValueChangedByThirdParty`. The check reads the PWM before each normal update
@@ -322,7 +322,7 @@ A pending mismatch is resolved like this:
   of the expected value, without a write of fan2go in between (a value cached by the driver can't change back and
   forth; this catches a third party that writes again faster than the delay). A write of fan2go starts over,
   because a readback that lags behind may show fan2go's previous value after it (e.g. during a ramp). The PWM check
-  counts it in `UnexpectedPwmValueCount` (metric `fan2go_controller_unexpected_pwm_value_count`) and warns
+  counts it in `UnexpectedPwmValueCount` (metric `fan2go_controller_unexpected_pwm_values_total`) and warns
   (rate-limited: the first change, every 25th in a row and the recovery).
 - **Restored**: a read after the delay shows the expected value after fan2go restored it. That was a read glitch or
   a third party change that the restore undid; fan2go can't tell. It is logged at debug level. Every restore is
@@ -1163,8 +1163,8 @@ The metric has one series per state and controller (8 per fan).
 
 **Decision**: Each fan has a `sync.RWMutex` that protects all mutable fields. It is a leaf lock: no sysfs, NVML or
 command I/O and no call to another fan method happens while it is held. Paths are copied under the lock, the I/O
-runs unlocked, results are stored under the lock. `GetFanRpmCurveData` returns a copy. `MarshalJSON` serializes a
-snapshot taken under the lock. In the controller, `statsMutex` protects the statistics and `lastSetPwm`,
+runs unlocked, results are stored under the lock. `GetFanRpmCurveData` returns a copy, and so do `LastReadings` and
+`PwmLimits` (for the APIs and the statistics). In the controller, `statsMutex` protects the statistics and `targetPwm`,
 `curveMutex` protects the curve reference, and `rpmAvgSeeded` is an `atomic.Bool`. Everything else (`lastTarget`,
 `minPwmOffset`, failure states) is only used by the update loop.
 

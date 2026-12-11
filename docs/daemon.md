@@ -511,32 +511,36 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_sensor_last_reading_timestamp_seconds{id}` | Unix time of the last successful reading; missing until there is one |
 | `fan2go_sensor_read_failures_total{id}` | Failed readings since the sensor was created (start or reload) |
 | `fan2go_curve_value{id}` | Value of the curve's last evaluation; missing while it failed and before the first one |
-| `fan2go_curve_error{id}` | 1 if the curve's last evaluation failed, 0 if it succeeded; missing before the first one |
-| `fan2go_fan_pwm{id}` | Raw PWM value (after the `pwmMap`) the controller last set; missing until it set one |
-| `fan2go_fan_rpm{id}` | RPM moving average; missing until the RPM monitor seeded it |
-| `fan2go_controller_unexpected_pwm_value_count{id}` | Third party changes of the fan's PWM: mismatches confirmed by a second read, and series of 3 restores within 60 s that no read confirmed |
+| `fan2go_curve_failing{id}` | 1 if the curve's last evaluation failed, 0 if it succeeded; missing before the first one |
+| `fan2go_fan_pwm{id}` | Raw PWM value (after the `pwmMap`) the fan reported when it was read last (API `pwm`); missing if the fan can't report it |
+| `fan2go_fan_target_pwm{id}` | Target PWM value (before the `pwmMap`) the controller last chose (API `targetPwm`); missing while it doesn't control the fan |
+| `fan2go_fan_rpm{id}` | RPM the fan reported when it was read last (API `rpm`); missing without RPM sensor |
+| `fan2go_fan_rpm_moving_avg{id}` | RPM moving average (API `rpmMovingAvg`); missing without RPM sensor |
+| `fan2go_controller_unexpected_pwm_values_total{id}` | Third party changes of the fan's PWM: mismatches confirmed by a second read, and series of 3 restores within 60 s that no read confirmed |
 | `fan2go_controller_pwm_read_glitches_total{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; fan2go restores every unexpected value at once, so most glitches are counted in the next metric) |
 | `fan2go_controller_pwm_restores_total{id}` | Writes that restored the target after the fan reported another PWM value (lower or higher) that wasn't confirmed as a third party change (yet): read glitches, or a third party; at most one per readback window |
 | `fan2go_controller_control_mode_read_glitches_total{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
-| `fan2go_controller_increased_minPwm_count{id}` | Automatic minPwm increases because a `neverStop` fan stalled |
-| `fan2go_controller_minPwm_offset{id}` | Current offset added to the fan's minPwm because of stalls |
+| `fan2go_controller_min_pwm_increases_total{id}` | Automatic minPwm increases because a `neverStop` fan stalled |
+| `fan2go_controller_min_pwm_offset{id}` | Current offset added to the fan's minPwm because of stalls |
 | `fan2go_controller_stalls_total{id}` | Stalls of the fan, with and without `neverStop`, once per stall until the fan spins again (see [fan-controller.md](fan-controller.md#neverstop-stall-detection)) |
 | `fan2go_controller_kick_starts_total{id}` | Kicks that should start the fan from standstill (each attempt counts) |
 | `fan2go_controller_failed_kick_starts_total{id}` | Kicks after which the RPM sensor didn't show the fan spinning |
-| `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (unlike `fan2go_fan_pwm`), 0 if there was none in this run |
+| `fan2go_controller_kick_start_pwm{id}` | PWM value of the last kick *before* the `pwmMap` (like `fan2go_fan_target_pwm`), 0 if there was none in this run |
 | `fan2go_controller_state{id,state}` | 1 for the controller's current state, 0 for the others (see [fan-controller.md](fan-controller.md#controller-state)) |
 | `fan2go_stream_clients` | Clients connected to the event stream of the REST API (`/stream/`) |
 | `fan2go_stream_events_total{type}` | Events handed to the stream clients, by `type` (`snapshot`, `history`, `values`, `fan`, `warnings`) |
 | `fan2go_stream_values_dropped_total` | `values` events a stream client never got, because a newer one replaced them before the client was ready (slow clients) |
-| `fan2go_stream_disconnects_total{reason}` | Streams that ended, by `reason`: `client` (the client left), `write_timeout` (it stopped reading) or `closed` (config reload or shutdown) |
+| `fan2go_stream_disconnects_total{reason}` | Streams that ended, by `reason`: `client` (the client left), `writeTimeout` (it stopped reading) or `closed` (config reload or shutdown) |
 
-Counters end in `_total`, and names are snake_case. `fan2go_controller_unexpected_pwm_value_count`,
-`fan2go_controller_increased_minPwm_count` and `fan2go_controller_minPwm_offset` are the exceptions: they keep their
-names from 0.16, since renaming them would break existing dashboards and alerts
-(`TestCollectors_MetricNamesFollowConventions` checks the rule). `fan2go_fan_pwm` and
-`fan2go_controller_kick_start_pwm` are in different domains: the first is the raw value written to the device, the
-second the target before the `pwmMap` (see
-[fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)).
+Counters end in `_total`, names are snake_case, and no gauge has a name that sounds like a counter
+(`TestCollectors_MetricNamesFollowConventions` checks these rules). Label values are camelCase, like the enum values
+of the config and the API. A metric has the name and the meaning of the field of the API it exports (see the
+[glossary](#glossary)): `fan2go_fan_pwm` is the raw value read back (`pwm`), `fan2go_fan_target_pwm` the target before
+the `pwmMap` (`targetPwm`), and `fan2go_controller_kick_start_pwm` is a target as well (see
+[fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)). fan2go 1.0.0 renamed the metrics of 0.16 that
+broke these rules, without aliases (`..._count` counters, camelCase names, `fan2go_curve_error`, and
+`fan2go_fan_pwm`/`fan2go_fan_rpm`, which had other meanings than the API fields of the same name): aliases would have
+kept the inconsistency visible in every dashboard for the whole 1.x series.
 
 The `fan2go_stream_*` metrics count since the process started, not since the last config reload: the event stream
 ends on every reload, so per-reload counters would hide how often clients reconnect.
@@ -732,7 +736,7 @@ the gaps, but cost memory and work on every daemon, also on those that never use
 endpoint was not needed: the history belongs to the snapshot, and sending it on the same connection under the same
 lock leaves no gap between the history and the first `values` event.
 
-**Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters. `fan2go_stream_values_dropped_total` counts the skipped events, `fan2go_stream_disconnects_total{reason="write_timeout"}` the clients cut off by the write timeout (see [Statistics](#statistics-local-only-no-hardware-reads-on-scrape)).
+**Trade-offs:** A client that reads too slowly skips `values` events; for display, only the newest matters. `fan2go_stream_values_dropped_total` counts the skipped events, `fan2go_stream_disconnects_total{reason="writeTimeout"}` the clients cut off by the write timeout (see [Statistics](#statistics-local-only-no-hardware-reads-on-scrape)).
 `values` contains all items every time, also those that didn't change. The contract allows less: an item missing from a
 `values` event keeps its last value, so a later release can leave out unchanged items without breaking clients. The static data of the fans is compared
 about once per second, so a `fan` event can lag up to a second behind the change. The hub reads the config JSON and
@@ -835,6 +839,25 @@ would make nearly every control fix a major release, until the major versions sa
 
 **Trade-offs:** Upgrade notes are a manual step at release time. `fan2go-git` users get the warnings only once the
 version is tagged, after they already run the change. The Makefile's `VERSION` default must be bumped by hand.
+
+## Glossary
+
+The REST API, the event stream (`pkg/api/v1`) and the metrics use the same name for the same value:
+
+| Name | API field | Metric | Meaning |
+|---|---|---|---|
+| PWM | `pwm` | `fan2go_fan_pwm` | The PWM value the fan reported when fan2go read it last: a *raw* value (after the `pwmMap`), 0-255. `null` (no metric) if the fan can't report it |
+| Target PWM | `targetPwm` | `fan2go_fan_target_pwm` | The PWM value fan2go last chose for the fan: a *target* value (before the `pwmMap`), 0-255, in the domain of `minPwm`, `startPwm`, `maxPwm`, the keys of `fanCurveData` and `fan2go_controller_kick_start_pwm`. `null` while fan2go doesn't control the fan |
+| RPM | `rpm` | `fan2go_fan_rpm` | The RPM the fan reported when fan2go read it last (revolutions per minute). `null` without RPM sensor |
+| RPM moving average | `rpmMovingAvg` | `fan2go_fan_rpm_moving_avg` | The moving average of the RPM (`rpmRollingWindowSize`), which the controller uses (stall detection, analysis). `null` without RPM sensor |
+| Sensor value | `value` | `fan2go_sensor_value` | The moving average of the sensor's readings (`sensorRollingWindowSize`), the value the curves use, in the sensor's raw unit (millidegrees Celsius for temperatures). The single readings aren't exposed. `null` before the first successful reading |
+| Curve value | `value` | `fan2go_curve_value` | The result of the curve's last successful evaluation, 0-255 |
+
+Raw and target PWM values are the same for a fan whose `pwmMap` is the identity, and differ otherwise (see
+[fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)). `null` means that the item doesn't have the
+value (not supported, or not known yet); `0` is a value (e.g. a stopped fan). Enum values (controller states,
+warning codes, metric label values) are camelCase, like the enum values of the config. Durations are integer
+nanoseconds, points in time RFC 3339.
 
 ## Configuration
 
