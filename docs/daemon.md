@@ -293,12 +293,13 @@ keys on `.`, so a `.templates` section shows up as an unused top-level key with 
 
 ### Exit codes: 78 for config errors, returned errors instead of `os.Exit`
 
-**Decision:** fan2go exits with one of three codes, defined in `cmd/exitcodes.go`:
+**Decision:** fan2go exits with one of four codes, defined in `cmd/exitcodes.go`:
 
 | Code | Meaning |
 |---|---|
 | 0 | Stopped normally (`SIGINT`/`SIGTERM`), or the command succeeded |
 | 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands |
+| 69 | Not supported (`EX_UNAVAILABLE` from `sysexits.h`): a command that prints a single value can't read it because the device doesn't provide it (`global.ErrNotSupported`), e.g. `fan rpm` for a fan without an RPM sensor. Only the CLI commands use it, never the daemon |
 | 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, or the directory of `dbPath` isn't writable (permission denied, read-only file system) |
 
 Errors caused by the config are marked as `configuration.ConfigError` (`InitConfig`, `ReadInConfig`, `LoadConfig`,
@@ -311,6 +312,15 @@ to be changed. Other database errors (e.g. a full disk) exit with 1. An error re
 errors that weren't logged yet and maps them to the exit code (`exitCode`); `main` shuts NVML down and calls `os.Exit`.
 No other code calls `os.Exit` or a panicking log function. The codes are the same for all commands, e.g.
 `fan2go config validate` exits with 78 for an invalid config.
+
+The commands that print a single value (`fan speed` without a value, `fan rpm`, `sensor`, `version`) print the bare
+value and a newline to stdout. A value the device doesn't provide is an error wrapping `global.ErrNotSupported`:
+`Execute` prints it to stderr and exits with 69. Up to 0.16.0, these cases printed `N/A` to stdout with exit code 0,
+`fan rpm` printed `RPM: <value>`, and `fan speed`, `fan rpm` and `sensor` printed no trailing newline.
+
+**Why (single values):** Scripts read these values (`$(fan2go fan --id cpu rpm)`). `N/A` on stdout with exit code 0
+looked like a value to them, and the `RPM: ` prefix had to be cut off. A dedicated exit code lets a script tell
+"this fan has no RPM sensor" (69, permanent) from a failed read (1, may work next time).
 
 **Why:** Object creation errors went through pterm's `Fatal` printer, which panics: exit code 2 with a Go stack trace
 for a config mistake. `os.Exit` in `RunDaemon` skipped the NVML shutdown deferred in `main`. With one code for all
@@ -648,9 +658,10 @@ used the pre-1.0 convention. The public interface is:
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags, and the output of the commands that print a single value: `fan2go fan --id
+  <id> speed` (the PWM value), `fan2go fan --id <id> rpm` (the RPM), `fan2go sensor --id <id>` (the value as an
+  integer) and `fan2go version` print the bare value followed by a newline to stdout; a value the device doesn't
+  provide is an error on stderr with exit code 69,
 - metric names, labels, types and their documented meaning,
 - the REST API endpoints and the fields documented in the README,
 - the database format: a new version reads the database of an older one.

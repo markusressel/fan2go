@@ -1235,6 +1235,7 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 |------|------------------------------------------------------------------------------------------------------------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded                       |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line                         |
+| 69   | Not supported: a command that prints a single value can't read it because the device doesn't provide it, e.g. `fan2go fan --id <id> rpm` for a fan without an RPM sensor |
 | 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), or the `dbPath` directory isn't writable |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
@@ -1270,6 +1271,13 @@ daemon controls the fans and would overwrite the value on its next update. Stop 
 `sudo systemctl stop fan2go`), or change the config of the fan (its curve, `minPwm`/`maxPwm` or `controlMode`)
 instead. Reading values works while the daemon runs: `fan speed` and `fan mode` without a value, `fan rpm` and
 `fan curve`.
+
+`fan speed` (without a value), `fan rpm`, `sensor` and `version` print a single value: the bare number (or version)
+followed by a newline, nothing else, so scripts can use it directly (e.g. `rpm=$(fan2go fan --id cpu rpm)`). This
+output is part of the public interface (see [RELEASING.md](RELEASING.md)). If the fan can't provide the value (`fan
+rpm` for a fan without an RPM sensor, `fan speed` for a fan whose PWM value can't be read back), the command prints
+an error to stderr and exits with code 69 (see [Exit codes](#exit-codes)); a failed read exits with 1. The output of
+`fan mode` is a description for humans and not covered by this.
 
 ### Sensors
 

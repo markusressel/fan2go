@@ -17,9 +17,10 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags, and the output of the commands that print a single value: `fan2go fan --id
+  <id> speed` (the PWM value), `fan2go fan --id <id> rpm` (the RPM), `fan2go sensor --id <id>` (the value as an
+  integer) and `fan2go version` print the bare value followed by a newline to stdout; a value the device doesn't
+  provide is an error on stderr with exit code 69,
 - metric names, labels, types and their documented meaning,
 - the REST API endpoints and the fields documented in the README,
 - the database format: a new version reads the database of an older one.

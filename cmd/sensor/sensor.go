@@ -30,8 +30,8 @@ var Command = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%d", int(value))
-		return nil
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), int(value))
+		return err
 	},
 }
 

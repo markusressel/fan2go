@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/markusressel/fan2go/cmd/global"
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/pterm/pterm"
@@ -13,7 +14,8 @@ import (
 var speedCmd = &cobra.Command{
 	Use:   "speed",
 	Short: "Get/Set the current speed setting of a fan to the given PWM value ([0..255])",
-	Long: `Without a value, prints the current PWM value of the fan. With a value, writes it to the fan; this is
+	Long: `Without a value, prints the current PWM value of the fan. A fan that can't read its PWM value prints an
+error to stderr and exits with code 69. With a value, writes it to the fan; this is
 refused while the fan2go daemon runs, because it controls the fan and would overwrite the value.`,
 	Args: cobra.RangeArgs(0, 1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -39,17 +41,16 @@ refused while the fan2go daemon runs, because it controls the fan and would over
 			return err
 		} else {
 			if !fan.Supports(fans.FeaturePwmSensor) {
-				fmt.Printf("N/A")
-				return nil
+				return fmt.Errorf("fan %s can't read its PWM value: %w", fan.GetId(), global.ErrNotSupported)
 			}
 
-			var pwm int
-			if pwm, err = fan.GetPwm(); err == nil {
-				fmt.Printf("%d", pwm)
+			pwm, err := fan.GetPwm()
+			if err != nil {
+				return err
 			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), pwm)
+			return err
 		}
-
-		return err
 	},
 }
 
