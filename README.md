@@ -1527,7 +1527,8 @@ The `history` event lets a client show graphs right away. The daemon records the
 the last 15 minutes, but only while a client of the stream is connected, so the times can have gaps; a config reload
 starts a new history. The values of `times[i]` are at index `i` of every series. The `history` event has no `id:`,
 and its last entry can be the cycle of the snapshot. A full history is large (about 1.3 MB for 4 fans, 6 sensors and
-5 curves at the default tick rate); ask for less with `history` if you don't need it all.
+5 curves at the default tick rate, at most 8 MiB: with many items or a short tick rate it covers less than 15
+minutes); ask for less with `history` if you don't need it all.
 
 The data types and a client for Go are in the package
 [`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values

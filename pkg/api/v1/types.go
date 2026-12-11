@@ -168,6 +168,7 @@ type WarningEntry struct {
 // without clients), so the times can have gaps. A config reload starts a new history. The values of a cycle in
 // Times[i] are at index i of every series; all series have the same length as Times. A value that was missing or
 // not a finite number in a cycle repeats the previous one. The last entry can be the same cycle as the snapshot.
+// The daemon keeps the event below 8 MiB: with many items or a short tick rate, it covers less time.
 type History struct {
 	Generation string      `json:"generation"`
 	Times      []time.Time `json:"times"`

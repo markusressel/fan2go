@@ -2,6 +2,7 @@ package live
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -281,6 +282,40 @@ func TestHistory_NonFiniteValues(t *testing.T) {
 	assert.Equal(t, expected, history.Fans["fan"].RpmMovingAvg)
 	assert.Equal(t, expected, history.Sensors["sensor"].Value)
 	assert.Equal(t, expected, history.Curves["curve"].Value)
+}
+
+// The capacity of the rings is limited so that a full history event, with the longest encoding of every value,
+// stays below maxHistoryEventSize (and the 16 MiB limit of the client of pkg/api/v1), however many items there are.
+func TestHistory_EventSizeLimit(t *testing.T) {
+	const fanCount, valueCount = 100, 300
+	limit := entryLimit(fanCount, valueCount)
+	assert.Less(t, limit, int(cyclesFor(defaultHistoryRetention, 200*time.Millisecond)), "limited")
+	assert.Equal(t, 1, entryLimit(1_000_000, 0), "at least one entry")
+	assert.Greater(t, entryLimit(4, 11), 4500, "15 minutes at 200 ms for a usual setup")
+
+	r := newHistory(defaultHistoryRetention, 200*time.Millisecond)
+	// the longest ids are not limited, but realistic ones are far below perItem
+	values := &apiv1.Values{
+		Time:    time.Date(2026, 12, 11, 10, 0, 0, 123456789, time.FixedZone("x", 3600)),
+		Fans:    map[string]apiv1.FanValues{},
+		Sensors: map[string]apiv1.SensorValues{},
+		Curves:  map[string]apiv1.CurveValues{},
+	}
+	for i := range fanCount {
+		values.Fans[fmt.Sprintf("a-long-fan-id-%04d", i)] = apiv1.FanValues{Pwm: math.MinInt32, Rpm: math.MinInt32, RpmMovingAvg: -1.2345678901234567e-123}
+	}
+	for i := range valueCount / 2 {
+		values.Sensors[fmt.Sprintf("a-long-sensor-id-%04d", i)] = apiv1.SensorValues{Value: -1.2345678901234567e-123}
+		values.Curves[fmt.Sprintf("a-long-curve-id-%04d", i)] = apiv1.CurveValues{Value: -1.2345678901234567e-123}
+	}
+	for range limit + 1 {
+		r.record(values)
+	}
+	assert.Equal(t, limit, r.capacity)
+	frame, err := r.event("1700000000000000000-0", time.Time{})
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(frame), maxHistoryEventSize)
+	assert.Greater(t, len(frame), maxHistoryEventSize*3/4, "the estimate is not far off")
 }
 
 // Recording a cycle doesn't allocate.

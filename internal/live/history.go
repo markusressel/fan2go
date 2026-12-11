@@ -18,7 +18,8 @@ const defaultHistoryRetention = 15 * time.Minute
 // The items are fixed at the first record (they are fixed per hub). An item that is missing from a cycle's values
 // repeats its last recorded value (0 before the first one), and so does a value that is NaN or infinite (JSON has
 // no such numbers); items that appear later are not recorded. The rings are allocated at the first record, i.e. when
-// the first client connects, and kept until the hub stops.
+// the first client connects, and kept until the hub stops. Their capacity is the cycles of the retention, but at most
+// what fits into maxHistoryEventSize.
 //
 // Must be used with the hub's workMu held.
 type history struct {
@@ -54,6 +55,7 @@ func (r *history) init(values *apiv1.Values) {
 	r.fanIds = sortedKeys(values.Fans)
 	r.sensorIds = sortedKeys(values.Sensors)
 	r.curveIds = sortedKeys(values.Curves)
+	r.capacity = min(r.capacity, entryLimit(len(r.fanIds), len(r.sensorIds)+len(r.curveIds)))
 	r.times = make([]int64, r.capacity)
 	r.fans = make([]fanRing, len(r.fanIds))
 	for i := range r.fans {
@@ -221,6 +223,27 @@ func (r *history) history(generation string, since time.Time) *apiv1.History {
 		result.Curves[id] = apiv1.CurveSeries{Value: copySeries(r.curves[j])}
 	}
 	return result
+}
+
+// maxHistoryEventSize is the largest history event the hub sends. The client of pkg/api/v1 rejects events larger than
+// 16 MiB; the history is limited to half of that, so that the estimate of entryLimit has room for error. Below it, a
+// history covers the full retention unless there are many items or the tick rate is short (e.g. 15 minutes at 200 ms
+// for up to about 100 items).
+const maxHistoryEventSize = 8 << 20
+
+// entryLimit returns the number of entries of a history event of the given items that fit into maxHistoryEventSize,
+// at least 1. It assumes the longest encoding of every value.
+func entryLimit(fanCount int, valueCount int) int {
+	const (
+		perTime  = len(`"2026-12-11T10:00:00.123456789+01:00",`)
+		perInt   = len("-2147483648,")
+		perFloat = len("-1.2345678901234567e-123,")
+		// the ids and the JSON around the series, generously
+		perItem = 512
+	)
+	perEntry := perTime + fanCount*(2*perInt+perFloat) + valueCount*perFloat
+	budget := maxHistoryEventSize - 1024 - (fanCount+valueCount)*perItem
+	return max(1, budget/perEntry)
 }
 
 // sizeHint estimates the size of the history event of count entries, to allocate its buffer once in most cases.

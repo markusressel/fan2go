@@ -660,6 +660,9 @@ none; there is no event if nothing (within the limit) was recorded.
 - The items are fixed per hub: they are taken from the first recorded cycle. An item missing from a cycle (can't
   happen within a config) repeats its last recorded value, 0 before the first one. So does a value that is NaN or
   infinite: JSON has no such numbers.
+- The event is limited to 8 MiB (`maxHistoryEventSize`), half the event size the client of `pkg/api/v1` accepts: the
+  capacity of the rings is at most the entries that fit, with the longest encoding of every value. This only
+  shortens the history with about 100 items or more at 200 ms, or with very short tick rates.
 - The buffer is kept when the last client leaves: the hub stops recording then, and the next client's history has a
   gap in the times. A config reload starts a new hub and an empty history.
 - The event is encoded once per new client with `encoding/json`, from a copy of the rings in the columnar

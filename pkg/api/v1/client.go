@@ -19,7 +19,8 @@ import (
 // older than the push API. Clients can fall back to polling the REST endpoints.
 var ErrStreamNotSupported = errors.New("the fan2go daemon has no event stream (" + StreamPath + "), it may be too old")
 
-// maxEventSize is the largest event the client accepts. A snapshot carries the RPM curves of all fans.
+// maxEventSize is the largest event the client accepts. A snapshot carries the RPM curves of all fans, a history
+// event the values of the last minutes (the daemon keeps it below half of this, see internal/live).
 const maxEventSize = 16 << 20
 
 // Event is one event of the stream. Exactly one of the data fields is set, matching Type. Events of unknown types
