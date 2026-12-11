@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/labstack/echo/v5"
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/controller/status"
 	"github.com/markusressel/fan2go/internal/curves"
@@ -378,9 +380,48 @@ func TestRestApi_WriteMethodsAreNotAllowed(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, nil)
 			rec := httptest.NewRecorder()
 			rest.ServeHTTP(rec, req)
+			decodeProblem(t, http.StatusMethodNotAllowed, rec.Body.String())
 			assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+			assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 		})
 	}
+}
+
+// problem is an RFC 9457 problem detail, the body of every error.
+type problem struct {
+	Type   string `json:"type"`
+	Title  string `json:"title"`
+	Status int    `json:"status"`
+	Detail string `json:"detail"`
+}
+
+// decodeProblem decodes an error body and checks its status and title.
+func decodeProblem(t *testing.T, status int, body string) problem {
+	t.Helper()
+	var result problem
+	require.NoError(t, json.Unmarshal([]byte(body), &result), body)
+	assert.Equal(t, status, result.Status)
+	assert.Equal(t, http.StatusText(status), result.Title)
+	assert.Equal(t, "about:blank", result.Type)
+	return result
+}
+
+// Errors of the API and of echo have the same shape: an unknown id, an unknown path and an internal error.
+func TestRestApi_ErrorsAreProblemDetails(t *testing.T) {
+	rest := CreateRestService(createTestRegistry(t), nil)
+	rest.GET("/fail/", func(c *echo.Context) error { return errors.New("secret detail") })
+
+	code, body := get(t, rest, "/fan/unknown/")
+	assert.Equal(t, http.StatusNotFound, code)
+	assert.Equal(t, "No item with id 'unknown' found", decodeProblem(t, http.StatusNotFound, body).Detail)
+
+	code, body = get(t, rest, "/nothing/here/")
+	assert.Equal(t, http.StatusNotFound, code)
+	decodeProblem(t, http.StatusNotFound, body)
+
+	code, body = get(t, rest, "/fail/")
+	assert.Equal(t, http.StatusInternalServerError, code)
+	assert.Empty(t, decodeProblem(t, http.StatusInternalServerError, body).Detail, "internal details are only logged")
 }
 
 // Every fan type has the same fields, with null for the values it doesn't have.

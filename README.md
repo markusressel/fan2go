@@ -1580,6 +1580,13 @@ they change with the config keys. All keys are camelCase. Durations are integer 
 
 Points in time (e.g. `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
 
+Errors are answered with an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
+(`application/problem+json`), e.g. `{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id
+'cpu' found"}`. The status codes are `404 Not Found` (unknown path or id), `405 Method Not Allowed` (the API is
+read-only), `400 Bad Request` (an invalid `interval` or `history` of the event stream), `503 Service Unavailable`
+(the event stream while the daemon reloads its config or shuts down: try again) and `500 Internal Server Error`.
+Match on the status, not on `detail`, which is meant for humans.
+
 # How it works
 
 ## Device detection

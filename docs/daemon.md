@@ -575,6 +575,13 @@ There are no metrics for failed fan RPM reads or PWM writes yet.
 stream `/stream` (see [Push API](#push-api-an-event-stream-encoded-once-per-cycle)). It has no write endpoints:
 other methods on these paths get `405 Method Not Allowed`. There is no authentication.
 
+Every error, the API's own (an unknown id: `404`, an invalid stream parameter: `400`, the stream while the hub is
+closed: `503`) and echo's (unknown path: `404`, `405`, a handler error: `500`), is an RFC 9457 problem detail
+(`echo.ProblemDetailsHTTPErrorHandler`: `type`, `title`, `status`, `detail`, as `application/problem+json`). It is a
+standard shape that echo already implements, with no error codes of its own: clients match on the status. The detail
+of a `500` is logged, not sent. Before 1.0.0, the API's errors were `{"name", "message"}` and echo's
+`{"message"}`.
+
 Besides their `value` (moving average), sensors show their reading status (`lastReadingTime`, `consecutiveFailures`, `readFailures`,
 `stale`), curves the result of their last evaluation (`error`, `evaluatedAt`), and `/controller` the state of each
 fan controller (`id`, `state`, `since`, `error`, see [fan-controller.md](fan-controller.md#controller-state)).

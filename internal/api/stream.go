@@ -49,10 +49,7 @@ func stream(c *echo.Context, hub *live.Hub) error {
 
 	subscription, initial, err := hub.Subscribe(opts)
 	if errors.Is(err, live.ErrClosed) {
-		return c.JSONPretty(http.StatusServiceUnavailable, &Result{
-			Name:    "Unavailable",
-			Message: "The daemon is reloading its config or shutting down, try again",
-		}, indentationChar)
+		return newProblem(http.StatusServiceUnavailable, "The daemon is reloading its config or shutting down, try again")
 	}
 	if err != nil {
 		return err
@@ -126,10 +123,8 @@ func durationParam(c *echo.Context, name string) (value time.Duration, present b
 }
 
 func badDurationParam(c *echo.Context, name string, example string) error {
-	return c.JSONPretty(http.StatusBadRequest, &Result{
-		Name:    "Bad request",
-		Message: "Invalid " + name + " '" + c.QueryParam(name) + "': expected a non-negative duration, e.g. " + example,
-	}, indentationChar)
+	return newProblem(http.StatusBadRequest,
+		"Invalid "+name+" '"+c.QueryParam(name)+"': expected a non-negative duration, e.g. "+example)
 }
 
 // writeErrorReason returns why a write to the client of a stream failed: it stopped reading (the write deadline

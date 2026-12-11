@@ -1,4 +1,1 @@
-{
-  "name": "Not found",
-  "message": "No item with id 'unknown' found"
-}
+{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id 'unknown' found"}

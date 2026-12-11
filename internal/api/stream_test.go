@@ -143,7 +143,7 @@ func TestStream_SnapshotFirstThenValues(t *testing.T) {
 	}
 }
 
-// An invalid interval or history is rejected with the usual JSON error body.
+// An invalid interval or history is rejected with the usual error body.
 func TestStream_InvalidParams(t *testing.T) {
 	reg := createTestRegistry(t)
 	hub, _, _ := startHub(t, reg)
@@ -154,10 +154,8 @@ func TestStream_InvalidParams(t *testing.T) {
 			t.Run(param+"="+value, func(t *testing.T) {
 				code, body := get(t, rest, "/stream/?"+param+"="+value)
 				assert.Equal(t, http.StatusBadRequest, code)
-				var result Result
-				require.NoError(t, json.Unmarshal([]byte(body), &result))
-				assert.Equal(t, "Bad request", result.Name)
-				assert.Contains(t, result.Message, param+" '"+value+"'")
+				problem := decodeProblem(t, http.StatusBadRequest, body)
+				assert.Contains(t, problem.Detail, param+" '"+value+"'")
 			})
 		}
 	}
@@ -239,8 +237,9 @@ func TestStream_HubStopped(t *testing.T) {
 	hub, _, cancel := startHub(t, reg)
 	cancel()
 	<-hub.Done()
-	code, _ := get(t, CreateRestService(reg, hub), "/stream/")
+	code, body := get(t, CreateRestService(reg, hub), "/stream/")
 	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Contains(t, decodeProblem(t, http.StatusServiceUnavailable, body).Detail, "try again")
 }
 
 // The stream sends a keep-alive comment while idle.
