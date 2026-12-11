@@ -22,6 +22,7 @@ sensors ──> sensor monitors ──> curve evaluator ──> fan controllers 
 |---|---|
 | [How fan2go works](how-it-works.md) | Detection, fan analysis, monitoring, kick start, sensor failures and control, for users |
 | [API](api.md) | REST endpoints, the event stream, data formats and stability |
+| [Metrics](metrics.md) | The Prometheus metrics, their units, the 1.0 renames and example alerts |
 
 ## Design documents
 

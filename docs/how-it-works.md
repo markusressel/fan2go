@@ -156,7 +156,7 @@ For a `neverStop` fan with an RPM sensor, fan2go counts the fan as stalled when 
 the PWM target doesn't change. It then raises the fan's minimum PWM by 1 (not saved), waits 3 `rpmPollingRate`
 periods, and repeats. If the fan still doesn't spin at its `maxPwm`, fan2go gives up and restores the state the fan had
 before. A broken tach signal on a spinning fan ends the same way, so check the tach, or turn off `neverStop` for that
-fan. Each stall counts once in `fan2go_controller_stalls_total` (see [Statistics](../README.md#statistics)).
+fan. Each stall counts once in `fan2go_controller_stalls_total` (see [metrics.md](metrics.md)).
 
 fan2go only does this once it has seen the RPM sensor work (at least 50 RPM, in the analysis data or since it took
 control). Before that, a fan reading 0 RPM may just have no tach signal. fan2go then runs it at `maxPwm` once, for the
