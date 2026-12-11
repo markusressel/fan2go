@@ -55,6 +55,10 @@ type StreamOptions struct {
 	MaxHistory time.Duration
 	// NoHistory asks for no history event.
 	NoHistory bool
+	// OnPing, if set, is called for every comment line of the stream, e.g. the keep-alive ping the daemon sends every
+	// PingInterval. It runs on the goroutine of Stream, like onEvent. Clients that detect dead connections by the time
+	// since the last event use it to keep the connection of a daemon with a long control cycle alive.
+	OnPing func()
 }
 
 // Stream connects to the event stream and calls onEvent for every event, in order, until ctx is done, the
@@ -98,7 +102,7 @@ func (c *Client) Stream(ctx context.Context, opts StreamOptions, onEvent func(Ev
 		return fmt.Errorf("event stream: unexpected content type %q", resp.Header.Get("Content-Type"))
 	}
 
-	err = readEvents(resp.Body, onEvent)
+	err = readEvents(resp.Body, onEvent, opts.OnPing)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -130,9 +134,9 @@ func (c *Client) streamURL(opts StreamOptions) (string, error) {
 }
 
 // readEvents parses a text/event-stream body (https://html.spec.whatwg.org/multipage/server-sent-events.html) and
-// calls onEvent for each event with data. Lines end with LF, CRLF or CR. The "id" and "retry" fields are ignored:
+// calls onEvent for each event with data, and onPing (if not nil) for each comment line. Lines end with LF, CRLF or CR. The "id" and "retry" fields are ignored:
 // every connection starts with a snapshot.
-func readEvents(body io.Reader, onEvent func(Event) error) error {
+func readEvents(body io.Reader, onEvent func(Event) error, onPing func()) error {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxEventSize)
 	scanner.Split(scanLines())
@@ -166,6 +170,9 @@ func readEvents(body io.Reader, onEvent func(Event) error) error {
 		}
 		if line[0] == ':' {
 			// a comment, e.g. the keep-alive ping
+			if onPing != nil {
+				onPing()
+			}
 			continue
 		}
 		field, value, _ := bytes.Cut(line, []byte(":"))

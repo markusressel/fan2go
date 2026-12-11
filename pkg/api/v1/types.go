@@ -56,6 +56,11 @@ const IntervalParam = "interval"
 // cycles are sent.
 const HistoryParam = "history"
 
+// PingInterval is the time between two keep-alive comments (": ping") on the stream. The daemon sends them whether or
+// not events are sent, so a client can take a connection that sent nothing (no event and no comment) for clearly
+// longer than PingInterval, e.g. twice as long, for dead. StreamOptions.OnPing reports them to the caller.
+const PingInterval = 15 * time.Second
+
 // Event types, the "event:" field of the stream.
 const (
 	// EventSnapshot is the first event of every connection, data: Snapshot.

@@ -16,7 +16,7 @@ import (
 
 // streamPingInterval is the time between two keep-alive comments on an idle stream, so that proxies and clients
 // don't take it for dead (e.g. while a client's interval is long). A variable for tests.
-var streamPingInterval = 15 * time.Second
+var streamPingInterval = apiv1.PingInterval
 
 // streamWriteTimeout is the time a write of a chunk (streamWriteChunkSize) to the client of a stream may take. A
 // client that stops reading (but keeps the connection open) would otherwise block its handler in Write forever:

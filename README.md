@@ -1642,7 +1642,9 @@ Each event has a type (`event:`) and its data as JSON on one line (`data:`):
 | `warnings` | when a warning is set or cleared                         | All current warnings, as in `/warnings`                                                 |
 
 `snapshot` and `values` events carry the number of the control cycle as `id:` and in `seq`, and the `generation` of
-the daemon run and config reload. A comment line (`: ping`) is sent every 15 seconds to keep the connection alive.
+the daemon run and config reload. A comment line (`: ping`) is sent every 15 seconds (`apiv1.PingInterval`), also between events, to keep the connection
+alive: a client can take a stream that sent nothing for twice as long as dead. The Go client reports it through
+`StreamOptions.OnPing`.
 An item missing from a `values` event keeps its last
 value. `generation` is opaque: compare it for equality only. A config reload or shutdown ends the stream: reconnect after a short delay, and start over with the new snapshot.
 If a client reads slower than the events arrive, it skips `values` events (it always gets the newest), but never `fan`
