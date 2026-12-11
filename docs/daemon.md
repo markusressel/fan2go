@@ -555,22 +555,22 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 
 | Metric | Meaning |
 |---|---|
-| `fan2go_sensor_value{id}` | Moving average of the sensor, as used by the curves; missing until the first successful reading |
+| `fan2go_sensor_value{id}` | Moving average of the sensor, as used by the curves, in millidegrees Celsius; missing until the first successful reading |
 | `fan2go_sensor_stale{id}` | 1 while the curves reject the sensor value (no reading yet, or older than `sensorStaleTimeout`) |
 | `fan2go_sensor_last_reading_timestamp_seconds{id}` | Unix time of the last successful reading; missing until there is one |
 | `fan2go_sensor_read_failures_total{id}` | Failed readings since the sensor was created (start or reload) |
-| `fan2go_curve_value{id}` | Value of the curve's last evaluation; missing while it failed and before the first one |
+| `fan2go_curve_value{id}` | Value of the curve's last evaluation, 0-255; missing while it failed and before the first one |
 | `fan2go_curve_failing{id}` | 1 if the curve's last evaluation failed, 0 if it succeeded; missing before the first one |
-| `fan2go_fan_pwm{id}` | Raw PWM value (after the `pwmMap`) the fan reported when it was read last (API `pwm`); missing if the fan can't report it |
-| `fan2go_fan_target_pwm{id}` | Target PWM value (before the `pwmMap`) the controller last chose (API `targetPwm`); missing while it doesn't control the fan |
-| `fan2go_fan_rpm{id}` | RPM the fan reported when it was read last (API `rpm`); missing without RPM sensor |
-| `fan2go_fan_rpm_moving_avg{id}` | RPM moving average (API `rpmMovingAvg`); missing without RPM sensor |
+| `fan2go_fan_pwm{id}` | Raw PWM value (0-255, after the `pwmMap`) the fan reported when it was read last (API `pwm`); missing if the fan can't report it |
+| `fan2go_fan_target_pwm{id}` | Target PWM value (0-255, before the `pwmMap`) the controller last chose (API `targetPwm`); missing while it doesn't control the fan |
+| `fan2go_fan_rpm{id}` | RPM (revolutions per minute) the fan reported when it was read last (API `rpm`); missing without RPM sensor |
+| `fan2go_fan_rpm_moving_avg{id}` | RPM moving average (`rpmRollingWindowSize`, API `rpmMovingAvg`); missing without RPM sensor |
 | `fan2go_controller_unexpected_pwm_values_total{id}` | Third party changes of the fan's PWM: mismatches confirmed by a second read, and series of 3 restores within 60 s that no read confirmed |
 | `fan2go_controller_pwm_read_glitches_total{id}` | Unexpected PWM readings that a second read didn't confirm, without a write of fan2go in between (read glitches; fan2go restores every unexpected value at once, so most glitches are counted in the next metric) |
 | `fan2go_controller_pwm_restores_total{id}` | Writes that restored the target after the fan reported another PWM value (lower or higher) that wasn't confirmed as a third party change (yet): read glitches, or a third party; at most one per readback window |
 | `fan2go_controller_control_mode_read_glitches_total{id}` | Unexpected control mode readings that a second read didn't confirm, without a restore of fan2go in between |
 | `fan2go_controller_min_pwm_increases_total{id}` | Automatic minPwm increases because a `neverStop` fan stalled |
-| `fan2go_controller_min_pwm_offset{id}` | Current offset added to the fan's minPwm because of stalls |
+| `fan2go_controller_min_pwm_offset{id}` | Current offset (in target PWM steps) added to the fan's minPwm because of stalls |
 | `fan2go_controller_stalls_total{id}` | Stalls of the fan, with and without `neverStop`, once per stall until the fan spins again (see [fan-controller.md](fan-controller.md#neverstop-stall-detection)) |
 | `fan2go_controller_kick_starts_total{id}` | Kicks that should start the fan from standstill (each attempt counts) |
 | `fan2go_controller_failed_kick_starts_total{id}` | Kicks after which the RPM sensor didn't show the fan spinning |
@@ -928,9 +928,9 @@ The REST API, the event stream (`pkg/api/v1`) and the metrics use the same name 
 | PWM | `pwm` | `fan2go_fan_pwm` | The PWM value the fan reported when fan2go read it last: a *raw* value (after the `pwmMap`), 0-255. `null` (no metric) if the fan can't report it |
 | Target PWM | `targetPwm` | `fan2go_fan_target_pwm` | The PWM value fan2go last chose for the fan: a *target* value (before the `pwmMap`), 0-255, in the domain of `minPwm`, `startPwm`, `maxPwm`, the keys of `fanCurveData` and `fan2go_controller_kick_start_pwm`. `null` while fan2go doesn't control the fan |
 | RPM | `rpm` | `fan2go_fan_rpm` | The RPM the fan reported when fan2go read it last (revolutions per minute). `null` without RPM sensor |
-| RPM moving average | `rpmMovingAvg` | `fan2go_fan_rpm_moving_avg` | The moving average of the RPM (`rpmRollingWindowSize`), which the controller uses (stall detection, analysis). `null` without RPM sensor |
-| Sensor value | `value` | `fan2go_sensor_value` | The moving average of the sensor's readings (`sensorRollingWindowSize`), the value the curves use, in the sensor's raw unit (millidegrees Celsius for temperatures). The single readings aren't exposed. `null` before the first successful reading |
-| Curve value | `value` | `fan2go_curve_value` | The result of the curve's last successful evaluation, 0-255 |
+| RPM moving average | `rpmMovingAvg` | `fan2go_fan_rpm_moving_avg` | The moving average of the RPM (`rpmRollingWindowSize`), in revolutions per minute, which the controller uses (stall detection, analysis). `null` without RPM sensor |
+| Sensor value | `value` | `fan2go_sensor_value` | The moving average of the sensor's readings (`tempRollingWindowSize`), the value the curves use, in millidegrees Celsius (`46000` is 46 °C; `file` and `cmd` sensors report this unit too). The single readings aren't exposed. `null` before the first successful reading |
+| Curve value | `value` | `fan2go_curve_value` | The result of the curve's last successful evaluation, 0-255 in curve units (`255` is 100 %), before the scaling to the `minPwm`..`maxPwm` of a fan |
 
 Raw and target PWM values are the same for a fan whose `pwmMap` is the identity, and differ otherwise (see
 [fan-controller.md](fan-controller.md#from-curve-value-to-pwm-value)). `null` means that the item doesn't have the

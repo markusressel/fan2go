@@ -20,8 +20,9 @@
 //
 // # Units
 //
-// Units are the same as in the REST API: sensor values in the raw unit of the sensor (millidegrees Celsius for
-// temperatures), RPM in revolutions per minute, durations in integer nanoseconds and points in time as RFC 3339.
+// Units are the same as in the REST API: sensor values in millidegrees Celsius (46000 is 46 °C), curve values 0-255
+// (255 is 100 %, before the scaling to the minPwm..maxPwm of a fan), PWM values 0-255 (see "PWM values"), RPM in
+// revolutions per minute, durations in integer nanoseconds and points in time as RFC 3339.
 //
 // # PWM values
 //
@@ -144,7 +145,7 @@ type Sensor struct {
 
 // SensorValues are the values of a sensor that change during control.
 type SensorValues struct {
-	// Value is the moving average of the sensor's readings (sensorRollingWindowSize), in the sensor's raw unit: the
+	// Value is the moving average of the sensor's readings (tempRollingWindowSize), in millidegrees Celsius: the
 	// value the curves use. null before the first successful reading.
 	Value *float64 `json:"value"`
 	// LastReadingTime is the time of the last successful reading, null before the first one.
@@ -165,7 +166,7 @@ type Curve struct {
 
 // CurveValues are the values of a curve that change during control.
 type CurveValues struct {
-	// Value is the result of the last successful evaluation (0 if none succeeded yet), null before the first
+	// Value is the result of the last successful evaluation, 0-255 (0 if none succeeded yet), null before the first
 	// evaluation.
 	Value *float64 `json:"value"`
 	// Error is why the last evaluation failed, empty if it succeeded.
