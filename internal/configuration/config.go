@@ -370,7 +370,7 @@ func loadConfig() (Configuration, error) {
 		},
 	)
 	if err != nil {
-		return cfg, err
+		return cfg, translateDecodeError(err, reflect.TypeOf(cfg))
 	}
 
 	WarnUnknownKeys(&cfg, md.Unused, viper.Get)
