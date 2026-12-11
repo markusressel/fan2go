@@ -277,7 +277,11 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 		if opts.MaxHistory > 0 {
 			since = snapshot.Time.Add(-opts.MaxHistory)
 		}
-		if history := h.history.event(h.opts.Generation, since); history != nil {
+		history, err := h.history.event(h.opts.Generation, since)
+		if err != nil {
+			return nil, nil, err
+		}
+		if history != nil {
 			initial = append(initial, history)
 		}
 	}

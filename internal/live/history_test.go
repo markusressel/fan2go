@@ -2,6 +2,7 @@ package live
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -243,56 +244,43 @@ func TestHistory_MissingItems(t *testing.T) {
 	r.record(values(2, false, false))
 	r.record(values(3, true, true))
 
-	var history apiv1.History
-	frame := r.event("g", time.Time{})
-	require.NoError(t, json.Unmarshal([]byte(parseEvent(t, frame).data), &history))
+	history := decodeHistory(t, r)
 	assert.Equal(t, apiv1.FanSeries{Pwm: []int{1, 1, 3}, Rpm: []int{10, 10, 30}, RpmMovingAvg: []float64{1.5, 1.5, 3.5}}, history.Fans["fan"])
 	assert.Equal(t, []float64{1, 2, 3}, history.Curves["curve"].Value)
 	assert.NotContains(t, history.Sensors, "sensor", "appeared after the first record")
 	assert.Empty(t, history.Sensors)
 }
 
-// The hand-written encoding is the same as encoding/json's, including the formatting of floats and times.
-func TestHistory_EncodingMatchesEncodingJson(t *testing.T) {
-	floats := []float64{0, -0.5, 1234.5678, 1e-7, 1.5e21, 123456789012, -2.5e-9, 1e20}
-	r := newHistory(time.Duration(len(floats)-2)*testTickRate, testTickRate)
-	// a location with an offset, and times with and without fractions of a second
-	loc := time.FixedZone("test", 3600+1800)
-	expected := apiv1.History{
-		Generation: "gen<&>",
-		Fans:       map[string]apiv1.FanSeries{"b\"fan": {}, "a": {}},
-		Sensors:    map[string]apiv1.SensorSeries{"s": {}},
-		Curves:     map[string]apiv1.CurveSeries{},
-	}
-	for i, f := range floats {
-		values := &apiv1.Values{
-			Time: testStart.In(loc).Add(time.Duration(i) * 1500 * time.Millisecond),
-			Fans: map[string]apiv1.FanValues{
-				"a":      {Pwm: i, Rpm: -i, RpmMovingAvg: f},
-				"b\"fan": {Pwm: 255, Rpm: 3000 + i, RpmMovingAvg: -f},
-			},
-			Sensors: map[string]apiv1.SensorValues{"s": {Value: f * 3}},
-			Curves:  map[string]apiv1.CurveValues{},
-		}
-		r.record(values)
-		// the rings hold the last len(floats)-2 cycles
-		if i < 2 {
-			continue
-		}
-		expected.Times = append(expected.Times, values.Time)
-		for id, v := range values.Fans {
-			series := expected.Fans[id]
-			series.Pwm = append(series.Pwm, v.Pwm)
-			series.Rpm = append(series.Rpm, v.Rpm)
-			series.RpmMovingAvg = append(series.RpmMovingAvg, v.RpmMovingAvg)
-			expected.Fans[id] = series
-		}
-		expected.Sensors["s"] = apiv1.SensorSeries{Value: append(expected.Sensors["s"].Value, f*3)}
+// decodeHistory returns the decoded history event of all recorded cycles of r.
+func decodeHistory(t *testing.T, r *history) apiv1.History {
+	t.Helper()
+	frame, err := r.event("g", time.Time{})
+	require.NoError(t, err)
+	e := parseEvent(t, frame)
+	assert.Equal(t, apiv1.EventHistory, e.eventType)
+	var history apiv1.History
+	require.NoError(t, json.Unmarshal([]byte(e.data), &history))
+	return history
+}
+
+// A value that is NaN or infinite repeats the last recorded value (0 before the first one): JSON has no such numbers,
+// and encoding/json would fail on the whole event.
+func TestHistory_NonFiniteValues(t *testing.T) {
+	r := newHistory(10*testTickRate, testTickRate)
+	for i, f := range []float64{math.NaN(), 1.5, math.Inf(1), math.NaN(), 2.5, math.Inf(-1)} {
+		r.record(&apiv1.Values{
+			Time:    testStart.Add(time.Duration(i) * testTickRate),
+			Fans:    map[string]apiv1.FanValues{"fan": {Pwm: 1, Rpm: 2, RpmMovingAvg: f}},
+			Sensors: map[string]apiv1.SensorValues{"sensor": {Value: f}},
+			Curves:  map[string]apiv1.CurveValues{"curve": {Value: f}},
+		})
 	}
 
-	expectedFrame, err := encodeEvent(apiv1.EventHistory, nil, expected, 0)
-	require.NoError(t, err)
-	assert.Equal(t, string(expectedFrame), string(r.event("gen<&>", time.Time{})))
+	history := decodeHistory(t, r)
+	expected := []float64{0, 1.5, 1.5, 1.5, 2.5, 2.5}
+	assert.Equal(t, expected, history.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, expected, history.Sensors["sensor"].Value)
+	assert.Equal(t, expected, history.Curves["curve"].Value)
 }
 
 // Recording a cycle doesn't allocate.
@@ -343,7 +331,11 @@ func BenchmarkHistory_Event(b *testing.B) {
 	b.ResetTimer()
 	var size int
 	for i := 0; i < b.N; i++ {
-		size = len(r.event("1700000000000000000-0", time.Time{}))
+		frame, err := r.event("1700000000000000000-0", time.Time{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		size = len(frame)
 	}
 	b.ReportMetric(float64(size), "bytes/event")
 	b.ReportMetric(float64(r.memory()), "bytes/rings")
@@ -378,11 +370,12 @@ func fullHistory() *history {
 func TestHistory_FullSize(t *testing.T) {
 	r := fullHistory()
 	assert.Equal(t, 4500, r.capacity)
-	event := r.event("1700000000000000000-0", time.Time{})
+	event, err := r.event("1700000000000000000-0", time.Time{})
+	require.NoError(t, err)
 	var history apiv1.History
 	require.NoError(t, json.Unmarshal([]byte(parseEvent(t, event).data), &history))
 	assert.Len(t, history.Times, 4500)
-	assert.LessOrEqual(t, len(event), r.sizeHint(4500, "1700000000000000000-0"), "allocated once")
+	assert.LessOrEqual(t, len(event), r.sizeHint(4500), "allocated once")
 	t.Logf("rings: %d bytes, history event: %d bytes", r.memory(), len(event))
 }
 

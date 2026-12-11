@@ -644,7 +644,7 @@ A `live.Hub` (`internal/live`) per orchestrator cycle samples that cycle's regis
   snapshot is the base of the change detection; the hub forgets it when the last client leaves.
 
 **History:** right after the snapshot, a new client gets a `history` event (`apiv1.History`) with the values of the
-cycles the hub recorded in the last 15 minutes (`historyRetention`), one entry per cycle, oldest first: the times and,
+cycles the hub recorded in the last 15 minutes (`live.Options.HistoryRetention`), one entry per cycle, oldest first: the times and,
 per item, a series each of the fans' PWM, RPM and RPM moving average, the sensor values and the curve values. It has
 no `id:`. `?history=` (a Go duration) limits it to the cycles after snapshot time minus that duration, `0` asks for
 none; there is no event if nothing (within the limit) was recorded.
@@ -658,12 +658,14 @@ none; there is no event if nothing (within the limit) was recorded.
   5 curves, that is 160 bytes per cycle, 720 KB for a full buffer. The rings are allocated when the first client
   connects, not before.
 - The items are fixed per hub: they are taken from the first recorded cycle. An item missing from a cycle (can't
-  happen within a config) repeats its last recorded value, 0 before the first one.
+  happen within a config) repeats its last recorded value, 0 before the first one. So does a value that is NaN or
+  infinite: JSON has no such numbers.
 - The buffer is kept when the last client leaves: the hub stops recording then, and the next client's history has a
   gap in the times. A config reload starts a new hub and an empty history.
-- The event is encoded once per new client, by hand in one pass into a buffer of the estimated size (the same JSON as
-  `encoding/json`, which the tests check byte for byte). A full 15 minute history of the setup above is about 1.3 MB
-  (moving averages with many decimals; whole numbers make it smaller) and takes about 4 ms to encode.
+- The event is encoded once per new client with `encoding/json`, from a copy of the rings in the columnar
+  `apiv1.History`. A full 15 minute history of the setup above is about 1.3 MB (moving averages with many decimals;
+  whole numbers make it smaller) and takes about 5 ms to encode, allocating about 5 MB once. A hand-written encoder
+  straight from the rings was measured at 3.5 ms and 1.5 MB, not worth the code that has to match `encoding/json`.
 - The snapshot is read under the same lock right after the last recorded cycle, and carries its `seq`: the last entry
   of the history is the cycle of the snapshot (if the hub was active until then), and the first `values` event the
   next cycle, so nothing is missing or duplicated between them except that last cycle, whose values the snapshot

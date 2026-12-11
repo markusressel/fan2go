@@ -1,10 +1,8 @@
 package live
 
 import (
-	"encoding/json"
 	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
@@ -18,8 +16,9 @@ const defaultHistoryRetention = 15 * time.Minute
 // i of every ring.
 //
 // The items are fixed at the first record (they are fixed per hub). An item that is missing from a cycle's values
-// repeats its last recorded value (0 before the first one); items that appear later are not recorded. The rings are
-// allocated at the first record, i.e. when the first client connects, and kept until the hub stops.
+// repeats its last recorded value (0 before the first one), and so does a value that is NaN or infinite (JSON has
+// no such numbers); items that appear later are not recorded. The rings are allocated at the first record, i.e. when
+// the first client connects, and kept until the hub stops.
 //
 // Must be used with the hub's workMu held.
 type history struct {
@@ -52,8 +51,10 @@ func newHistory(retention time.Duration, tickRate time.Duration) *history {
 
 // init allocates the rings for the items of values.
 func (r *history) init(values *apiv1.Values) {
-	r.times = make([]int64, r.capacity)
 	r.fanIds = sortedKeys(values.Fans)
+	r.sensorIds = sortedKeys(values.Sensors)
+	r.curveIds = sortedKeys(values.Curves)
+	r.times = make([]int64, r.capacity)
 	r.fans = make([]fanRing, len(r.fanIds))
 	for i := range r.fans {
 		r.fans[i] = fanRing{
@@ -62,9 +63,7 @@ func (r *history) init(values *apiv1.Values) {
 			rpmMovingAvg: make([]float64, r.capacity),
 		}
 	}
-	r.sensorIds = sortedKeys(values.Sensors)
 	r.sensors = makeRings(len(r.sensorIds), r.capacity)
-	r.curveIds = sortedKeys(values.Curves)
 	r.curves = makeRings(len(r.curveIds), r.capacity)
 }
 
@@ -104,7 +103,7 @@ func (r *history) record(values *apiv1.Values) {
 		if v, ok := values.Fans[id]; ok {
 			ring.pwm[pos] = int32(v.Pwm)
 			ring.rpm[pos] = int32(v.Rpm)
-			ring.rpmMovingAvg[pos] = v.RpmMovingAvg
+			ring.rpmMovingAvg[pos] = finiteOr(v.RpmMovingAvg, ring.rpmMovingAvg, prev)
 		} else {
 			ring.pwm[pos] = last(ring.pwm, prev)
 			ring.rpm[pos] = last(ring.rpm, prev)
@@ -113,14 +112,14 @@ func (r *history) record(values *apiv1.Values) {
 	}
 	for i, id := range r.sensorIds {
 		if v, ok := values.Sensors[id]; ok {
-			r.sensors[i][pos] = v.Value
+			r.sensors[i][pos] = finiteOr(v.Value, r.sensors[i], prev)
 		} else {
 			r.sensors[i][pos] = last(r.sensors[i], prev)
 		}
 	}
 	for i, id := range r.curveIds {
 		if v, ok := values.Curves[id]; ok {
-			r.curves[i][pos] = v.Value
+			r.curves[i][pos] = finiteOr(v.Value, r.curves[i], prev)
 		} else {
 			r.curves[i][pos] = last(r.curves[i], prev)
 		}
@@ -137,9 +136,31 @@ func last[T int32 | float64](ring []T, prev int) T {
 	return ring[prev]
 }
 
+// finiteOr returns f, or the last value of ring (see last) if f is NaN or infinite.
+func finiteOr(f float64, ring []float64, prev int) float64 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return last(ring, prev)
+	}
+	return f
+}
+
 // event returns the encoded history event of the cycles recorded after since (all if since is zero), oldest
 // first, or nil if there are none. It has no id.
-func (r *history) event(generation string, since time.Time) []byte {
+//
+// It is encoded with encoding/json from a copy of the rings: for a full history of 4 fans, 6 sensors and 5 curves
+// (1.3 MB), that takes about 5 ms and allocates 5 MB once per new client. A hand-written encoder took 3.5 ms and
+// 1.5 MB, not worth the code that had to match encoding/json byte for byte.
+func (r *history) event(generation string, since time.Time) ([]byte, error) {
+	history := r.history(generation, since)
+	if history == nil {
+		return nil, nil
+	}
+	return encodeEvent(apiv1.EventHistory, nil, history, r.sizeHint(len(history.Times)))
+}
+
+// history returns a copy of the cycles recorded after since (all if since is zero), oldest first, or nil if there
+// are none.
+func (r *history) history(generation string, since time.Time) *apiv1.History {
 	if r.length == 0 {
 		return nil
 	}
@@ -158,141 +179,54 @@ func (r *history) event(generation string, since time.Time) []byte {
 		return nil
 	}
 	start := (oldest + skip) % r.capacity
-	// the positions of the entries, in up to two parts of the rings
-	first, second := span(start, count, r.capacity)
+	// position returns the position in the rings of the i-th entry of the result
+	position := func(i int) int { return (start + i) % r.capacity }
 
-	buf := make([]byte, 0, r.sizeHint(count, generation))
-	buf = append(buf, "event: "+apiv1.EventHistory+"\ndata: {\"generation\":"...)
-	buf = appendString(buf, generation)
-	buf = append(buf, `,"times":[`...)
-	sep := false
-	for _, part := range [2][2]int{first, second} {
-		for _, nanos := range r.times[part[0]:part[1]] {
-			if sep {
-				buf = append(buf, ',')
-			}
-			sep = true
-			buf = append(buf, '"')
-			buf = time.Unix(0, nanos).In(r.loc).AppendFormat(buf, time.RFC3339Nano)
-			buf = append(buf, '"')
+	result := &apiv1.History{
+		Generation: generation,
+		Times:      make([]time.Time, count),
+		Fans:       make(map[string]apiv1.FanSeries, len(r.fanIds)),
+		Sensors:    make(map[string]apiv1.SensorSeries, len(r.sensorIds)),
+		Curves:     make(map[string]apiv1.CurveSeries, len(r.curveIds)),
+	}
+	for i := range result.Times {
+		result.Times[i] = time.Unix(0, r.times[position(i)]).In(r.loc)
+	}
+	for j, id := range r.fanIds {
+		ring := &r.fans[j]
+		series := apiv1.FanSeries{
+			Pwm:          make([]int, count),
+			Rpm:          make([]int, count),
+			RpmMovingAvg: make([]float64, count),
 		}
-	}
-	buf = append(buf, `],"fans":{`...)
-	for i, id := range r.fanIds {
-		if i > 0 {
-			buf = append(buf, ',')
+		for i := range count {
+			pos := position(i)
+			series.Pwm[i] = int(ring.pwm[pos])
+			series.Rpm[i] = int(ring.rpm[pos])
+			series.RpmMovingAvg[i] = ring.rpmMovingAvg[pos]
 		}
-		buf = appendString(buf, id)
-		buf = append(buf, `:{"pwm":`...)
-		buf = appendInts(buf, r.fans[i].pwm, first, second)
-		buf = append(buf, `,"rpm":`...)
-		buf = appendInts(buf, r.fans[i].rpm, first, second)
-		buf = append(buf, `,"rpmMovingAvg":`...)
-		buf = appendFloats(buf, r.fans[i].rpmMovingAvg, first, second)
-		buf = append(buf, '}')
+		result.Fans[id] = series
 	}
-	buf = append(buf, `},"sensors":`...)
-	buf = appendValueSeries(buf, r.sensorIds, r.sensors, first, second)
-	buf = append(buf, `,"curves":`...)
-	buf = appendValueSeries(buf, r.curveIds, r.curves, first, second)
-	buf = append(buf, "}\n\n"...)
-	return buf
-}
-
-// span returns the ranges [from, to) of the positions of count entries from start in rings of the given capacity.
-func span(start, count, capacity int) (first, second [2]int) {
-	if start+count <= capacity {
-		return [2]int{start, start + count}, [2]int{0, 0}
-	}
-	return [2]int{start, capacity}, [2]int{0, start + count - capacity}
-}
-
-// sizeHint estimates the size of the history event of count entries, generous enough to allocate it once in most
-// cases.
-func (r *history) sizeHint(count int, generation string) int {
-	const (
-		perTime  = len(`"2026-12-11T10:00:00.123456789+01:00",`)
-		perInt   = len("12345,")
-		perFloat = len("1234.5678901234,")
-		perItem  = 64
-	)
-	perEntry := perTime + len(r.fanIds)*(2*perInt+perFloat) + (len(r.sensorIds)+len(r.curveIds))*perFloat
-	items := len(r.fanIds) + len(r.sensorIds) + len(r.curveIds)
-	return 128 + len(generation) + items*perItem + count*perEntry
-}
-
-func appendValueSeries(buf []byte, ids []string, rings [][]float64, first, second [2]int) []byte {
-	buf = append(buf, '{')
-	for i, id := range ids {
-		if i > 0 {
-			buf = append(buf, ',')
+	copySeries := func(ring []float64) []float64 {
+		values := make([]float64, count)
+		for i := range values {
+			values[i] = ring[position(i)]
 		}
-		buf = appendString(buf, id)
-		buf = append(buf, `:{"value":`...)
-		buf = appendFloats(buf, rings[i], first, second)
-		buf = append(buf, '}')
+		return values
 	}
-	return append(buf, '}')
+	for j, id := range r.sensorIds {
+		result.Sensors[id] = apiv1.SensorSeries{Value: copySeries(r.sensors[j])}
+	}
+	for j, id := range r.curveIds {
+		result.Curves[id] = apiv1.CurveSeries{Value: copySeries(r.curves[j])}
+	}
+	return result
 }
 
-func appendInts(buf []byte, ring []int32, first, second [2]int) []byte {
-	buf = append(buf, '[')
-	sep := false
-	for _, part := range [2][2]int{first, second} {
-		for _, v := range ring[part[0]:part[1]] {
-			if sep {
-				buf = append(buf, ',')
-			}
-			sep = true
-			buf = strconv.AppendInt(buf, int64(v), 10)
-		}
-	}
-	return append(buf, ']')
-}
-
-func appendFloats(buf []byte, ring []float64, first, second [2]int) []byte {
-	buf = append(buf, '[')
-	sep := false
-	for _, part := range [2][2]int{first, second} {
-		for _, v := range ring[part[0]:part[1]] {
-			if sep {
-				buf = append(buf, ',')
-			}
-			sep = true
-			buf = appendFloat(buf, v)
-		}
-	}
-	return append(buf, ']')
-}
-
-// appendFloat appends f like encoding/json does. JSON has no NaN and infinity: they are written as null.
-func appendFloat(buf []byte, f float64) []byte {
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return append(buf, "null"...)
-	}
-	format := byte('f')
-	if abs := math.Abs(f); abs != 0 && (abs < 1e-6 || abs >= 1e21) {
-		format = 'e'
-	}
-	buf = strconv.AppendFloat(buf, f, format, -1, 64)
-	if format == 'e' {
-		// clean up e-09 to e-9, like encoding/json
-		n := len(buf)
-		if n >= 4 && buf[n-4] == 'e' && buf[n-3] == '-' && buf[n-2] == '0' {
-			buf[n-2] = buf[n-1]
-			buf = buf[:n-1]
-		}
-	}
-	return buf
-}
-
-// appendString appends s as a JSON string. The ids and generations are short, and only encoded once per history
-// event.
-func appendString(buf []byte, s string) []byte {
-	encoded, err := json.Marshal(s)
-	if err != nil {
-		// can't happen for a string
-		return append(buf, `""`...)
-	}
-	return append(buf, encoded...)
+// sizeHint estimates the size of the history event of count entries, to allocate its buffer once in most cases.
+func (r *history) sizeHint(count int) int {
+	const perValue = len("1234.5678901234,")
+	perEntry := len(`"2026-12-11T10:00:00.123456789+01:00",`) +
+		(3*len(r.fanIds)+len(r.sensorIds)+len(r.curveIds))*perValue
+	return 1024 + count*perEntry
 }
