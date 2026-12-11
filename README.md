@@ -79,10 +79,10 @@ the [releases page](https://github.com/markusressel/fan2go/releases).
 
 ### Other distributions
 
-- [Debian / Ubuntu](docs/install.md#debian--ubuntu): `.deb` packages of every release
-- [Fedora / openSUSE](docs/install.md#fedora--opensuse): `.rpm` packages of every release
-- [Other Linux systems](docs/install.md#binary): plain binaries for `amd64`, `arm64`, `ppc64le`, `s390x` and `riscv64`
-- [NixOS and other community packages](docs/install.md#community-maintained-packages)
+- ![](https://img.shields.io/badge/.deb-A81D33?logo=debian&logoColor=white) [Debian / Ubuntu](docs/install.md#debian--ubuntu): `.deb` packages of every release
+- ![](https://img.shields.io/badge/.rpm-51A2DA?logo=fedora&logoColor=white) [Fedora / openSUSE](docs/install.md#fedora--opensuse): `.rpm` packages of every release
+- ![](https://img.shields.io/badge/binary-333333?logo=linux&logoColor=white) [Other Linux systems](docs/install.md#binary): plain binaries for `amd64`, `arm64`, `ppc64le`, `s390x` and `riscv64`
+- ![](https://img.shields.io/badge/nixpkgs-5277C3?logo=nixos&logoColor=white) [NixOS and other community packages](docs/install.md#community-maintained-packages)
 - [Verify a download](docs/install.md#verify-a-download) · [Build from source](docs/install.md#compile-yourself)
 
 ## Configuration
