@@ -70,10 +70,11 @@ fanController:
 
 # A list of fans to control
 fans:
-  # A user defined ID.
-  # Used for logging only
+  # A user defined ID. Used in logs, for the CLI (--id), in the API and metrics,
+  # and as the key of the fan's saved analysis data (a new ID analyzes the fan again)
   - id: cpu
-    # The type of fan configuration
+    # The type of fan configuration, one of: hwmon | nvidia | file | cmd
+    # (see the other fans below and the README)
     hwmon:
       # The platform of the controller which is
       # connected to this fan (see sensor.platform below)
@@ -89,7 +90,7 @@ fans:
     # map to raw PWM 0: they aren't analyzed, so without one their floor is 0 and a curve
     # value of 0 stops them.
     neverStop: true
-    # The curve ID (defined above) that should be used to determine the
+    # The curve ID (defined below) that should be used to determine the
     # speed of this fan
     curve: cpu_curve
     # (Optional) The algorithm how the target speed, determined by the curve is approached.
@@ -257,12 +258,45 @@ fans:
     neverStop: true
     curve: case_avg_curve
 
+  # Other fan types (see the README for all their options):
+  # - id: gpu
+  #   nvidia:
+  #     # A regex matching an NVIDIA device as shown by `fan2go detect`
+  #     device: nvidia
+  #     # The fan's index as shown by `fan2go detect`
+  #     index: 1
+  #   curve: cpu_curve
+  #
+  # - id: file_fan
+  #   file:
+  #     # A file that gets the raw PWM value (0..255)
+  #     path: /tmp/file_fan
+  #     # (Optional) A file with the RPM value
+  #     rpmPath: /tmp/file_fan_rpm
+  #   curve: cpu_curve
+  #
+  # - id: cmd_fan
+  #   cmd:
+  #     # Sets the raw PWM value (0..255), "%pwm%" is replaced with it
+  #     setPwm:
+  #       exec: /usr/local/bin/set-fan
+  #       args: [ "--pwm", "%pwm%" ]
+  #       # (Optional) default: 2s, a unit is required (also for getPwm and getRpm)
+  #       timeout: 2s
+  #     # (Optional) Prints the current raw PWM value
+  #     getPwm:
+  #       exec: /usr/local/bin/get-fan-pwm
+  #     # (Optional) Prints the current RPM value
+  #     getRpm:
+  #       exec: /usr/local/bin/get-fan-rpm
+  #   curve: cpu_curve
+
 # A list of sensors to monitor
 sensors:
   # A user defined ID, which is used to reference
   # a sensor in a curve configuration (see below)
   - id: cpu_package
-    # The type of sensor configuration
+    # The type of sensor configuration, one of: hwmon | nvidia | file | cmd | disk
     hwmon:
       # A regex matching a controller platform displayed by `fan2go detect`, f.ex.:
       # "nouveau", "coretemp", "it8620", "corsaircpro-.*" etc.
@@ -281,6 +315,24 @@ sensors:
       # Stable by-id path (recommended). The /dev/disk/by-id/ prefix may be omitted,
       # e.g. just: ata-WDC_WD40EFRX_XXXXXXXX
       device: /dev/disk/by-id/ata-WDC_WD40EFRX_XXXXXXXX
+
+  # Other sensor types (see the README for all their options). Sensor values are in
+  # millidegrees Celsius (46000 = 46 °C); file and cmd sensors must report them that way.
+  # - id: gpu_temp
+  #   nvidia:
+  #     device: nvidia
+  #     index: 1
+  #
+  # - id: file_sensor
+  #   file:
+  #     path: /tmp/file_sensor
+  #
+  # - id: cmd_sensor
+  #   cmd:
+  #     exec: /usr/local/bin/read-temp
+  #     args: [ "--sensor", "1" ]
+  #     # (Optional) default: 2s, a unit is required
+  #     timeout: 2s
 
 # A list of control curves which can be utilized by fans
 # or other curves
@@ -321,13 +373,35 @@ curves:
 
   - id: case_avg_curve
     function:
-      # Type of aggregation function to use, on of: minimum | maximum | average | delta | sum | difference
+      # Type of aggregation function to use, one of: minimum | maximum | average | delta | sum | difference
       type: average
       # A list of curve IDs to use
       curves:
         - cpu_curve
         - mainboard_curve
         - ssd_curve
+
+  # Other curve types (see the README):
+  # - id: staircase_curve
+  #   staircase:
+  #     sensor: cpu_package
+  #     # (Optional) only step down once the temperature dropped 5°C below the current step, default: 0 (off)
+  #     hysteresis:
+  #       down: 5
+  #     steps:
+  #       - 40: 1
+  #       - 60: 50%
+  #       - 80: 100%
+  #
+  # - id: pid_curve
+  #   pid:
+  #     sensor: cpu_package
+  #     # The target temperature in degrees Celsius
+  #     setPoint: 60
+  #     # Negative gains cool: the curve value rises with the temperature
+  #     p: -0.05
+  #     i: -0.005
+  #     d: -0.005
 
 statistics:
   # Whether to enable the prometheus exporter or not

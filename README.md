@@ -293,6 +293,52 @@ silently mean 10 milliseconds.
 A quoted number (`"10"`) and an environment variable (`FAN2GO_TEMPSENSORPOLLINGRATE=10`) mean the same as the plain
 number. A number too large for a duration (more than about 292 years) is an error.
 
+### Global options
+
+All global options are optional. These are their defaults; the [glossary](docs/daemon.md#glossary) explains the
+values fan2go reports, and [docs/daemon.md](docs/daemon.md#configuration) has a table of all keys with their limits:
+
+```yaml
+# The database with the results of the fan analysis and the original states of the fans.
+# Changing it needs a restart, and a new database makes fan2go analyze all fans again.
+dbPath: /var/lib/fan2go/fan2go.db
+# Analyze all new fans at the same time (true), or one after the other (false), see "Initialization".
+runFanInitializationInParallel: true
+# Fan analysis: the drift (in RPM) below which a fan counts as settled at a PWM value.
+maxRpmDiffForSettledFan: 20
+# Fan analysis: the time to wait for a fan to respond to a change, in seconds (or a duration like 500ms).
+fanResponseDelay: 2
+# How often the sensors are read, and the smoothing of their values (see "Monitoring").
+tempSensorPollingRate: 200ms
+tempRollingWindowSize: 10
+# The age of the last successful reading after which a sensor value is stale (see "Sensor failures").
+# Default: 10 x tempSensorPollingRate, but at least 10s. A unit is required.
+# sensorStaleTimeout: 10s
+# How often the RPM of the fans is read, and the smoothing of the RPM values (see "Monitoring").
+rpmPollingRate: 1s
+rpmRollingWindowSize: 10
+# Fan analysis (see "Initialization").
+analysis:
+  # Step size (in distinct PWM values) of the coarse scans.
+  coarseStep: 16
+  # RPM samples per PWM value (their median is used), and the time between two samples.
+  sampleCount: 3
+  sampleDelay: 200ms
+  # The longest wait for a fan to settle at a PWM value.
+  settleTimeout: 30s
+fanController:
+  # The length of a control cycle (see "Cycle").
+  adjustmentTickRate: 200ms
+  # Minimum wait after a PWM write before it is read back (fan analysis).
+  pwmSetDelay: 5ms
+  # The longest wait for valid sensor data before a fan controller takes control (see "Sensor failures").
+  sensorWaitTimeout: 60s
+```
+
+`statistics`, `api` and `profiling` are described in [Statistics](#statistics) and [API](#api); `profiling` (`enabled`,
+`host`, `port`, default `false`, `127.0.0.1`, `6060`) serves Go's pprof endpoints. For the units of durations, see
+[Durations](#durations).
+
 ### Fans
 
 Under `fans:` you need to define a list of fan devices that you want to control using fan2go. To detect fans on your
@@ -351,10 +397,10 @@ To use detected hwmon devices in your configuration, use the `hwmon` fan type:
 ```yaml
 # A list of fans to control
 fans:
-  # A user defined ID.
-  # Used for logging only
+  # A user defined ID. Used in logs, for the CLI (--id), in the API and metrics,
+  # and as the key of the fan's saved analysis data (a new ID analyzes the fan again)
   - id: cpu
-    # The type of fan configuration, one of: hwmon | file
+    # The type of fan configuration, one of: hwmon | nvidia | file | cmd
     hwmon:
       # A regex matching a controller platform displayed by `fan2go detect`, f.ex.:
       # "nouveau", "coretemp", "it8620", "corsaircpro-.*" etc.
