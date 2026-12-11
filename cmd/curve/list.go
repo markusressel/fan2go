@@ -19,7 +19,9 @@ import (
 
 var curveCmd = &cobra.Command{
 	Use:   "list",
-	Short: "Print the measured fan curve(s) to console",
+	Short: "Print the configured curves",
+	Long: `Prints the configuration of all curves of the config file, or of the curve given with --id. The curves are not
+evaluated and no sensor is read.`,
 	RunE: func(cmd *cobra.Command, args []string) (err error) {
 		_, err = configuration.LoadAndValidateConfigFile()
 		if err != nil {

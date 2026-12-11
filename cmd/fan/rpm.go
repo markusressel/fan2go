@@ -12,8 +12,8 @@ import (
 var rpmCmd = &cobra.Command{
 	Use:   "rpm",
 	Short: "Get the current RPM reading of a fan",
-	Long: `Prints the current RPM of the fan. A fan without an RPM sensor prints an error to stderr and exits
-with code 69.`,
+	Long: `Reads the RPM of the fan once and prints it, e.g. "1200 RPM". A fan without an RPM sensor prints an error to
+stderr and exits with code 69.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pterm.DisableOutput()

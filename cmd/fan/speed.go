@@ -12,11 +12,14 @@ import (
 )
 
 var speedCmd = &cobra.Command{
-	Use:   "speed",
-	Short: "Get/Set the current speed setting of a fan to the given PWM value ([0..255])",
-	Long: `Without a value, prints the current PWM value of the fan. A fan that can't read its PWM value prints an
-error to stderr and exits with code 69. With a value, writes it to the fan; this is
-refused while the fan2go daemon runs, because it controls the fan and would overwrite the value.`,
+	Use:   "speed [0..255]",
+	Short: "Get or set the raw PWM value of a fan (0..255)",
+	Long: `Without a value, prints the current PWM value of the fan, e.g. "128 (50 %)". A fan that can't read its PWM value
+prints an error to stderr and exits with code 69. With a value, writes it to the fan; this is
+refused while the fan2go daemon runs, because it controls the fan and would overwrite the value.
+
+The value is a raw PWM value (0..255): it is written without the minPwm..maxPwm scaling and without the
+pwmMap of the fan.`,
 	Args: cobra.RangeArgs(0, 1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pterm.DisableOutput()
