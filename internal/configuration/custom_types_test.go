@@ -459,3 +459,30 @@ func TestPwmMapPointsHookFunc_ControlModeValue_Zero(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, ControlModeValue("0"), result)
 }
+
+func TestRejectPlainNumber_NoHintThatRoundsToZero(t *testing.T) {
+	_, err := rejectPlainNumber(0.0000000001, time.Second, "seconds")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "use a unit, e.g. 10s or 500ms")
+	assert.NotContains(t, err.Error(), "write 0s")
+}
+
+func TestRemovedMillisecondsDurationHookFunc(t *testing.T) {
+	hook := removedMillisecondsDurationHookFunc()
+	target := reflect.TypeOf(RemovedMillisecondsDuration(0))
+	for _, tc := range []struct {
+		input    interface{}
+		expected time.Duration
+	}{
+		{300, 300 * time.Millisecond},
+		{"300", 300 * time.Millisecond},
+		{"300ms", 300 * time.Millisecond},
+		{2 * time.Second, 2 * time.Second},
+		{RemovedMillisecondsDuration(200 * time.Millisecond), 200 * time.Millisecond},
+	} {
+		result, err := hook(reflect.TypeOf(tc.input), target, tc.input)
+		require.NoError(t, err)
+		assert.Equal(t, RemovedMillisecondsDuration(tc.expected), result, "%v (%T)", tc.input, tc.input)
+	}
+}

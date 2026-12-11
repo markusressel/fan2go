@@ -268,9 +268,11 @@ func rejectPlainNumber(number float64, oldUnit time.Duration, oldUnitName string
 		return 0, nil
 	}
 	hint := "use a unit, e.g. 10s or 500ms"
+	// no concrete replacement for numbers that don't fit, or that would round to 0 (which would turn off the wait)
 	if !math.IsNaN(number) && !math.IsInf(number, 0) && math.Abs(number*float64(oldUnit)) < float64(math.MaxInt64) {
-		hint = fmt.Sprintf("write %s (before fan2go 1.0.0, a plain number meant %s)",
-			time.Duration(number*float64(oldUnit)), oldUnitName)
+		if replacement := time.Duration(number * float64(oldUnit)); replacement != 0 {
+			hint = fmt.Sprintf("write %s (before fan2go 1.0.0, a plain number meant %s)", replacement, oldUnitName)
+		}
 	}
 	return 0, fmt.Errorf("plain number %v has no unit: %s", number, hint)
 }
@@ -303,6 +305,9 @@ func removedMillisecondsDurationHookFunc() mapstructure.DecodeHookFuncType {
 			return data, nil
 		}
 
+		if v, ok := data.(RemovedMillisecondsDuration); ok {
+			return v, nil
+		}
 		var number float64
 		value := reflect.ValueOf(data)
 		switch value.Kind() {

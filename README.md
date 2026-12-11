@@ -155,7 +155,7 @@ dbPath: /var/lib/fan2go/fan2go.db
 runFanInitializationInParallel: true
 # Fan analysis: the drift (in RPM) below which a fan counts as settled at a PWM value.
 maxRpmDiffForSettledFan: 20
-# Fan analysis: the time to wait for a fan to respond to a change, in seconds (or a duration like 500ms).
+# Fan analysis: the time to wait for a fan to respond to a change (a duration with a unit, e.g. 2s or 500ms).
 fanResponseDelay: 2s
 # How often the sensors are read, and the smoothing of their values (see "Monitoring" in docs/how-it-works.md).
 tempSensorPollingRate: 200ms

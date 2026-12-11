@@ -950,7 +950,7 @@ number, and what it means for them.
 | `dbPath` | `/var/lib/fan2go/fan2go.db` | path | Persistence of fan analysis results and original fan states ([fan-analysis.md](fan-analysis.md)), not reloadable |
 | `runFanInitializationInParallel` | `true` | - | `false` analyzes one fan at a time ([fan-analysis.md](fan-analysis.md#optional-serialized-initialization-runfaninitializationinparallel)) |
 | `maxRpmDiffForSettledFan` | `20` | RPM | Lower bound of the allowed drift while the fan analysis waits for a fan to settle, and of the flat RPM curve check. Must be >= 0 |
-| `fanResponseDelay` | `2` | seconds, or a duration | Only used by the fan analysis (readback retries, small steps). Must be >= 0 |
+| `fanResponseDelay` | `2s` | duration | Only used by the fan analysis (readback retries, small steps). Must be >= 0 |
 | `tempSensorPollingRate` | `200ms` | duration | Sensor monitor interval, also part of the startup warm-up. Must be > 0 |
 | `tempRollingWindowSize` | `10` | readings | `n` of the sensor moving average, each reading moves it by 1/n ([sensors.md](sensors.md#exponential-moving-average-with-a-window-size-parameter)). Must be >= 1 |
 | `sensorStaleTimeout` | `max(10s, 10 x tempSensorPollingRate)` | duration, unit required | Age of the last successful reading after which a sensor is stale ([sensors.md](sensors.md#staleness-sensorstaletimeout-with-a-derived-default)). Must be longer than `tempSensorPollingRate` |
