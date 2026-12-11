@@ -176,7 +176,8 @@ func init() {
 }
 
 func (fan *FileFan) GetFanRpmCurveData() *map[int]float64 {
-	return &interpolated
+	// a copy, like the other fan types: the map is shared by all file and cmd fans
+	return copyCurveData(&interpolated)
 }
 
 func (fan *FileFan) AttachFanRpmCurveData(curveData *map[int]float64) (err error) {
