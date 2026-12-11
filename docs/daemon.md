@@ -531,6 +531,7 @@ use `util.Clock` (`util` imports `ui`); its wait is a replaceable function (`wor
 | `fan2go_stream_events_total{type}` | Events handed to the stream clients, by `type` (`snapshot`, `history`, `values`, `fan`, `warnings`) |
 | `fan2go_stream_values_dropped_total` | `values` events a stream client never got, because a newer one replaced them before the client was ready (slow clients) |
 | `fan2go_stream_disconnects_total{reason}` | Streams that ended, by `reason`: `client` (the client left), `writeTimeout` (it stopped reading) or `closed` (config reload or shutdown) |
+| `fan2go_stream_encode_errors_total` | Times data of the stream couldn't be encoded as JSON. Should stay 0; the errors are logged, at most every 5 minutes per item |
 
 Counters end in `_total`, names are snake_case, and no gauge has a name that sounds like a counter
 (`TestCollectors_MetricNamesFollowConventions` checks these rules). Label values are camelCase, like the enum values
@@ -753,6 +754,12 @@ microseconds per cycle). The history event of a full buffer is large (about 1.3 
 curves) and sent to every new client; clients that don't need it ask for less or none with `?history=`. The history
 has the values of the `values` events of the items, but not the reading status of the sensors, the curve errors or
 the controller states.
+
+**Encode errors:** The events only contain numbers, strings and times, and values that JSON can't hold (NaN, infinite)
+are sent as null (or left out of the RPM curve data). If encoding still fails, the hub logs the error the first time,
+then at most every 5 minutes per item with the number of errors in between, and once more when it works again;
+`fan2go_stream_encode_errors_total` counts every error. A `values` event that can't be encoded is skipped, a snapshot
+that can't be encoded answers the new stream with 500. Logging every error would write one line per cycle.
 
 ### Notifications: tell the desktop user, never block the control path
 

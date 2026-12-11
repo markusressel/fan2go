@@ -14,6 +14,7 @@ type StreamCollector struct {
 	events        *prometheus.Desc
 	valuesDropped *prometheus.Desc
 	disconnects   *prometheus.Desc
+	encodeErrors  *prometheus.Desc
 }
 
 func NewStreamCollector() *StreamCollector {
@@ -34,6 +35,10 @@ func NewStreamCollector() *StreamCollector {
 			"Number of event streams that ended, by reason: client (the client left), writeTimeout (the client stopped reading) or closed (config reload or shutdown)",
 			[]string{"reason"}, nil,
 		),
+		encodeErrors: prometheus.NewDesc(prometheus.BuildFQName(namespace, subsystemStream, "encode_errors_total"),
+			"Number of times data of the event stream couldn't be encoded as JSON (logged at most every 5 minutes)",
+			nil, nil,
+		),
 	}
 }
 
@@ -42,6 +47,7 @@ func (collector *StreamCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.events
 	ch <- collector.valuesDropped
 	ch <- collector.disconnects
+	ch <- collector.encodeErrors
 }
 
 func (collector *StreamCollector) Collect(ch chan<- prometheus.Metric) {
@@ -54,4 +60,5 @@ func (collector *StreamCollector) Collect(ch chan<- prometheus.Metric) {
 	for i, reason := range live.DisconnectReasons {
 		ch <- prometheus.MustNewConstMetric(collector.disconnects, prometheus.CounterValue, float64(stats.Disconnects[i]), string(reason))
 	}
+	ch <- prometheus.MustNewConstMetric(collector.encodeErrors, prometheus.CounterValue, float64(stats.EncodeErrors))
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -620,4 +621,29 @@ func TestHub_MissingValuesAreNull(t *testing.T) {
 	assert.Equal(t, "null", string(raw.Curves["curve"]["evaluatedAt"]))
 	assert.Equal(t, `""`, string(raw.Curves["curve"]["error"]))
 	assert.Equal(t, "null", string(raw.Controllers["fan"]["since"]))
+}
+
+// JSON has no NaN or infinite numbers: such values are null (or left out of the RPM curve), the events can be encoded.
+func TestHub_NonFiniteValuesAreNull(t *testing.T) {
+	reg := registry.NewRegistry()
+	reg.RegisterFan(&fans.HwMonFan{
+		RpmMovingAvg: floatPtr(math.NaN()),
+		Config: configuration.FanConfig{
+			ID: "fan", Curve: "curve",
+			HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", Index: 1, PwmPath: "/sys/class/hwmon/hwmon4/pwm1"},
+		},
+		FanCurveData: &map[int]float64{0: 0, 128: math.Inf(1), 255: 1800},
+	})
+	hub, _ := newTestHub(t, reg)
+	before := CurrentStats().EncodeErrors
+
+	s, frames, err := hub.Subscribe(SubscribeOptions{})
+	require.NoError(t, err)
+	defer s.Close()
+
+	var snapshot apiv1.Snapshot
+	require.NoError(t, json.Unmarshal([]byte(parseEvent(t, frames[0]).data), &snapshot))
+	assert.Nil(t, snapshot.Fans["fan"].RpmMovingAvg)
+	assert.Equal(t, map[int]float64{0: 0, 255: 1800}, snapshot.Fans["fan"].FanCurveData)
+	assert.Equal(t, before, CurrentStats().EncodeErrors)
 }

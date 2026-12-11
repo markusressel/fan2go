@@ -35,6 +35,7 @@ var stats struct {
 	events        [5]atomic.Uint64
 	valuesDropped atomic.Uint64
 	disconnects   [3]atomic.Uint64
+	encodeErrors  atomic.Uint64
 }
 
 // Stats are the counters of the push API since the process started.
@@ -48,6 +49,8 @@ type Stats struct {
 	ValuesDropped uint64
 	// Disconnects is the number of streams that ended, by reason (see DisconnectReasons).
 	Disconnects [3]uint64
+	// EncodeErrors is the number of events that couldn't be encoded (see encodeErrorLog). They are logged.
+	EncodeErrors uint64
 }
 
 // CurrentStats returns the counters of the push API since the process started.
@@ -61,6 +64,7 @@ func CurrentStats() Stats {
 	for i := range stats.disconnects {
 		result.Disconnects[i] = stats.disconnects[i].Load()
 	}
+	result.EncodeErrors = stats.encodeErrors.Load()
 	return result
 }
 

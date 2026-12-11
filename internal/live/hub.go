@@ -18,6 +18,9 @@ import (
 // ErrClosed is returned by Hub.Subscribe after the hub has stopped (the orchestrator cycle ended).
 var ErrClosed = errors.New("the event stream of this configuration has ended")
 
+// ErrEncoding is returned by Hub.Subscribe if the snapshot or the history can't be encoded. The hub has logged it.
+var ErrEncoding = errors.New("the initial events of the stream can't be encoded")
+
 // staticCheckInterval is the minimum time between two checks for changes of the static data of the fans and of the
 // warnings. It is rounded up to whole cycles.
 const staticCheckInterval = time.Second
@@ -220,9 +223,10 @@ func (h *Hub) tick() bool {
 	if due {
 		frame, err := h.encodeValues()
 		if err != nil {
-			// can't happen: Values only consists of numbers, strings and times
+			encodeErrors.failed(now, "values event", err)
 			return true
 		}
+		encodeErrors.succeeded("values event")
 		for _, s := range subscribers {
 			if s.isDue(h.seq) {
 				s.pushValues(frame, h.seq)
@@ -267,8 +271,10 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 	snapshot, fanStatics := h.buildSnapshot(h.opts.Clock.Now())
 	frame, err := encodeEvent(apiv1.EventSnapshot, &snapshot.Seq, snapshot, 0)
 	if err != nil {
-		return nil, nil, err
+		encodeErrors.failed(snapshot.Time, "snapshot event", err)
+		return nil, nil, fmt.Errorf("%w: %v", ErrEncoding, err)
 	}
+	encodeErrors.succeeded("snapshot event")
 	initial := [][]byte{frame}
 	if !opts.NoHistory {
 		// under workMu like the snapshot: no cycle can be recorded in between, the first values event of the
@@ -279,8 +285,10 @@ func (h *Hub) Subscribe(opts SubscribeOptions) (*Subscription, [][]byte, error) 
 		}
 		history, err := h.history.event(h.opts.Generation, since)
 		if err != nil {
-			return nil, nil, err
+			encodeErrors.failed(snapshot.Time, "history event", err)
+			return nil, nil, fmt.Errorf("%w: %v", ErrEncoding, err)
 		}
+		encodeErrors.succeeded("history event")
 		if history != nil {
 			initial = append(initial, history)
 		}

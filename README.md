@@ -1390,10 +1390,11 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   fan, see [Sensor failures](#sensor-failures)), `running`, `sensorFailureMax` (the curve fails, the fan runs at its max PWM),
   `sensorFailureRestored` (the curve fails, the fan was handed back), `stoppedPwmWriteFailed`,
   `stoppedStalled` (a `neverStop` fan didn't spin even at its max PWM), `stoppedError` and `stopped`,
-- `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total` and
-  `fan2go_stream_disconnects_total{reason}`: the clients of the [event stream](#event-stream), the events sent to
-  them, the `values` events slow clients skipped, and why streams ended (`client`, `writeTimeout` or `closed`).
-  They count since fan2go started.
+- `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total`,
+  `fan2go_stream_disconnects_total{reason}` and `fan2go_stream_encode_errors_total`: the clients of the
+  [event stream](#event-stream), the events sent to them, the `values` events slow clients skipped, why streams ended
+  (`client`, `writeTimeout` or `closed`), and how often data of the stream couldn't be encoded (should stay 0, see
+  the log). They count since fan2go started.
 
 Counters end in `_total`, names are snake_case, and label values (states, reasons) are camelCase, like the values in
 the config and the API. A metric has the same name and meaning as the field of the API (see the

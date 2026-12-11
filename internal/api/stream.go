@@ -51,6 +51,10 @@ func stream(c *echo.Context, hub *live.Hub) error {
 	if errors.Is(err, live.ErrClosed) {
 		return newProblem(http.StatusServiceUnavailable, "The daemon is reloading its config or shutting down, try again")
 	}
+	if errors.Is(err, live.ErrEncoding) {
+		// logged by the hub
+		return newProblem(http.StatusInternalServerError, "The daemon can't encode the data of the stream, see its log")
+	}
 	if err != nil {
 		return err
 	}
