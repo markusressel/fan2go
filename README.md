@@ -1413,8 +1413,10 @@ For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stoppe
 
 ## API
 
-fan2go comes with a built-in REST Api. This API can be used by third party tools to display (and in the future possibly
-modify) the state of fans, sensors and curves within fan2go.
+fan2go comes with a built-in API, which third party tools can use to display the state of fans, sensors and curves
+within fan2go. Applications should use the [event stream](#event-stream) with the Go package
+[`pkg/api/v1`](pkg/api/v1): it is the typed contract, and it pushes every change. The REST endpoints are kept for
+scripts and older clients (see [Stability and formats](#stability-and-formats)).
 
 ```yaml
 api:
@@ -1568,10 +1570,12 @@ back to polling the REST endpoints then.
 
 ### Stability and formats
 
-From fan2go 1.0.0 on, the endpoints and the fields documented above are covered by
-[semantic versioning](docs/daemon.md#versioning-and-upgrade-notes): they are only removed or renamed in a major
-release. New fields can be added in any release, so clients should ignore fields they don't know. This includes the
-event stream, its event types and the types of `pkg/api/v1`; clients should ignore event types they don't know.
+From fan2go 1.0.0 on, the event stream and the types of `pkg/api/v1` are the contract for applications, covered by
+[semantic versioning](docs/daemon.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed
+in a major release. New fields and event types can be added in any release, so clients should ignore what they
+don't know. The REST endpoints, their status codes and the fields documented above are covered as well; anything
+else in the REST bodies (e.g. the fields of a sensor besides its `config`, `value` and reading status) follows the
+internal structure and can change in any release.
 
 Fans, sensors and curves include their configuration as `config`, as in the event stream. These objects follow the config
 file, plus values fan2go fills in (e.g. the sysfs paths `sysfsPath`, `pwmPath` and `tempInput` of hwmon devices):

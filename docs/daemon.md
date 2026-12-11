@@ -813,17 +813,24 @@ used the pre-1.0 convention. The public interface is:
   <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
   prints the value as an integer),
 - metric names, labels, types and their documented meaning,
-- the REST API endpoints and the fields documented in the README, including the event stream `GET /stream` (its
-  event types, their fields and the `interval` and `history` parameters) and the Go package `pkg/api/v1` (its types and the
-  client). Its values of open sets (warning kinds and codes, controller states) can grow in any release. The package
+- the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
+  stream `GET /stream` (its event types, their fields and the `interval` and `history` parameters). Its values of open
+  sets (warning kinds and codes, controller states) can grow in any release. The package
   stays in the main module: its import path follows fan2go's major version (`.../fan2go/v2/pkg/api/v1` from 2.0.0
   on), so a major release changes it even if the types don't change. A separate module would avoid that, at the cost
   of tagging and releasing two modules,
+- the REST API endpoints, their status codes and the fields documented in the README. The REST API is legacy from
+  1.0.0 on: it stays, but everything else in its bodies is best effort (it follows the internal structures),
 - the database format: a new version reads the database of an older one.
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
 without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
 before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
+
+Why the push API and not REST: the REST bodies are the internal structures of fans, sensors and curves (with
+golden-file tests, but every refactoring touches them), while `pkg/api/v1` has its own types with a documented
+`null` rule and PWM domains, a Go client, and costs the daemon one encoding per cycle instead of one per poll.
+Covering every REST field as well would freeze the internals.
 
 Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
