@@ -48,7 +48,7 @@ refused while the fan2go daemon runs, because it controls the fan and would over
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), pwm)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%d (%.0f %%)\n", pwm, float64(pwm)*100/float64(fans.MaxPwmValue))
 			return err
 		}
 	},

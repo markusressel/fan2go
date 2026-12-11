@@ -1272,12 +1272,11 @@ daemon controls the fans and would overwrite the value on its next update. Stop 
 instead. Reading values works while the daemon runs: `fan speed` and `fan mode` without a value, `fan rpm` and
 `fan curve`.
 
-`fan speed` (without a value), `fan rpm`, `sensor` and `version` print a single value: the bare number (or version)
-followed by a newline, nothing else, so scripts can use it directly (e.g. `rpm=$(fan2go fan --id cpu rpm)`). This
-output is part of the public interface (see [RELEASING.md](RELEASING.md)). If the fan can't provide the value (`fan
-rpm` for a fan without an RPM sensor, `fan speed` for a fan whose PWM value can't be read back), the command prints
-an error to stderr and exits with code 69 (see [Exit codes](#exit-codes)); a failed read exits with 1. The output of
-`fan mode` is a description for humans and not covered by this.
+`fan speed` (without a value), `fan rpm` and `sensor` print the value with its unit, e.g. `128 (50 %)`, `1200 RPM`
+and `46.0 °C`. The output of the CLI is meant for humans and can change in any release (see
+[RELEASING.md](RELEASING.md)); for programs, use the [REST API](#api) or the event stream. If the fan can't provide the
+value (`fan rpm` for a fan without an RPM sensor, `fan speed` for a fan whose PWM value can't be read back), the
+command prints an error to stderr and exits with code 69 (see [Exit codes](#exit-codes)); a failed read exits with 1.
 
 ### Sensors
 

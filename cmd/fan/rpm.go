@@ -31,7 +31,7 @@ with code 69.`,
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(cmd.OutOrStdout(), rpm)
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%d RPM\n", rpm)
 		return err
 	},
 }

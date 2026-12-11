@@ -19,7 +19,7 @@ const (
 	// fan2go.service doesn't restart fan2go after this code (RestartPreventExitStatus=78), since a restart
 	// can't fix the config.
 	ExitCodeConfigError = 78
-	// ExitCodeNotSupported (EX_UNAVAILABLE from sysexits.h) is used when a command that prints a single value can't
+	// ExitCodeNotSupported (EX_UNAVAILABLE from sysexits.h) is used when a command that prints a value can't
 	// read it because the device doesn't provide it (global.ErrNotSupported), e.g. `fan rpm` for a fan without an
 	// RPM sensor. Scripts can tell it from a failed read (ExitCodeError).
 	ExitCodeNotSupported = 69

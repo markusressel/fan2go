@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSensorCmd_PrintsTheBareValueWithANewline(t *testing.T) {
+func TestSensorCmd_PrintsTheValueWithItsUnit(t *testing.T) {
 	// GIVEN a file sensor
 	dir := t.TempDir()
 	sensorPath := filepath.Join(dir, "sensor")
@@ -55,5 +55,5 @@ curves:
 
 	// THEN
 	assert.NoError(t, err)
-	assert.Equal(t, "46000\n", out.String())
+	assert.Equal(t, "46.0 °C\n", out.String())
 }

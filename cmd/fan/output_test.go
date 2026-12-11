@@ -60,13 +60,13 @@ func writeFile(t *testing.T, content string) string {
 	return path
 }
 
-func TestSpeedCmd_PrintsTheBareValueWithANewline(t *testing.T) {
+func TestSpeedCmd_PrintsTheValueWithItsUnit(t *testing.T) {
 	useFileFan(t, writeFile(t, "128"), "")
 
 	out, err := runCommand(t, speedCmd)
 
 	assert.NoError(t, err)
-	assert.Equal(t, "128\n", out)
+	assert.Equal(t, "128 (50 %)\n", out)
 }
 
 func TestSpeedCmd_NotSupported(t *testing.T) {
@@ -81,13 +81,13 @@ func TestSpeedCmd_NotSupported(t *testing.T) {
 	assert.EqualError(t, err, "fan file_fan can't read its PWM value: not supported")
 }
 
-func TestRpmCmd_PrintsTheBareValueWithANewline(t *testing.T) {
+func TestRpmCmd_PrintsTheValueWithItsUnit(t *testing.T) {
 	useFileFan(t, writeFile(t, "128"), writeFile(t, "1200"))
 
 	out, err := runCommand(t, rpmCmd)
 
 	assert.NoError(t, err)
-	assert.Equal(t, "1200\n", out)
+	assert.Equal(t, "1200 RPM\n", out)
 }
 
 func TestRpmCmd_NoRpmSensor_NotSupported(t *testing.T) {
