@@ -1453,8 +1453,9 @@ have is `null`, e.g. `rpm` without RPM sensor.
 | `/controller`           | GET  | Returns the state of all fan controllers, by fan `id`                       |
 | `/controller/<fan id>`  | GET  | Returns the state of the controller of the fan with the given `id`, if any  |
 
-A controller state has the fields `fanId`, `state` (the same states as the `fan2go_controller_state` metric),
-`since` (when the controller entered the state) and `error` (why it is in a failure state or stopped).
+A controller state has the fields `id` (of the fan), `state` (the same states as the `fan2go_controller_state`
+metric), `since` (when the controller entered the state, `null` if it has never been started) and `error` (why it is
+in a failure state or stopped, empty otherwise), like in the event stream.
 
 #### Warnings
 

@@ -56,14 +56,14 @@ func (s State) IsStopped() bool {
 	return false
 }
 
-// Status is a snapshot of the state of a fan controller.
+// Status is a snapshot of the state of a fan controller. The APIs show it as apiv1.ControllerState.
 type Status struct {
 	// FanId is the id of the controlled fan
-	FanId string `json:"fanId"`
+	FanId string
 	// State is the current state of the controller
-	State State `json:"state"`
+	State State
 	// Since is the time the controller entered State, zero if it has never been started
-	Since time.Time `json:"since,omitzero"`
+	Since time.Time
 	// Error describes why the controller is in a failure state or stopped, empty otherwise
-	Error string `json:"error,omitempty"`
+	Error string
 }

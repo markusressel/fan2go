@@ -573,7 +573,7 @@ other methods on these paths get `405 Method Not Allowed`. There is no authentic
 
 Besides their `value` (moving average), sensors show their reading status (`lastReadingTime`, `consecutiveFailures`, `readFailures`,
 `stale`), curves the result of their last evaluation (`error`, `evaluatedAt`), and `/controller` the state of each
-fan controller (`fanId`, `state`, `since`, `error`, see [fan-controller.md](fan-controller.md#controller-state)).
+fan controller (`id`, `state`, `since`, `error`, see [fan-controller.md](fan-controller.md#controller-state)).
 
 Fans, sensors and curves also have a `warnings` list (always present, `[]` if empty) of `{"code", "message"}`
 entries: problems fan2go detected about the item that are otherwise only logged. `code` is a stable camelCase

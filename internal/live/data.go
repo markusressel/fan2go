@@ -127,7 +127,9 @@ func curveValues(curve curves.SpeedCurve) apiv1.CurveValues {
 	return values
 }
 
-func controllerState(s status.Status) apiv1.ControllerState {
+// ControllerState returns the state of a fan controller in the push API. The REST API uses it for GET /controller,
+// so both show the same fields.
+func ControllerState(s status.Status) apiv1.ControllerState {
 	result := apiv1.ControllerState{State: string(s.State), Error: s.Error}
 	if !s.Since.IsZero() {
 		since := s.Since
@@ -217,7 +219,7 @@ func (h *Hub) buildSnapshot(now time.Time) (apiv1.Snapshot, map[string]fanStatic
 		snapshot.Curves[id] = apiv1.Curve{Config: config, CurveValues: curveValues(curve)}
 	}
 	for id, fanController := range allControllers {
-		snapshot.Controllers[id] = controllerState(fanController.GetStatus())
+		snapshot.Controllers[id] = ControllerState(fanController.GetStatus())
 	}
 	return snapshot, fanStatics
 }
@@ -242,7 +244,7 @@ func (h *Hub) readValues(now time.Time) {
 		v.Curves[id] = curveValues(curve)
 	}
 	for id, fanController := range controllers {
-		v.Controllers[id] = controllerState(fanController.GetStatus())
+		v.Controllers[id] = ControllerState(fanController.GetStatus())
 	}
 }
 
