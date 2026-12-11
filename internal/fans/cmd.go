@@ -153,6 +153,10 @@ func (fan *CmdFan) SetRpmAvg(rpm float64) {
 
 func (fan *CmdFan) GetPwm() (result int, err error) {
 	conf := fan.cmdConfig().GetPwm
+	if conf == nil {
+		// callers check FeaturePwmSensor first
+		return 0, fmt.Errorf("fan %s: no getPwm command configured", fan.GetId())
+	}
 
 	output, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout())
 	if err != nil {

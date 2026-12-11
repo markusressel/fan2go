@@ -577,3 +577,16 @@ func TestCmdFan_GetRpmAndGetPwm_OutOfRangeOutputIsAnError(t *testing.T) {
 		assert.Equal(t, expected, pwm, output)
 	}
 }
+
+func TestCmdFan_GetPwm_WithoutGetPwm(t *testing.T) {
+	// GIVEN: a fan without a getPwm command
+	fan, err := NewFan(configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{}})
+	assert.NoError(t, err)
+
+	// WHEN
+	_, err = fan.GetPwm()
+
+	// THEN: an error, not a nil pointer dereference
+	assert.False(t, fan.Supports(FeaturePwmSensor))
+	assert.Error(t, err)
+}
