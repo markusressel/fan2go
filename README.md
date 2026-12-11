@@ -816,12 +816,10 @@ curves:
         - 80: 100% # 100% is equivalent to speed value 255
 ```
 
-> NOTE: When using `useUnscaledCurveValues` in the fan configuration, the values specified in the curve are **not
-> scaled** to the [MinPwm..MaxPwm] range of the fan, but are directly mapped with the `pwmMap` of the fan (which is
-> the identity for most hwmon fans).
-> In this case, it is recommended to specify curve values in the same range as the expected PWM values after scaling to
-> avoid confusion.
-> So if your fan has a MinPwm of 30 and a MaxPwm of 255, you should specify curve values in the [30..255] range.
+> [!NOTE]
+> With `useUnscaledCurveValues` on a fan, the curve values are **not scaled** to the `minPwm`..`maxPwm` range of the
+> fan, but go straight through its `pwmMap` (the identity for most hwmon fans). Write the curve values in the PWM range
+> the fan uses: for a fan with `minPwm` 30 and `maxPwm` 255, use values from 30 to 255.
 
 Alternatively the speeds can be specified in [0..255] range:
 
@@ -1070,7 +1068,8 @@ sudo systemctl enable --now fan2go
 journalctl -u fan2go -f
 ```
 
-> NOTE: If you want to use a config path that differs from the default one, override `ExecStart` in a drop-in
+> [!NOTE]
+> To use a config path other than the default, override `ExecStart` in a drop-in
 > (`sudo systemctl edit fan2go`) instead of editing the unit file, which is replaced on the next package upgrade:
 >
 > ```ini
