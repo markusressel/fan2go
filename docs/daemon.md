@@ -38,7 +38,9 @@ Details of the individual subsystems are in their own documents:
    read-only file system (e.g. a `dbPath` outside the directories of the systemd unit), it exits with code 78
    and names the directory (`databaseAccessError`). The daemon doesn't run without the lock and the database: the
    lock keeps other fan2go processes away from the fans, and the database holds the original fan states needed for
-   the hand-back. Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
+   the hand-back. It then checks the format version of the database (`persistence.CheckFormatVersion`): a database
+   written by a newer fan2go makes it exit with code 78 before it touches a fan or the database (see
+   [the database format version](fan-analysis.md#database-format-version-refuse-a-newer-one)). Right after that, it subscribes to the signals (`subscribeSignals`), before any fan is touched.
    From here on, `SIGINT`/`SIGTERM` never kill the process with their default action. Whenever the daemon returns
    from here on (it fails, its startup panics, or it stops), it hands back all fans an earlier run didn't hand back,
    whose saved state is still there, before it releases the lock (`handBackSavedFanStates`, see "Hand back the fans
@@ -294,6 +296,13 @@ up by a reload, which releases all fans briefly (see "Wait for missing hwmon dev
 Unknown config keys only produce a warning (`WarnUnknownKeys`), so typos in optional keys load silently with defaults
 apart from that warning. Top-level keys starting with `x-` or `.` get no warning: they hold YAML anchors. Viper splits
 keys on `.`, so a `.templates` section shows up as an unused top-level key with an empty name.
+The hwmon keys that fan2go fills in when it resolves a fan or sensor (`hwMon.sysfsPath`, `rpmInputPath`, `pwmPath`,
+`pwmEnablePath`, `hwmonName`, `modalias` of fans, `hwMon.tempInput` of sensors) are fields of the config structs, so
+the REST API shows them, but they are not config keys: a config file that sets one fails validation with an error
+that names it (`runtimeOnlyKeysError`). Up to 0.16 they were decoded and then overwritten when the fan or sensor was
+resolved, so a value had no effect, and `fan2go config validate` accepted e.g. `pwmPath: /etc/shadow`. A non-empty
+field of a loaded config can only come from the file: fan2go never validates a resolved config, and the saved state
+in the database has its own types (`internal/persistence`).
 
 ### Removed config forms are config errors (1.0.0)
 
@@ -323,24 +332,38 @@ doesn't restart it (see "Exit codes").
 
 ### Exit codes: 78 for config errors, returned errors instead of `os.Exit`
 
-**Decision:** fan2go exits with one of three codes, defined in `cmd/exitcodes.go`:
+**Decision:** fan2go exits with one of four codes, defined in `cmd/exitcodes.go`:
 
 | Code | Meaning |
 |---|---|
 | 0 | Stopped normally (`SIGINT`/`SIGTERM`), or the command succeeded |
 | 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands |
-| 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, or the directory of `dbPath` isn't writable (permission denied, read-only file system) |
+| 69 | Not supported (`EX_UNAVAILABLE` from `sysexits.h`): a command that prints a single value can't read it because the device doesn't provide it (`global.ErrNotSupported`), e.g. `fan rpm` for a fan without an RPM sensor. Only the CLI commands use it, never the daemon |
+| 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, the directory of `dbPath` isn't writable (permission denied, read-only file system), or the daemon finds a database of a newer fan2go (format version) |
 
 Errors caused by the config are marked as `configuration.ConfigError` (`InitConfig`, `ReadInConfig`, `LoadConfig`,
 `ValidateConfig`, and the curve and curve evaluator creation in `RunDaemon`; sensors and fans that can't be created
 are skipped there). A database directory or lock file that can't be created because of permissions or a read-only
 file system is one too (`databaseAccessError`): a restart can't fix it, the `dbPath`, the permissions or the unit have
-to be changed. Other database errors (e.g. a full disk) exit with 1. An error registering the Prometheus collectors
+to be changed. So is a database with a newer format version in the daemon (see [the database format
+version](fan-analysis.md#database-format-version-refuse-a-newer-one)): a restart can't fix it either. Other database
+errors (e.g. a full disk), and a newer database in the other commands (e.g. `fan init`), exit with 1. An error registering the Prometheus collectors
 (`statistics.ReplaceAll` in `initializeFanControllers`) is not caused by the config and exits with 1. The other commands create single objects for display (e.g.
 `fan2go fan curve`); an error there exits with 1. Every command returns its errors to cobra (`RunE`); `cmd.Execute` prints
 errors that weren't logged yet and maps them to the exit code (`exitCode`); `main` shuts NVML down and calls `os.Exit`.
 No other code calls `os.Exit` or a panicking log function. The codes are the same for all commands, e.g.
 `fan2go config validate` exits with 78 for an invalid config.
+
+The commands that print a single value print it for humans, with its unit and a newline: `fan speed` without a value
+`128 (50 %)`, `fan rpm` `1200 RPM`, `sensor` `46.0 °C`. A value the device doesn't provide is an error wrapping
+`global.ErrNotSupported`: `Execute` prints it to stderr and exits with 69. Up to 0.16.0, these cases printed `N/A` to
+stdout with exit code 0, the values had no unit (except `RPM: <value>`) and no trailing newline.
+
+**Why (single values):** The CLI is written for humans, so its output can change in any release and isn't part of the
+public interface; a bare number without a unit served neither humans nor scripts well. Scripts get a stable,
+structured format as an explicit option later ([#417](https://github.com/markusressel/fan2go/issues/417)), which is an additive change. What scripts can rely on today
+are the exit codes: 69 means "the device doesn't provide this value" (permanent), 1 a failed read (may work next
+time). `N/A` on stdout with exit code 0 looked like a value.
 
 **Why:** Object creation errors went through pterm's `Fatal` printer, which panics: exit code 2 with a Go stack trace
 for a config mistake. `os.Exit` in `RunDaemon` skipped the NVML shutdown deferred in `main`. With one code for all
@@ -850,9 +873,7 @@ used the pre-1.0 convention. The public interface is:
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags (not their output, see below),
 - metric names, labels, types and their documented meaning,
 - the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
   stream `GET /stream` (its event types, their fields and the `interval` and `history` parameters). Its values of open
@@ -862,7 +883,9 @@ used the pre-1.0 convention. The public interface is:
   of tagging and releasing two modules,
 - the REST API endpoints, their status codes and the fields documented in the README. The REST API is legacy from
   1.0.0 on: it stays, but everything else in its bodies is best effort (it follows the internal structures),
-- the database format: a new version reads the database of an older one.
+- the database format: a new version reads the database of an older one. An older version refuses to use the
+  database of a newer one with a higher format version, without changing it (see
+  [the database format version](fan-analysis.md#database-format-version-refuse-a-newer-one)).
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
 without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
@@ -873,7 +896,8 @@ golden-file tests, but every refactoring touches them), while `pkg/api/v1` has i
 `null` rule and PWM domains, a Go client, and costs the daemon one encoding per cycle instead of one per poll.
 Covering every REST field as well would freeze the internals.
 
-Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+Not covered: the output of the CLI (it is written for humans; machine-readable output is planned as an explicit
+option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches

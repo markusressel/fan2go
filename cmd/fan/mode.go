@@ -64,17 +64,17 @@ refused while the fan2go daemon runs, because it controls the fan and would over
 			return err
 		}
 
+		out := cmd.OutOrStdout()
 		switch controlMode {
 		case fans.ControlModeDisabled:
-			fmt.Printf("No control, 100%% all the time (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "No control, 100%% all the time (%d)\n", controlMode)
 		case fans.ControlModePWM:
-			fmt.Printf("Manual PWM control, gives fan2go control (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "Manual PWM control, gives fan2go control (%d)\n", controlMode)
 		case fans.ControlModeAutomatic:
-			fmt.Printf("Automatic control by integrated hardware (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "Automatic control by integrated hardware (%d)\n", controlMode)
 		default:
-			fmt.Printf("Unknown (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "Unknown (%d)\n", controlMode)
 		}
-
 		return err
 	},
 }

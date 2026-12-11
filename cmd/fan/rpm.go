@@ -2,6 +2,8 @@ package fan
 
 import (
 	"fmt"
+
+	"github.com/markusressel/fan2go/cmd/global"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
@@ -10,8 +12,9 @@ import (
 var rpmCmd = &cobra.Command{
 	Use:   "rpm",
 	Short: "Get the current RPM reading of a fan",
-	Long:  ``,
-	Args:  cobra.NoArgs,
+	Long: `Prints the current RPM of the fan. A fan without an RPM sensor prints an error to stderr and exits
+with code 69.`,
+	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pterm.DisableOutput()
 
@@ -21,14 +24,14 @@ var rpmCmd = &cobra.Command{
 		}
 
 		if !fan.Supports(fans.FeatureRpmSensor) {
-			fmt.Printf("N/A")
-			return nil
+			return fmt.Errorf("fan %s has no RPM sensor: %w", fan.GetId(), global.ErrNotSupported)
 		}
 
 		rpm, err := fan.GetRpm()
-		if err == nil {
-			fmt.Printf("RPM: %d", rpm)
+		if err != nil {
+			return err
 		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%d RPM\n", rpm)
 		return err
 	},
 }

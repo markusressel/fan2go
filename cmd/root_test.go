@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/markusressel/fan2go/cmd/global"
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/hwmon"
 	"github.com/spf13/viper"
@@ -245,6 +246,9 @@ func TestExitCode(t *testing.T) {
 	assert.Equal(t, ExitCodeConfigError, exitCode(fmt.Errorf("wrapped: %w", configErr)))
 	assert.Equal(t, ExitCodeConfigError, exitCode(loggedError{configErr}))
 	assert.Equal(t, 78, ExitCodeConfigError, "fan2go.service relies on this value (RestartPreventExitStatus)")
+	notSupported := fmt.Errorf("fan cpu has no RPM sensor: %w", global.ErrNotSupported)
+	assert.Equal(t, ExitCodeNotSupported, exitCode(notSupported))
+	assert.Equal(t, 69, ExitCodeNotSupported, "documented in the README (Exit codes)")
 }
 
 func TestRootCommand_ConfigLoadingErrorFails(t *testing.T) {

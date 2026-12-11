@@ -415,6 +415,10 @@ func validateSensors(config *Configuration) error {
 		}
 		sensorIds = append(sensorIds, sensorConfig.ID)
 
+		if err := runtimeOnlyKeysError("sensor", sensorConfig.ID, runtimeOnlySensorKeys(sensorConfig.HwMon)); err != nil {
+			return err
+		}
+
 		subConfigs := 0
 		if sensorConfig.HwMon != nil {
 			subConfigs++
@@ -673,6 +677,56 @@ func isCurveConfigInUse(config CurveConfig, curves []CurveConfig, fans []FanConf
 	return false
 }
 
+// runtimeOnlyFanKeys returns the keys of the given hwmon fan config that fan2go sets when it resolves the fan
+// (see hwmon.UpdateFanConfigFromHwMonControllers) and that are set. A loaded config has them only if the config file
+// sets them.
+func runtimeOnlyFanKeys(c *HwMonFanConfig) []string {
+	if c == nil {
+		return nil
+	}
+	var keys []string
+	for _, field := range []struct{ key, value string }{
+		{"sysfsPath", c.SysfsPath},
+		{"rpmInputPath", c.RpmInputPath},
+		{"pwmPath", c.PwmPath},
+		{"pwmEnablePath", c.PwmEnablePath},
+		{"hwmonName", c.HwmonName},
+		{"modalias", c.Modalias},
+	} {
+		if field.value != "" {
+			keys = append(keys, "hwMon."+field.key)
+		}
+	}
+	return keys
+}
+
+// runtimeOnlySensorKeys is runtimeOnlyFanKeys for hwmon sensors (see hwmon.UpdateSensorConfigFromHwMonControllers).
+func runtimeOnlySensorKeys(c *HwMonSensorConfig) []string {
+	if c == nil || c.TempInput == "" {
+		return nil
+	}
+	return []string{"hwMon.tempInput"}
+}
+
+// runtimeOnlyKeysError returns an error if keys (of the fan or sensor with the given id) is not empty. These keys
+// are part of the config structs because fan2go fills them in at runtime (the REST API shows them), but they can't be
+// configured: fan2go overwrote them, so a value in the config file had no effect.
+func runtimeOnlyKeysError(kind, id string, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s %s: %s %s set by fan2go and can't be configured, remove %s from the config file",
+		kind, id, strings.Join(keys, ", "), pluralize(len(keys), "is", "are"), pluralize(len(keys), "it", "them"))
+}
+
+// pluralize returns singular if n is 1, else plural.
+func pluralize(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
+}
+
 func validateFans(config *Configuration) error {
 	fanIds := []string{}
 
@@ -681,6 +735,10 @@ func validateFans(config *Configuration) error {
 			return fmt.Errorf("duplicate fan id detected: %s", fanConfig.ID)
 		}
 		fanIds = append(fanIds, fanConfig.ID)
+
+		if err := runtimeOnlyKeysError("fan", fanConfig.ID, runtimeOnlyFanKeys(fanConfig.HwMon)); err != nil {
+			return err
+		}
 
 		subConfigs := 0
 		if fanConfig.HwMon != nil {

@@ -17,21 +17,20 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags (not their output, see below),
 - metric names, labels, types and their documented meaning,
 - the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
   stream `GET /stream` (its event types, their fields and parameters),
 - the REST API endpoints, their status codes and the few fields documented in the README (everything else in the
   REST bodies is best effort and can change in any release),
-- the database format: a new version reads the database of an older one.
+- the database format: a new version reads the database of an older one (see "Database format and downgrades" below).
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
 without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
 before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
 
-Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+Not covered: the output of the CLI (it is written for humans; machine-readable output is planned as an explicit
+option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
@@ -46,6 +45,22 @@ For a breaking change:
 [Release Drafter](.github/release-drafter.yml) collects merged PRs into a draft release, lists PRs labeled
 `breaking-change` in a "⚠️ Breaking changes" section and proposes the next version from the labels (see
 [the version resolver](.github/release-drafter.yml)).
+
+## Database format and downgrades
+
+The database stores its format version (`persistence.FormatVersion`, in the `meta` bucket; a database without it has
+version 1). Increment it in a change that makes an older fan2go misread the stored data, delete it as corrupt or use it
+with a different meaning, e.g. a new encoding of an existing entry. New fields and new buckets that an older version
+ignores don't need a new version. A new version must read databases of all older format versions (migrating them if
+needed), so an upgrade never makes the fans be analyzed again.
+
+Downgrades are supported between releases with the same format version. An older release that finds a database with
+a newer format version neither reads nor changes it: the daemon exits with code 78 before it touches a fan (systemd
+doesn't restart it), other commands with code 1. The user can install the newer release again, or move the database
+away to start with an empty one, which analyzes all fans again (this stops them for a moment). An increment of the
+format version is therefore not a breaking change, but describe it in the PR's upgrade notes: it ends downgrades to
+earlier releases. The check exists since 1.0.0; releases up to `0.16.0` ignore the version and may delete entries
+they can't parse.
 
 ## Cutting a release
 

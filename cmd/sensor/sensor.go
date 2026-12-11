@@ -30,8 +30,9 @@ var Command = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%d", int(value))
-		return nil
+		// sensor values are in millidegrees Celsius, like everywhere in fan2go
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%.1f °C\n", value/1000)
+		return err
 	},
 }
 
