@@ -73,7 +73,7 @@ func TestInitializeFanControllers_ReplacesCollectorsOnlyOnSuccess(t *testing.T) 
 	_, _, err := initializeFanControllers(nil, oldFans, oldReg)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"old"}, exportedIds(t, "fan2go_sensor_read_failures_total"))
-	assert.Equal(t, []string{"old"}, exportedIds(t, "fan2go_controller_minPwm_offset"))
+	assert.Equal(t, []string{"old"}, exportedIds(t, "fan2go_controller_min_pwm_offset"))
 	fanController, ok := oldReg.GetFanController("old")
 	require.True(t, ok)
 	assert.Equal(t, status.StateStopped, fanController.GetStatus().State)
@@ -95,14 +95,14 @@ func TestInitializeFanControllers_ReplacesCollectorsOnlyOnSuccess(t *testing.T) 
 
 	// THEN: the statistics still export the old objects
 	assert.Equal(t, []string{"old"}, exportedIds(t, "fan2go_sensor_read_failures_total"))
-	assert.Equal(t, []string{"old"}, exportedIds(t, "fan2go_controller_minPwm_offset"))
+	assert.Equal(t, []string{"old"}, exportedIds(t, "fan2go_controller_min_pwm_offset"))
 
 	// WHEN: the next reload succeeds, the new objects replace them
 	newReg, newFans = newFactoryTestRegistry(t, "new")
 	_, _, err = initializeFanControllers(nil, newFans, newReg)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"new"}, exportedIds(t, "fan2go_sensor_read_failures_total"))
-	assert.Equal(t, []string{"new"}, exportedIds(t, "fan2go_controller_minPwm_offset"))
+	assert.Equal(t, []string{"new"}, exportedIds(t, "fan2go_controller_min_pwm_offset"))
 }
 
 // A collector registration error isn't caused by the config, so it must not exit with the config error code.

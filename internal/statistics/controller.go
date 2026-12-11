@@ -19,9 +19,6 @@ type ControllerCollector struct {
 	// PWM values (lower or higher) that fan2go restored before a second read confirmed them as a third party change
 	pwmRestores *prometheus.Desc
 
-	// unexpectedPwmValueCount, increasedMinPwmCount and minPwmOffset keep their names from fan2go 0.16 for
-	// compatibility, although they don't follow the conventions of the other metrics (counters end in _total,
-	// names are snake_case)
 	unexpectedPwmValueCount *prometheus.Desc
 	increasedMinPwmCount    *prometheus.Desc
 	minPwmOffset            *prometheus.Desc
@@ -35,12 +32,12 @@ type ControllerCollector struct {
 func NewControllerCollector(controllers []controller.FanController) *ControllerCollector {
 	return &ControllerCollector{
 		controllers: controllers,
-		unexpectedPwmValueCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "unexpected_pwm_value_count"),
+		unexpectedPwmValueCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "unexpected_pwm_values_total"),
 			"Counter for third party changes of the PWM value of this controller's fan: mismatches confirmed by a second read, and series of 3 restores within 60s that no read confirmed",
 			[]string{"id"}, nil,
 		),
 		pwmReadGlitchCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_read_glitches_total"),
-			"Counter for unexpected PWM values of this controller's fan that a second read didn't confirm, without a write of fan2go in between (read glitches, not counted as unexpected_pwm_value_count; fan2go restores every unexpected value at once, so most glitches are counted in pwm_restores_total instead)",
+			"Counter for unexpected PWM values of this controller's fan that a second read didn't confirm, without a write of fan2go in between (read glitches, not counted as unexpected_pwm_values_total; fan2go restores every unexpected value at once, so most glitches are counted in pwm_restores_total instead)",
 			[]string{"id"}, nil,
 		),
 		pwmRestores: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "pwm_restores_total"),
@@ -51,11 +48,11 @@ func NewControllerCollector(controllers []controller.FanController) *ControllerC
 			"Counter for unexpected control modes of this controller's fan that a second read didn't confirm (read glitches)",
 			[]string{"id"}, nil,
 		),
-		increasedMinPwmCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "increased_minPwm_count"),
+		increasedMinPwmCount: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "min_pwm_increases_total"),
 			"Counter for number of automatic increases of the minPwm value due to a stalling fan",
 			[]string{"id"}, nil,
 		),
-		minPwmOffset: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "minPwm_offset"),
+		minPwmOffset: prometheus.NewDesc(prometheus.BuildFQName(namespace, controllerSubsystem, "min_pwm_offset"),
 			"Offset applied to the original minPwm of the fan due to a stalling fan",
 			[]string{"id"}, nil,
 		),

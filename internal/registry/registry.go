@@ -20,6 +20,9 @@ type FanController interface {
 	GetFanId() string
 	// GetStatus returns the current state of the controller, safe to call while it is running
 	GetStatus() status.Status
+	// GetTargetPwm returns the PWM value the controller last chose for its fan (before the pwmMap), and false while
+	// it doesn't control the fan. Safe to call while it is running.
+	GetTargetPwm() (int, bool)
 }
 
 type Registry struct {
@@ -70,6 +73,12 @@ func (r *Registry) SnapshotFans() map[string]fans.Fan {
 	return reprint.This(r.fans.Items()).(map[string]fans.Fan)
 }
 
+// Fans returns all fans by id. Unlike SnapshotFans, the fans are not copied: callers read them through their
+// methods (or MarshalJSON), which take the lock of the fan.
+func (r *Registry) Fans() map[string]fans.Fan {
+	return items(r.fans)
+}
+
 // Sensors
 func (r *Registry) RegisterSensor(sensor sensors.Sensor) {
 	r.sensors.Set(sensor.GetId(), sensor)
@@ -84,6 +93,11 @@ func (r *Registry) SnapshotSensors() map[string]sensors.Sensor {
 		return map[string]sensors.Sensor{}
 	}
 	return reprint.This(r.sensors.Items()).(map[string]sensors.Sensor)
+}
+
+// Sensors returns all sensors by id, without copying them (see Fans).
+func (r *Registry) Sensors() map[string]sensors.Sensor {
+	return items(r.sensors)
 }
 
 // Curves
@@ -105,6 +119,20 @@ func (r *Registry) SnapshotCurves() map[string]curves.SpeedCurve {
 	return reprint.This(r.curves.Items()).(map[string]curves.SpeedCurve)
 }
 
+// Curves returns all curves by id, without copying them (see Fans).
+func (r *Registry) Curves() map[string]curves.SpeedCurve {
+	return items(r.curves)
+}
+
+// items returns the entries of m as a map. Unlike ConcurrentMap.Items, it doesn't start a goroutine per shard.
+func items[V any](m cmap.ConcurrentMap[string, V]) map[string]V {
+	result := make(map[string]V, m.Count())
+	m.IterCb(func(key string, value V) {
+		result[key] = value
+	})
+	return result
+}
+
 // Fan controllers
 func (r *Registry) RegisterFanController(fanController FanController) {
 	r.fanControllers.Set(fanController.GetFanId(), fanController)
@@ -117,7 +145,7 @@ func (r *Registry) GetFanController(fanId string) (FanController, bool) {
 
 // SnapshotFanControllers returns all fan controllers by the id of the fan they control.
 func (r *Registry) SnapshotFanControllers() map[string]FanController {
-	return r.fanControllers.Items()
+	return items(r.fanControllers)
 }
 
 // Missing hwmon devices

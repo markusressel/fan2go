@@ -850,9 +850,10 @@ temperature sensors.
 >
 > fan2go uses three kinds of values. Curve values (and `deadband`, `rampUp`, `rampDown`) are scaled as above.
 > `minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed` and unscaled curve values are
-> target values: fan2go maps them through the `pwmMap` of the fan before it writes them. The values of the
-> `pwmMap`, `setPwmToGetPwmMap`, `fan2go fan speed <value>` and the metric `fan2go_fan_pwm` are raw values,
-> written to (or read from) the device as they are.
+> target values: fan2go maps them through the `pwmMap` of the fan before it writes them, and so are `targetPwm` of
+> the API and the metric `fan2go_fan_target_pwm`. The values of the `pwmMap`, `setPwmToGetPwmMap`,
+> `fan2go fan speed <value>`, `pwm` of the API and the metric `fan2go_fan_pwm` are raw values, written to (or read
+> from) the device as they are.
 
 #### Linear
 
@@ -1261,7 +1262,7 @@ devices that you have specified within your config.
 255
 
 > fan2go fan --id cpu rpm
-546
+RPM: 546
 
 > fan2go fan --id cpu mode
 No control, 100% all the time (0)
@@ -1360,13 +1361,17 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
   until the first one,
 - `fan2go_sensor_read_failures_total`: the number of failed readings of the sensor since fan2go started (or
   reloaded its config),
-- `fan2go_fan_pwm`: the PWM value fan2go last set to the fan (raw value, after applying the `pwmMap`); missing until
-  fan2go has set one,
-- `fan2go_fan_rpm`: the moving average of the fan's RPM; missing until fan2go starts monitoring the fan's RPM (after
-  the fan initialization),
+- `fan2go_fan_pwm`: the PWM value the fan reported when fan2go read it last (raw value, after the `pwmMap`, like
+  `pwm` of the API); missing if the fan can't report its PWM value (e.g. nvidia fans, cmd fans without `getPwm`),
+- `fan2go_fan_target_pwm`: the PWM value fan2go last chose for the fan (target value, before the `pwmMap`, in the
+  same range as `minPwm` and `maxPwm`, like `targetPwm` of the API); missing while fan2go doesn't control the fan
+  (e.g. during the fan initialization, or after it handed the fan back),
+- `fan2go_fan_rpm`: the RPM value the fan reported when fan2go read it last; missing if the fan has no RPM sensor,
+- `fan2go_fan_rpm_moving_avg`: the moving average of the fan's RPM (`rpmRollingWindowSize`), which fan2go uses for
+  its decisions; missing if the fan has no RPM sensor,
 - `fan2go_curve_value`: the value of the curve; missing while the curve can't be evaluated (e.g. a sensor is
   stale), since the fans don't follow it then,
-- `fan2go_curve_error`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
+- `fan2go_curve_failing`: 1 while the curve can't be evaluated (the fans that use it apply their `onSensorFailure`
   action), 0 otherwise; missing before the first evaluation,
 - `fan2go_controller_stalls_total`: the number of stalls of the fan, with or without `neverStop`: times it stopped
   spinning although fan2go set a PWM value at which it should spin. A stall counts once until the fan spins again,
@@ -1374,42 +1379,63 @@ The exported values are the ones fan2go maintains anyway, so a scrape doesn't re
 - `fan2go_controller_kick_starts_total`, `fan2go_controller_failed_kick_starts_total`: the number of kicks that
   should start a fan from standstill, and of those that didn't start it (see [Kick start](#kick-start-from-standstill)),
 - `fan2go_controller_kick_start_pwm`: the PWM value of the last kick (0 if there was none since fan2go started or
-  reloaded its config). Unlike `fan2go_fan_pwm`, this is the value *before* applying the `pwmMap`, in the same range
-  as `minPwm`, `startPwm` and `kickStart.pwm`,
-- `fan2go_controller_unexpected_pwm_value_count`: the number of PWM changes by a third party that fan2go confirmed,
+  reloaded its config). Like `fan2go_fan_target_pwm`, this is the value *before* applying the `pwmMap`, in the same
+  range as `minPwm`, `startPwm` and `kickStart.pwm`,
+- `fan2go_controller_unexpected_pwm_values_total`: the number of PWM changes by a third party that fan2go confirmed,
   by a second read or by 3 restores within 60 seconds (see [PWM of `<fan>` was changed by third party](#warning-pwm-of-fan-was-changed-by-third-party)),
 - `fan2go_controller_pwm_read_glitches_total`, `fan2go_controller_control_mode_read_glitches_total`: unexpected PWM
   values and control modes that a second read didn't confirm (read glitches),
 - `fan2go_controller_pwm_restores_total`: the number of times the fan reported another PWM value than fan2go set
   (lower or higher), and fan2go set its value again at once, before a second read could confirm a third party
   change (a read glitch, or a third party). Repeated restores shortly after one write count once,
-- `fan2go_controller_increased_minPwm_count`, `fan2go_controller_minPwm_offset`: the number of times fan2go raised
+- `fan2go_controller_min_pwm_increases_total`, `fan2go_controller_min_pwm_offset`: the number of times fan2go raised
   the `minPwm` of a `neverStop` fan because it stalled, and the current total offset,
 - `fan2go_controller_state{id, state}`: 1 for the current state of the fan controller, 0 for the others. The states
-  are `initializing`, `waiting_for_sensors` (the controller waits for its curve before it takes control of the
-  fan, see [Sensor failures](#sensor-failures)), `running`, `sensor_failure_max` (the curve fails, the fan runs at its max PWM),
-  `sensor_failure_restored` (the curve fails, the fan was handed back), `stopped_pwm_write_failed`,
-  `stopped_stalled` (a `neverStop` fan didn't spin even at its max PWM), `stopped_error` and `stopped`.
+  are `initializing`, `waitingForSensors` (the controller waits for its curve before it takes control of the
+  fan, see [Sensor failures](#sensor-failures)), `running`, `sensorFailureMax` (the curve fails, the fan runs at its max PWM),
+  `sensorFailureRestored` (the curve fails, the fan was handed back), `stoppedPwmWriteFailed`,
+  `stoppedStalled` (a `neverStop` fan didn't spin even at its max PWM), `stoppedError` and `stopped`,
+- `fan2go_stream_clients`, `fan2go_stream_events_total{type}`, `fan2go_stream_values_dropped_total`,
+  `fan2go_stream_disconnects_total{reason}`, `fan2go_stream_rejected_total` and `fan2go_stream_encode_errors_total`:
+  the clients of the [event stream](#event-stream), the events sent to them, the `values` events slow clients
+  skipped, why streams ended (`client`, `writeTimeout` or `closed`), the streams refused because
+  `api.maxStreamClients` clients were connected, and how often data of the stream couldn't be encoded (should stay
+  0, see the log). They count since fan2go started.
 
-Counters end in `_total`. `fan2go_controller_unexpected_pwm_value_count`, `fan2go_controller_increased_minPwm_count`
-and `fan2go_controller_minPwm_offset` keep their names from fan2go 0.16 for compatibility.
+Counters end in `_total`, names are snake_case, and label values (states, reasons) are camelCase, like the values in
+the config and the API. A metric has the same name and meaning as the field of the API (see the
+[glossary](docs/daemon.md#glossary)).
 
-For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stopped_.+|sensor_failure_.+"} == 1` or
+> [!NOTE]
+> fan2go 1.0.0 renamed metrics of 0.16: `fan2go_controller_unexpected_pwm_value_count` is
+> `fan2go_controller_unexpected_pwm_values_total`, `fan2go_controller_increased_minPwm_count` is
+> `fan2go_controller_min_pwm_increases_total`, `fan2go_controller_minPwm_offset` is
+> `fan2go_controller_min_pwm_offset`. `fan2go_fan_pwm` was the raw value fan2go wrote and is the value it read now
+> (use `fan2go_fan_target_pwm` for what fan2go chose), and `fan2go_fan_rpm` was the moving average and is the last
+> reading now (the average is `fan2go_fan_rpm_moving_avg`). The controller states are camelCase
+> (`sensorFailureMax` instead of `sensor_failure_max`).
+
+For example, `fan2go_sensor_stale == 1`, `fan2go_controller_state{state=~"stopped.+|sensorFailure.+"} == 1` or
 `increase(fan2go_controller_stalls_total[15m]) > 0` can be used as alerts.
 
 ## API
 
-fan2go comes with a built-in REST Api. This API can be used by third party tools to display (and in the future possibly
-modify) the state of fans, sensors and curves within fan2go.
+fan2go comes with a built-in API, which third party tools can use to display the state of fans, sensors and curves
+within fan2go. Applications should use the [event stream](#event-stream) with the Go package
+[`pkg/api/v1`](pkg/api/v1): it is the typed contract, and it pushes every change. The REST endpoints are kept for
+scripts and older clients (see [Stability and formats](#stability-and-formats)).
 
 ```yaml
 api:
   # Whether to enable the API or not
   enabled: false
   # The host to listen for connections
-  host: localhost
+  host: 127.0.0.1
   # The port to listen for connections
   port: 9001
+  # (Optional) default: 10. The maximum number of clients of the event stream (/stream) at the same time.
+  # More are answered with 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.
+  maxStreamClients: 10
 ```
 
 When fan2go runs with the provided systemd unit, clients on other machines also need a drop-in that allows them, see
@@ -1417,9 +1443,8 @@ When fan2go runs with the provided systemd unit, clients on other machines also 
 
 ### Endpoints
 
-Currently, this API is read-only and only provides REST endpoints. If there is demand for it, this might be expanded to
-also support realtime
-communication via websockets.
+The API is read-only. Besides the REST endpoints below, it has an [event stream](#event-stream) that pushes the
+values to clients as they change, so that they don't need to poll.
 
 #### Fans
 
@@ -1427,6 +1452,12 @@ communication via websockets.
 |-------------|------|---------------------------------------------------|
 | `/fan`      | GET  | Returns all configured fans, keyed by `id`        |
 | `/fan/<id>` | GET  | Returns the fan with the given `id`, if it exists |
+
+A fan has the same fields as in the [event stream](#event-stream) (`label`, `config`, `minPwm`, `startPwm`,
+`maxPwm`, `fanCurveData`, `pwm`, `targetPwm`, `rpm`, `rpmMovingAvg`, see the
+[glossary](docs/daemon.md#glossary)), whatever its type, plus `quirks` (the applied
+[known hardware quirks](#known-hardware-quirks) entry, `null` if none) and `warnings`. A value the fan doesn't
+have is `null`, e.g. `rpm` without RPM sensor.
 
 #### Sensors
 
@@ -1449,8 +1480,9 @@ communication via websockets.
 | `/controller`           | GET  | Returns the state of all fan controllers, by fan `id`                       |
 | `/controller/<fan id>`  | GET  | Returns the state of the controller of the fan with the given `id`, if any  |
 
-A controller state has the fields `fanId`, `state` (the same states as the `fan2go_controller_state` metric),
-`since` (when the controller entered the state) and `error` (why it is in a failure state or stopped).
+A controller state has the fields `id` (of the fan), `state` (the same states as the `fan2go_controller_state`
+metric), `since` (when the controller entered the state, `null` if it has never been started) and `error` (why it is
+in a failure state or stopped, empty otherwise), like in the event stream.
 
 #### Warnings
 
@@ -1471,8 +1503,8 @@ about it, besides logging them:
 ```
 
 `code` is a stable identifier to match on, `message` is meant for humans. A warning is removed once its condition is
-gone. `/warnings` returns all of them in one list, each with the `kind` (`fan`, `sensor` or `curve`) and `id` of its
-item:
+gone. `/warnings` returns all of them in one list, each with the `kind` (`fan`, `sensor` or `curve` today) and `id` of its
+item. New releases can add kinds and codes; `id` can be empty for a warning that isn't about a single item:
 
 ```json
 [
@@ -1489,7 +1521,8 @@ item:
 |----------------|------|--------------------------------------------------------------------------------|
 | `flatRpmCurve` | fan  | The RPM doesn't change with PWM ([details](docs/fan-analysis.md#how-the-result-is-used)) |
 
-Sensors include their reading status: `lastReadingTime` (missing until the first successful reading),
+A sensor's `value` is the moving average of its readings, the value the curves use (`null` until the first
+successful reading). Sensors include their reading status: `lastReadingTime` (`null` until the first successful reading),
 `consecutiveFailures`, `readFailures` and `stale`. Curves include the `error` and the time (`evaluatedAt`) of their
 last evaluation.
 
@@ -1497,18 +1530,78 @@ A curve's `value` is the result of its last evaluation (see [Cycle](#cycle)). On
 `evaluatedAt` contains the time of that evaluation. If the last evaluation failed (e.g. because a sensor value is
 stale), `error` contains the reason, and `value` is the value of the last successful evaluation.
 
+#### Event stream
+
+| Endpoint   | Type | Description                                                                                  |
+|------------|------|----------------------------------------------------------------------------------------------|
+| `/stream`  | GET  | A [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) stream (`text/event-stream`) of the state of all fans, sensors, curves and fan controllers |
+
+The query parameter `interval` (a duration, e.g. `/stream?interval=1s`) sets the minimum time between two `values`
+events. It is rounded up to whole control cycles (`fanController.adjustmentTickRate`); without it, a `values` event
+is sent every cycle. The query parameter `history` (a duration, e.g. `/stream?history=5m`) limits the `history`
+event to the last `history` before the snapshot; `history=0` asks for no `history` event, and without it the client
+gets all recorded cycles. An invalid or negative `interval` or `history` is answered with `400 Bad Request`. At most `api.maxStreamClients`
+(default 10) clients can be connected at the same time; more are answered with `503 Service Unavailable`.
+
+Each event has a type (`event:`) and its data as JSON on one line (`data:`):
+
+| Event      | Sent                                                     | Data                                                                                    |
+|------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| `snapshot` | first, once per connection                               | Everything: all fans, sensors, curves, controller states and warnings, with their config |
+| `history`  | right after the snapshot, if values were recorded        | The values of the last minutes, one entry per control cycle, oldest first: `times`, and per fan the series `pwm`, `targetPwm`, `rpm` and `rpmMovingAvg`, per sensor and per curve `value` |
+| `values`   | every `interval`                                         | The values that change during control: PWM (read and target) and RPM of the fans, sensor values and reading status, curve results, controller states |
+| `fan`      | when the config, RPM curve or PWM limits of a fan change | The fan's `id` and all its data, as in the snapshot                                     |
+| `warnings` | when a warning is set or cleared                         | All current warnings, as in `/warnings`                                                 |
+
+`snapshot` and `values` events carry the number of the control cycle as `id:` and in `seq`, and the `generation` of
+the daemon run and config reload. A comment line (`: ping`) is sent every 15 seconds to keep the connection alive.
+An item missing from a `values` event keeps its last
+value. `generation` is opaque: compare it for equality only. A config reload or shutdown ends the stream: reconnect after a short delay, and start over with the new snapshot.
+If a client reads slower than the events arrive, it skips `values` events (it always gets the newest), but never `fan`
+or `warnings` events.
+
+The `history` event lets a client show graphs right away. The daemon records the values of every control cycle of
+the last 15 minutes, but only while a client of the stream is connected, so the times can have gaps; a config reload
+starts a new history. The values of `times[i]` are at index `i` of every series; a value that is missing in a cycle is
+`null` (a gap, not 0). The `history` event has no `id:`,
+and its last entry can be the cycle of the snapshot. A full history is large (about 1.3 MB for 4 fans, 6 sensors and
+5 curves at the default tick rate, at most 8 MiB: with many items or a short tick rate it covers less than 15
+minutes); ask for less with `history` if you don't need it all.
+
+The data types and a client for Go are in the package
+[`github.com/markusressel/fan2go/pkg/api/v1`](pkg/api/v1). Units are the same as in the REST endpoints, sensor values
+are their moving average. The PWM limits, the keys of the RPM curve and `targetPwm` of a fan are target values (before
+`pwmMap`), `pwm` is the raw value the fan reported (after `pwmMap`), like `pwm` of `/fan/<id>` (see the
+[glossary](docs/daemon.md#glossary)). Every field is always present: a value an item doesn't have is `null`, not 0
+(e.g. `rpm` of a fan without RPM sensor, `pwm` of a fan that can't report its PWM value, `targetPwm` while fan2go
+doesn't control the fan, `value` of a sensor before its first reading); `0` is a value (a stopped fan).
+Clients ignore fields, event types and values (warning kinds and codes, controller states) they don't know. The
+import path follows fan2go's major version: with fan2go 2.0.0 it becomes `github.com/markusressel/fan2go/v2/pkg/api/v1`. Daemons older than the event stream answer `/stream` with `404 Not Found`; clients can fall
+back to polling the REST endpoints then.
+
 ### Stability and formats
 
-From fan2go 1.0.0 on, the endpoints and the fields documented above are covered by
-[semantic versioning](docs/daemon.md#versioning-and-upgrade-notes): they are only removed or renamed in a major
-release. New fields can be added in any release, so clients should ignore fields they don't know.
+From fan2go 1.0.0 on, the event stream and the types of `pkg/api/v1` are the contract for applications, covered by
+[semantic versioning](docs/daemon.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed
+in a major release. New fields and event types can be added in any release, so clients should ignore what they
+don't know. The REST endpoints, their status codes and the fields documented above are covered as well; anything
+else in the REST bodies (e.g. the fields of a sensor besides its `config`, `value` and reading status) follows the
+internal structure and can change in any release.
 
-Fans and curves include their configuration as `config`, sensors as `configuration`. These objects follow the config
+Fans, sensors and curves include their configuration as `config`, as in the event stream. These objects follow the config
 file, plus values fan2go fills in (e.g. the sysfs paths `sysfsPath`, `pwmPath` and `tempInput` of hwmon devices):
 they change with the config keys. All keys are camelCase. Durations are integer nanoseconds (e.g. `2000000000` for
 `2s`), as in fan2go 0.16, whatever unit a plain number has in the config file.
 
 Points in time (e.g. `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
+
+Errors are answered with an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
+(`application/problem+json`), e.g. `{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id
+'cpu' found"}`. The status codes are `404 Not Found` (unknown path or id), `405 Method Not Allowed` (the API is
+read-only), `400 Bad Request` (an invalid `interval` or `history` of the event stream), `503 Service Unavailable`
+(the event stream while the daemon reloads its config or shuts down, or when `api.maxStreamClients` clients are
+connected already: try again later) and `500 Internal Server Error`.
+Match on the status, not on `detail`, which is meant for humans.
 
 # How it works
 
@@ -2058,7 +2151,7 @@ one. Every restore is counted in the `fan2go_controller_pwm_restores_total` metr
 runs slower or faster than expected now and then without a warning, check it.
 
 While the PWM value keeps being changed, only the first change, every 25th change in a row and the recovery are
-logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_value_count` metric
+logged. Every confirmed change is counted in the `fan2go_controller_unexpected_pwm_values_total` metric
 (see [Statistics](#statistics)).
 
 Another common reason this message can occur is when the driver of the fan in question does not actually support

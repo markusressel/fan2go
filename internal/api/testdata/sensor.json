@@ -1,7 +1,7 @@
 {
   "cmd_sensor": {
     "name": "cmd",
-    "configuration": {
+    "config": {
       "id": "cmd_sensor",
       "cmd": {
         "exec": "/usr/bin/temp",
@@ -10,33 +10,35 @@
         ]
       }
     },
-    "movingAvg": 38000,
+    "value": null,
+    "lastReadingTime": null,
     "consecutiveFailures": 0,
     "readFailures": 0,
     "stale": true,
     "warnings": []
   },
   "disk_sensor": {
-    "configuration": {
+    "config": {
       "id": "disk_sensor",
       "disk": {
         "device": "/dev/sda"
       }
     },
-    "movingAvg": 35000,
+    "value": null,
+    "lastReadingTime": null,
     "consecutiveFailures": 0,
     "readFailures": 0,
     "stale": true,
     "warnings": []
   },
   "file_sensor": {
-    "configuration": {
+    "config": {
       "id": "file_sensor",
       "file": {
         "path": "/tmp/file_sensor"
       }
     },
-    "movingAvg": 40000,
+    "value": 40000,
     "lastReadingTime": "2024-01-02T03:04:05Z",
     "consecutiveFailures": 2,
     "readFailures": 2,
@@ -50,7 +52,7 @@
     "input": "/sys/class/hwmon/hwmon2/temp1_input",
     "max": 100000,
     "min": 0,
-    "configuration": {
+    "config": {
       "id": "hwmon_sensor",
       "hwMon": {
         "platform": "coretemp",
@@ -59,7 +61,8 @@
         "tempInput": "/sys/class/hwmon/hwmon2/temp1_input"
       }
     },
-    "movingAvg": 45250.5,
+    "value": null,
+    "lastReadingTime": null,
     "consecutiveFailures": 0,
     "readFailures": 0,
     "stale": true,

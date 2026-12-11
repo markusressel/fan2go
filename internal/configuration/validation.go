@@ -105,6 +105,7 @@ func validateGlobals(config *Configuration) error {
 		{"tempRollingWindowSize", config.TempRollingWindowSize},
 		{"rpmRollingWindowSize", config.RpmRollingWindowSize},
 		{"analysis.sampleCount", config.Analysis.SampleCount},
+		{"api.maxStreamClients", config.Api.MaxStreamClients},
 	}
 	for _, v := range minOne {
 		if v.value < 1 {

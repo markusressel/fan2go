@@ -8,7 +8,7 @@ import (
 )
 
 type FileSensor struct {
-	Config    configuration.SensorConfig `json:"configuration"`
+	Config    configuration.SensorConfig `json:"config"`
 	MovingAvg float64                    `json:"movingAvg"`
 
 	ReadingTracker

@@ -47,6 +47,8 @@ type Store struct {
 	mu sync.RWMutex
 	// in the order the warnings were first set
 	entries []Entry
+	// version is incremented on every change of entries
+	version uint64
 }
 
 // NewStore returns an empty store.
@@ -63,10 +65,14 @@ func (s *Store) Set(kind Kind, id string, code Code, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := s.indexOf(kind, id, code); i >= 0 {
-		s.entries[i].Message = message
+		if s.entries[i].Message != message {
+			s.entries[i].Message = message
+			s.version++
+		}
 		return
 	}
 	s.entries = append(s.entries, Entry{Kind: kind, ID: id, Code: code, Message: message})
+	s.version++
 }
 
 // Clear removes the warning with the given code from the item, a no-op if it isn't set.
@@ -78,7 +84,19 @@ func (s *Store) Clear(kind Kind, id string, code Code) {
 	defer s.mu.Unlock()
 	if i := s.indexOf(kind, id, code); i >= 0 {
 		s.entries = append(s.entries[:i], s.entries[i+1:]...)
+		s.version++
 	}
+}
+
+// Version returns a number that changes whenever the set of warnings changes (a warning is set, cleared, or gets
+// another message), so that the push API can detect changes without comparing the warnings. 0 on a nil Store.
+func (s *Store) Version() uint64 {
+	if s == nil {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.version
 }
 
 // Has returns whether the item has the warning with the given code.

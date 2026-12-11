@@ -21,7 +21,10 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
   <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
   prints the value as an integer),
 - metric names, labels, types and their documented meaning,
-- the REST API endpoints and the fields documented in the README,
+- the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
+  stream `GET /stream` (its event types, their fields and parameters),
+- the REST API endpoints, their status codes and the few fields documented in the README (everything else in the
+  REST bodies is best effort and can change in any release),
 - the database format: a new version reads the database of an older one.
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
@@ -109,9 +112,12 @@ For a breaking change:
    The script updates your AUR clones (`$AUR_DIR/fan2go` and `$AUR_DIR/fan2go-git`, default `AUR_DIR=~/programming/AUR`;
    missing clones are created), sets `pkgver` and the checksum of the stable package, test-builds both packages in a
    temporary directory, shows the diff and pushes after you confirm. Answering "no" restores the clones; so does an
-   error, for the packages that were not pushed. If your checkout is not on `master` or is behind `origin/master`, the
-   script warns and asks before it continues (the stable package is built from the PKGBUILD of the checkout). See
-   `packaging/aur/publish.sh --help` for options (e.g. `--pkgrel 2` for a packaging-only fix of the same version).
+   error, for the packages that were not pushed. The packaging files come from git, not from your checkout: those of
+   the stable package from the release tag (so its dependencies match the code it builds), those of `fan2go-git` from
+   `origin/master`. If `fan2go-git` is built from the same commit as the published package but a packaging file
+   changed, its `pkgrel` is raised. The script warns and asks if it differs from the `publish.sh` on `origin/master`.
+   See `packaging/aur/publish.sh --help` for options (e.g. `--pkgrel 2 --packaging-ref origin/master` for a
+   packaging-only fix of the same version).
 
 ## AUR packages
 

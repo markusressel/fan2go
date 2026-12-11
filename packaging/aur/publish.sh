@@ -5,12 +5,18 @@
 # Runs locally on Arch Linux with the maintainer's AUR SSH key, which deliberately never leaves the maintainer's
 # machine (no CI secret). See RELEASING.md.
 #
-# Usage: packaging/aur/publish.sh [--yes] [--pkgrel N] [--skip-build] <version>
+# Usage: packaging/aur/publish.sh [--yes] [--pkgrel N] [--packaging-ref REF] [--skip-build] <version>
 #
-#   <version>       release tag to publish, e.g. 0.15.1 (must already be pushed to GitHub)
-#   --pkgrel N      pkgrel for the stable package (default: 1); use for packaging-only fixes of the same version
-#   --skip-build    only generate .SRCINFO, don't test-build the packages
-#   --yes           don't ask for confirmation: push, also if the checkout is not the latest master
+#   <version>           release tag to publish, e.g. 0.15.1 (must already be pushed to GitHub)
+#   --pkgrel N          pkgrel for the stable package (default: 1); use for packaging-only fixes of the same version
+#   --packaging-ref REF git ref to take the stable package's PKGBUILD and fan2go.install from (default: the tag
+#                       <version>); e.g. origin/master with --pkgrel 2 for a packaging-only fix
+#   --skip-build        only generate .SRCINFO, don't test-build the packages
+#   --yes               don't ask for confirmation
+#
+# The packaging files are read from git, not from the working tree: the stable package's from the release tag (they
+# match the code the package builds, e.g. its dependencies), fan2go-git's from origin/master (it builds master). So
+# it doesn't matter which branch is checked out.
 #
 # Environment:
 #   AUR_DIR         directory containing the AUR clones fan2go/ and fan2go-git/ (default: ~/programming/AUR);
@@ -38,6 +44,7 @@ warn() {
 
 assume_yes=false
 pkgrel=1
+packaging_ref=""
 skip_build=false
 version=""
 
@@ -47,6 +54,11 @@ while [ $# -gt 0 ]; do
 	--pkgrel)
 		[ $# -ge 2 ] || die "--pkgrel needs a value"
 		pkgrel="$2"
+		shift
+		;;
+	--packaging-ref)
+		[ $# -ge 2 ] || die "--packaging-ref needs a value"
+		packaging_ref="$2"
 		shift
 		;;
 	--skip-build) skip_build=true ;;
@@ -76,10 +88,6 @@ info "Checking that tag $version exists on GitHub"
 git -C "$repo_dir" ls-remote --exit-code --tags origin "refs/tags/$version" > /dev/null ||
 	die "tag $version not found on origin; push it first"
 
-if ! git -C "$repo_dir" diff --quiet HEAD -- packaging/aur; then
-	die "packaging/aur has uncommitted changes; commit them first so the published files match the repository"
-fi
-
 # confirm <question>: returns 0 if the user answers yes (or --yes was given)
 confirm() {
 	local answer=""
@@ -93,27 +101,28 @@ confirm() {
 	esac
 }
 
-# the stable package is published with the PKGBUILD of this checkout, so it should be the latest master
 default_branch=master
-info "Checking that the checkout is the latest $default_branch"
-git -C "$repo_dir" fetch --quiet origin "$default_branch" || die "could not fetch $default_branch from origin"
-branch="$(git -C "$repo_dir" symbolic-ref --quiet --short HEAD || echo "a detached HEAD")"
-behind="$(git -C "$repo_dir" rev-list --count HEAD..FETCH_HEAD)"
-unpushed=false
-git -C "$repo_dir" diff --quiet FETCH_HEAD HEAD -- packaging/aur || unpushed=true
-if [ "$branch" != "$default_branch" ] || [ "$behind" -gt 0 ] || [ "$unpushed" = true ]; then
-	if [ "$branch" != "$default_branch" ]; then
-		warn "$repo_dir is on $branch, not on $default_branch"
-	fi
-	if [ "$behind" -gt 0 ]; then
-		warn "$repo_dir is $behind commit(s) behind origin/$default_branch"
-	fi
-	if [ "$unpushed" = true ]; then
-		warn "packaging/aur in $repo_dir differs from origin/$default_branch"
-	fi
-	confirm "Publish with the packaging files of this checkout anyway?" ||
-		die "aborted; check out $default_branch and pull first"
+info "Fetching $default_branch and tag $version from origin"
+git -C "$repo_dir" fetch --quiet origin "refs/heads/$default_branch:refs/remotes/origin/$default_branch" \
+	"refs/tags/$version:refs/tags/$version" || die "could not fetch $default_branch and $version from origin"
+master_ref="refs/remotes/origin/$default_branch"
+packaging_ref="${packaging_ref:-refs/tags/$version}"
+git -C "$repo_dir" rev-parse --verify -q "$packaging_ref^{commit}" > /dev/null || die "unknown git ref '$packaging_ref'"
+
+# this script itself runs from the working tree: an outdated copy could do the wrong thing
+if ! git -C "$repo_dir" show "$master_ref:packaging/aur/publish.sh" | cmp -s - "$script_dir/publish.sh"; then
+	warn "this publish.sh differs from the one on origin/$default_branch"
+	confirm "Run it anyway?" || die "aborted; run packaging/aur/publish.sh of origin/$default_branch"
 fi
+
+# source_ref <pkgname>: the git ref the packaging files of <pkgname> are read from
+source_ref() {
+	if [ "$1" = "fan2go" ]; then
+		echo "$packaging_ref"
+	else
+		echo "$master_ref"
+	fi
+}
 
 work_dir="$(mktemp -d)"
 # AUR clones this script has changed and not published; restored if it stops (error or "no")
@@ -191,7 +200,13 @@ prepare_clone() {
 build() {
 	local pkg="$1" dir="$work_dir/$1"
 	mkdir -p "$dir"
-	cp "$script_dir/$pkg/PKGBUILD" "$script_dir/fan2go.install" "$dir/"
+	local ref
+	ref="$(source_ref "$pkg")"
+	info "$pkg: packaging files from $ref"
+	git -C "$repo_dir" show "$ref:packaging/aur/$pkg/PKGBUILD" > "$dir/PKGBUILD" ||
+		die "$ref has no packaging/aur/$pkg/PKGBUILD"
+	git -C "$repo_dir" show "$ref:packaging/aur/fan2go.install" > "$dir/fan2go.install" ||
+		die "$ref has no packaging/aur/fan2go.install"
 	(
 		cd "$dir"
 		if [ "$pkg" = "fan2go" ]; then
@@ -212,9 +227,42 @@ build() {
 	)
 }
 
+# srcinfo_value <file> <key>: the value of <key> in the .SRCINFO <file>, empty if it doesn't exist
+srcinfo_value() {
+	[ -f "$1" ] || return 0
+	sed -n "s/^[[:space:]]*$2 = //p" "$1" | head -n 1
+}
+
+# keep_git_pkgrel: fan2go-git is built from the same commit as the published package (master didn't move), but a
+# packaging file changed. Its pkgrel is raised above the published one: resetting it to 1 would publish a lower version,
+# and users would not get the change.
+keep_git_pkgrel() {
+	local dir="$work_dir/fan2go-git" clone="$aur_dir/fan2go-git" old_pkgver old_pkgrel
+	old_pkgver="$(srcinfo_value "$clone/.SRCINFO" pkgver)"
+	old_pkgrel="$(srcinfo_value "$clone/.SRCINFO" pkgrel)"
+	if [ -z "$old_pkgver" ] || [ "$old_pkgver" != "$(srcinfo_value "$dir/.SRCINFO" pkgver)" ]; then
+		return 0
+	fi
+	# same commit: keep the published pkgrel, and raise it only if a packaging file changed
+	sed -i "s/^pkgrel=.*/pkgrel=$old_pkgrel/" "$dir/PKGBUILD"
+	(cd "$dir" && makepkg --printsrcinfo > .SRCINFO)
+	local file
+	for file in PKGBUILD .SRCINFO fan2go.install; do
+		if ! cmp -s "$dir/$file" "$clone/$file"; then
+			sed -i "s/^pkgrel=.*/pkgrel=$((old_pkgrel + 1))/" "$dir/PKGBUILD"
+			(cd "$dir" && makepkg --printsrcinfo > .SRCINFO)
+			info "fan2go-git: same commit as the published package, pkgrel $((old_pkgrel + 1))"
+			return 0
+		fi
+	done
+}
+
 for pkg in fan2go fan2go-git; do
 	prepare_clone "$pkg"
 	build "$pkg"
+	if [ "$pkg" = "fan2go-git" ]; then
+		keep_git_pkgrel
+	fi
 	touched+=("$pkg")
 	cp "$work_dir/$pkg/PKGBUILD" "$work_dir/$pkg/.SRCINFO" "$work_dir/$pkg/fan2go.install" "$aur_dir/$pkg/"
 	git -C "$aur_dir/$pkg" add PKGBUILD .SRCINFO fan2go.install

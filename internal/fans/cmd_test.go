@@ -206,9 +206,10 @@ func TestCmdFan_GetRpm_NoSupport(t *testing.T) {
 	// WHEN
 	result, err := fan.GetRpm()
 
-	// THEN
-	assert.NoError(t, err)
+	// THEN: an error, not 0 (a stopped fan)
+	assert.Error(t, err)
 	assert.Equal(t, 0, result)
+	assert.Nil(t, LastReadingsOf(fan).Rpm, "unknown")
 }
 
 func TestCmdFan_GetRpm_Timeout(t *testing.T) {
@@ -576,4 +577,17 @@ func TestCmdFan_GetRpmAndGetPwm_OutOfRangeOutputIsAnError(t *testing.T) {
 		assert.NoError(t, err, output)
 		assert.Equal(t, expected, pwm, output)
 	}
+}
+
+func TestCmdFan_GetPwm_WithoutGetPwm(t *testing.T) {
+	// GIVEN: a fan without a getPwm command
+	fan, err := NewFan(configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{}})
+	assert.NoError(t, err)
+
+	// WHEN
+	_, err = fan.GetPwm()
+
+	// THEN: an error, not a nil pointer dereference
+	assert.False(t, fan.Supports(FeaturePwmSensor))
+	assert.Error(t, err)
 }

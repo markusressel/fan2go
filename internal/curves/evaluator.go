@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -133,6 +134,16 @@ func (e *CurveEvaluator) Subscribe() <-chan struct{} {
 	ch := make(chan struct{}, 1)
 	e.subscribers = append(e.subscribers, ch)
 	return ch
+}
+
+// Unsubscribe ends the notifications of a channel returned by Subscribe, e.g. when its subscriber stops. It doesn't
+// close the channel. A channel that isn't subscribed is ignored.
+func (e *CurveEvaluator) Unsubscribe(ch <-chan struct{}) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.subscribers = slices.DeleteFunc(e.subscribers, func(subscriber chan struct{}) bool {
+		return subscriber == ch
+	})
 }
 
 // Run runs a cycle right away, and then one every tickRate, until ctx is done.
