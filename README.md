@@ -1530,7 +1530,8 @@ When fan2go runs with the provided systemd unit, clients on other machines also 
 ### Endpoints
 
 The API is read-only. Besides the REST endpoints below, it has an [event stream](#event-stream) that pushes the
-values to clients as they change, so that they don't need to poll.
+values to clients as they change, so that they don't need to poll. `GET /alive` answers `200 OK` with an empty body
+while the API runs, e.g. for health checks.
 
 #### Fans
 

@@ -20,7 +20,7 @@ sensors ──> sensor monitors ──> curve evaluator ──> fan controllers 
 
 | Document | Covers |
 |---|---|
-| [Daemon](daemon.md) | Startup, reload, shutdown and signals, failure policy, concurrency, time handling, config validation, statistics, REST API, notifications, build variants, versioning |
+| [Daemon](daemon.md) | Startup, reload, shutdown and signals, failure policy, exit codes, concurrency, time handling, config validation, statistics, REST API and push API, notifications, build variants, versioning, the glossary of reported values, all global config keys |
 | [Sensors](sensors.md) | Sensor types, how hwmon/NVIDIA/disk sensors are found, polling, moving averages, stale detection, `cmd` sensors |
 | [Curves](curves.md) | Curve types (`linear`, `staircase`, `pid`, `function`), value range, the central curve evaluator, failure propagation |
 | [Control algorithms](control-algorithms.md) | `direct` (time-based smoothing, the default) and `pid`, their defaults and tick-rate dependence, seeding at the curve value, recovery after a curve failure or a gap |
