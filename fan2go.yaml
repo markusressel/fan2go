@@ -12,13 +12,10 @@ runFanInitializationInParallel: false
 #       and to detect a flat RPM curve (the flatRpmCurve warning)
 maxRpmDiffForSettledFan: 20
 # The time to wait before checking that a fan has responded to a control change.
-# Either a plain number of seconds (e.g. 2 or 0.5) or a duration (e.g. 500ms).
-# Unlike other duration options, a plain number means seconds here.
-# Best write every duration with a unit (e.g. 500ms, 10s): some options read a plain number as
-# milliseconds, and newer options require a unit (see the README, "Durations").
+# Every duration needs a unit (e.g. 2s, 500ms), see the README, "Durations".
 # Note: This parameter is only used for initial analysis of fan curve
 #       and has no effect during normal operation
-fanResponseDelay: 2
+fanResponseDelay: 2s
 
 # The rate to poll temperature sensors at (must be > 0)
 tempSensorPollingRate: 200ms

@@ -134,13 +134,13 @@ func TestEnv_DurationsMeanTheSameAsInTheConfigFile(t *testing.T) {
 		expected func(cfg Configuration) time.Duration
 	}{
 		{
-			name: "plain number is milliseconds for tempSensorPollingRate", envVar: "FAN2GO_TEMPSENSORPOLLINGRATE",
-			yamlKey: "tempSensorPollingRate", value: "500",
+			name: "tempSensorPollingRate", envVar: "FAN2GO_TEMPSENSORPOLLINGRATE",
+			yamlKey: "tempSensorPollingRate", value: "500ms",
 			expected: func(cfg Configuration) time.Duration { return cfg.TempSensorPollingRate },
 		},
 		{
-			name: "plain number is milliseconds for a nested key", envVar: "FAN2GO_FANCONTROLLER_ADJUSTMENTTICKRATE",
-			yamlKey: "fanController:\n  adjustmentTickRate", value: "250",
+			name: "a nested key", envVar: "FAN2GO_FANCONTROLLER_ADJUSTMENTTICKRATE",
+			yamlKey: "fanController:\n  adjustmentTickRate", value: "250ms",
 			expected: func(cfg Configuration) time.Duration { return cfg.FanController.AdjustmentTickRate },
 		},
 		{
@@ -149,8 +149,8 @@ func TestEnv_DurationsMeanTheSameAsInTheConfigFile(t *testing.T) {
 			expected: func(cfg Configuration) time.Duration { return cfg.RpmPollingRate },
 		},
 		{
-			name: "plain number is seconds for fanResponseDelay", envVar: "FAN2GO_FANRESPONSEDELAY",
-			yamlKey: "fanResponseDelay", value: "3",
+			name: "fanResponseDelay", envVar: "FAN2GO_FANRESPONSEDELAY",
+			yamlKey: "fanResponseDelay", value: "3s",
 			expected: func(cfg Configuration) time.Duration { return cfg.FanResponseDelay.Duration() },
 		},
 	}
@@ -166,11 +166,11 @@ func TestEnv_DurationsMeanTheSameAsInTheConfigFile(t *testing.T) {
 			assert.Equal(t, tt.expected(fromFile), tt.expected(fromEnv))
 		})
 	}
-	t.Run("500 is 500ms", func(t *testing.T) {
+	t.Run("a plain number is rejected", func(t *testing.T) {
 		t.Setenv("FAN2GO_TEMPSENSORPOLLINGRATE", "500")
-		cfg, _, err := loadConfigFileWithEnv(t, "dbPath: /tmp/from-file.db\n")
-		require.NoError(t, err)
-		assert.Equal(t, 500*time.Millisecond, cfg.TempSensorPollingRate)
+		_, _, err := loadConfigFileWithEnv(t, "dbPath: /tmp/from-file.db\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "write 500ms")
 	})
 }
 
@@ -286,7 +286,7 @@ func TestUnprefixedEnvironmentVariables_NoneSet(t *testing.T) {
 	assert.Empty(t, names)
 }
 
-func TestEnv_DurationOutOfRangeIsRejected(t *testing.T) {
+func TestEnv_PlainNumberOutOfRangeIsRejected(t *testing.T) {
 	for _, value := range []string{"1e300", "-1e300", "9.3e12", "10000000000000"} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv("FAN2GO_TEMPSENSORPOLLINGRATE", value)
@@ -294,12 +294,12 @@ func TestEnv_DurationOutOfRangeIsRejected(t *testing.T) {
 			_, _, err := loadConfigFileWithEnv(t, "dbPath: /tmp/from-file.db\n")
 
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "out of range")
+			assert.Contains(t, err.Error(), "has no unit: use a unit, e.g. 10s or 500ms")
 		})
 	}
 }
 
-func TestLoadConfig_DurationOutOfRangeIsRejected(t *testing.T) {
+func TestLoadConfig_PlainNumberOutOfRangeIsRejected(t *testing.T) {
 	for _, yaml := range []string{
 		"fanController:\n  pwmSetDelay: 9.3e12\n",
 		"tempSensorPollingRate: 1e300\n",
@@ -311,20 +311,7 @@ func TestLoadConfig_DurationOutOfRangeIsRejected(t *testing.T) {
 			_, _, err := loadConfigFileWithEnv(t, yaml)
 
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "out of range")
+			assert.Contains(t, err.Error(), "has no unit: use a unit, e.g. 10s or 500ms")
 		})
 	}
-}
-
-func TestLoadConfig_LargestDurationInRangeIsAccepted(t *testing.T) {
-	cfg, _, err := loadConfigFileWithEnv(t, "tempSensorPollingRate: 9000000000000\n")
-
-	require.NoError(t, err)
-	assert.Equal(t, 9000000000000*time.Millisecond, cfg.TempSensorPollingRate)
-}
-
-func TestSecondsToDuration_MaxSecondsIsRejected(t *testing.T) {
-	_, err := secondsToDuration(maxSeconds)
-
-	require.Error(t, err)
 }

@@ -536,7 +536,7 @@ enforced by the type system. NVML code is excluded from the race-checked test ru
 the curve evaluator and the fan analysis take a clock; the control loops get the controller's time (`now`) on every
 `Cycle`. All waits in the controller are context-aware (`sleepWithContext`), so a shutdown during a startup delay
 or a PWM sweep returns right away (#542).
-User-facing delays are config keys: `fanResponseDelay` (number of seconds or a duration), `fanController.pwmSetDelay`
+User-facing delays are config keys: `fanResponseDelay`, `fanController.pwmSetDelay`
 (global and per fan), the `analysis.*` delays and the `timeout` of `cmd` fans and sensors.
 
 **Why:** Time-based behaviour (warm-up, stall detection, staleness, PWM write failure timeouts) was tested with real
@@ -950,18 +950,18 @@ number, and what it means for them.
 | `dbPath` | `/var/lib/fan2go/fan2go.db` | path | Persistence of fan analysis results and original fan states ([fan-analysis.md](fan-analysis.md)), not reloadable |
 | `runFanInitializationInParallel` | `true` | - | `false` analyzes one fan at a time ([fan-analysis.md](fan-analysis.md#optional-serialized-initialization-runfaninitializationinparallel)) |
 | `maxRpmDiffForSettledFan` | `20` | RPM | Lower bound of the allowed drift while the fan analysis waits for a fan to settle, and of the flat RPM curve check. Must be >= 0 |
-| `fanResponseDelay` | `2` | seconds, or a duration | Only used by the fan analysis (readback retries, small steps). Must be >= 0 |
-| `tempSensorPollingRate` | `200ms` | duration (a plain number is ms) | Sensor monitor interval, also part of the startup warm-up. Must be > 0 |
+| `fanResponseDelay` | `2s` | duration | Only used by the fan analysis (readback retries, small steps). Must be >= 0 |
+| `tempSensorPollingRate` | `200ms` | duration | Sensor monitor interval, also part of the startup warm-up. Must be > 0 |
 | `tempRollingWindowSize` | `10` | readings | `n` of the sensor moving average, each reading moves it by 1/n ([sensors.md](sensors.md#exponential-moving-average-with-a-window-size-parameter)). Must be >= 1 |
 | `sensorStaleTimeout` | `max(10s, 10 x tempSensorPollingRate)` | duration, unit required | Age of the last successful reading after which a sensor is stale ([sensors.md](sensors.md#staleness-sensorstaletimeout-with-a-derived-default)). Must be longer than `tempSensorPollingRate` |
-| `rpmPollingRate` | `1s` | duration (a plain number is ms) | RPM monitor interval. Must be > 0 |
+| `rpmPollingRate` | `1s` | duration | RPM monitor interval. Must be > 0 |
 | `rpmRollingWindowSize` | `10` | readings | `n` of the RPM moving average ([fan-controller.md](fan-controller.md#rpm-monitoring-with-an-exponential-moving-average)). Must be >= 1 |
 | `analysis.coarseStep` | `16` | distinct PWM values | Step of the max boundary scan of the fan analysis; the interior uses `max(2 x coarseStep, 8)` ([fan-analysis.md](fan-analysis.md#the-rpm-curve-measurement)). Values below 1 are used as 1 |
 | `analysis.sampleCount` | `3` | samples | RPM samples per point of the fan analysis (median). Must be >= 1 |
-| `analysis.sampleDelay` | `200ms` | duration (a plain number is ms) | Time between two samples. Must be >= 0 |
-| `analysis.settleTimeout` | `30s` | duration (a plain number is ms) | Longest wait for a fan to settle at a point of the analysis. Must be >= 0 |
-| `fanController.adjustmentTickRate` | `200ms` | duration (a plain number is ms) | Curve evaluator cycle, i.e. fan update interval. Must be > 0 |
-| `fanController.pwmSetDelay` | `5ms` | duration (a plain number is ms) | Minimum wait after a PWM write in the `setPwmToGetPwmMap` sweep and the fan analysis (the measured readback delay is used if longer); `fans[].pwmSetDelay` overrides it per fan. Must be >= 0 |
+| `analysis.sampleDelay` | `200ms` | duration | Time between two samples. Must be >= 0 |
+| `analysis.settleTimeout` | `30s` | duration | Longest wait for a fan to settle at a point of the analysis. Must be >= 0 |
+| `fanController.adjustmentTickRate` | `200ms` | duration | Curve evaluator cycle, i.e. fan update interval. Must be > 0 |
+| `fanController.pwmSetDelay` | `5ms` | duration | Minimum wait after a PWM write in the `setPwmToGetPwmMap` sweep and the fan analysis (the measured readback delay is used if longer); `fans[].pwmSetDelay` overrides it per fan. Must be >= 0 |
 | `fanController.sensorWaitTimeout` | `60s` | duration, unit required | Longest wait of a fan controller at its start for a valid curve result (e.g. a missing hwmon sensor) before it takes control of the fan; `0` disables the wait. Must be >= 0 |
 | `controllerAdjustmentTickRate` | - | - | Removed in 1.0.0, validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it |
 | `statistics.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9000` | - | Prometheus exporter |
@@ -984,9 +984,9 @@ Environment variables override config keys (`bindEnvironmentVariables` in `inter
 name is `FAN2GO_` plus the key path in upper case, with `_` between the levels: `FAN2GO_DBPATH` for `dbPath`,
 `FAN2GO_API_PORT` for `api.port`. Every key with a single value can be set this way, also keys without a default
 (`FAN2GO_SENSORSTALETIMEOUT`); the lists (`fans`, `sensors`, `curves`) can't. The value is decoded and validated like
-a value from the config file. An environment value is always a string, so the decode hooks read a string that is a
-plain number like that number: `FAN2GO_TEMPSENSORPOLLINGRATE=500` is 500 ms, as `tempSensorPollingRate: 500` in the
-file (`durationMillisecondsHookFunc`). Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
+a value from the config file. An environment value is always a string, so the decode hooks treat a string that is a
+plain number like that number: `FAN2GO_TEMPSENSORPOLLINGRATE=500` is rejected for its missing unit, like
+`tempSensorPollingRate: 500` in the file. Variables without the prefix are ignored: up to 0.16, viper's `AutomaticEnv` without a
 prefix let any variable named like a top-level key (`DBPATH`, `API`, ...) override it, which an unrelated variable of
 the same name could do by accident. `InitConfig` logs a warning for every set variable named like a top-level
 single-value key without the prefix (`unprefixedEnvironmentVariables`), so an upgrade from 0.16 doesn't silently

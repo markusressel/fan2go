@@ -70,7 +70,7 @@ measurement succeeds. Stop the fan2go daemon first: the command refuses to run w
 }
 
 func init() {
-	initCmd.Flags().StringP("fan-response-delay", "e", "2", "Delay to wait before checking that a fan has responded to a control change: a number of seconds (e.g. 2) or a duration (e.g. 500ms)")
+	initCmd.Flags().StringP("fan-response-delay", "e", "2s", "Delay to wait before checking that a fan has responded to a control change, with a unit (e.g. 2s or 500ms)")
 	_ = viper.BindPFlag("FanResponseDelay", initCmd.Flags().Lookup("fan-response-delay"))
 	initCmd.Flags().BoolVar(&assumePwmMapIdentity, "assume-pwm-map-identity", false, "Skip automatic detection of setPwmToGetPwmMap; assume a 1:1 mapping instead")
 	Command.AddCommand(initCmd)

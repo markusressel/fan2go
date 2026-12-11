@@ -1220,7 +1220,7 @@ fan2go's own state).
 | `fans[].nvidia.device`, `index` | - | NVIDIA fan: device regex (not empty) and the 1-based fan index of the GPU. Only in builds with NVML. |
 | `fans[].file.path`, `rpmPath` | - | File fan: the file that gets the raw PWM value (0..255) and the optional file with the RPM. A leading `~/` is expanded. |
 | `fans[].cmd.setPwm`, `getPwm`, `getRpm` (`exec`, `args`) | - | Cmd fan: `setPwm` is required, `%pwm%` in its `args` is the raw PWM value; without `getPwm` the original PWM value is unknown, without `getRpm` the fan has no RPM sensor. |
-| `fans[].pwmSetDelay` | `fanController.pwmSetDelay` | Per fan override, a duration (a plain number is ms). |
+| `fans[].pwmSetDelay` | `fanController.pwmSetDelay` | Per fan override, a duration. |
 | `fans[].controlAlgorithm` | `direct` with `timeConstant: 2s`, `deadband: 1%` | See [control-algorithms.md](control-algorithms.md#configuration). |
 | `fans[].neverStop` | `false` | Floor at `minPwm`; with an RPM sensor, stall detection. Validation rejects it on a file or cmd fan whose `minPwm` (else `startPwm`, else 0) is written as raw PWM 0 (directly or through the configured `pwmMap`). |
 | `fans[].minPwm`, `startPwm`, `maxPwm` | from analysis (`maxPwm`: full range); without RPM curve data `minPwm` = configured `startPwm`, else 0 | Range for scaling, for every fan type (target values, before the `pwmMap`); validation requires `minPwm`, `startPwm` <= `maxPwm` if set and warns about a `maxPwm` that looks like a raw value of the `pwmMap`; derived values are clamped. |

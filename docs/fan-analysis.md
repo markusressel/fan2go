@@ -680,13 +680,12 @@ either too short for slow fans or wastes time for fast ones.
 ### Verify the PWM readback and wait `fanResponseDelay` between retries
 
 **Decision**: Before measuring, `measureAtPwm` checks that the fan reports the expected PWM. Between retries it waits
-`fanResponseDelay` (#512). A point that never matches is skipped. `fanResponseDelay` accepts sub-second values: a
-plain number is seconds (`0.5`), a string can be a Go duration (`500ms`) (#542).
+`fanResponseDelay` (#512). A point that never matches is skipped. `fanResponseDelay` accepts sub-second values as a Go duration (`500ms`) (#542). Up to 0.16 it was
+a plain number of seconds; since 1.0.0 it needs a unit like every duration.
 
 **Why**: Some controllers (e.g. NCT6687 with the nct6687d driver) ramp the output slowly and serve cached values.
 Retrying after only `pwmSetDelay` (5 ms) made every point a mismatch, and the analysis failed in under a second while
-the fans were spinning (#511). Sub-second values let fast hardware finish the analysis sooner. A plain number stays
-seconds so existing configs keep working.
+the fans were spinning (#511). Sub-second values let fast hardware finish the analysis sooner.
 
 **Who benefits**: Users of slow embedded controllers (raise the delay) and of fast hardware (lower it).
 

@@ -1184,7 +1184,6 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "onSensorFailure max is allowed", fanExtra: "    onSensorFailure: max"},
 		{name: "onSensorFailure restore is allowed", fanExtra: "    onSensorFailure: restore"},
 		{name: "onSensorFailure invalid", fanExtra: "    onSensorFailure: stop", wantErr: "fan fan: invalid onSensorFailure \"stop\", must be one of: max | restore"},
-		{name: "fanResponseDelay negative", globals: "fanResponseDelay: -1", wantErr: "fanResponseDelay must be >= 0, got -1s"},
 		{name: "fanResponseDelay negative duration", globals: "fanResponseDelay: -500ms", wantErr: "fanResponseDelay must be >= 0, got -500ms"},
 		{name: "api.maxStreamClients zero", globals: "api:\n  maxStreamClients: 0", wantErr: "api.maxStreamClients must be >= 1, got 0"},
 		{name: "api.maxStreamClients 1 is allowed", globals: "api:\n  maxStreamClients: 1"},

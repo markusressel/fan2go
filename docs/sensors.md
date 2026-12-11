@@ -157,16 +157,19 @@ choice for the default polling rate.
 
 ### Duration units
 
-**Decision**: Duration keys added in 1.0 (`sensorStaleTimeout`, `fanController.sensorWaitTimeout`, `cmd.timeout` of
-sensors and fans, `kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration`: a Go duration string, or `0`.
-Any other plain number is rejected at load ("use a unit, e.g. 10s or 500ms"). Keys that exist in 0.16 keep their
-meaning of a plain number: milliseconds for `time.Duration` keys, seconds for `fanResponseDelay`
-(`SecondsOrDuration`). The README has the full list ("Durations").
+**Decision**: Every duration key needs a Go duration string, or `0`. Any other plain number is rejected at load.
+Keys added in 1.0 (`sensorStaleTimeout`, `fanController.sensorWaitTimeout`, `cmd.timeout` of sensors and fans,
+`kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration` ("use a unit, e.g. 10s or
+500ms"). Keys that exist in 0.16 read a plain number as milliseconds (`time.Duration`) or seconds
+(`fanResponseDelay`, `SecondsOrDuration`) up to 0.16; their error names the replacement in that unit
+("write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)"). The removed `controllerAdjustmentTickRate`
+still reads plain milliseconds (`RemovedMillisecondsDuration`), so its migration error shows the replacement.
 
 **Why**: Before, the new keys read a plain number either as milliseconds (`sensorStaleTimeout`, `cmd.timeout`) or as
 seconds (`kickStart.duration`, `timeConstant`). `sensorStaleTimeout: 10` loaded as 10 ms without a warning, so with
-the default polling rate every sensor was always stale. Requiring a unit removes the guessing, and accepting plain
-numbers later would not break configs, while the reverse would.
+the default polling rate every sensor was always stale. The older keys read plain numbers in two different units.
+Requiring a unit everywhere removes the guessing, and 1.0.0 is the release where breaking config changes are
+expected anyway.
 
 ### Failures are logged once, not on every poll
 
@@ -432,9 +435,7 @@ Global keys:
 | `tempRollingWindowSize` | `10` | >= 1 | `n` of the EMA: each reading moves the average by 1/n towards it. |
 | `sensorStaleTimeout` | unset: `max(10s, 10 x tempSensorPollingRate)` | > `tempSensorPollingRate` if set, warning below 2 x `tempSensorPollingRate` | Age after which the last successful reading is stale. |
 
-`tempSensorPollingRate` is a `time.Duration`: a plain number is read as milliseconds (`durationMillisecondsHookFunc`),
-for compatibility with 0.16. `sensorStaleTimeout` and `cmd.timeout` are new in 1.0 and use `UnitDuration`, which
-rejects a plain number other than `0` (see "Duration units" above). Use units like `200ms` or `10s`.
+All durations need a unit, e.g. `200ms` or `10s` (see "Duration units" above).
 
 Per sensor (`sensors[]`):
 
