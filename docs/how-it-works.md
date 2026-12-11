@@ -75,9 +75,9 @@ the database away (`sudo mv /var/lib/fan2go/fan2go.db{,.bak}`) to analyze all fa
 - `fan2go fan --id <id> init` analyzes one fan again and hands it back afterwards (see `controlMode.onExit`). The
   saved data is replaced only if the analysis succeeds.
 - `fan2go fan --id <id> reset` deletes the saved data, so the daemon analyzes the fan on its next start. If fan2go
-  didn't hand the fan back the last time (killed, crashed, or the restore failed), `reset` does that first, and deletes the saved state even if that fails. This also
-  works for a fan that is no longer configured or whose device is gone, e.g. to stop the warning about a saved state
-  that can't be restored.
+  didn't hand the fan back the last time (killed, crashed, or the restore failed), `reset` does that first, and
+  deletes the saved state even if that fails. This also works for a fan that is no longer configured or whose device
+  is gone, e.g. to stop the warning about a saved state that can't be restored.
 
 Stop the daemon first (`sudo systemctl stop fan2go`) and start it again afterwards. `fan init`, `fan reset`,
 `fan speed` and `fan mode` refuse to run while the daemon uses the same database, and the daemon won't start while
@@ -337,8 +337,8 @@ fan2go checks the values when it loads the config:
 - `i` must be above 0.
 - Values that make the loop oscillate at the configured cycle rate are rejected. With the defaults, that is at about
   `2.64s` or slower, and `21ms` or faster.
-- fan2go warns about more than 1% overshoot, and, if `adjustmentTickRate` is shorter than `1s`, about values that would be
-  unstable at `1s` (slow `cmd` fans run the loop that slowly).
+- fan2go warns about more than 1% overshoot, and, if `adjustmentTickRate` is shorter than `1s`, about values that
+  would be unstable at `1s` (slow `cmd` fans run the loop that slowly).
 
 The `controlLoop` setting was removed in 1.0.0. fan2go refuses to start with it and prints the `controlAlgorithm`
 block that replaces it. Its omitted values were 0, so write all three, with `i` above 0.
