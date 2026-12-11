@@ -57,6 +57,10 @@ evaluated and no sensor is read.`,
 				err = printPidCurveInfo(curve, curveConfig.PID)
 			case *curves.FunctionSpeedCurve:
 				err = printFunctionCurveInfo(curve, curveConfig.Function)
+			case *curves.StaircaseSpeedCurve:
+				err = printStaircaseCurveInfo(curve, curveConfig.Staircase)
+			default:
+				err = printInfoTable([]string{"ID"}, [][]string{{curve.GetId()}})
 			}
 			if err != nil {
 				return err
@@ -171,6 +175,22 @@ func printFunctionCurveInfo(curve curves.SpeedCurve, config *configuration.Funct
 	}
 
 	return printInfoTable(headers, rows)
+}
+
+func printStaircaseCurveInfo(curve curves.SpeedCurve, config *configuration.StaircaseCurveConfig) error {
+	headers := []string{"ID", "Type", "Sensor", "Hysteresis Down (°C)"}
+	rows := [][]string{
+		{curve.GetId(), "Staircase", config.Sensor, fmt.Sprint(config.Hysteresis.Down)},
+	}
+	if err := printInfoTable(headers, rows); err != nil {
+		return err
+	}
+
+	stepRows := [][]string{}
+	for _, temp := range util.SortedKeys(config.Steps) {
+		stepRows = append(stepRows, []string{fmt.Sprint(temp), fmt.Sprintf("%.0f", config.Steps[temp])})
+	}
+	return printInfoTable([]string{"From (°C)", "Curve Value"}, stepRows)
 }
 
 func printPidCurveInfo(curve curves.SpeedCurve, config *configuration.PidCurveConfig) error {

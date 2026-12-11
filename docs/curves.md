@@ -408,7 +408,7 @@ Related global and fan options:
 
 - Positive PID gains are accepted with a warning (heating use cases). With them, the fan speeds up when the
   temperature is below `setPoint`.
-- `fan2go curve list` prints nothing for `staircase` curves, and no graph for `min`/`max` linear curves.
+- `fan2go curve list` draws no graph for `min`/`max` linear curves.
 - One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.
 - A reload resets all curve state, even for unchanged curves.
 - A flapping sensor (stale, fresh, stale) notifies on every flap with `onSensorFailure: max`. With `restore` (the
