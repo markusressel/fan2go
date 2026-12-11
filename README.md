@@ -955,10 +955,9 @@ curves:
         - 80: 100% # 100% is equivalent to speed value 255
 ```
 
-> NOTE: When using `useUnscaledCurveValues` in the fan configuration, the values specified in the curve are **not scaled
-**
-> to the [MinPwm..MaxPwm] range of the fan, but are directly mapped with the `pwmMap` (if specified) or used as is (if
-> no `pwmMap` is specified and a 1:1 mapping is assumed).
+> NOTE: When using `useUnscaledCurveValues` in the fan configuration, the values specified in the curve are **not
+> scaled** to the [MinPwm..MaxPwm] range of the fan, but are directly mapped with the `pwmMap` of the fan (which is
+> the identity for most hwmon fans).
 > In this case, it is recommended to specify curve values in the same range as the expected PWM values after scaling to
 > avoid confusion.
 > So if your fan has a MinPwm of 30 and a MaxPwm of 255, you should specify curve values in the [30..255] range.
