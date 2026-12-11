@@ -1860,3 +1860,51 @@ func TestValidateConfig_NeverStopFileFanWithoutFloor(t *testing.T) {
 	raisedMap := "\n    pwmMap:\n      linear:\n        0: 40\n        255: 255"
 	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true"+raisedMap, "")))
 }
+
+func TestValidateSensors_HwmonChannel(t *testing.T) {
+	tests := []struct {
+		name    string
+		hwmon   HwMonSensorConfig
+		wantErr string
+	}{
+		{name: "channel", hwmon: HwMonSensorConfig{Platform: "coretemp", Channel: 2}},
+		{name: "no channel", hwmon: HwMonSensorConfig{Platform: "coretemp"},
+			wantErr: "sensor cpu: hwMon.channel must be >= 1, got 0 (the N of tempN_input, shown by `fan2go detect`)"},
+		{name: "negative channel", hwmon: HwMonSensorConfig{Platform: "coretemp", Channel: -1},
+			wantErr: "sensor cpu: hwMon.channel must be >= 1, got -1"},
+		// removed index: an error that points to fan2go detect
+		{name: "removed index", hwmon: HwMonSensorConfig{Platform: "coretemp", Index: 1},
+			wantErr: "sensor cpu: hwMon.index was removed in 1.0.0, replace it with hwMon.channel. The channel is the N of " +
+				"tempN_input and can differ from the index: run `fan2go detect` and use the number in the Channel column " +
+				"of the sensor in the table of platform coretemp (the index counted the rows of that table, from 1)"},
+		{name: "removed index with channel", hwmon: HwMonSensorConfig{Platform: "coretemp", Index: 1, Channel: 2},
+			wantErr: "sensor cpu: hwMon.index was removed in 1.0.0, remove it (hwMon.channel replaces it)."},
+		{name: "removed negative index", hwmon: HwMonSensorConfig{Platform: "coretemp", Index: -1},
+			wantErr: "sensor cpu: hwMon.index was removed in 1.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hwmon := tt.hwmon
+			config := Configuration{Sensors: []SensorConfig{{ID: "cpu", HwMon: &hwmon}}}
+
+			err := validateSensors(&config)
+
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoadConfig_RemovedHwmonSensorIndex_IsDecoded(t *testing.T) {
+	// WHEN
+	cfg, err := loadConfigFromYamlWithError(t, "sensors:\n  - id: cpu\n    hwMon:\n      platform: coretemp\n      index: 3\n")
+
+	// THEN: decoded, so that the validation can reject it
+	require.NoError(t, err)
+	require.Len(t, cfg.Sensors, 1)
+	require.NotNil(t, cfg.Sensors[0].HwMon)
+	assert.Equal(t, 3, cfg.Sensors[0].HwMon.Index)
+}

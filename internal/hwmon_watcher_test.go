@@ -61,7 +61,7 @@ func amdgpuChip() *hwmon.HwMonController {
 }
 
 func gpuSensorConfig() configuration.SensorConfig {
-	return configuration.SensorConfig{ID: "gpu", HwMon: &configuration.HwMonSensorConfig{Platform: "amdgpu", Index: 2}}
+	return configuration.SensorConfig{ID: "gpu", HwMon: &configuration.HwMonSensorConfig{Platform: "amdgpu", Channel: 2}}
 }
 
 func gpuFanConfig() configuration.FanConfig {

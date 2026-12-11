@@ -452,10 +452,12 @@ func validateSensors(config *Configuration) error {
 		}
 
 		if sensorConfig.HwMon != nil {
-			hasIndex := sensorConfig.HwMon.Index > 0
-			hasChannel := sensorConfig.HwMon.Channel > 0
-			if (hasIndex && hasChannel) || (!hasIndex && !hasChannel) {
-				return fmt.Errorf("sensor %s: must have exactly one of index or channel, must be >= 1", sensorConfig.ID)
+			if sensorConfig.HwMon.Index != 0 {
+				return removedHwmonSensorIndexError(sensorConfig)
+			}
+			if sensorConfig.HwMon.Channel <= 0 {
+				return fmt.Errorf("sensor %s: hwMon.channel must be >= 1, got %d (the N of tempN_input, shown by "+
+					"`fan2go detect`)", sensorConfig.ID, sensorConfig.HwMon.Channel)
 			}
 		}
 
@@ -467,6 +469,21 @@ func validateSensors(config *Configuration) error {
 	}
 
 	return nil
+}
+
+// removedHwmonSensorIndexError returns the error for an hwmon sensor that still uses index, which was removed in
+// 1.0.0. The index counted the temperature inputs of the chip (in libsensors order, without the ignored ones), so the
+// channel it resolves to depends on the hardware and /etc/sensors3.conf, which the validation doesn't read: the error
+// points to fan2go detect instead.
+func removedHwmonSensorIndexError(sensorConfig SensorConfig) error {
+	action := "replace it with hwMon.channel"
+	if sensorConfig.HwMon.Channel > 0 {
+		action = "remove it (hwMon.channel replaces it)"
+	}
+	return fmt.Errorf("sensor %s: hwMon.index was removed in 1.0.0, %s. The channel is the N of tempN_input "+
+		"and can differ from the index: run `fan2go detect` and use the number in the Channel column of the sensor "+
+		"in the table of platform %s (the index counted the rows of that table, from 1)",
+		sensorConfig.ID, action, sensorConfig.HwMon.Platform)
 }
 
 func isSensorConfigInUse(config SensorConfig, curves []CurveConfig) bool {

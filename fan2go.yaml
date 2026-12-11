@@ -267,13 +267,14 @@ sensors:
       # A regex matching a controller platform displayed by `fan2go detect`, f.ex.:
       # "nouveau", "coretemp", "it8620", "corsaircpro-.*" etc.
       platform: coretemp
-      # The index of this sensor as displayed by `fan2go detect`
-      index: 1
+      # The channel of this sensor as displayed by `fan2go detect`
+      # (the N of its tempN_input file)
+      channel: 1
 
   - id: mainboard
     hwmon:
       platform: it8620
-      index: 3
+      channel: 3
 
   - id: sata_ssd
     disk:

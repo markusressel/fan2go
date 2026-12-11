@@ -301,6 +301,7 @@ code 78) with an error that names the exact replacement:
 | `controllerAdjustmentTickRate` | `fanController.adjustmentTickRate`, with the same value |
 | fan `controlLoop` | `controlAlgorithm.pid` with the same gains (see [control-algorithms.md](control-algorithms.md)) |
 | fan `pwmMap` as a bare map (e.g. `pwmMap: {0: 0, 255: 255}`) | the same points under `pwmMap.values` (step interpolation, as before) |
+| sensor `hwMon.index` | `hwMon.channel`, from the `Channel` column of `fan2go detect` (the index counted its rows; validation doesn't read the hardware, so it can't name the channel) |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | `rampUp` and `rampDown` with the same limit per second at the configured `fanController.adjustmentTickRate` (see [control-algorithms.md](control-algorithms.md)) |
 
 The removed keys are still decoded (`Configuration.RemovedControllerAdjustmentTickRate`,

@@ -17,7 +17,9 @@ type SensorConfig struct {
 type HwMonSensorConfig struct {
 	// Platform is the platform of the sensor as printed by 'fan2go detect'
 	Platform string `json:"platform"`
-	// Index is the enumeration index of the sensor as printed by 'fan2go detect' (deprecated: prefer Channel)
+	// Index is the 1-based position of the sensor among the temperature inputs of its chip, set by fan2go when the
+	// sensor is resolved. The config key was removed in 1.0.0 (use Channel); it is still decoded, so that the config
+	// validation can reject it.
 	Index int `json:"index"`
 	// Channel is the hardware channel number of the sensor (e.g. temp3_input → channel 3)
 	Channel int `json:"channel"`
