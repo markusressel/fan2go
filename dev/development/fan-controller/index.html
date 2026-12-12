@@ -935,6 +935,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1003,6 +1011,60 @@
     
   
   Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
 
     
   </span>
@@ -1500,6 +1562,60 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -1937,6 +2053,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -2073,7 +2197,7 @@ deterministic tests under <code>-race</code>); users (shutdown isn't delayed by 
 <p><code>minPwm</code>, <code>startPwm</code> and <code>maxPwm</code> come from the config if set, otherwise from the saved fan analysis
 (<code>AttachFanRpmCurveData</code>). Without a configured <code>maxPwm</code> it is the full range (255), so curve value
 255 (100%) is full speed; with <code>maxPwmRule: saturation</code> it is the saturation point of the fan (the lowest PWM value
-with 98% of the peak RPM, see <a href="../fan-analysis/#maxpwm-is-the-full-range-the-saturation-point-is-opt-in">fan-analysis.md</a>). Without a configured <code>minPwm</code>, <code>minPwm</code> is set to the <code>startPwm</code> (configured or
+with 98% of the peak RPM, see <a href="../max-pwm/#maxpwm-is-the-full-range-the-saturation-point-is-opt-in">fan-analysis.md</a>). Without a configured <code>minPwm</code>, <code>minPwm</code> is set to the <code>startPwm</code> (configured or
 measured). Fans without RPM curve data use a configured <code>startPwm</code> the same way (see below). The scaling doesn't use <code>startPwm</code>
 directly: it reaches the targets through that <code>minPwm</code>, and it is a kick value (see
 <a href="#kick-start-from-standstill">Kick start from standstill</a>). <code>Run</code> logs it and warns if <code>minPwm &gt; startPwm</code>. If a derived <code>minPwm</code> or

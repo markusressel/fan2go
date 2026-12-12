@@ -1070,6 +1070,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1138,6 +1146,60 @@
     
   
   Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
 
     
   </span>
@@ -1273,6 +1335,60 @@
     
   
   Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
 
     
   </span>
@@ -1604,7 +1720,7 @@ metric (see <a href="../../reference/metrics/">Metrics</a>).</p>
 the PWM value of the fan with <code>watch -n1 sudo fan2go fan --id &lt;id&gt; speed</code>: if the value still changes, the BIOS or
 the driver changes it.</p>
 <p>If the warning isn't justified, turn the check off for this fan with <code>sanityCheck.pwmValueChangedByThirdParty</code>
-(see <a href="../../configuration/fans/#advanced-options">Advanced options</a>). fan2go still writes its value again when the
+(see <a href="../../configuration/fans/#sanity-checks">Sanity checks</a>). fan2go still writes its value again when the
 fan reports another one; it only stops warning. Every confirmed change is counted in the
 <code>fan2go_controller_unexpected_pwm_values_total</code> metric, and every restore in <code>fan2go_controller_pwm_restores_total</code>. How the check confirms a change is described in
 <a href="../../development/fan-controller/#confirm-third-party-changes-before-reporting-them">Fan controller</a>.</p>

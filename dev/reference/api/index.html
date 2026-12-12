@@ -1154,6 +1154,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1222,6 +1230,60 @@
     
   
   Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
 
     
   </span>
@@ -1357,6 +1419,60 @@
     
   
   Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
 
     
   </span>
@@ -1844,7 +1960,7 @@ other machines need it, and then only open it to a network you trust.</p>
 </span><span id="__span-3-31"><a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a><span class="o">}</span>
 </span></code></pre></div>
 <p>Every fan has these fields, whatever its type. A value the fan doesn't have is <code>null</code>, e.g. <code>rpm</code> of a fan without
-an RPM sensor. The <a href="../../development/daemon/#glossary">glossary</a> explains the terms.</p>
+an RPM sensor. The <a href="../../development/interfaces/#glossary">glossary</a> explains the terms.</p>
 <table>
 <thead>
 <tr>
@@ -2221,7 +2337,7 @@ the REST endpoints (see <a href="#fans">Fans</a> and the other tables above).</p
 </ul>
 <h2 id="stability-and-formats">Stability and formats<a class="headerlink" href="#stability-and-formats" title="Permanent link">&para;</a></h2>
 <p>From fan2go 1.0.0 on, the event stream and the types of <code>pkg/api/v1</code> follow
-<a href="../../development/daemon/#versioning-and-upgrade-notes">semantic versioning</a>: fields and event types are only removed or renamed in
+<a href="../../development/conventions/#versioning-and-upgrade-notes">semantic versioning</a>: fields and event types are only removed or renamed in
 a major release. Any release can add new ones. The REST endpoints, their status codes and the fields documented here
 are covered too. Anything else in the REST bodies (e.g. sensor fields besides <code>label</code>, <code>config</code>, <code>value</code> and the
 reading status) mirrors internal structures and can change in any release.</p>

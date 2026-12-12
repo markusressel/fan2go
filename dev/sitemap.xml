@@ -22,6 +22,9 @@
         <loc>https://markusressel.github.io/fan2go/latest/development/control-algorithms/</loc>
       </url>
       <url>
+        <loc>https://markusressel.github.io/fan2go/latest/development/conventions/</loc>
+      </url>
+      <url>
         <loc>https://markusressel.github.io/fan2go/latest/development/curves/</loc>
       </url>
       <url>
@@ -32,6 +35,15 @@
       </url>
       <url>
         <loc>https://markusressel.github.io/fan2go/latest/development/fan-controller/</loc>
+      </url>
+      <url>
+        <loc>https://markusressel.github.io/fan2go/latest/development/interfaces/</loc>
+      </url>
+      <url>
+        <loc>https://markusressel.github.io/fan2go/latest/development/max-pwm/</loc>
+      </url>
+      <url>
+        <loc>https://markusressel.github.io/fan2go/latest/development/persistence/</loc>
       </url>
       <url>
         <loc>https://markusressel.github.io/fan2go/latest/development/sensors/</loc>

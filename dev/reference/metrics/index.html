@@ -1081,6 +1081,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1149,6 +1157,60 @@
     
   
   Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
 
     
   </span>
@@ -1284,6 +1346,60 @@
     
   
   Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
 
     
   </span>
@@ -1604,7 +1720,7 @@ When fan2go runs with the provided systemd unit, remote scrapes also need a drop
 <a href="../../guides/service/#systemd">Running fan2go</a>.</p>
 </div>
 <p>A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric means the same as the
-matching API field (see the <a href="../../development/daemon/#glossary">glossary</a>).</p>
+matching API field (see the <a href="../../development/interfaces/#glossary">glossary</a>).</p>
 <ul>
 <li>The metrics of sensors, curves, fans and fan controllers have the label <code>id</code> (of the sensor, curve or fan).</li>
 <li>The exporter uses the default registry of the Prometheus Go client, so it also exports the metrics of the Go
@@ -1740,7 +1856,7 @@ matching API field (see the <a href="../../development/daemon/#glossary">glossar
 <tr>
 <td><code>fan2go_controller_pwm_read_glitches_total</code></td>
 <td>counter</td>
-<td>Unexpected PWM values that a second read didn't confirm.</td>
+<td>Unexpected PWM values that a second read didn't confirm, without a write of fan2go in between. fan2go sets its value again at once, so most glitches are counted in <code>fan2go_controller_pwm_restores_total</code> instead.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_control_mode_read_glitches_total</code></td>
@@ -1783,7 +1899,7 @@ matching API field (see the <a href="../../development/daemon/#glossary">glossar
 <tr>
 <td><code>fan2go_stream_events_total{type}</code></td>
 <td>counter</td>
-<td>Events sent.</td>
+<td>Events sent, by <code>type</code>: <code>snapshot</code>, <code>values</code>, <code>fan</code>, <code>warnings</code>, <code>history</code>.</td>
 </tr>
 <tr>
 <td><code>fan2go_stream_values_dropped_total</code></td>

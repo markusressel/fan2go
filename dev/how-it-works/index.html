@@ -1185,6 +1185,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1253,6 +1261,60 @@
     
   
   Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
 
     
   </span>
@@ -1388,6 +1450,60 @@
     
   
   Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
 
     
   </span>
@@ -2095,7 +2211,7 @@ it uses and why:</p>
   measurement, until you run <code>fan init</code>.</li>
 </ul>
 <p><code>fan2go fan --id &lt;id&gt; curve</code> shows the rule ("Max PWM Rule") and the measured saturation point ("Measured Max PWM").
-More: <a href="../development/fan-analysis/#the-saved-saturation-rule-of-the-curve">Fan analysis</a>.</p>
+More: <a href="../development/max-pwm/#the-saved-saturation-rule-of-the-curve">Fan analysis</a>.</p>
 <p>The <strong>fail-safe speed</strong> is the configured <code>maxPwm</code>, or 255, never a <code>maxPwm</code> derived by the analysis. fan2go uses it
 with <code>onSensorFailure: max</code>, for a <code>neverStop</code> fan that doesn't spin, and as the highest kick.</p>
 <h3 id="slow-drivers-and-fans">Slow drivers and fans<a class="headerlink" href="#slow-drivers-and-fans" title="Permanent link">&para;</a></h3>

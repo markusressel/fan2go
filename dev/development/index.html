@@ -935,6 +935,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1003,6 +1011,60 @@
     
   
   Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
 
     
   </span>
@@ -1150,6 +1212,60 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -1223,6 +1339,17 @@
       On this page
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#start-here-by-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Start here by symptom
+      </span>
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#data-flow" class="md-nav__link">
@@ -1306,6 +1433,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1352,11 +1487,42 @@ and for advanced users who want to understand fan2go's behaviour. For installati
 <a href="../getting-started/install/">Getting started</a> and <a href="../configuration/">Configuration</a>.</p>
 <p>The documents describe the current state of the <code>master</code> branch. When you change one of these systems, update the
 matching document in the same pull request.</p>
+<h2 id="start-here-by-symptom">Start here by symptom<a class="headerlink" href="#start-here-by-symptom" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>fan2go exits with code 78, or with code 1 and restarts every 10 s</strong>: <a href="daemon/#startup-sequence">Startup sequence</a>.</li>
+<li><strong>The fans are released for a few seconds during a reload, or a reload doesn't take effect</strong>:
+  <a href="daemon/#config-reload">Config reload</a>.</li>
+<li><strong>A fan stayed in manual mode after fan2go was killed, or a hand-back warning repeats on every start</strong>:
+  <a href="daemon/#hand-back-the-fans-of-an-earlier-run">Hand back the fans of an earlier run</a>.</li>
+<li><strong>The fan analysis stopped a fan or a pump, or takes long</strong>: <a href="fan-analysis/">Fan analysis</a>.</li>
+<li><strong><code>maxPwm</code> is 255, or lower than expected</strong>: <a href="max-pwm/"><code>maxPwm</code></a>.</li>
+<li><strong><code>fan init</code> or the daemon refuses to run next to another fan2go process, or the database is "newer"</strong>:
+  <a href="persistence/">Persistence</a>.</li>
+<li><strong>A sensor went stale, and its fans went to their fail-safe speed or back to the BIOS</strong>: <a href="sensors/">Sensors</a> and
+  <a href="fan-controller/">Fan controller</a>.</li>
+<li><strong>A device that appears late during boot isn't controlled</strong>:
+  <a href="daemon/#wait-for-missing-hwmon-devices">Wait for missing hwmon devices</a>.</li>
+</ul>
 <h2 id="data-flow">Data flow<a class="headerlink" href="#data-flow" title="Permanent link">&para;</a></h2>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sensors ──&gt; sensor monitors ──&gt; curve evaluator ──&gt; fan controllers ──&gt; fans
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>            (poll, smooth,      (every curve once   (control algorithm,
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>             detect stale)       per cycle)          pwmMap, safety checks)
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>                                                         │        ^
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>                                    writes: fan analysis │        │ reads: pwmMap, RPM curve,
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>                                    results, original    │        │ readback delay, breakaway,
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>                                    fan states           v        │ saturation rule
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                                                    persistence (bbolt database)
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>registry (fans, sensors, curves, fan controllers) ──&gt; REST API, push API, metrics
 </span></code></pre></div>
+<p>The daemon creates all of these objects at startup, replaces them on a reload, and hands the fans back when it stops
+or after a crash. The hwmon watcher resolves sensors whose device appears late, and reloads for fans whose device
+appears late.</p>
+<p>Each part has its document: the daemon, the hwmon watcher and reload in <a href="daemon/">Daemon</a>, sensors and their
+monitors in <a href="sensors/">Sensors</a>, the curve evaluator in <a href="curves/">Curves</a>, fan controllers in
+<a href="fan-controller/">Fan controller</a> and <a href="control-algorithms/">Control algorithms</a>, the fan analysis in
+<a href="fan-analysis/">Fan analysis</a> and <a href="max-pwm/"><code>maxPwm</code></a>, the database in <a href="persistence/">Persistence</a>, and the
+registry's consumers in <a href="interfaces/">Interfaces</a>.</p>
 <h2 id="design-documents">Design documents<a class="headerlink" href="#design-documents" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1368,7 +1534,15 @@ matching document in the same pull request.</p>
 <tbody>
 <tr>
 <td><a href="daemon/">Daemon</a></td>
-<td>Startup, reload, shutdown and signals, failure policy, exit codes, concurrency, time handling, config validation, statistics, REST API and push API, notifications, build variants, versioning, the glossary of reported values, all global config keys</td>
+<td>Startup and its exit codes, the hand back of fans after a crash, reload, the missing hwmon watcher, shutdown and signals, failure policy, panics, the systemd unit, all global config keys</td>
+</tr>
+<tr>
+<td><a href="interfaces/">Interfaces</a></td>
+<td>The Prometheus exporter, the REST API, the push API and its history, desktop notifications, the glossary of reported values</td>
+</tr>
+<tr>
+<td><a href="conventions/">Contributor rules</a></td>
+<td>Concurrency and locking, time injection, build variants, versioning and upgrade notes</td>
 </tr>
 <tr>
 <td><a href="sensors/">Sensors</a></td>
@@ -1388,7 +1562,15 @@ matching document in the same pull request.</p>
 </tr>
 <tr>
 <td><a href="fan-analysis/">Fan analysis</a></td>
-<td>The initialization sequence, <code>pwmMap</code> detection, the PWM to RPM curve, persistence, <code>fan2go fan init</code></td>
+<td>When the analysis runs, the RPM curve measurement, <code>pwmMap</code> and <code>setPwmToGetPwmMap</code> detection, readback delay, breakaway PWM value, <code>neverStop</code> sweeps, serialized analysis</td>
+</tr>
+<tr>
+<td><a href="max-pwm/"><code>maxPwm</code></a></td>
+<td>The full range default, <code>maxPwmRule: saturation</code>, the saved saturation rule, the outlier filter and the verification of the curve top</td>
+</tr>
+<tr>
+<td><a href="persistence/">Persistence</a></td>
+<td>The bbolt database and its buckets, the process lock, the format version, <code>fan2go fan init</code> and <code>fan reset</code></td>
 </tr>
 <tr>
 <td><a href="../reference/hardware-quirks/">Known hardware quirks</a></td>
