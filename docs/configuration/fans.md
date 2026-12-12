@@ -181,8 +181,9 @@ fans:
     curve: cpu_curve
 ```
 
-`exec` is an absolute path; it isn't looked up in `PATH`. fan2go only checks the permissions of the file in `exec`, so
-run a script directly (owned by root, with a `#!` line), not as an argument of `bash`.
+`exec` is an absolute path; it isn't looked up in `PATH`. fan2go checks the permissions of the file in `exec` and of
+the files `args` name, but not of files the program reads on its own. Run a script directly (owned by root,
+with a `#!` line).
 
 Without `getPwm`, fan2go doesn't know the speed the fan had before it started, and sets the fan to full speed when it
 stops (see [On exit](#on-exit) to change that). Like file fans, cmd fans aren't analyzed.

@@ -126,8 +126,8 @@ sensors:
       timeout: 2s
 ```
 
-fan2go only checks the permissions of the file in `exec`, not of files in `args`. So run a script directly (owned by
-root, with a `#!` line), not as an argument of `bash`. Under the systemd unit, `/home` and `/root` are hidden: see
+fan2go checks the permissions of the file in `exec` and of the files `args` name, but not of files the program reads
+on its own. Run a script directly (owned by root, with a `#!` line). Under the systemd unit, `/home` and `/root` are hidden: see
 [External commands](../guides/external-commands.md) for this and for what the program must print.
 
 ## Upgrading from 0.16
