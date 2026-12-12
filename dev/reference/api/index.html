@@ -887,6 +887,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Quick start
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-interface-to-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Which interface to use
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rest-endpoints" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1008,17 +1041,6 @@
   
     <nav class="md-nav" aria-label="Stability and formats">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#units" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Units
-      </span>
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#errors" class="md-nav__link">
@@ -1422,6 +1444,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Quick start
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-interface-to-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Which interface to use
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rest-endpoints" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1545,17 +1600,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#units" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Units
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#errors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1664,24 +1708,60 @@
 
 <h1 id="fan2go-api">fan2go API<a class="headerlink" href="#fan2go-api" title="Permanent link">&para;</a></h1>
 <p>fan2go has a read-only HTTP API for tools that show the state of fans, sensors and curves, like
-<a href="https://github.com/markusressel/fan2go-tui">fan2go-tui</a>. It is off by default; the <code>api</code> section turns it on:</p>
+<a href="https://github.com/markusressel/fan2go-tui">fan2go-tui</a>. It answers in JSON.</p>
+<h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
+<p>Turn the API on in the <code>api</code> section of the config:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">api</span><span class="p">:</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="c1"># Whether to enable the API or not</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="c1"># The host to listen for connections</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="c1"># The port to listen for connections</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9001</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="c1"># (Optional) default: 10. The maximum number of clients of the event stream (/stream) at the same time.</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="c1"># More are answered with 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="nt">maxStreamClients</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">   </span><span class="c1"># default: false</span>
 </span></code></pre></div>
+<p>fan2go <a href="../../guides/service/#reloading-the-configuration">reloads its config</a> when the file changes, so no restart
+is needed. Then ask for the fans:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:9001/fan
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">{</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="s2">"cpu"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="s2">"label"</span>:<span class="w"> </span><span class="s2">"cpu"</span>,
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span>...
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="s2">"pwm"</span>:<span class="w"> </span><span class="m">128</span>,
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">    </span><span class="s2">"targetPwm"</span>:<span class="w"> </span><span class="m">128</span>,
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="s2">"rpm"</span>:<span class="w"> </span><span class="m">1200</span>,
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="s2">"rpmMovingAvg"</span>:<span class="w"> </span><span class="m">1195</span>.5,
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span>...
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">  </span><span class="o">}</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="o">}</span>
+</span></code></pre></div>
+<p>The answer has one entry per fan, keyed by its <code>id</code>. <code>rpm</code> is the RPM the fan reported last, and <code>pwm</code> its PWM value
+(0..255). The sensors are at <code>/sensor</code>, and their <code>value</code> is in millidegrees Celsius: <code>46000</code> is 46 °C. The values
+on this page are examples.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">api</span><span class="p">:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="c1"># Whether to enable the API or not (default: false)</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="c1"># The host to listen for connections</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span><span class="c1"># The port to listen for connections</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9001</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="c1"># (Optional) default: 10. The maximum number of clients of the event stream (/stream) at the same time.</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">  </span><span class="c1"># More are answered with 503 Service Unavailable. Each one can hold up to 8 MiB while it reads its first events.</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">  </span><span class="nt">maxStreamClients</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+</span></code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">No authentication</p>
+<p>The API has no authentication: everyone who can reach the port can read the state and the config of all fans,
+sensors and curves, including the commands of <code>cmd</code> fans and sensors. Keep <code>host: 127.0.0.1</code> unless clients on
+other machines need it, and then only open it to a network you trust.</p>
+</div>
 <p>When fan2go runs with the provided systemd unit, clients on other machines also need a drop-in that allows them, see
-<a href="../../guides/service/#systemd">As a Service</a>.</p>
-<p>Applications should use the <a href="#event-stream">event stream</a> through the Go package <a href="https://github.com/markusressel/fan2go/tree/master/pkg/api/v1"><code>pkg/api/v1</code></a>. It
-has typed data and pushes every change, so there's nothing to poll. The REST endpoints are there for scripts and older
-clients.</p>
-<p><code>GET /alive</code> answers <code>200 OK</code> with an empty body while the API runs, e.g. for health checks.</p>
+<a href="../../guides/service/#systemd">Running fan2go</a>.</p>
+<p>Environment variables override these keys too, e.g. <code>FAN2GO_API_ENABLED=true</code> or <code>FAN2GO_API_PORT=9002</code> (see
+<a href="../../configuration/">Configuration</a>).</p>
+<h2 id="which-interface-to-use">Which interface to use<a class="headerlink" href="#which-interface-to-use" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Applications should use the <a href="#event-stream">event stream</a> through the Go package
+  <a href="https://github.com/markusressel/fan2go/tree/master/pkg/api/v1"><code>pkg/api/v1</code></a>. It has typed data and pushes every
+  change, so there's nothing to poll.</li>
+<li>The <a href="#rest-endpoints">REST endpoints</a> are there for scripts and older clients.</li>
+<li><code>GET /alive</code> answers <code>200 OK</code> with an empty body while the API runs, e.g. for health checks.</li>
+</ul>
 <h2 id="rest-endpoints">REST endpoints<a class="headerlink" href="#rest-endpoints" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1731,45 +1811,291 @@ clients.</p>
 </table>
 <p>All endpoints are <code>GET</code>.</p>
 <h3 id="fans">Fans<a class="headerlink" href="#fans" title="Permanent link">&para;</a></h3>
-<p>A fan has the same fields as in the event stream, whatever its type: <code>label</code>, <code>config</code>, <code>minPwm</code>, <code>startPwm</code>,
-<code>maxPwm</code>, <code>fanCurveData</code>, <code>pwm</code>, <code>targetPwm</code>, <code>rpm</code> and <code>rpmMovingAvg</code> (see the
-<a href="../../development/daemon/#glossary">glossary</a>). On top of that it has <code>quirks</code> (the applied
-<a href="../../how-it-works/#known-hardware-quirks">hardware quirks</a> entry, <code>null</code> if none) and <code>warnings</code>. A value the fan doesn't
-have is <code>null</code>, e.g. <code>rpm</code> of a fan without an RPM sensor.</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:9001/fan/cpu
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="o">{</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="s2">"label"</span>:<span class="w"> </span><span class="s2">"cpu"</span>,
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="s2">"config"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="s2">"id"</span>:<span class="w"> </span><span class="s2">"cpu"</span>,
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="s2">"curve"</span>:<span class="w"> </span><span class="s2">"cpu_curve"</span>,
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="s2">"hwMon"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">      </span><span class="s2">"platform"</span>:<span class="w"> </span><span class="s2">"nct6798-isa-0290"</span>,
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">      </span><span class="s2">"rpmChannel"</span>:<span class="w"> </span><span class="m">1</span>,
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">      </span><span class="s2">"pwmChannel"</span>:<span class="w"> </span><span class="m">1</span>,
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">      </span><span class="s2">"pwmPath"</span>:<span class="w"> </span><span class="s2">"/sys/class/hwmon/hwmon4/pwm1"</span>,
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">      </span>...
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="o">}</span>,
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">    </span>...
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">  </span><span class="o">}</span>,
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">  </span><span class="s2">"minPwm"</span>:<span class="w"> </span><span class="m">30</span>,
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">  </span><span class="s2">"startPwm"</span>:<span class="w"> </span><span class="m">40</span>,
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">  </span><span class="s2">"maxPwm"</span>:<span class="w"> </span><span class="m">255</span>,
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">  </span><span class="s2">"fanCurveData"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="w">    </span><span class="s2">"0"</span>:<span class="w"> </span><span class="m">0</span>,
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="w">    </span><span class="s2">"128"</span>:<span class="w"> </span><span class="m">900</span>,
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="w">    </span><span class="s2">"255"</span>:<span class="w"> </span><span class="m">1800</span>,
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="w">    </span>...
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="w">  </span><span class="o">}</span>,
+</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a><span class="w">  </span><span class="s2">"pwm"</span>:<span class="w"> </span><span class="m">128</span>,
+</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a><span class="w">  </span><span class="s2">"targetPwm"</span>:<span class="w"> </span><span class="m">128</span>,
+</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="w">  </span><span class="s2">"rpm"</span>:<span class="w"> </span><span class="m">1200</span>,
+</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a><span class="w">  </span><span class="s2">"rpmMovingAvg"</span>:<span class="w"> </span><span class="m">1195</span>.5,
+</span><span id="__span-3-29"><a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a><span class="w">  </span><span class="s2">"quirks"</span>:<span class="w"> </span>null,
+</span><span id="__span-3-30"><a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a><span class="w">  </span><span class="s2">"warnings"</span>:<span class="w"> </span><span class="o">[]</span>
+</span><span id="__span-3-31"><a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a><span class="o">}</span>
+</span></code></pre></div>
+<p>Every fan has these fields, whatever its type. A value the fan doesn't have is <code>null</code>, e.g. <code>rpm</code> of a fan without
+an RPM sensor. The <a href="../../development/daemon/#glossary">glossary</a> explains the terms.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>label</code></td>
+<td>The label of the fan</td>
+<td></td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td>The fan's entry of the config file, see <a href="#stability-and-formats">Formats</a></td>
+<td></td>
+</tr>
+<tr>
+<td><code>minPwm</code>, <code>startPwm</code>, <code>maxPwm</code></td>
+<td>The PWM limits the fan runs with, <code>null</code> before the fan analysis if not configured</td>
+<td>target PWM value, 0-255 (before the <code>pwmMap</code>)</td>
+</tr>
+<tr>
+<td><code>fanCurveData</code></td>
+<td>The RPM curve: the RPM measured at each PWM value, <code>null</code> if not measured</td>
+<td>keys: target PWM value; values: RPM</td>
+</tr>
+<tr>
+<td><code>pwm</code></td>
+<td>The PWM value the fan reported last, <code>null</code> if it can't report it</td>
+<td>raw PWM value, 0-255 (after the <code>pwmMap</code>, as the device reports it)</td>
+</tr>
+<tr>
+<td><code>targetPwm</code></td>
+<td>The PWM value fan2go last chose, <code>null</code> while fan2go doesn't control the fan</td>
+<td>target PWM value, 0-255</td>
+</tr>
+<tr>
+<td><code>rpm</code></td>
+<td>The RPM the fan reported last</td>
+<td>RPM (revolutions per minute)</td>
+</tr>
+<tr>
+<td><code>rpmMovingAvg</code></td>
+<td>The moving average of <code>rpm</code>, which fan2go bases its decisions on</td>
+<td>RPM</td>
+</tr>
+<tr>
+<td><code>quirks</code></td>
+<td>The applied <a href="../hardware-quirks/">known hardware quirks</a> entry, e.g. <code>{"id": "corsaircpro", "version": 1}</code>, <code>null</code> if none. REST only.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>warnings</code></td>
+<td>See <a href="#warnings">Warnings</a></td>
+<td></td>
+</tr>
+</tbody>
+</table>
 <h3 id="sensors">Sensors<a class="headerlink" href="#sensors" title="Permanent link">&para;</a></h3>
-<p><code>value</code> is the moving average of the readings in millidegrees Celsius, the value curves use. It is <code>null</code> until the
-first successful reading. The reading status is in <code>lastReadingTime</code> (<code>null</code> until the first good reading),
-<code>consecutiveFailures</code>, <code>readFailures</code> and <code>stale</code>.</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:9001/sensor/cpu_package
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="o">{</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="s2">"label"</span>:<span class="w"> </span><span class="s2">"Package id 0"</span>,
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="s2">"config"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="s2">"id"</span>:<span class="w"> </span><span class="s2">"cpu_package"</span>,
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="s2">"hwMon"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="s2">"platform"</span>:<span class="w"> </span><span class="s2">"coretemp"</span>,
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">      </span><span class="s2">"index"</span>:<span class="w"> </span><span class="m">1</span>,
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">      </span><span class="s2">"channel"</span>:<span class="w"> </span><span class="m">1</span>,
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">      </span><span class="s2">"tempInput"</span>:<span class="w"> </span><span class="s2">"/sys/class/hwmon/hwmon2/temp1_input"</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">    </span><span class="o">}</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">  </span><span class="o">}</span>,
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">  </span><span class="s2">"value"</span>:<span class="w"> </span><span class="m">46000</span>,
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">  </span><span class="s2">"lastReadingTime"</span>:<span class="w"> </span><span class="s2">"2026-12-12T10:15:02.123456789+01:00"</span>,
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">  </span><span class="s2">"consecutiveFailures"</span>:<span class="w"> </span><span class="m">0</span>,
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">  </span><span class="s2">"readFailures"</span>:<span class="w"> </span><span class="m">0</span>,
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span><span class="s2">"stale"</span>:<span class="w"> </span>false,
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">  </span><span class="s2">"warnings"</span>:<span class="w"> </span><span class="o">[]</span>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="o">}</span>
+</span></code></pre></div>
+<p>The answer has more fields than shown here (see <a href="#stability-and-formats">Stability and formats</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>label</code></td>
+<td>The label of the sensor, e.g. the hwmon label</td>
+<td></td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td>The sensor's entry of the config file</td>
+<td></td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>The moving average of the readings, the value curves use. <code>null</code> until the first successful reading.</td>
+<td>millidegrees Celsius (<code>46000</code> is 46 °C)</td>
+</tr>
+<tr>
+<td><code>lastReadingTime</code></td>
+<td>When the last good reading was, <code>null</code> until the first one</td>
+<td>RFC 3339</td>
+</tr>
+<tr>
+<td><code>consecutiveFailures</code></td>
+<td>Failed readings since the last good one</td>
+<td>failed readings</td>
+</tr>
+<tr>
+<td><code>readFailures</code></td>
+<td>Failed readings in total</td>
+<td>failed readings</td>
+</tr>
+<tr>
+<td><code>stale</code></td>
+<td><code>true</code> if the last good reading is older than <code>sensorStaleTimeout</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>warnings</code></td>
+<td>See <a href="#warnings">Warnings</a></td>
+<td></td>
+</tr>
+</tbody>
+</table>
 <h3 id="curves">Curves<a class="headerlink" href="#curves" title="Permanent link">&para;</a></h3>
-<p><code>value</code> is the result of the last evaluation, 0-255 (see <a href="../../how-it-works/#cycle">Cycle</a>), and <code>evaluatedAt</code> is when
-that happened. If the last evaluation failed (e.g. a stale sensor), <code>error</code> says why, and <code>value</code> keeps the last good
-result.</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:9001/curve/cpu_curve
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="o">{</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="s2">"config"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="s2">"id"</span>:<span class="w"> </span><span class="s2">"cpu_curve"</span>,
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">    </span><span class="s2">"linear"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">      </span><span class="s2">"sensor"</span>:<span class="w"> </span><span class="s2">"cpu_package"</span>,
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="s2">"steps"</span>:<span class="w"> </span><span class="o">{</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">        </span><span class="s2">"40"</span>:<span class="w"> </span><span class="m">0</span>,
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">        </span>...
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">      </span><span class="o">}</span>,
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">      </span>...
+</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">    </span><span class="o">}</span>
+</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">  </span><span class="o">}</span>,
+</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">  </span><span class="s2">"value"</span>:<span class="w"> </span><span class="m">54</span>,
+</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">  </span><span class="s2">"evaluatedAt"</span>:<span class="w"> </span><span class="s2">"2026-12-12T10:15:02.123456789+01:00"</span>,
+</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">  </span><span class="s2">"warnings"</span>:<span class="w"> </span><span class="o">[]</span>
+</span><span id="__span-5-17"><a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="o">}</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config</code></td>
+<td>The curve's entry of the config file</td>
+<td></td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>The result of the last successful evaluation (see <a href="../../how-it-works/#cycle">Cycle</a>)</td>
+<td>curve value, 0-255 (<code>255</code> is 100 %, before the scaling to the <code>minPwm</code>..<code>maxPwm</code> of a fan)</td>
+</tr>
+<tr>
+<td><code>evaluatedAt</code></td>
+<td>When the curve was last evaluated</td>
+<td>RFC 3339</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>Why the last evaluation failed (e.g. a stale sensor). <code>value</code> keeps the last good result then.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>warnings</code></td>
+<td>See <a href="#warnings">Warnings</a></td>
+<td></td>
+</tr>
+</tbody>
+</table>
 <p>In the REST endpoints, <code>evaluatedAt</code> is left out before the first evaluation, <code>error</code> is left out while evaluations
 succeed, and <code>value</code> is <code>0</code> until one succeeded. In the event stream, all three are always present (<code>null</code> or empty).</p>
 <h3 id="fan-controllers">Fan controllers<a class="headerlink" href="#fan-controllers" title="Permanent link">&para;</a></h3>
-<p>A controller state has <code>id</code> (of the fan), <code>state</code> (the same states as the <code>fan2go_controller_state</code> metric), <code>since</code>
-(when it entered the state, <code>null</code> if the controller never started) and <code>error</code> (why it failed or stopped, empty
-otherwise).</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:9001/controller/cpu
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="o">{</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="s2">"id"</span>:<span class="w"> </span><span class="s2">"cpu"</span>,
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="s2">"state"</span>:<span class="w"> </span><span class="s2">"running"</span>,
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="s2">"since"</span>:<span class="w"> </span><span class="s2">"2026-12-12T10:00:03.456789012+01:00"</span>,
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="s2">"error"</span>:<span class="w"> </span><span class="s2">""</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="o">}</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>The id of the fan</td>
+<td></td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>The state of the controller, the same states as the <a href="../metrics/#fan-controllers"><code>fan2go_controller_state</code></a> metric</td>
+<td></td>
+</tr>
+<tr>
+<td><code>since</code></td>
+<td>When the controller entered the state, <code>null</code> if it never started</td>
+<td>RFC 3339</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>Why it failed or stopped, empty otherwise</td>
+<td></td>
+</tr>
+</tbody>
+</table>
 <h3 id="warnings">Warnings<a class="headerlink" href="#warnings" title="Permanent link">&para;</a></h3>
 <p>Every fan, sensor and curve has a <code>warnings</code> list with the problems fan2go currently detects, besides logging them.
 A warning goes away when its cause does.</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">"warnings"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="p">{</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"flatRpmCurve"</span><span class="p">,</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"RPM stays at ~750 across the whole PWM range, so the fan doesn't react to PWM. ..."</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">]</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">"warnings"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="p">{</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"flatRpmCurve"</span><span class="p">,</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"RPM stays at ~750 across the whole PWM range, so the fan doesn't react to PWM. ..."</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>Match on <code>code</code>; <code>message</code> is for humans and can change. <code>/warnings</code> returns all warnings in one list, each with the
 <code>kind</code> (<code>fan</code>, <code>sensor</code> or <code>curve</code> today) and <code>id</code> of its item:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">[</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="p">{</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fan"</span><span class="p">,</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpu_fan"</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"flatRpmCurve"</span><span class="p">,</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"RPM stays at ~750 across the whole PWM range, so the fan doesn't react to PWM. ..."</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">]</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">[</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="p">{</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fan"</span><span class="p">,</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpu_fan"</span><span class="p">,</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"flatRpmCurve"</span><span class="p">,</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">    </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"RPM stays at ~750 across the whole PWM range, so the fan doesn't react to PWM. ..."</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>New releases can add kinds and codes, and <code>id</code> can be empty for a warning that isn't about one item.</p>
 <table>
@@ -1791,11 +2117,28 @@ A warning goes away when its cause does.</p>
 <h2 id="event-stream">Event stream<a class="headerlink" href="#event-stream" title="Permanent link">&para;</a></h2>
 <p><code>GET /stream</code> is a <a href="https://html.spec.whatwg.org/multipage/server-sent-events.html">server-sent events</a> stream
 (<code>text/event-stream</code>) of all fans, sensors, curves and fan controllers.</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-N<span class="w"> </span><span class="s1">'localhost:9001/stream?interval=1s&amp;history=0'</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>event:<span class="w"> </span>snapshot
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>id:<span class="w"> </span><span class="m">1</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>data:<span class="w"> </span><span class="o">{</span><span class="s2">"generation"</span>:<span class="s2">"1797066000000000000-0"</span>,<span class="s2">"seq"</span>:1,<span class="s2">"time"</span>:<span class="s2">"2026-12-12T10:15:02.123+01:00"</span>,<span class="s2">"fans"</span>:<span class="o">{</span><span class="s2">"cpu"</span>:<span class="o">{</span>...<span class="o">}}</span>,...<span class="o">}</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>event:<span class="w"> </span>values
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>id:<span class="w"> </span><span class="m">2</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>data:<span class="w"> </span><span class="o">{</span><span class="s2">"generation"</span>:<span class="s2">"1797066000000000000-0"</span>,<span class="s2">"seq"</span>:2,<span class="s2">"time"</span>:<span class="s2">"2026-12-12T10:15:03.123+01:00"</span>,<span class="s2">"fans"</span>:<span class="o">{</span><span class="s2">"cpu"</span>:<span class="o">{</span><span class="s2">"pwm"</span>:128,<span class="s2">"targetPwm"</span>:128,<span class="s2">"rpm"</span>:1200,<span class="s2">"rpmMovingAvg"</span>:1195.5<span class="o">}}</span>,...<span class="o">}</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>:<span class="w"> </span>ping
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>event:<span class="w"> </span>values
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>id:<span class="w"> </span><span class="m">3</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>data:<span class="w"> </span><span class="o">{</span>...<span class="o">}</span>
+</span></code></pre></div>
+<p><code>-N</code> turns off the buffering of curl, so each event shows up when it arrives. The <code>{...}</code> are left out here.</p>
 <p>Query parameters:</p>
 <ul>
 <li><code>interval</code> (a duration, e.g. <code>/stream?interval=1s</code>): the minimum time between two <code>values</code> events, rounded up to
   whole control cycles (<code>fanController.adjustmentTickRate</code>). Without it, you get a <code>values</code> event every cycle.</li>
-<li><code>history</code> (a duration, e.g. <code>/stream?history=5m</code>): only send the history of that long before the snapshot.
+<li><code>history</code> (a duration, e.g. <code>/stream?history=5m</code>): only send the last <code>&lt;duration&gt;</code> of the history before the
+  snapshot.
   <code>history=0</code> sends none; without it you get everything recorded.</li>
 </ul>
 <p>An invalid or negative value gets <code>400 Bad Request</code>. At most <code>api.maxStreamClients</code> (default 10) clients can be
@@ -1813,7 +2156,7 @@ connected at once; more get <code>503 Service Unavailable</code>.</p>
 <tr>
 <td><code>snapshot</code></td>
 <td>first, once per connection</td>
-<td>Everything: all fans, sensors, curves, controller states and warnings, with their config</td>
+<td>Everything: <code>time</code>, all fans, sensors, curves, controller states and warnings, with their config</td>
 </tr>
 <tr>
 <td><code>history</code></td>
@@ -1823,12 +2166,12 @@ connected at once; more get <code>503 Service Unavailable</code>.</p>
 <tr>
 <td><code>values</code></td>
 <td>every <code>interval</code></td>
-<td>The values that change during control: PWM (read and target) and RPM of the fans, sensor values and reading status, curve results, controller states</td>
+<td><code>time</code> and the values that change during control: PWM (read and target) and RPM of the fans, sensor values and reading status, curve results, controller states</td>
 </tr>
 <tr>
 <td><code>fan</code></td>
 <td>when the config, RPM curve or PWM limits of a fan change</td>
-<td>The fan's <code>id</code> and all its data, as in the snapshot</td>
+<td><code>{"id": ..., "fan": {...}}</code>: the fan's <code>id</code>, and in <code>fan</code> all its data, as in the snapshot</td>
 </tr>
 <tr>
 <td><code>warnings</code></td>
@@ -1841,7 +2184,10 @@ connected at once; more get <code>503 Service Unavailable</code>.</p>
 <ul>
 <li><code>snapshot</code> and <code>values</code> carry the control cycle number as <code>id:</code> and in <code>seq</code>, and the <code>generation</code> of the daemon run
   and config reload. Treat <code>generation</code> as opaque and only compare it for equality.</li>
+<li><code>time</code> of a <code>snapshot</code> is when it was taken, <code>time</code> of a <code>values</code> event when its values were read.</li>
 <li>An item missing from a <code>values</code> event keeps its last value.</li>
+<li>fan2go checks for changes of the fans and the warnings at most once per second (rounded up to whole control
+  cycles), so a <code>fan</code> or <code>warnings</code> event can come up to a second after the change.</li>
 <li>A config reload or shutdown ends the stream. Reconnect after a short delay and start over with the new snapshot.
   Right after a reload, fan limits and curve data can be <code>null</code> until <code>fan</code> events bring them.</li>
 <li>Every 15 seconds (<code>apiv1.PingInterval</code>) the daemon sends a comment line (<code>: ping</code>), also between events. A stream
@@ -1859,8 +2205,8 @@ event has no <code>id:</code>, and its last entry can be the same cycle as the s
 so with many items or a short tick rate it covers less than 15 minutes. Ask for less with <code>history</code> if you don't need
 it all.</p>
 <h3 id="data-types-and-the-go-client">Data types and the Go client<a class="headerlink" href="#data-types-and-the-go-client" title="Permanent link">&para;</a></h3>
-<p>The types and a client are in <a href="https://github.com/markusressel/fan2go/tree/master/pkg/api/v1"><code>github.com/markusressel/fan2go/pkg/api/v1</code></a>. Units are the same as in
-the REST endpoints (see <a href="#units">below</a>).</p>
+<p>The types and a client are in <a href="https://github.com/markusressel/fan2go/tree/master/pkg/api/v1"><code>github.com/markusressel/fan2go/pkg/api/v1</code></a>. Fields and units are the same as in
+the REST endpoints (see <a href="#fans">Fans</a> and the other tables above).</p>
 <ul>
 <li>The PWM limits, the keys of <code>fanCurveData</code> and <code>targetPwm</code> are target values, before the <code>pwmMap</code>. <code>pwm</code> is the raw
   value the fan reported, after the <code>pwmMap</code>, like <code>pwm</code> of <code>/fan/&lt;id&gt;</code>.</li>
@@ -1877,52 +2223,12 @@ the REST endpoints (see <a href="#units">below</a>).</p>
 <p>From fan2go 1.0.0 on, the event stream and the types of <code>pkg/api/v1</code> follow
 <a href="../../development/daemon/#versioning-and-upgrade-notes">semantic versioning</a>: fields and event types are only removed or renamed in
 a major release. Any release can add new ones. The REST endpoints, their status codes and the fields documented here
-are covered too. Anything else in the REST bodies (e.g. sensor fields besides <code>config</code>, <code>value</code> and the reading
-status) mirrors internal structures and can change in any release.</p>
+are covered too. Anything else in the REST bodies (e.g. sensor fields besides <code>label</code>, <code>config</code>, <code>value</code> and the
+reading status) mirrors internal structures and can change in any release.</p>
 <p><code>config</code> holds the item's configuration as in the config file, plus values fan2go fills in (e.g. <code>sysfsPath</code>,
 <code>pwmPath</code> and <code>tempInput</code> of hwmon devices), so it changes when config keys change. All keys are camelCase.
 Durations are integer nanoseconds (<code>2000000000</code> for <code>2s</code>), as in fan2go 0.16, whatever unit a plain number has in the
-config file. Points in time (<code>since</code>, <code>lastReadingTime</code>, <code>evaluatedAt</code>) are RFC 3339 strings.</p>
-<h3 id="units">Units<a class="headerlink" href="#units" title="Permanent link">&para;</a></h3>
-<p>The same in the REST endpoints and the event stream (see the <a href="../../development/daemon/#glossary">glossary</a>):</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Unit</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>fan <code>pwm</code></td>
-<td>raw PWM value, 0-255 (after the <code>pwmMap</code>, as the device reports it)</td>
-</tr>
-<tr>
-<td>fan <code>targetPwm</code>, <code>minPwm</code>, <code>startPwm</code>, <code>maxPwm</code>, the keys of <code>fanCurveData</code></td>
-<td>target PWM value, 0-255 (before the <code>pwmMap</code>)</td>
-</tr>
-<tr>
-<td>fan <code>rpm</code>, <code>rpmMovingAvg</code>, the values of <code>fanCurveData</code></td>
-<td>RPM (revolutions per minute)</td>
-</tr>
-<tr>
-<td>sensor <code>value</code></td>
-<td>millidegrees Celsius (<code>46000</code> is 46 °C), the moving average of the readings</td>
-</tr>
-<tr>
-<td>sensor <code>consecutiveFailures</code>, <code>readFailures</code></td>
-<td>failed readings</td>
-</tr>
-<tr>
-<td>curve <code>value</code></td>
-<td>curve value, 0-255 (<code>255</code> is 100 %, before the scaling to the <code>minPwm</code>..<code>maxPwm</code> of a fan)</td>
-</tr>
-<tr>
-<td>durations in <code>config</code></td>
-<td>integer nanoseconds</td>
-</tr>
-</tbody>
-</table>
+config file. Points in time (<code>time</code>, <code>since</code>, <code>lastReadingTime</code>, <code>evaluatedAt</code>) are RFC 3339 strings.</p>
 <h3 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h3>
 <p>Errors are <a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457</a> problem details (<code>application/problem+json</code>), e.g.
 <code>{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id 'cpu' found"}</code>. Match on the

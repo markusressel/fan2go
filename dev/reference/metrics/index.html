@@ -914,6 +914,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Setup
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sensors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1360,6 +1371,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Setup
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sensors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1539,9 +1561,11 @@
 
 
 <h1 id="fan2go-metrics">fan2go metrics<a class="headerlink" href="#fan2go-metrics" title="Permanent link">&para;</a></h1>
-<p>fan2go has a built-in Prometheus exporter. It is configured in the <code>statistics</code> section:</p>
+<p>fan2go has a built-in Prometheus exporter.</p>
+<h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
+<p>Turn the exporter on in the <code>statistics</code> section of the config:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">statistics</span><span class="p">:</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="c1"># Whether to enable the prometheus exporter or not</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="c1"># Whether to enable the prometheus exporter or not (default: false)</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="c1"># The host to listen for connections (default: 127.0.0.1, i.e. only local scrapes),</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="c1"># use 0.0.0.0 to allow remote scrapes</span>
@@ -1549,41 +1573,71 @@
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="c1"># The port to expose the exporter on</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9000</span>
 </span></code></pre></div>
-<p>The metrics are at <a href="http://localhost:9000/metrics">http://localhost:9000/metrics</a> while the daemon runs. This page lists the
-metrics, their units, the 0.16 names they replace and example alerts.</p>
+<p>fan2go <a href="../../guides/service/#reloading-the-configuration">reloads its config</a> when the file changes, so no restart
+is needed. Then the metrics are at <a href="http://localhost:9000/metrics">http://localhost:9000/metrics</a>:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>$<span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:9000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>fan2go_fan
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1"># HELP fan2go_fan_pwm PWM value the fan reported when it was read last (raw value, after the pwmMap), not exported if the fan can't report it</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># TYPE fan2go_fan_pwm gauge</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>fan2go_fan_pwm<span class="o">{</span><span class="nv">id</span><span class="o">=</span><span class="s2">"cpu"</span><span class="o">}</span><span class="w"> </span><span class="m">128</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># HELP fan2go_fan_rpm RPM value the fan reported when it was read last, not exported if the fan has no RPM sensor</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># TYPE fan2go_fan_rpm gauge</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>fan2go_fan_rpm<span class="o">{</span><span class="nv">id</span><span class="o">=</span><span class="s2">"cpu"</span><span class="o">}</span><span class="w"> </span><span class="m">1200</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="c1"># HELP fan2go_fan_rpm_moving_avg Moving average of the RPM value of the fan (rpmRollingWindowSize), which fan2go uses, not exported if the fan has no RPM sensor</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># TYPE fan2go_fan_rpm_moving_avg gauge</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>fan2go_fan_rpm_moving_avg<span class="o">{</span><span class="nv">id</span><span class="o">=</span><span class="s2">"cpu"</span><span class="o">}</span><span class="w"> </span><span class="m">1195</span>.5
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1"># HELP fan2go_fan_target_pwm PWM value fan2go last chose for the fan (target value, before the pwmMap, like minPwm and maxPwm), not exported while fan2go doesn't control the fan</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="c1"># TYPE fan2go_fan_target_pwm gauge</span>
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>fan2go_fan_target_pwm<span class="o">{</span><span class="nv">id</span><span class="o">=</span><span class="s2">"cpu"</span><span class="o">}</span><span class="w"> </span><span class="m">128</span>
+</span></code></pre></div>
+<p>The values are examples. Add fan2go to the <code>scrape_configs</code> of Prometheus:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">scrape_configs</span><span class="p">:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">job_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fan2go</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">static_configs</span><span class="p">:</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">targets</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"localhost:9000"</span><span class="p p-Indicator">]</span>
+</span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Before fan2go 1.0.0, the exporter listened on all interfaces by default. If a Prometheus server on another machine
-scrapes fan2go, set <code>host: 0.0.0.0</code> (or the address of a specific interface).
+scrapes fan2go, set <code>host: 0.0.0.0</code> (or the address of a specific interface). The exporter has no
+authentication: everyone who can reach the port can read the metrics.
 When fan2go runs with the provided systemd unit, remote scrapes also need a drop-in that allows them, see
-<a href="../../guides/service/#systemd">As a Service</a>.</p>
+<a href="../../guides/service/#systemd">Running fan2go</a>.</p>
 </div>
-<p>A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric has the same name and
-meaning as the matching API field (see the <a href="../../development/daemon/#glossary">glossary</a>). All metrics except <code>fan2go_stream_*</code> have
-the label <code>id</code> (of the sensor, curve or fan).</p>
+<p>A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric means the same as the
+matching API field (see the <a href="../../development/daemon/#glossary">glossary</a>).</p>
+<ul>
+<li>The metrics of sensors, curves, fans and fan controllers have the label <code>id</code> (of the sensor, curve or fan).</li>
+<li>The exporter uses the default registry of the Prometheus Go client, so it also exports the metrics of the Go
+  runtime (<code>go_*</code>), of the process (<code>process_*</code>) and of the exporter itself (<code>promhttp_*</code>).</li>
+</ul>
 <h2 id="sensors">Sensors<a class="headerlink" href="#sensors" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
 <th>Metric</th>
+<th>Type</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>fan2go_sensor_value</code></td>
+<td>gauge</td>
 <td>Moving average of the readings (<code>tempRollingWindowSize</code>), the value curves use. Millidegrees Celsius (<code>46000</code> is 46 °C), also for <code>file</code> and <code>cmd</code> sensors. Missing until the first good reading.</td>
 </tr>
 <tr>
 <td><code>fan2go_sensor_stale</code></td>
+<td>gauge</td>
 <td>1 while the value is stale (never read, or the last good reading is older than <code>sensorStaleTimeout</code>), so curves using it fail. 0 otherwise.</td>
 </tr>
 <tr>
 <td><code>fan2go_sensor_last_reading_timestamp_seconds</code></td>
+<td>gauge</td>
 <td>Unix time of the last good reading. Missing until the first one.</td>
 </tr>
 <tr>
 <td><code>fan2go_sensor_read_failures_total</code></td>
+<td>counter</td>
 <td>Failed readings since fan2go started or reloaded its config.</td>
 </tr>
 </tbody>
@@ -1593,24 +1647,29 @@ the label <code>id</code> (of the sensor, curve or fan).</p>
 <thead>
 <tr>
 <th>Metric</th>
+<th>Type</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>fan2go_fan_pwm</code></td>
+<td>gauge</td>
 <td>PWM value (0-255) the fan reported at the last read: the raw value, after the <code>pwmMap</code>, like <code>pwm</code> in the API. Missing if the fan can't report it (e.g. nvidia fans, cmd fans without <code>getPwm</code>).</td>
 </tr>
 <tr>
 <td><code>fan2go_fan_target_pwm</code></td>
+<td>gauge</td>
 <td>PWM value (0-255) fan2go last chose: the target, before the <code>pwmMap</code>, in the same range as <code>minPwm</code> and <code>maxPwm</code>, like <code>targetPwm</code> in the API. Missing while fan2go doesn't control the fan (e.g. during the analysis, or after handing it back).</td>
 </tr>
 <tr>
 <td><code>fan2go_fan_rpm</code></td>
+<td>gauge</td>
 <td>RPM at the last read, like <code>rpm</code> in the API. Missing without an RPM sensor.</td>
 </tr>
 <tr>
 <td><code>fan2go_fan_rpm_moving_avg</code></td>
+<td>gauge</td>
 <td>Moving average of the RPM (<code>rpmRollingWindowSize</code>), which fan2go bases its decisions on, like <code>rpmMovingAvg</code> in the API. Missing without an RPM sensor.</td>
 </tr>
 </tbody>
@@ -1620,120 +1679,157 @@ the label <code>id</code> (of the sensor, curve or fan).</p>
 <thead>
 <tr>
 <th>Metric</th>
+<th>Type</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>fan2go_curve_value</code></td>
+<td>gauge</td>
 <td>Curve value, 0-255 (<code>255</code> is 100 %, before scaling to a fan's <code>minPwm</code>..<code>maxPwm</code>). Missing while the curve can't be evaluated (e.g. a stale sensor), since fans don't follow it then.</td>
 </tr>
 <tr>
 <td><code>fan2go_curve_failing</code></td>
+<td>gauge</td>
 <td>1 while the curve can't be evaluated (fans using it apply <code>onSensorFailure</code>), 0 otherwise. Missing before the first evaluation.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="fan-controllers">Fan controllers<a class="headerlink" href="#fan-controllers" title="Permanent link">&para;</a></h2>
+<p>The counters count since fan2go started or reloaded its config.</p>
 <table>
 <thead>
 <tr>
 <th>Metric</th>
+<th>Type</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>fan2go_controller_state{id, state}</code></td>
+<td>gauge</td>
 <td>1 for the controller's current state, 0 for the others. States: <code>initializing</code>, <code>waitingForSensors</code> (waiting for the curve before taking control, see <a href="../../how-it-works/#sensor-failures">Sensor failures</a>), <code>running</code>, <code>sensorFailureMax</code> (curve fails, fan at max PWM), <code>sensorFailureRestored</code> (curve fails, fan handed back), <code>stoppedPwmWriteFailed</code>, <code>stoppedStalled</code> (a <code>neverStop</code> fan didn't spin even at max PWM), <code>stoppedError</code>, <code>stopped</code>.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_stalls_total</code></td>
+<td>counter</td>
 <td>Times the fan stopped although fan2go set a PWM value at which it should spin, with or without <code>neverStop</code>. One stall counts once until the fan spins again, however often fan2go raises the <code>minPwm</code> of a <code>neverStop</code> fan meanwhile (see <a href="../../how-it-works/#stalled-fans">Stalled fans</a>).</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_kick_starts_total</code></td>
+<td>counter</td>
 <td>Kicks to start the fan from standstill (see <a href="../../how-it-works/#kick-start-from-standstill">Kick start</a>).</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_failed_kick_starts_total</code></td>
+<td>counter</td>
 <td>Kicks that didn't start the fan.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_kick_start_pwm</code></td>
+<td>gauge</td>
 <td>PWM value (0-255) of the last kick, 0 if none since fan2go started or reloaded. A target value before the <code>pwmMap</code>, like <code>minPwm</code>, <code>startPwm</code> and <code>kickStart.pwm</code>.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_unexpected_pwm_values_total</code></td>
+<td>counter</td>
 <td>PWM changes by another program that fan2go confirmed, by a second read or by 3 restores within 60 seconds (see the <a href="../../guides/faq/#warning-pwm-of-fan-was-changed-by-third-party">FAQ</a>).</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_pwm_read_glitches_total</code></td>
+<td>counter</td>
 <td>Unexpected PWM values that a second read didn't confirm.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_control_mode_read_glitches_total</code></td>
+<td>counter</td>
 <td>Unexpected control modes that a second read didn't confirm.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_pwm_restores_total</code></td>
+<td>counter</td>
 <td>Times the fan reported a different PWM value than fan2go set, and fan2go wrote its value again right away, before a second read could confirm a change by another program. Repeated restores shortly after one write count once.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_min_pwm_increases_total</code></td>
+<td>counter</td>
 <td>Times fan2go raised the <code>minPwm</code> of a stalled <code>neverStop</code> fan.</td>
 </tr>
 <tr>
 <td><code>fan2go_controller_min_pwm_offset</code></td>
+<td>gauge</td>
 <td>The current total of those raises, in target PWM steps added to <code>minPwm</code>.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="event-stream">Event stream<a class="headerlink" href="#event-stream" title="Permanent link">&para;</a></h2>
-<p>These count since fan2go started and have no <code>id</code> label.</p>
+<p>These metrics have no <code>id</code> label. The counters count since fan2go started, also across config reloads.</p>
 <table>
 <thead>
 <tr>
 <th>Metric</th>
+<th>Type</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>fan2go_stream_clients</code></td>
+<td>gauge</td>
 <td>Connected clients of the <a href="../api/#event-stream">event stream</a>.</td>
 </tr>
 <tr>
 <td><code>fan2go_stream_events_total{type}</code></td>
+<td>counter</td>
 <td>Events sent.</td>
 </tr>
 <tr>
 <td><code>fan2go_stream_values_dropped_total</code></td>
+<td>counter</td>
 <td><code>values</code> events that slow clients skipped.</td>
 </tr>
 <tr>
 <td><code>fan2go_stream_disconnects_total{reason}</code></td>
+<td>counter</td>
 <td>Why streams ended: <code>client</code>, <code>writeTimeout</code> or <code>closed</code>.</td>
 </tr>
 <tr>
 <td><code>fan2go_stream_rejected_total</code></td>
+<td>counter</td>
 <td>Streams refused because <code>api.maxStreamClients</code> clients were connected.</td>
 </tr>
 <tr>
 <td><code>fan2go_stream_encode_errors_total</code></td>
+<td>counter</td>
 <td>Stream data that couldn't be encoded. Should stay 0; see the log otherwise.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="conventions">Conventions<a class="headerlink" href="#conventions" title="Permanent link">&para;</a></h2>
-<p>The 0/1 metrics (<code>fan2go_sensor_stale</code>, <code>fan2go_curve_failing</code>, <code>fan2go_controller_state</code>) are gauges, the <code>_total</code>
-metrics are counters. Names are snake_case. Label values (states, reasons) are camelCase, like the values in the
-config and the API.</p>
+<p>Names are snake_case, and the <code>_total</code> metrics are counters. Label values (states, reasons) are camelCase, like the
+values in the config and the API.</p>
 <h2 id="alerts">Alerts<a class="headerlink" href="#alerts" title="Permanent link">&para;</a></h2>
-<p>Some useful alert expressions:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>fan2go_sensor_stale == 1
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>fan2go_controller_state{state=~"stopped.+|sensorFailure.+"} == 1
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>increase(fan2go_controller_stalls_total[15m]) &gt; 0
+<p>This rule fires when fan2go hasn't controlled a fan for 2 minutes because its curve fails or its controller stopped:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">groups</span><span class="p">:</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fan2go</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">rules</span><span class="p">:</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Fan2goFanNotControlled</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fan2go_controller_state{state=~"stopped.+|sensorFailure.+"} == 1</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2m</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">critical</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"fan2go</span><span class="nv"> </span><span class="s">doesn't</span><span class="nv"> </span><span class="s">control</span><span class="nv"> </span><span class="s">fan</span><span class="nv"> </span><span class="s">{{</span><span class="nv"> </span><span class="s">$labels.id</span><span class="nv"> </span><span class="s">}}</span><span class="nv"> </span><span class="s">({{</span><span class="nv"> </span><span class="s">$labels.state</span><span class="nv"> </span><span class="s">}})"</span>
+</span></code></pre></div>
+<p>The rule doesn't fire while fan2go is down or the exporter can't be scraped. Alert on that with Prometheus' own
+<code>up</code> metric:</p>
+<div class="language-promql highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">up</span><span class="p">{</span><span class="nl">job</span><span class="o">=</span><span class="p">"</span><span class="s">fan2go</span><span class="p">"}</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span>
+</span></code></pre></div>
+<p>Other useful expressions:</p>
+<div class="language-promql highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">fan2go_sensor_stale</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kr">increase</span><span class="o">(</span><span class="nv">fan2go_controller_stalls_total</span><span class="p">[</span><span class="s">15m</span><span class="p">]</span><span class="o">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span>
 </span></code></pre></div>
 <h2 id="changes-in-100">Changes in 1.0.0<a class="headerlink" href="#changes-in-100" title="Permanent link">&para;</a></h2>
 <p>fan2go 1.0.0 renamed some metrics of 0.16:</p>
@@ -1759,10 +1855,12 @@ config and the API.</p>
 </tr>
 </tbody>
 </table>
-<p>Two metrics kept their names but changed meaning:
-- <code>fan2go_fan_pwm</code> was the raw value fan2go wrote; now it is the value read from the fan. Use
-  <code>fan2go_fan_target_pwm</code> for what fan2go chose.
-- <code>fan2go_fan_rpm</code> was the moving average; now it is the last reading. The average is <code>fan2go_fan_rpm_moving_avg</code>.</p>
+<p>Two metrics kept their names but changed meaning:</p>
+<ul>
+<li><code>fan2go_fan_pwm</code> was the raw value fan2go wrote; now it is the value read from the fan. Use
+  <code>fan2go_fan_target_pwm</code> for what fan2go chose.</li>
+<li><code>fan2go_fan_rpm</code> was the moving average; now it is the last reading. The average is <code>fan2go_fan_rpm_moving_avg</code>.</li>
+</ul>
 <p>Controller states are camelCase now (<code>sensorFailureMax</code> instead of <code>sensor_failure_max</code>).</p>
 
 

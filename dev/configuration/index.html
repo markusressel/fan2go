@@ -1225,10 +1225,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#durations" class="md-nav__link">
+  <a href="#where-the-file-lives" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Durations
+        Where the file lives
       </span>
     </span>
   </a>
@@ -1247,10 +1247,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#example" class="md-nav__link">
+  <a href="#durations" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Example
+        Durations
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changing-the-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Changing the configuration
       </span>
     </span>
   </a>
@@ -1265,6 +1276,45 @@
       </span>
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#advanced" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Advanced
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Advanced">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Environment variables
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#yaml-anchors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        YAML anchors
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1362,54 +1412,56 @@
 
 
 <h1 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h1>
-<p>fan2go reads its configuration from a YAML file, usually <code>/etc/fan2go/fan2go.yaml</code>: the systemd unit passes
-this path with <code>-c</code>. Without <code>-c</code>, fan2go uses the first <code>fan2go.yaml</code> it finds in these directories, in this order:</p>
+<p>fan2go reads its configuration from a YAML file, usually <code>/etc/fan2go/fan2go.yaml</code>. The file has three lists: fans,
+sensors and curves. Each fan follows a curve, and each curve reads a sensor or combines other curves:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nct6798</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="nt">rpmChannel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nt">curves</span><span class="p">:</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="nt">linear</span><span class="p">:</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">      </span><span class="nt">sensor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">      </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">      </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">80</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="nt">sensors</span><span class="p">:</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">coretemp</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+</span></code></pre></div>
+<p><code>cpu</code> is a fan, <code>cpu_curve</code> a curve and <code>cpu_package</code> a sensor. Their pages describe every option:</p>
+<ul>
+<li><a href="fans/">Fans</a>: which fan to control, its speed range, and what fan2go does with it on errors and on exit.</li>
+<li><a href="sensors/">Sensors</a>: which temperature to read.</li>
+<li><a href="curves/">Curves</a>: how the speed follows the temperature.</li>
+</ul>
+<p>The rest of this page is about the file itself and the global options.</p>
+<h2 id="where-the-file-lives">Where the file lives<a class="headerlink" href="#where-the-file-lives" title="Permanent link">&para;</a></h2>
+<p>The systemd unit passes the path <code>/etc/fan2go/fan2go.yaml</code> with <code>-c</code>. Without <code>-c</code>, fan2go uses the first
+<code>fan2go.yaml</code> it finds in these directories, in this order:</p>
 <ol>
 <li>the current directory (<code>./fan2go.yaml</code>)</li>
 <li>the home directory of the user (<code>$HOME/fan2go.yaml</code>, e.g. <code>/root/fan2go.yaml</code> for root)</li>
 <li><code>/etc/fan2go/</code> (<code>/etc/fan2go/fan2go.yaml</code>, recommended)</li>
 </ol>
 <p>So a <code>fan2go.yaml</code> in the current directory wins over <code>/etc/fan2go/fan2go.yaml</code> when you run a <code>fan2go</code> command
-there. Other extensions viper can read (e.g. <code>fan2go.yml</code>, <code>fan2go.json</code>) are found too.</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/etc/fan2go
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>sudo<span class="w"> </span>nano<span class="w"> </span>/etc/fan2go/fan2go.yaml
+there. Other extensions viper can read (e.g. <code>fan2go.yml</code>, <code>fan2go.json</code>) are found too. Without a configuration
+file, fan2go exits with an error that names the expected location.</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/etc/fan2go
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudo<span class="w"> </span>nano<span class="w"> </span>/etc/fan2go/fan2go.yaml
 </span></code></pre></div>
-<p>The <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a> (installed by the <code>.deb</code> and <code>.rpm</code> packages as
-<code>/usr/share/doc/fan2go/fan2go.yaml.example</code>, by the AUR packages as <code>/usr/share/fan2go/fan2go.yaml</code>) is a good
-starting point. Without a configuration file, fan2go exits
-with an error that names the expected location.</p>
-<p>The most important configuration options you need to define are the <code>fans:</code>, <code>sensors:</code> and <code>curves:</code> sections.</p>
-<p>Environment variables override single-value configuration keys. The name is <code>FAN2GO_</code> plus the key path in upper
-case, with <code>_</code> between the levels, e.g. <code>FAN2GO_DBPATH</code> for <code>dbPath</code> or <code>FAN2GO_API_PORT</code> for <code>api.port</code>. The
-<code>fans</code>, <code>sensors</code> and <code>curves</code> lists can't be set this way. Variables without the <code>FAN2GO_</code> prefix are ignored
-(up to 0.16 they were used: write <code>FAN2GO_DBPATH</code> instead of <code>DBPATH</code>). fan2go logs a warning at startup for a
-variable named like a top-level key without the prefix, e.g. <code>DBPATH</code>.</p>
-<p>fan2go warns about unknown configuration keys, except for top-level keys starting with <code>x-</code> or <code>.</code>. Use such a key
-to hold YAML anchors that you reuse elsewhere in the file:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">x-templates</span><span class="p">:</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">gpu-pwm-map</span><span class="p">:</span><span class="w"> </span><span class="nl">&amp;gpu-pwm-map</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">values</span><span class="p">:</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">      </span><span class="nt">0</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">      </span><span class="nt">255</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">255</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="nt">fans</span><span class="p">:</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gpu</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="nt">setPwmToGetPwmMap</span><span class="p">:</span><span class="w"> </span><span class="nv">*gpu-pwm-map</span>
-</span></code></pre></div>
-<h2 id="durations">Durations<a class="headerlink" href="#durations" title="Permanent link">&para;</a></h2>
-<p>Every duration needs a unit, e.g. <code>500ms</code>, <code>10s</code>, <code>1m</code> or <code>1m30s</code> (Go duration syntax: <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code>,
-<code>h</code>). Only <code>0</code> works without one. This also applies to quoted numbers (<code>"10"</code>) and environment variables
-(<code>FAN2GO_TEMPSENSORPOLLINGRATE=10</code>).</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Up to fan2go 0.16, some keys accepted a plain number: <code>fanResponseDelay</code> read it as seconds, the others (e.g.
-<code>tempSensorPollingRate</code>, <code>rpmPollingRate</code>, <code>fanController.adjustmentTickRate</code>, <code>pwmSetDelay</code>) as milliseconds.
-fan2go 1.0.0 rejects plain numbers and says what to write instead, e.g. <code>tempSensorPollingRate: 200</code> gives
-<code>plain number 200 has no unit: write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)</code>.</p>
-</div>
+<p>The <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a> has comments on each
+option and is a good starting point. The <code>.deb</code> and <code>.rpm</code> packages install it as
+<code>/usr/share/doc/fan2go/fan2go.yaml.example</code>, the AUR packages as <code>/usr/share/fan2go/fan2go.yaml</code>.</p>
 <h2 id="global-options">Global options<a class="headerlink" href="#global-options" title="Permanent link">&para;</a></h2>
-<p>All global options are optional. These are their defaults; the <a href="../development/daemon/#glossary">glossary</a> explains the
-values fan2go reports, and <a href="../development/daemon/#configuration">the daemon design</a> has a table of all keys with their limits:</p>
+<p>All global options are optional. These are their defaults; the <a href="../development/daemon/#glossary">glossary</a> explains
+the values fan2go reports, and <a href="../development/daemon/#configuration">the daemon design</a> has a table of all keys with
+their limits:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># The database with the results of the fan analysis and the original states of the fans.</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># Changing it needs a restart, and a new database makes fan2go analyze all fans again.</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nt">dbPath</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/var/lib/fan2go/fan2go.db</span>
@@ -1417,13 +1469,13 @@ values fan2go reports, and <a href="../development/daemon/#configuration">the da
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nt">runFanInitializationInParallel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="c1"># Fan analysis: the drift (in RPM) below which a fan counts as settled at a PWM value.</span>
 </span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="nt">maxRpmDiffForSettledFan</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># Fan analysis: the time to wait for a fan to respond to a change (a duration with a unit, e.g. 2s or 500ms).</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># Fan analysis: the time to wait for a fan to respond to a change.</span>
 </span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="nt">fanResponseDelay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2s</span>
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># How often the sensors are read, and the smoothing of their values (see "Monitoring" in "How it works").</span>
 </span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="nt">tempSensorPollingRate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">200ms</span>
 </span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nt">tempRollingWindowSize</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
 </span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="c1"># The age of the last successful reading after which a sensor value is stale (see "Sensor failures" in "How it works").</span>
-</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="c1"># Default: 10 x tempSensorPollingRate, but at least 10s. A unit is required.</span>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="c1"># Default: 10 x tempSensorPollingRate, but at least 10s.</span>
 </span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="c1"># sensorStaleTimeout: 10s</span>
 </span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="c1"># How often the RPM of the fans is read, and the smoothing of the RPM values (see "Monitoring" in "How it works").</span>
 </span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="nt">rpmPollingRate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1s</span>
@@ -1438,35 +1490,72 @@ values fan2go reports, and <a href="../development/daemon/#configuration">the da
 </span><span id="__span-2-26"><a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a><span class="w">  </span><span class="c1"># The longest wait for a fan to settle at a PWM value.</span>
 </span><span id="__span-2-27"><a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a><span class="w">  </span><span class="nt">settleTimeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30s</span>
 </span><span id="__span-2-28"><a id="__codelineno-2-28" name="__codelineno-2-28" href="#__codelineno-2-28"></a><span class="nt">fanController</span><span class="p">:</span>
-</span><span id="__span-2-29"><a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a><span class="w">  </span><span class="c1"># The length of a control cycle (see "Cycle").</span>
+</span><span id="__span-2-29"><a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a><span class="w">  </span><span class="c1"># The length of a control cycle (see "Cycle" in "How it works").</span>
 </span><span id="__span-2-30"><a id="__codelineno-2-30" name="__codelineno-2-30" href="#__codelineno-2-30"></a><span class="w">  </span><span class="nt">adjustmentTickRate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">200ms</span>
 </span><span id="__span-2-31"><a id="__codelineno-2-31" name="__codelineno-2-31" href="#__codelineno-2-31"></a><span class="w">  </span><span class="c1"># Minimum wait after a PWM write before it is read back (fan analysis).</span>
 </span><span id="__span-2-32"><a id="__codelineno-2-32" name="__codelineno-2-32" href="#__codelineno-2-32"></a><span class="w">  </span><span class="nt">pwmSetDelay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5ms</span>
-</span><span id="__span-2-33"><a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a><span class="w">  </span><span class="c1"># The longest wait for valid sensor data before a fan controller takes control (see "Sensor failures" in "How it works").</span>
-</span><span id="__span-2-34"><a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a><span class="w">  </span><span class="nt">sensorWaitTimeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60s</span>
+</span><span id="__span-2-33"><a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a><span class="w">  </span><span class="c1"># The longest wait for valid sensor data before a fan controller takes control, 0 turns the wait off</span>
+</span><span id="__span-2-34"><a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a><span class="w">  </span><span class="c1"># (see "Sensor failures" in "How it works").</span>
+</span><span id="__span-2-35"><a id="__codelineno-2-35" name="__codelineno-2-35" href="#__codelineno-2-35"></a><span class="w">  </span><span class="nt">sensorWaitTimeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60s</span>
 </span></code></pre></div>
-<p><code>statistics</code>, <code>api</code> and <code>profiling</code> are described in <a href="../reference/metrics/">Statistics</a> and <a href="../reference/api/">API</a>; <code>profiling</code> (<code>enabled</code>,
-<code>host</code>, <code>port</code>, default <code>false</code>, <code>127.0.0.1</code>, <code>6060</code>) serves Go's pprof endpoints. For the units of durations, see
-<a href="#durations">Durations</a>.</p>
-<h2 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h2>
-<p>An example configuration file including more detailed documentation can be found in <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">fan2go.yaml</a>.</p>
+<p><code>statistics</code> and <code>api</code> are described in <a href="../reference/metrics/">Metrics</a> and <a href="../reference/api/">API</a>.
+<code>profiling</code> (<code>enabled</code>, <code>host</code>, <code>port</code>, default <code>false</code>, <code>127.0.0.1</code>, <code>6060</code>) serves Go's pprof endpoints.</p>
+<h2 id="durations">Durations<a class="headerlink" href="#durations" title="Permanent link">&para;</a></h2>
+<p>Every duration needs a unit, e.g. <code>500ms</code>, <code>10s</code>, <code>1m</code> or <code>1m30s</code> (Go duration syntax: <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code>,
+<code>h</code>). Only <code>0</code> works without one. This also applies to quoted numbers (<code>"10"</code>) and environment variables
+(<code>FAN2GO_TEMPSENSORPOLLINGRATE=10</code>).</p>
+<div class="admonition note">
+<p class="admonition-title">Upgrading from 0.16</p>
+<p>Up to fan2go 0.16, some keys accepted a plain number: <code>fanResponseDelay</code> read it as seconds, the others (e.g.
+<code>tempSensorPollingRate</code>, <code>rpmPollingRate</code>, <code>fanController.adjustmentTickRate</code>, <code>pwmSetDelay</code>) as milliseconds.
+fan2go 1.0.0 rejects plain numbers and says what to write instead, e.g. <code>tempSensorPollingRate: 200</code> gives
+<code>plain number 200 has no unit: write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)</code>.</p>
+<p>The top-level <code>controllerAdjustmentTickRate</code> was removed in 1.0.0. fan2go refuses to start with it and shows the
+<code>fanController.adjustmentTickRate</code> that replaces it.</p>
+</div>
+<h2 id="changing-the-configuration">Changing the configuration<a class="headerlink" href="#changing-the-configuration" title="Permanent link">&para;</a></h2>
+<p>fan2go reloads the configuration when the file changes, or when it receives <code>SIGHUP</code>. You don't need to restart it,
+except for <code>dbPath</code> and <code>profiling</code>: they only take effect after a restart. An invalid file doesn't stop a running
+fan2go: it logs the error and keeps the configuration it has. See
+<a href="../guides/service/#reloading-the-configuration">Reloading the configuration</a>.</p>
 <h2 id="verify-your-configuration">Verify your configuration<a class="headerlink" href="#verify-your-configuration" title="Permanent link">&para;</a></h2>
-<p>To check whether your configuration is correct before actually running fan2go you can use:</p>
+<p>To check your configuration before you run fan2go:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>&gt;<span class="w"> </span>sudo<span class="w"> </span>fan2go<span class="w"> </span>config<span class="w"> </span>validate
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w"> </span>INFO<span class="w">  </span>Using<span class="w"> </span>configuration<span class="w"> </span>file<span class="w"> </span>at:<span class="w"> </span>/etc/fan2go/fan2go.yaml
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w"> </span>SUCCESS<span class="w">  </span>Config<span class="w"> </span>looks<span class="w"> </span>good!<span class="w"> </span>:<span class="o">)</span>
 </span></code></pre></div>
-<p>or to validate a specific config file:</p>
+<p>To check a specific file:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>&gt;<span class="w"> </span>fan2go<span class="w"> </span>-c<span class="w"> </span><span class="s2">"./my_config.yaml"</span><span class="w"> </span>config<span class="w"> </span>validate
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w"> </span>INFO<span class="w">  </span>Using<span class="w"> </span>configuration<span class="w"> </span>file<span class="w"> </span>at:<span class="w"> </span>./my_config.yaml
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w"> </span>WARNING<span class="w">  </span>Unused<span class="w"> </span>curve<span class="w"> </span>configuration:<span class="w"> </span>m2_first_ssd_curve
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>Error:<span class="w"> </span>configuration<span class="w"> </span>validation<span class="w"> </span>failed:<span class="w"> </span>curve<span class="w"> </span>m2_ssd_curve:<span class="w"> </span>no<span class="w"> </span>curve<span class="w"> </span>definition<span class="w"> </span>with<span class="w"> </span>id<span class="w"> </span><span class="s1">'m2_first_ssd_curve123'</span><span class="w"> </span>found
 </span></code></pre></div>
-<p>Warnings (e.g. about an unused curve) don't make the validation fail. An invalid config makes the command exit with
-code 78 (see <a href="../reference/cli/#exit-codes">Exit codes</a>).</p>
-<p>For hwmon fans of a device with <a href="../how-it-works/#known-hardware-quirks">known hardware quirks</a>, <code>config validate</code> also prints tips
-and warnings about settings that don't work well with that device (e.g. a <code>deadband</code> that is finer than the 8 fan
-levels of a ThinkPad). They don't change the result of the validation.</p>
+<p>Warnings (e.g. about an unused curve or an unknown key) don't make the validation fail. An invalid config makes the
+command exit with code 78 (see <a href="../reference/cli/#exit-codes">Exit codes</a>).</p>
+<p>For hwmon fans of a device with <a href="../how-it-works/#known-hardware-quirks">known hardware quirks</a>,
+<code>config validate</code> also prints tips and warnings about settings that don't work well with that device (e.g. a
+<code>deadband</code> that is finer than the 8 fan levels of a ThinkPad). They don't change the result of the validation.</p>
+<h2 id="advanced">Advanced<a class="headerlink" href="#advanced" title="Permanent link">&para;</a></h2>
+<h3 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h3>
+<p>Environment variables override single-value configuration keys. The name is <code>FAN2GO_</code> plus the key path in upper
+case, with <code>_</code> between the levels, e.g. <code>FAN2GO_DBPATH</code> for <code>dbPath</code> or <code>FAN2GO_API_PORT</code> for <code>api.port</code>. The
+<code>fans</code>, <code>sensors</code> and <code>curves</code> lists can't be set this way. Variables without the <code>FAN2GO_</code> prefix are ignored
+(up to 0.16 they were used: write <code>FAN2GO_DBPATH</code> instead of <code>DBPATH</code>). fan2go logs a warning at startup for a
+variable named like a top-level key without the prefix, e.g. <code>DBPATH</code>.</p>
+<h3 id="yaml-anchors">YAML anchors<a class="headerlink" href="#yaml-anchors" title="Permanent link">&para;</a></h3>
+<p>fan2go warns about unknown configuration keys, except for top-level keys starting with <code>x-</code> or <code>.</code>. Use such a key
+to hold YAML anchors that you reuse elsewhere in the file. A fragment of a config:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">x-templates</span><span class="p">:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">gpu-pwm-map</span><span class="p">:</span><span class="w"> </span><span class="nl">&amp;gpu-pwm-map</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">values</span><span class="p">:</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="nt">0</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">255</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">255</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gpu</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="c1"># ...</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">    </span><span class="nt">setPwmToGetPwmMap</span><span class="p">:</span><span class="w"> </span><span class="nv">*gpu-pwm-map</span>
+</span></code></pre></div>
 
 
 
