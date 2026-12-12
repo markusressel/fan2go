@@ -19,8 +19,8 @@ sensor reading                 every tempSensorPollingRate
   -> written to the fan
 ```
 
-The curve value on this step is the one the control algorithm passes on, not the raw value of the curve. The scaling
-spreads the curve values 1..255 over the fan's range:
+The scaling takes the value that the control algorithm passes on and spreads the curve values 1..255 over the fan's
+range:
 
 ```text
 PWM value = minPwm + round((curve value - 1) / 254 * (maxPwm - minPwm))
@@ -42,7 +42,7 @@ Curve value 0 gives PWM 0, so the fan stops. With `neverStop: true` it gives `mi
 
 The `pwmMap` then translates 115 into the value fan2go writes; for most fans that is 115 as well. With
 `useUnscaledCurveValues: true`, the curve value is used as the PWM value without scaling and without `maxPwm`. Only
-0 stops the fan; values between 0 and `minPwm` become `minPwm`.
+0 stops the fan; values from 1 up to `minPwm` become `minPwm`.
 
 The polling rates, the window sizes and the cycle rate are global options; their defaults are in
 [Global options](configuration/index.md#global-options).
