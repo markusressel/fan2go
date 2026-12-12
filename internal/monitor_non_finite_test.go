@@ -90,7 +90,7 @@ func TestUpdateSensor_CmdSensorPrintingNaN_KeepsTheSensorJsonEncodable(t *testin
 	clock := util.NewFakeClock(time.Unix(1000, 0))
 	sensor, err := sensors.NewSensor(configuration.SensorConfig{
 		ID:  "cmd",
-		Cmd: &configuration.CmdSensorConfig{Exec: echo, Args: []string{"50000"}},
+		Cmd: &configuration.CmdSensorConfig{RunAsRoot: true, Exec: echo, Args: []string{"50000"}},
 	})
 	require.NoError(t, err)
 	updateSensor(sensor, clock)

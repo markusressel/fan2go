@@ -85,7 +85,8 @@ RPM as `fan2go` and set its speed as root.
   `cmdUser: user fan2go doesn't exist. ...`
 - The command gets the groups of the user and its `HOME`, `USER` and `LOGNAME`. The rest of the environment is the one
   of fan2go.
-- The global key `cmdUser` sets another user. It can't be root: use `runAsRoot` instead.
+- The global key `cmdUser` sets another user. It can't be root or in the group root: use `runAsRoot` instead. Groups
+  like `disk` or `docker` give a user rights close to root, don't add the user to them.
 - If fan2go itself doesn't run as root, e.g. `fan2go sensor` started by a regular user, it can't switch users, and
   commands run as the user that started fan2go.
 
@@ -113,7 +114,9 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger`.
 
     Before 1.0.0, all commands ran as root. A command that needs root fails as `fan2go`: fan2go logs the error of the
     command with `(it ran as user fan2go: set runAsRoot: true on the command if it needs root)`. Add
-    `runAsRoot: true` to that command, or give `fan2go` access to the device.
+    `runAsRoot: true` to that command, or give `fan2go` access to the device. Without the packages, create the user
+    first (see above), or fan2go exits with code 78. An own copy of the systemd unit needs the new
+    `CapabilityBoundingSet=` and `SystemCallFilter=@setuid` lines of the current unit.
 
 ## Which files fan2go runs
 

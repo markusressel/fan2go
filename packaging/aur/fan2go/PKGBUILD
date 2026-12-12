@@ -49,10 +49,13 @@ package() {
 	cd "${srcdir}/${pkgname}-${pkgver}"
 	install -Dt "${pkgdir}/usr/bin" -m755 bin/fan2go
 	install -Dt "${pkgdir}/usr/lib/systemd/system/" -m644 fan2go.service
-	# the user that cmd fans and sensors run as, pacman creates it with systemd-sysusers (releases before 1.0.0 have
-	# no such file: the CI builds the current pkgver)
+	# the user that cmd fans and sensors run as, pacman creates it with systemd-sysusers. Releases before 1.0.0 have
+	# no such file (the CI of a pull request builds the current pkgver), every later one must have it.
 	if [ -f packaging/sysusers/fan2go.conf ]; then
 		install -Dm644 packaging/sysusers/fan2go.conf "${pkgdir}/usr/lib/sysusers.d/fan2go.conf"
+	elif [ "$(vercmp "${pkgver}" 1.0.0)" -ge 0 ]; then
+		echo "packaging/sysusers/fan2go.conf is missing" >&2
+		return 1
 	fi
 	install -Dt "${pkgdir}/usr/share/${pkgname}" -m644 fan2go.yaml
 	install -Dt "${pkgdir}/usr/share/licenses/${pkgname}" -m644 LICENSE

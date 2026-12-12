@@ -11,7 +11,7 @@ set -e
 # Creates the fan2go user (packaging/sysusers/fan2go.conf), which the commands of cmd fans and sensors run as, before
 # the config of an upgrade is validated: the validation checks that it exists.
 if command -v systemd-sysusers > /dev/null 2>&1; then
-  systemd-sysusers fan2go.conf > /dev/null 2>&1 || echo "fan2go: WARNING: unable to create the fan2go user" \
+  systemd-sysusers /usr/lib/sysusers.d/fan2go.conf > /dev/null 2>&1 || echo "fan2go: WARNING: unable to create the fan2go user" \
     "with systemd-sysusers, cmd fans and sensors without runAsRoot won't run" >&2
 fi
 

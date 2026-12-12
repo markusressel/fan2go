@@ -379,7 +379,8 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.
 - If fan2go runs as root, the command runs as the `cmdUser` (default `fan2go`, created by the packages with
   `systemd-sysusers`) with its groups and `HOME`, `USER` and `LOGNAME` (`SysProcAttr.Credential`), unless it sets
   `runAsRoot`. `configuration.CmdRunAs` never returns root for an empty `cmdUser`, e.g. when fan2go hands back fans
-  with saved commands without a loaded config. The validation rejects a `cmdUser` that doesn't exist or is root. The
+  with saved commands without a loaded config. The validation rejects a `cmdUser` that doesn't exist, is root or is in the group root. `util.LookupCmdUser` caches
+  the users it found, so a slow user database (LDAP) doesn't delay every command. The
   unit allows `CAP_SETUID`, `CAP_SETGID` and the `@setuid` system calls for this.
 - Each run has a timeout (`cmd.timeout`, default 2 s, configurable since [#542](https://github.com/markusressel/fan2go/issues/542)).
 - The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms

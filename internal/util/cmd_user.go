@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -22,9 +24,26 @@ type CmdUser struct {
 // geteuid is os.Geteuid, replaced in tests.
 var geteuid = os.Geteuid
 
-// LookupCmdUser looks up the user with the given name in the user database, with its supplementary
-// groups. A user with uid 0 is rejected: a command that needs root has to ask for it with runAsRoot.
+// cmdUserCache holds the users that LookupCmdUser found, so that a command doesn't wait for the user database (which
+// may be a network service) at every sensor reading. Users that weren't found aren't cached.
+var cmdUserCache sync.Map // name -> *CmdUser
+
+// LookupCmdUser looks up the user with the given name in the user database, with its supplementary groups. The result
+// is cached for the lifetime of the process. A user with uid 0 or in the group root (gid 0) is rejected: a command that
+// needs root has to ask for it with runAsRoot.
 func LookupCmdUser(name string) (*CmdUser, error) {
+	if cached, ok := cmdUserCache.Load(name); ok {
+		return cached.(*CmdUser), nil
+	}
+	cmdUser, err := lookupCmdUser(name)
+	if err != nil {
+		return nil, err
+	}
+	cmdUserCache.Store(name, cmdUser)
+	return cmdUser, nil
+}
+
+func lookupCmdUser(name string) (*CmdUser, error) {
 	u, err := user.Lookup(name)
 	if err != nil {
 		var unknownUser user.UnknownUserError
@@ -55,6 +74,10 @@ func LookupCmdUser(name string) (*CmdUser, error) {
 			return nil, fmt.Errorf("user %s has a group without numeric gid: %s", name, groupId)
 		}
 		groups = append(groups, uint32(g))
+	}
+	if gid == 0 || slices.Contains(groups, 0) {
+		// files writable by the group root pass CheckFilePermissionsForExecution
+		return nil, fmt.Errorf("user %s is in the group root: use runAsRoot for the commands that need root", name)
 	}
 	return &CmdUser{Name: u.Username, Uid: uint32(uid), Gid: uint32(gid), Groups: groups, Home: u.HomeDir}, nil
 }

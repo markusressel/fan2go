@@ -148,7 +148,7 @@ func TestPostinstall_NewInstall_DoesNothing(t *testing.T) {
 			run := runPostinstall(t, shell, 0, 0, defaultExecStart, args...)
 
 			// THEN
-			assert.Equal(t, "systemd-sysusers fan2go.conf\nsystemctl daemon-reload\n", run.log, shell)
+			assert.Equal(t, "systemd-sysusers /usr/lib/sysusers.d/fan2go.conf\nsystemctl daemon-reload\n", run.log, shell)
 			assert.Empty(t, run.stderr, shell)
 		}
 	}
@@ -213,7 +213,7 @@ func TestPostinstall_Upgrade_CreatesTheUserBeforeValidating(t *testing.T) {
 		run := runPostinstall(t, shell, 0, 0, defaultExecStart, "configure", "0.16.0")
 
 		// THEN: the validation checks that the cmdUser exists
-		sysusers := strings.Index(run.log, "systemd-sysusers fan2go.conf")
+		sysusers := strings.Index(run.log, "systemd-sysusers /usr/lib/sysusers.d/fan2go.conf")
 		validate := strings.Index(run.log, "config validate")
 		require.GreaterOrEqual(t, sysusers, 0, shell)
 		assert.Less(t, sysusers, validate, shell)
