@@ -307,8 +307,8 @@ it is shorter than twice `tempSensorPollingRate`. More: [Sensors (design)](devel
 
 ## Initialization
 
-The first time fan2go sees a fan, it measures how the fan responds to PWM values. It doesn't step through all 256
-values:
+The first time fan2go sees a fan, it measures how the fan responds to PWM values. It doesn't measure the RPM at all
+256 values:
 
 0. It writes every value from 0 to 255 and records what the fan reports back (`setPwmToGetPwmMap`). It skips this if
    the map is configured, if a [known hardware quirk](#known-hardware-quirks) gives the driver's formula, or if the
@@ -358,15 +358,16 @@ Without a configured `maxPwm`, the fan uses its full range: curve value 255 is P
 is at full speed at PWM 150 spreads the whole curve over 0 to 150. To be sure, the analysis measures the top of the
 curve a second time.
 
-With `maxPwmRule: saturation`, some fans use another `maxPwm` until you run `fan init`. fan2go logs on every start which
-one it uses and why:
+With `maxPwmRule: saturation`, some fans don't use their saturation point. fan2go logs on every start which `maxPwm`
+it uses and why:
 
 - If the analysis can't find a saturation point it trusts, the fan keeps the full range, and fan2go logs `Derived
   maxPwm 255: the full range, the analysis found no lower one it could rely on`. Running `fan init` again may find
   one; otherwise set `maxPwm` yourself.
 - Fans analyzed by fan2go 0.16 or older keep the rule of those versions: `maxPwm` is the highest PWM value with 95% of
   the peak RPM. If the saturation point is clearly lower, fan2go says so and recommends `fan init`.
-- Fans analyzed without `maxPwmRule: saturation`, whose curve top wasn't measured a second time, keep the full range.
+- Fans analyzed without `maxPwmRule: saturation`, whose curve top wasn't measured a second time, keep the full range until
+  you run `fan init`.
 
 `fan2go fan --id <id> curve` shows the rule ("Max PWM Rule") and the measured saturation point ("Measured Max PWM").
 More: [Fan analysis](development/fan-analysis.md#the-saved-saturation-rule-of-the-curve).
