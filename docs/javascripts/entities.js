@@ -12,7 +12,8 @@
     /\b(?:(?:[Ff]an)s?|(?<!lm-|\bRPM )[Ss]ensors?|(?<!\b(?:RPM|PWM|fan|measured|saturation) )[Cc]urves?)\b/g;
   // `sensors` alone is also the command of lm-sensors, so it needs its colon
   const CODE = /^(fans:?|sensors:|curves:?|curve:?|sensor:?)$/;
-  const SKIP = "pre, a, h1, h2, h3, h4, h5, h6, code, .f2g-entity";
+  // words in the links of terms.js are colored too, other links not
+  const SKIP = "pre, a:not(.f2g-term), h1, h2, h3, h4, h5, h6, code, .f2g-entity";
 
   function entity(word) {
     return "f2g-" + word.toLowerCase().replace(/:$/, "").replace(/s$/, "");

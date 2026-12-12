@@ -161,19 +161,13 @@
         linked.add(phrase);
         const word = node.splitText(match.index);
         const rest = word.length > match[1].length ? word.splitText(match[1].length) : null;
-        // the color of entities.js stays on the word inside the link
-        const parent = word.parentElement;
-        if (parent.classList.contains("f2g-entity") && parent.childNodes.length === 1) {
-          parent.replaceWith(link(root, target, parent.cloneNode(true)));
-        } else {
-          word.replaceWith(link(root, target, word.cloneNode()));
-        }
+        word.replaceWith(link(root, target, word.cloneNode()));
         node = rest;
       }
     }
   }
 
-  // after entities.js (listed first in zensical.toml), so its colors are already on the words
+  // before entities.js (see zensical.toml), which then colors the words inside these links
   if (typeof document$ !== "undefined") {
     document$.subscribe(linkPage);
   } else {

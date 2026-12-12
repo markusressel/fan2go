@@ -16,7 +16,8 @@ copyright = "Copyright &copy; Markus Ressel, AGPL-3.0"
 docs_dir = "docs"
 site_dir = "site"
 extra_css = ["stylesheets/extra.css"]
-extra_javascript = ["javascripts/entities.js", "javascripts/terms.js"]
+# terms.js first: entities.js splits the words it colors, which would break phrases like "fan analysis"
+extra_javascript = ["javascripts/terms.js", "javascripts/entities.js"]
 
 nav = [
   { "Home" = "index.md" },

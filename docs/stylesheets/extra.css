@@ -1,7 +1,8 @@
 /*
- * The colors of the site. Both schemes are softer than pure white on black or black on white (15..20:1): the body text
- * has about 10:1 in the dark scheme and 12:1 in the light one, WCAG AA asks for 4.5:1. The accent is the blue of the
- * icon (#0097ff), lighter on dark and darker on light, so links keep at least 4.5:1.
+ * The colors of the site. Both schemes are softer than pure white on black or black on white (15..20:1): the dark one
+ * is a blue-gray, the light one a light steel gray. The body text has about 10:1 in the dark scheme and 11:1 in the
+ * light one, WCAG AA asks for 4.5:1. The accent is the blue of the icon (#0097ff), lighter on dark and darker on
+ * light, so links keep at least 4.5:1.
  */
 
 [data-md-color-scheme="slate"] {
@@ -41,32 +42,37 @@
 }
 
 [data-md-color-scheme="default"] {
-  --md-default-bg-color: #f8fafc;
+  --md-default-bg-color: #eceff2;
   --md-default-fg-color: #1f2630;
   --md-default-fg-color--light: #556070;
   --md-typeset-color: #2a323d;
-  --md-typeset-a-color: #0068c9;
-  --md-primary-fg-color: #eef3f8;
-  --md-primary-fg-color--light: #ffffff;
-  --md-primary-fg-color--dark: #e2e9f1;
+  --md-typeset-a-color: #005fb8;
+  --md-primary-fg-color: #e2e7ec;
+  --md-primary-fg-color--light: #f4f6f8;
+  --md-primary-fg-color--dark: #d8dee5;
   --md-primary-bg-color: #1f2630;
   --md-primary-bg-color--light: #556070;
   --md-accent-fg-color: #0058ab;
-  --md-accent-fg-color--transparent: #0068c91a;
-  --md-code-bg-color: #eef2f6;
+  --md-accent-fg-color--transparent: #005fb81a;
+  --md-code-bg-color: #e1e6eb;
   --md-code-fg-color: #1f2630;
-  --md-footer-bg-color: #eef3f8;
-  --md-footer-bg-color--dark: #e2e9f1;
+  --md-footer-bg-color: #e2e7ec;
+  --md-footer-bg-color--dark: #d8dee5;
   --md-footer-fg-color: #1f2630;
   --md-footer-fg-color--light: #556070;
   --md-footer-fg-color--lighter: #556070;
-  --md-typeset-table-color: #d3dbe4;
+  --md-typeset-table-color: #c6cfd9;
 }
 
 /* the header ends in a plain line instead of a shadow */
 .md-header {
   box-shadow: none;
   border-bottom: 1px solid var(--md-typeset-table-color);
+}
+
+/* the light header in the gray of the scheme, not the white of the theme */
+[data-md-color-scheme="default"] .md-header {
+  background-color: var(--md-primary-fg-color);
 }
 
 /* tables and code blocks with a rounded border */
