@@ -29,7 +29,7 @@ func requireRootOwnedExecutable(t *testing.T, name string) string {
 func TestSafeCmdExecution_Success(t *testing.T) {
 	sh := requireRootOwnedExecutable(t, "sh")
 
-	out, err := SafeCmdExecution(sh, []string{"-c", "echo 42"}, 2*time.Second)
+	out, err := SafeCmdExecution(sh, []string{"-c", "echo 42"}, 2*time.Second, "")
 
 	require.NoError(t, err)
 	assert.Equal(t, "42", out)
@@ -38,7 +38,7 @@ func TestSafeCmdExecution_Success(t *testing.T) {
 func TestSafeCmdExecution_NonZeroExit_ReturnsError(t *testing.T) {
 	sh := requireRootOwnedExecutable(t, "sh")
 
-	_, err := SafeCmdExecution(sh, []string{"-c", "echo oops >&2; exit 3"}, 2*time.Second)
+	_, err := SafeCmdExecution(sh, []string{"-c", "echo oops >&2; exit 3"}, 2*time.Second, "")
 
 	var exitError *exec.ExitError
 	assert.ErrorAs(t, err, &exitError)
@@ -61,7 +61,7 @@ func TestSafeCmdExecution_FileNotExecutable_ReturnsErrorInsteadOfPanic(t *testin
 
 	// WHEN
 	assert.NotPanics(t, func() {
-		_, err = SafeCmdExecution(path, nil, 2*time.Second)
+		_, err = SafeCmdExecution(path, nil, 2*time.Second, "")
 	})
 
 	// THEN
@@ -74,7 +74,7 @@ func TestSafeCmdExecution_Timeout_KillsBackgroundProcesses(t *testing.T) {
 
 	// WHEN
 	start := time.Now()
-	_, err := SafeCmdExecution(sh, []string{"-c", "sleep 5 & wait"}, 200*time.Millisecond)
+	_, err := SafeCmdExecution(sh, []string{"-c", "sleep 5 & wait"}, 200*time.Millisecond, "")
 
 	// THEN: the whole process group is killed on timeout, so the call returns right away
 	assert.ErrorContains(t, err, "timed out")
@@ -91,7 +91,7 @@ func TestSafeCmdExecution_Timeout_ProcessOutsideOfProcessGroup_DoesNotBlock(t *t
 
 	// WHEN
 	start := time.Now()
-	_, err := SafeCmdExecution(sh, []string{"-c", "setsid sleep 3 & wait"}, 200*time.Millisecond)
+	_, err := SafeCmdExecution(sh, []string{"-c", "setsid sleep 3 & wait"}, 200*time.Millisecond, "")
 
 	// THEN: the call returns once the wait delay for the output has expired
 	assert.ErrorContains(t, err, "timed out")
@@ -105,7 +105,7 @@ func TestSafeCmdExecution_BackgroundProcessKeepsOutputOpen_ReturnsOutput(t *test
 
 	// WHEN
 	start := time.Now()
-	out, err := SafeCmdExecution(sh, []string{"-c", "sleep 3 & echo 42"}, 2*time.Second)
+	out, err := SafeCmdExecution(sh, []string{"-c", "sleep 3 & echo 42"}, 2*time.Second, "")
 
 	// THEN: the output of the command is used, without waiting for the background process
 	require.NoError(t, err)
@@ -141,7 +141,7 @@ func TestSafeCmdExecution_ScriptArgumentWritableByUser_IsNotRun(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			// WHEN
-			_, err := SafeCmdExecution(sh, args, 2*time.Second)
+			_, err := SafeCmdExecution(sh, args, 2*time.Second, "")
 
 			// THEN
 			require.Error(t, err)
@@ -159,7 +159,7 @@ func TestSafeCmdExecution_FifoArgument_IsNotRun(t *testing.T) {
 	userOwned(t, fifo)
 
 	// WHEN
-	_, err := SafeCmdExecution(sh, []string{fifo}, 2*time.Second)
+	_, err := SafeCmdExecution(sh, []string{fifo}, 2*time.Second, "")
 
 	// THEN
 	require.Error(t, err)
@@ -175,7 +175,7 @@ func TestSafeCmdExecution_RootOwnedFileArgument_IsRun(t *testing.T) {
 	}
 
 	// WHEN
-	out, err := SafeCmdExecution(cat, []string{path}, 2*time.Second)
+	out, err := SafeCmdExecution(cat, []string{path}, 2*time.Second, "")
 
 	// THEN
 	require.NoError(t, err)
@@ -191,7 +191,7 @@ func TestSafeCmdExecution_ArgumentsThatAreNoFiles_AreNotChecked(t *testing.T) {
 	// WHEN
 	out, err := SafeCmdExecution(sh, []string{
 		"-c", "echo 42", "128", "", "missing.sh", "/does/not/exist", "/etc/os-release/x", "--dir=" + dir, dir, "/dev/null",
-	}, 2*time.Second)
+	}, 2*time.Second, "")
 
 	// THEN
 	require.NoError(t, err)

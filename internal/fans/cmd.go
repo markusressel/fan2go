@@ -90,7 +90,7 @@ func (fan *CmdFan) GetRpm() (int, error) {
 		return 0, fmt.Errorf("fan %s: no getRpm command configured", fan.GetId())
 	}
 
-	result, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout())
+	result, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout(), conf.RunAs())
 	if err != nil {
 		return 0, err
 	}
@@ -133,7 +133,7 @@ func (fan *CmdFan) GetPwm() (result int, err error) {
 		return 0, fmt.Errorf("fan %s: no getPwm command configured", fan.GetId())
 	}
 
-	output, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout())
+	output, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout(), conf.RunAs())
 	if err != nil {
 		return 0, err
 	}
@@ -166,7 +166,7 @@ func (fan *CmdFan) SetPwm(pwm int) (err error) {
 		args = append(args, replaced)
 	}
 
-	_, err = util.SafeCmdExecution(conf.Exec, args, conf.GetTimeout())
+	_, err = util.SafeCmdExecution(conf.Exec, args, conf.GetTimeout(), conf.RunAs())
 	if err != nil {
 		return fmt.Errorf("%s", err.Error())
 	}

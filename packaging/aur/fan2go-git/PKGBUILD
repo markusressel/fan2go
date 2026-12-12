@@ -47,6 +47,8 @@ package() {
 	cd "$srcdir/${pkgname%-git}"
 	install -Dt ${pkgdir}/usr/bin -m755 bin/fan2go
 	install -Dt ${pkgdir}/usr/lib/systemd/system/ -m644 fan2go.service
+	# the user that cmd fans and sensors run as, pacman creates it with systemd-sysusers
+	install -Dm644 packaging/sysusers/fan2go.conf "${pkgdir}/usr/lib/sysusers.d/fan2go.conf"
 	install -Dt ${pkgdir}/usr/share/${pkgname%-git} -m644 fan2go.yaml
 	install -Dt "${pkgdir}/usr/share/licenses/${pkgname}" -m644 LICENSE
 }

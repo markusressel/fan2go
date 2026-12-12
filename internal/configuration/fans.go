@@ -412,9 +412,16 @@ type ExecConfig struct {
 	Args []string `json:"args"`
 	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
 	Timeout UnitDuration `json:"timeout,omitempty"`
+	// RunAsRoot runs the command as root instead of the CmdUser
+	RunAsRoot bool `json:"runAsRoot,omitempty"`
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
 func (c *ExecConfig) GetTimeout() time.Duration {
 	return cmdTimeoutOrDefault(c.Timeout)
+}
+
+// RunAs returns the user the command runs as, see CmdRunAs.
+func (c *ExecConfig) RunAs() string {
+	return CmdRunAs(c.RunAsRoot)
 }

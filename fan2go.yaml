@@ -280,6 +280,8 @@ fans:
   #       args: [ "--pwm", "%pwm%" ]
   #       # (Optional) default: 2s, a unit is required (also for getPwm and getRpm)
   #       timeout: 2s
+  #       # (Optional) default: false, run the command as root instead of the user fan2go (also for getPwm and getRpm)
+  #       runAsRoot: false
   #     # (Optional) Prints the current raw PWM value
   #     getPwm:
   #       exec: /usr/local/bin/get-fan-pwm

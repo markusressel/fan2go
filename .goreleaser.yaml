@@ -133,6 +133,11 @@ nfpms:
         dst: /usr/lib/systemd/system/fan2go.service
         file_info:
           mode: 0644
+      # the user that cmd fans and sensors run as, created by postinstall.sh
+      - src: packaging/sysusers/fan2go.conf
+        dst: /usr/lib/sysusers.d/fan2go.conf
+        file_info:
+          mode: 0644
       # the config has to be written for the hardware, so the package only ships the example and owns the directory
       - dst: /etc/fan2go
         type: dir

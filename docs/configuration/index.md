@@ -97,6 +97,9 @@ fanController:
   # The longest wait for valid sensor data before a fan controller takes control, 0 turns the wait off
   # (see "Sensor failures" in "How it works").
   sensorWaitTimeout: 60s
+# The user that the commands of cmd fans and sensors run as, unless they set runAsRoot: true (see "External commands").
+# It must exist (the packages create it) and can't be root.
+cmdUser: fan2go
 ```
 
 `statistics` and `api` are described in [Metrics](../reference/metrics.md) and [API](../reference/api.md).

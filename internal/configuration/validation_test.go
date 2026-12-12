@@ -3,6 +3,8 @@ package configuration
 import (
 	"bytes"
 	"fmt"
+	"github.com/markusressel/fan2go/internal/util"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -1965,4 +1967,77 @@ fans:
 			assert.True(t, IsConfigError(err))
 		})
 	}
+}
+
+func cmdUserTestConfig(cmdUser string, runAsRoot bool) *Configuration {
+	return &Configuration{
+		CmdUser: cmdUser,
+		Sensors: []SensorConfig{{ID: "sensor", Cmd: &CmdSensorConfig{Exec: "/usr/bin/true", RunAsRoot: runAsRoot}}},
+	}
+}
+
+// fakeCmdUserEnvironment makes validateCmdUser see the given effective uid and a user database without users.
+func fakeCmdUserEnvironment(t *testing.T, euid int) {
+	t.Helper()
+	geteuid = func() int { return euid }
+	lookupCmdUser = func(name string) (*util.CmdUser, error) { return nil, fmt.Errorf("user %s doesn't exist", name) }
+	t.Cleanup(func() {
+		geteuid = os.Geteuid
+		lookupCmdUser = util.LookupCmdUser
+	})
+}
+
+func TestValidateCmdUser(t *testing.T) {
+	tests := []struct {
+		name        string
+		config      *Configuration
+		euid        int
+		expectedErr string
+	}{
+		{name: "empty cmdUser means the default", config: cmdUserTestConfig("", false), euid: 0,
+			expectedErr: "cmdUser: user fan2go doesn't exist"},
+		{name: "missing user, fan2go runs as root", config: cmdUserTestConfig("fan2go", false), euid: 0,
+			expectedErr: "cmdUser: user fan2go doesn't exist. The commands of cmd fans and sensors run as this user"},
+		{name: "missing user, fan2go doesn't run as root", config: cmdUserTestConfig("fan2go", false), euid: 1000},
+		{name: "missing user, every command runs as root", config: cmdUserTestConfig("fan2go", true), euid: 0},
+		{name: "missing user, no commands", config: &Configuration{CmdUser: "fan2go"}, euid: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fakeCmdUserEnvironment(t, tt.euid)
+
+			err := validateCmdUser(tt.config)
+
+			if tt.expectedErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.expectedErr)
+			}
+		})
+	}
+}
+
+func TestValidateCmdUser_FanCommandWithoutRunAsRoot_NeedsTheUser(t *testing.T) {
+	fakeCmdUserEnvironment(t, 0)
+	config := &Configuration{CmdUser: "fan2go", Fans: []FanConfig{{ID: "fan", Cmd: &CmdFanConfig{
+		SetPwm: &ExecConfig{Exec: "/usr/bin/true", RunAsRoot: true},
+		GetRpm: &ExecConfig{Exec: "/usr/bin/true"},
+	}}}}
+
+	err := validateCmdUser(config)
+
+	assert.ErrorContains(t, err, "user fan2go doesn't exist")
+}
+
+func TestCmdRunAs(t *testing.T) {
+	saved := CurrentConfig
+	t.Cleanup(func() { CurrentConfig = saved })
+
+	CurrentConfig = Configuration{CmdUser: "fan-commands"}
+	assert.Equal(t, "", CmdRunAs(true))
+	assert.Equal(t, "fan-commands", CmdRunAs(false))
+
+	// e.g. no config could be loaded: never root
+	CurrentConfig = Configuration{}
+	assert.Equal(t, DefaultCmdUser, CmdRunAs(false))
 }

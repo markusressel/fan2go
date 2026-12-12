@@ -1,11 +1,19 @@
 #!/bin/sh
 # fan2go .deb/.rpm: runs after install and upgrade.
+# It creates the fan2go user for cmd fans and sensors (systemd-sysusers).
 # A new installation is not enabled or started: create /etc/fan2go/fan2go.yaml first (example:
 # /usr/share/doc/fan2go/fan2go.yaml.example), then run
 #   sudo systemctl enable --now fan2go
 # An upgrade restarts the service if it is running (deb: "configure" with the old version, rpm: $1 >= 2), but only if
 # the new version accepts the config. Otherwise the old version keeps running and a warning is printed.
 set -e
+
+# Creates the fan2go user (packaging/sysusers/fan2go.conf), which the commands of cmd fans and sensors run as, before
+# the config of an upgrade is validated: the validation checks that it exists.
+if command -v systemd-sysusers > /dev/null 2>&1; then
+  systemd-sysusers fan2go.conf > /dev/null 2>&1 || echo "fan2go: WARNING: unable to create the fan2go user" \
+    "with systemd-sysusers, cmd fans and sensors without runAsRoot won't run" >&2
+fi
 
 # Prints the config file passed to fan2go with -c/--config in the service's ExecStart (including drop-ins), or
 # nothing if there is none.
