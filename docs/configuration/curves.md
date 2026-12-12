@@ -1,197 +1,192 @@
 # Curves
 
-Under `curves:` you need to define a list of fan speed curves, which represent the speed of a fan based on one or more
-temperature sensors.
+Each entry under `curves:` turns one or more temperatures into a speed for the fans that use it. A fan names its curve
+with `curve:`, and a curve names its sensor with `sensor:`.
 
-## Speed values
+## Which type?
 
-Curve values range from `0` to `255` (equivalently `0%` to `100%`).
-By default, fan2go scales these to the fan's detected (or configured) `minPwm`..`maxPwm` range.
-Without a configured `maxPwm`, `100%` is full speed (PWM `255`), unless the fan uses its
-saturation point (`maxPwmRule: saturation`).
-Fans without a measured fan curve (file and cmd fans, and fans without an RPM sensor) use the configured `minPwm`
-(else the configured `startPwm`, else 0) and the configured `maxPwm` (else full speed).
-
-| Curve value | Fan |
+| You want | Type |
 |---|---|
-| `0` / `0%` | fan off (unless `neverStop: true`, in which case the fan is held at `minPwm`; file and cmd fans with `neverStop` need a `minPwm` or `startPwm` that isn't written as raw PWM 0, see [Fans that must never stop](../how-it-works.md#fans-that-must-never-stop)) |
-| `1`..`255` / `1%`..`100%` | linearly mapped to `minPwm`..`maxPwm` |
-
-To use curve values as raw PWM values without scaling, set `useUnscaledCurveValues: true` in the fan config.
-Values between `1` and `minPwm` are then raised to `minPwm`, only `0` stops the fan.
-
-fan2go uses three kinds of values. Curve values (and `deadband`, `rampUp`, `rampDown`) are scaled as above.
-`minPwm`, `startPwm`, `maxPwm`, `kickStart.pwm`, `controlMode.onExit.speed` and unscaled curve values are
-target values: fan2go maps them through the `pwmMap` of the fan before it writes them, and so are `targetPwm` of
-the API and the metric `fan2go_fan_target_pwm`. The values of the `pwmMap`, `setPwmToGetPwmMap`,
-`fan2go fan speed <value>`, `pwm` of the API and the metric `fan2go_fan_pwm` are raw values, written to (or read
-from) the device as they are.
+| Off below 40 °C, full speed at 75 °C, a straight line in between | [`linear`](#linear) with `min` and `max` |
+| A line with bends, e.g. quiet up to 60 °C, then steep | [`linear`](#linear) with `steps` |
+| A few fixed speeds instead of a ramp | [`staircase`](#staircase) |
+| Hold a temperature, e.g. 60 °C | [`pid`](#pid) |
+| Follow the hotter of CPU and GPU | [`function`](#function) with `type: maximum` |
 
 ## Linear
 
-To create a linear speed curve, use a curve of type `linear`.
-
-This curve type can be used with a min/max sensor value, where the min temp will result in a curve value of `0` and the
-max temp will result in a curve value of `255`:
-
 ```yaml
 curves:
   - id: cpu_curve
-    # The type of the curve, one of: linear | staircase | pid | function
     linear:
-      # The sensor ID to use as a temperature input
+      # the sensor whose temperature the curve follows
       sensor: cpu_package
-      # Sensor input value (in degrees Celsius)
-      # at which the curve is at minimum speed
+      # at or below 40 °C: 0, the fan stops
       min: 40
-      # Sensor input value at which the curve is at maximum speed
-      max: 80
+      # at or above 75 °C: 255, full speed
+      max: 75
 ```
 
-Without `steps`, `max` must be greater than `min`. If `steps` are set too, `min` and `max` are ignored (with a
-warning).
+`cpu_curve` is the curve and `cpu_package` its sensor. Between `min` and `max`, the curve value rises in a straight
+line from 0 to 255. At or below `min`, it is 0, which stops the fan, unless the fan has `neverStop: true` (see
+[Never stop and kick start](fans.md#never-stop-and-kick-start)). `max` must be greater than `min`.
 
-You can also define the curve in multiple, linear sections using the `steps` parameter,
-where the left side refers to the sensor input value and the right side refers to the curve value at that sensor input.
+Temperatures are integers in °C. fan2go cuts the decimals off a `min` or `max` (`40.5` is 40) and rejects decimals in
+the temperatures of `steps`.
+
+For a line with bends, set `steps` instead: each step is a temperature and the curve value at that temperature.
+fan2go draws straight lines between the steps. Below the lowest step, the curve has the value of the lowest step;
+above the highest, the value of the highest.
 
 ```yaml
 curves:
   - id: cpu_curve
-    # The type of the curve
     linear:
-      # The sensor ID to use as a temperature input
       sensor: cpu_package
-      # Steps to define a section-wise defined speed curve function.
       steps:
-        # Sensor value (in degrees Celsius) -> Speed
-        - 40: 0%   #   0% and speed value 0 are the same
-        - 41: 1%   #   1% and speed value 1 are the same and mean "run at minimum speed" (MinPwm)
-          # Note: between 41 and 50°C the fan speed will be interpolated between 1% and 20%
-        - 50: 20%  #  20% is equivalent to speed value ≈ 50
-          # Note: between 50 and 80°C the fan speed will be interpolated between 20% and 100%
-          #       for example, at 65°C it'll run at 60% speed
-        - 80: 100% # 100% is equivalent to speed value 255
+        # temperature (°C): curve value
+        - 40: 0%    # off
+        - 41: 1%    # the lowest speed of the fan (minPwm)
+        - 50: 20%   # between 41 and 50 °C, the speed rises from 1% to 20%
+        - 80: 100%  # full speed; at 65 °C, the fan runs at 60%
 ```
 
-!!! note
-
-    With `useUnscaledCurveValues` on a fan, the curve values are **not scaled** to the `minPwm`..`maxPwm` range of the
-    fan, but go straight through its `pwmMap` (the identity for most hwmon fans). Write the curve values in the PWM range
-    the fan uses: for a fan with `minPwm` 30 and `maxPwm` 255, use values from 30 to 255.
-
-Alternatively the speeds can be specified in [0..255] range:
+The same curve with values from 0 to 255:
 
 ```yaml
 curves:
   - id: cpu_curve
-    # The type of the curve
     linear:
-      # The sensor ID to use as a temperature input
       sensor: cpu_package
-      # Steps to define a section-wise defined speed curve function.
       steps:
-        # Sensor value (in degrees Celsius) -> Speed (0-255)
         - 40: 0
         - 41: 1
         - 50: 50
         - 80: 255
 ```
 
+With `steps`, `min` and `max` are ignored (with a warning).
+
 To keep the fan from speeding up and slowing down while the temperature hovers around a steep part of the curve, a
-linear curve can ignore small temperature drops (in degrees Celsius, both forms of the curve):
+linear curve can ignore small temperature drops:
 
 ```yaml
 curves:
   - id: cpu_curve
     linear:
       sensor: cpu_package
-      # (Optional) default: 0 (off)
+      # (optional) default: 0 (off)
       hysteresis:
-        # The curve value only decreases once the temperature has dropped by more than 3°C,
-        # and then follows the temperature 3°C later. A temperature above the last one used is followed at once.
+        # The curve value only decreases once the temperature has dropped by more than 3 °C,
+        # and then follows the temperature 3 °C later. A rising temperature is followed at once.
         down: 3
       min: 40
       max: 80
 ```
 
-`hysteresis.down` is in the unit of the sensor value divided by 1000, which is °C for temperature sensors (`cmd` and
-`file` sensors report millidegrees).
+`hysteresis.down` works with `min` and `max` and with `steps`. It is in the unit of the sensor value divided by 1000,
+which is °C for temperature sensors (`cmd` and `file` sensors report millidegrees). It may have decimals.
+
+## Speed values
+
+A curve value is a speed from `0` to `255`, or from `0%` to `100%`. `0%` is 0, `1%` is 1, and from there on the
+percentages rise in a straight line to `100%`, which is 255; so `20%` is about 50.
+
+fan2go maps curve values onto the speed range of each fan, from its `minPwm` to its `maxPwm` (see
+[Speed range](fans.md#speed-range)):
+
+| Curve value | Fan |
+|---|---|
+| `0` / `0%` | off, unless the fan has `neverStop: true`: then it runs at `minPwm` |
+| `1`..`255` / `1%`..`100%` | from `minPwm` to `maxPwm`, in a straight line |
+
+So `1%` is the lowest speed at which the fan keeps spinning, and `100%` is full speed (PWM 255), unless the fan has
+a `maxPwm` or uses its saturation point (`maxPwmRule: saturation`). With `useUnscaledCurveValues: true`, a fan uses the
+curve values as PWM values without this mapping (see [Unscaled curve values](fans.md#unscaled-curve-values)). How
+fan2go turns the result into the value it writes to the device is in [PWM mapping](fans.md#pwm-mapping).
 
 ## Staircase
 
-To create a staircase speed curve, use a curve of type `staircase`.
-
-It maintains static fan speeds at defined temperature ranges.
-This prevents fans from constantly ramping up and down (oscillating) in response to minor,
-rapid fluctuations in sensor temperature, offering a more consistent acoustic profile.
+A staircase curve keeps the speed fixed within each temperature range. The fan doesn't ramp up and down with small
+changes of the temperature, so it sounds the same for longer.
 
 ```yaml
 curves:
   - id: staircase_curve
     staircase:
       sensor: cpu_package
-      # (Optional) default: 0 (off)
+      # (optional) default: 0 (off)
       hysteresis:
-        # Only step down once the temperature has dropped at least 6°C below the temperature of the current
-        # step (e.g. from the 80°C step at 74°C or lower).
-        # A float >= 0, in the same unit as linear hysteresis.down.
+        # Only step down once the temperature has dropped at least 6 °C below the temperature of the current
+        # step (e.g. from the 80 °C step at 74 °C or lower).
+        # A number >= 0, in the same unit as linear hysteresis.down.
         down: 6
       steps:
-        # Sensor value (in degrees Celsius) -> Speed (0-255)
+        # temperature (°C): curve value
         - 40: 1
         - 50: 50
         - 80: 255
 ```
 
+From 40 °C to below 50 °C, the curve value is 1; from 50 °C to below 80 °C, 50; from 80 °C on, 255. Below the lowest
+step (40 °C here), the curve value is 0, which stops the fan unless it has `neverStop: true`. The temperatures are
+integers in °C.
+
 ## PID
 
-If you want to get your hands dirty and use a PID based curve, you can use `pid`:
+A PID curve changes the speed until the temperature reaches a target. If you want to get your hands dirty:
 
 ```yaml
 curves:
   - id: pid_curve
     pid:
       sensor: cpu_package
+      # the target temperature (°C)
       setPoint: 60
       p: -0.05
       i: -0.005
       d: -0.005
 ```
 
-Unlike the other curve types, this one does not use the average of the sensor data
-to calculate its value, which allows you to create a completely custom behaviour.
-It uses the last successful (raw) reading of the sensor monitor, which is at most one
-`tempSensorPollingRate` old, and only advances when a new reading has arrived, using the time
-between two readings for its I and D terms. Evaluating the curve more often than the sensor is
-polled therefore doesn't change its result. The curve is evaluated once per [cycle](../how-it-works.md#cycle), even if
-several fans (or `function` curves) use it.
-Keep in mind though that the control algorithm of the fan also smooths the curve value (the default one has a time
-constant of 2 seconds), which adds lag to the PID loop. Use `controlAlgorithm: direct` for fans with a PID curve to
-apply its value directly.
-
-`setPoint` is the target temperature.
-
 The curve computes its error as `setPoint - temperature`, so a temperature above the `setPoint` gives a negative
-error. To cool, the gains must therefore be negative, like in the example above: then the curve value rises with the
+error. To cool, the gains must therefore be negative, like in the example: then the curve value rises with the
 temperature. fan2go warns if all non-zero gains are positive (the curve value then falls when it gets hotter), but
 accepts it for heating use cases.
 
-See: [PID controller on Wikipedia](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)
-for more information on what a PID controller is.
+Unlike the other curve types, a PID curve doesn't use the smoothed sensor value. It uses the last successful reading
+of the sensor, which is normally at most one `tempSensorPollingRate` old, and only advances when a new reading has
+arrived, using the time between two readings for its I and D terms. Evaluating the curve more often than the sensor
+is polled therefore doesn't change its result. The curve is evaluated once per [cycle](../how-it-works.md#cycle),
+even if several fans (or `function` curves) use it.
+
+The control algorithm of the fan smooths the curve value too (by default with a time constant of 2 seconds), which
+adds lag to the PID loop. Use `controlAlgorithm: direct` for fans with a PID curve to apply its value directly (see
+[Smoothing](fans.md#smoothing)).
+
+See [PID controller on Wikipedia](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)
+for what a PID controller is.
 
 ## Function
 
-To create more complex curves you can combine existing curves using a curve of type `function`:
+A function curve combines the values of other curves. This one follows the hotter of CPU and GPU, because it uses the
+higher of the two curve values:
 
 ```yaml
 curves:
-  - id: case_avg_curve
+  - id: case_curve
     function:
-      # Type of aggregation function to use, one of: minimum | maximum | average | delta | sum | difference
-      type: average
-      # A list of curve IDs to use
+      type: maximum
+      # the ids of the curves to combine, at least 2
       curves:
         - cpu_curve
-        - mainboard_curve
-        - ssd_curve
+        - gpu_curve
 ```
+
+`type` is one of:
+
+- `maximum`: the highest value.
+- `minimum`: the lowest value.
+- `average`: the average of the values.
+- `sum`: the sum of the values, at most 255.
+- `difference`: the first value minus all others, at least 0.
+- `delta`: the highest value minus the lowest.
