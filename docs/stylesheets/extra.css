@@ -43,6 +43,9 @@
 
 [data-md-color-scheme="default"] {
   --md-default-bg-color: #eceff2;
+  --md-default-bg-color--light: #eceff2b3;
+  --md-default-bg-color--lighter: #eceff24d;
+  --md-default-bg-color--lightest: #eceff21f;
   --md-default-fg-color: #1f2630;
   --md-default-fg-color--light: #556070;
   --md-typeset-color: #2a323d;
