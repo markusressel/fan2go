@@ -1,28 +1,106 @@
 # External commands
 
-fan2go supports using external executables for use as both sensor input, as well as fan output (and rpm input). There
-are some considerations you should take into account before using this feature though:
+A `cmd` fan or sensor runs a program of yours instead of reading sysfs: for example a script around `liquidctl`,
+`nvidia-settings` or `ipmitool`. This page covers what the program must print, which programs fan2go agrees to run,
+and why a script that works in your shell can fail under the systemd unit. The keys are described in
+[Fans](../configuration/fans.md#cmd) and [Sensors](../configuration/sensors.md#cmd).
+
+## What the command must print
+
+fan2go reads the standard output of the command. It removes leading and trailing newlines, and the rest must be a
+single number: no unit, no spaces, no second line. Standard error is ignored. A command that exits with a code other
+than 0, prints something else or runs longer than its `timeout` (default: 2s) counts as failed.
+
+| Command | Gets | Must print |
+|---|---|---|
+| sensor `cmd` | the `args` as configured | the value in milli-units, e.g. `45500` for 45.5 °C |
+| fan `setPwm` | `%pwm%` in `args`, replaced by the PWM value (0..255, after the `pwmMap` of the fan if it has one) | nothing, the output is ignored |
+| fan `getPwm` | the `args` as configured | the current PWM value, 0..255 |
+| fan `getRpm` | the `args` as configured | the current RPM, 0 or more |
+
+Numbers with decimals are accepted; for `getPwm` and `getRpm` the decimal part is dropped. `NaN` and `Inf` count as a
+failed reading.
+
+For example, a script that sets the fan speed of an AIO cooler with `liquidctl`, which takes a percentage:
+
+```sh
+#!/bin/sh
+# $1: the PWM value from fan2go (0..255)
+exec liquidctl --match kraken set fan speed $(( $1 * 100 / 255 ))
+```
+
+Install it owned by root and not writable by anyone else (see [Security](#security)):
+
+```shell
+sudo install -m 755 -o root -g root kraken-fan.sh /usr/local/bin/kraken-fan
+```
+
+and use it as `exec`, with `%pwm%` as its argument:
+
+```yaml
+fans:
+  - id: kraken
+    cmd:
+      setPwm:
+        exec: /usr/local/bin/kraken-fan
+        args: [ "%pwm%" ]
+    curve: liquid_curve
+```
+
+A sensor script works the same way. This one prints the liquid temperature of the same cooler in milli-degrees:
+
+```sh
+#!/bin/sh
+liquidctl --match kraken status --json \
+  | jq '.[0].status[] | select(.key == "Liquid temperature") | .value * 1000 | floor'
+```
+
+`liquidctl` also needs access to the USB device under the systemd unit, see
+[Running under systemd](#running-under-systemd).
 
 ## Security
 
-Since fan2go requires root permissions to interact with lm-sensors, executables run by fan2go are also executed as root.
-To prevent some malicious actor from taking advantage of this fan2go will only allow the execution of files that only
-allow the root user (UID 0) to modify the file.
+The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. The commands fan2go runs are
+executed as root, too. So that no other user can change what root runs, fan2go runs `exec` only if the file (after
+resolving symlinks):
+
+- is owned by root (uid 0),
+- is not writable by its group, unless the group is root, and
+- is not writable by others.
+
+Otherwise the command fails with an error like `cannot execute /usr/local/bin/kraken-fan: owner is not root`.
+
+`exec` is not looked up in `PATH`: give its absolute path, e.g. `/usr/bin/nvidia-settings`, not `nvidia-settings`.
+
+!!! warning "Only `exec` is checked, not `args`"
+
+    With `exec: /usr/bin/bash` and a script in `args`, fan2go checks `/usr/bin/bash`, never the script. If the
+    script is writable by a user, that user can run anything as root. Make the script itself the `exec`: give it a
+    shebang line (`#!/bin/sh`), and install it owned by root with mode 755, as in the example above.
+
+If the config has a `cmd` fan or sensor, the config file decides what runs as root, so it must pass the same check.
+Otherwise the validation fails with exit code 78:
+
+```
+Error: configuration validation failed: config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
+```
 
 ## Side effects
 
-Running external commands repeatedly through fan2go can have unintended side effects. F.ex., on a laptop using hybrid
-graphics, running `nvidia-settings` can cause the dedicated GPU to wake up, resulting in substantial increase in power
-consumption while on battery. Also, fan2go expects to be able to update sensor values with a minimal delay, so using a
-long running script or some network call with a long timeout could also cause problems. Each command is killed and
-treated as failed after its `timeout` (default: 2s). fan2go warns if the `timeout` of a sensor command is not shorter
-than the [`sensorStaleTimeout`](../how-it-works.md#sensor-failures): the sensor value would become stale while the command is still
-running. Each command runs in its own process group: on timeout, the whole
-process group is killed, including processes the command started in the background. A command that starts a
-long-running background process (e.g. a daemon) and exits in time is not killed. If the background process keeps the
-command's output open, fan2go uses the output shortly after the command itself has exited and closes its end of it, so
-the background process should redirect its output (e.g. to `/dev/null`). With great power comes great responsibility, always
-remember that :)
+Commands run often: a sensor command at every sensor reading, `getPwm` and `getRpm` while fan2go monitors the fan,
+and `setPwm` whenever the PWM value changes. Keep in mind:
+
+- A command can wake up hardware. On a laptop with hybrid graphics, `nvidia-settings` can wake up the dedicated GPU,
+  which uses much more power on battery.
+- fan2go expects sensor values with little delay. Avoid long-running scripts and network calls with long timeouts.
+- A command is killed and counts as failed after its `timeout` (default: 2s). fan2go warns if the `timeout` of a
+  sensor command is not shorter than the [`sensorStaleTimeout`](../how-it-works.md#sensor-failures): the sensor value
+  would become stale while the command is still running.
+- Each command runs in its own process group. On timeout, the whole process group is killed, including processes the
+  command started in the background.
+- A command that starts a long-running background process (e.g. a daemon) and exits in time is not killed. If the
+  background process keeps the command's output open, fan2go uses the output shortly after the command has exited
+  and closes its end. Redirect the output of the background process (e.g. to `/dev/null`).
 
 ## Running under systemd
 
@@ -35,15 +113,17 @@ a script that works in a shell may fail under the unit. These restrictions may a
 - Device access is limited to the devices the unit allows (`DeviceAllow=`). Tools that talk to USB or HID devices,
   e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
   `ipmitool` on the local BMC (in-band, `/dev/ipmi0`) needs `DeviceAllow=char-ipmidev rw`.
-- The network restriction of the unit (only localhost, see [Running fan2go](service.md#systemd)) applies to commands, too, e.g. to `ipmitool -I lanplus`.
+- The network restriction of the unit (only localhost) applies to commands, too, e.g. to `ipmitool -I lanplus`.
 - `NoNewPrivileges=true` and the limited capabilities (`CapabilityBoundingSet=`) keep commands from gaining
   privileges: `sudo`, `su` or `runuser` don't work in scripts.
 - The system call filter (`SystemCallFilter=`) and `MemoryDenyWriteExecute=true` may break some tools, e.g. runtimes
   with a JIT compiler or code that uses libffi closures.
-- The system is read-only except for the paths above, and `MemoryMax=256M` and `TasksMax=512` include the commands.
+- The file system is read-only except for the paths listed in [Systemd](service.md#systemd) and the private `/tmp`
+  and `/var/tmp`.
+- `MemoryMax=256M` and `TasksMax=512` include the commands.
 
-Lift what your commands need with the same kind of drop-in (`sudo systemctl edit fan2go`), not by editing the unit
-file, which is replaced on the next package upgrade. For example:
+Lift what your commands need with a drop-in (`sudo systemctl edit fan2go`), not by editing the unit file, which is
+replaced on the next package upgrade. For example:
 
 ```ini
 [Service]

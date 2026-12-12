@@ -1,46 +1,46 @@
 # Running fan2go
 
-After successfully verifying your configuration you can launch fan2go from the CLI and make sure the initial setup is
-working as expected. Assuming you put your configuration file in `/etc/fan2go/fan2go.yaml` run:
+This page is for you if fan2go works in the foreground (see [First steps](../getting-started/first-steps.md)) and you
+want it to start at boot, or if something fails under the systemd unit: a custom `dbPath`, Prometheus scrapes from
+another machine, a start that fails with `status=226/NAMESPACE`, or a config change that doesn't seem to apply.
+
+## Running it by hand
 
 ```shell
 sudo fan2go
 ```
 
-Alternatively you can specify the path to your configuration file like this:
+Without `-c`, fan2go uses the first `fan2go.yaml` it finds in this order (`.yml` and `.json` work too):
+
+1. the current directory (`./fan2go.yaml`)
+2. the home directory of the user that runs fan2go (`$HOME/fan2go.yaml`)
+3. `/etc/fan2go/fan2go.yaml`
+
+So a `fan2go.yaml` in the directory you start fan2go from wins over the one in `/etc/fan2go`. The log names the file it
+uses (`Using configuration file at: ...`). To use another file, give its path:
 
 ```shell
-sudo fan2go -c /home/markus/my_fan2go_config.yaml
+sudo fan2go -c /etc/fan2go/custom.yaml
 ```
 
 Stop it with Ctrl+C. fan2go hands every fan back as configured by `controlMode.onExit` (see
 [Advanced options](../configuration/fans.md#advanced-options)).
 
-## Reloading the configuration
-
-fan2go reloads its configuration when the content of the config file changes, or when it receives `SIGHUP`
-(e.g. `sudo systemctl kill -s HUP fan2go`):
-
-- The new config is validated first. If it is invalid, the error is logged and sent as a notification, and fan2go
-  keeps running with the current config without touching the fans.
-- A valid config replaces all fan controllers: each fan is handed back for a few seconds and then controlled with
-  the new config.
-- While a fan is being analyzed for the first time, the reload waits until the analysis has finished, so the
-  analysis isn't started over.
-- `dbPath` and `profiling` only take effect after a restart; a reload that changes them logs a warning.
-- If the config file can't be watched (e.g. because the inotify limits are reached, or the config directory was
-  replaced), fan2go warns once and keeps running; `SIGHUP` still works.
-
 ## Systemd
 
-When installing fan2go using a package, it comes with a [systemd unit file](https://github.com/markusressel/fan2go/blob/master/fan2go.service). To enable it simply run:
+The packages come with a [systemd unit file](https://github.com/markusressel/fan2go/blob/master/fan2go.service). If
+you installed the binary or compiled fan2go yourself, install the unit first as described in
+[Installing fan2go](../getting-started/install.md), then run `sudo systemctl daemon-reload` so systemd sees it.
+
+Enable it, so fan2go starts now and at every boot:
 
 ```shell
-sudo systemctl daemon-reload
 sudo systemctl enable --now fan2go
 # follow logs
 journalctl -u fan2go -f
 ```
+
+The unit starts fan2go with `-c /etc/fan2go/fan2go.yaml`, so the search order above doesn't apply to it.
 
 !!! note
 
@@ -57,19 +57,26 @@ journalctl -u fan2go -f
 The unit restarts fan2go 10 seconds after it exited, unless it exited because of a config error (exit code 78, see
 [Exit codes](../reference/cli.md#exit-codes)). After fixing the config, start it again with `sudo systemctl restart fan2go`.
 
-The unit restricts what fan2go can access. Two restrictions can affect your config:
+The unit restricts what fan2go can access:
 
 - **Network:** only connections from and to localhost are allowed (`IPAddressDeny=any`, `IPAddressAllow=localhost`).
   Setting `statistics.host` or `api.host` to `0.0.0.0` is not enough to reach them from another machine; packets from
   other addresses are dropped silently.
-- **Filesystem:** the system is read-only for fan2go (`ProtectSystem=strict`), except for `/sys/class/hwmon`,
-  `/sys/class/thermal`, `/sys/devices` and the unit's directories `/var/lib/fan2go`, `/etc/fan2go`,
-  `/var/log/fan2go` and `/run/fan2go`. A `dbPath` outside these directories can't be written, so fan2go doesn't
-  start: it needs to write its lock file (`<dbPath>.lock`) and the database. It exits with a config error (exit
-  code 78) that names the directory. Keep the database in `/var/lib/fan2go` (the default): `/run/fan2go` is emptied
-  at every boot.
+- **Filesystem:** the system is read-only for fan2go (`ProtectSystem=strict`). It can write only to
+  `/sys/class/hwmon`, `/sys/class/thermal`, `/sys/devices`, the unit's directories `/var/lib/fan2go`, `/etc/fan2go`,
+  `/var/log/fan2go` and `/run/fan2go`, and its own private `/tmp` and `/var/tmp` (`PrivateTmp=true`), which no other
+  program sees and which are emptied when fan2go stops. `/home`, `/root` and `/run/user` are hidden
+  (`ProtectHome=true`).
+- **Devices:** fan2go can open only the devices the unit allows (`DeviceAllow=`): hwmon, thermal, I2C, NVIDIA GPUs and
+  disks (read-only), among a few others.
+- **External commands:** the commands of `cmd` fans and sensors run in the same sandbox. See
+  [Running under systemd](external-commands.md#running-under-systemd) for what that breaks.
 
-To lift one of them, add a drop-in with `sudo systemctl edit fan2go`, for example:
+A `dbPath` outside the writable directories can't be written, so fan2go doesn't start: it needs to write its lock
+file (`<dbPath>.lock`) and the database. It exits with a config error (exit code 78) that names the directory. Keep
+the database in `/var/lib/fan2go` (the default): `/run/fan2go` is emptied at every boot.
+
+To lift a restriction, add a drop-in with `sudo systemctl edit fan2go`, for example:
 
 ```ini
 [Unit]
@@ -88,3 +95,18 @@ A directory in `ReadWritePaths=` must exist: create it first (e.g. `sudo mkdir -
 can't set up the sandbox, and the start fails with `status=226/NAMESPACE` before fan2go runs, every 10 seconds.
 
 Then restart fan2go with `sudo systemctl restart fan2go`.
+
+## Reloading the configuration
+
+fan2go reloads its configuration when the content of the config file changes, or when it receives `SIGHUP`
+(e.g. `sudo systemctl kill -s HUP fan2go`). You don't need to restart it:
+
+- The new config is validated first. If it is invalid, the error is logged and sent as a notification, and fan2go
+  keeps running with the current config without touching the fans.
+- A valid config replaces all fan controllers: each fan is handed back for a few seconds and then controlled with
+  the new config.
+- While a fan is being analyzed for the first time, the reload waits until the analysis has finished, so the
+  analysis isn't started over.
+- `dbPath` and `profiling` only take effect after a restart; a reload that changes them logs a warning.
+- If the config file can't be watched (e.g. because the inotify limits are reached, or the config directory was
+  replaced), fan2go warns once and keeps running; `SIGHUP` still works.
