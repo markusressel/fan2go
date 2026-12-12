@@ -1,11 +1,43 @@
 # fan2go API
 
 fan2go has a read-only HTTP API for tools that show the state of fans, sensors and curves, like
-[fan2go-tui](https://github.com/markusressel/fan2go-tui). It is off by default; the `api` section turns it on:
+[fan2go-tui](https://github.com/markusressel/fan2go-tui). It answers in JSON.
+
+## Quick start
+
+Turn the API on in the `api` section of the config:
 
 ```yaml
 api:
-  # Whether to enable the API or not
+  enabled: true   # default: false
+```
+
+Restart fan2go (`sudo systemctl restart fan2go`), then ask for the fans:
+
+```shell
+$ curl -s localhost:9001/fan
+{
+  "cpu": {
+    "label": "cpu",
+    ...
+    "pwm": 128,
+    "targetPwm": 128,
+    "rpm": 1200,
+    "rpmMovingAvg": 1195.5,
+    ...
+  }
+}
+```
+
+The answer has one entry per fan, keyed by its `id`. `rpm` is the RPM the fan reported last, and `pwm` its PWM value
+(0..255). The sensors are at `/sensor`, and their `value` is in millidegrees Celsius: `46000` is 46 °C. The values
+on this page are examples.
+
+## Configuration
+
+```yaml
+api:
+  # Whether to enable the API or not (default: false)
   enabled: false
   # The host to listen for connections
   host: 127.0.0.1
@@ -16,14 +48,25 @@ api:
   maxStreamClients: 10
 ```
 
+!!! warning "No authentication"
+
+    The API has no authentication: everyone who can reach the port can read the state and the config of all fans,
+    sensors and curves, including the commands of `cmd` fans and sensors. Keep `host: 127.0.0.1` unless clients on
+    other machines need it, and then only open it to a network you trust.
+
 When fan2go runs with the provided systemd unit, clients on other machines also need a drop-in that allows them, see
-[As a Service](../guides/service.md#systemd).
+[Running fan2go](../guides/service.md#systemd).
 
-Applications should use the [event stream](#event-stream) through the Go package [`pkg/api/v1`](https://github.com/markusressel/fan2go/tree/master/pkg/api/v1). It
-has typed data and pushes every change, so there's nothing to poll. The REST endpoints are there for scripts and older
-clients.
+Environment variables override these keys too, e.g. `FAN2GO_API_ENABLED=true` or `FAN2GO_API_PORT=9002` (see
+[Configuration](../configuration/index.md)).
 
-`GET /alive` answers `200 OK` with an empty body while the API runs, e.g. for health checks.
+## Which interface to use
+
+- Applications should use the [event stream](#event-stream) through the Go package
+  [`pkg/api/v1`](https://github.com/markusressel/fan2go/tree/master/pkg/api/v1). It has typed data and pushes every
+  change, so there's nothing to poll.
+- The [REST endpoints](#rest-endpoints) are there for scripts and older clients.
+- `GET /alive` answers `200 OK` with an empty body while the API runs, e.g. for health checks.
 
 ## REST endpoints
 
@@ -43,32 +86,113 @@ All endpoints are `GET`.
 
 ### Fans
 
-A fan has the same fields as in the event stream, whatever its type: `label`, `config`, `minPwm`, `startPwm`,
-`maxPwm`, `fanCurveData`, `pwm`, `targetPwm`, `rpm` and `rpmMovingAvg` (see the
-[glossary](../development/daemon.md#glossary)). On top of that it has `quirks` (the applied
-[hardware quirks](../how-it-works.md#known-hardware-quirks) entry, `null` if none) and `warnings`. A value the fan doesn't
-have is `null`, e.g. `rpm` of a fan without an RPM sensor.
+```shell
+$ curl -s localhost:9001/fan/cpu
+{
+  "label": "cpu",
+  "config": {
+    "id": "cpu",
+    "curve": "cpu_curve",
+    "hwMon": {
+      "platform": "nct6798-isa-0290",
+      "rpmChannel": 1,
+      "pwmChannel": 1,
+      "pwmPath": "/sys/class/hwmon/hwmon4/pwm1",
+      ...
+    },
+    ...
+  },
+  "minPwm": 30,
+  "startPwm": 40,
+  "maxPwm": 255,
+  "fanCurveData": {
+    "0": 0,
+    "128": 900,
+    "255": 1800,
+    ...
+  },
+  "pwm": 128,
+  "targetPwm": 128,
+  "rpm": 1200,
+  "rpmMovingAvg": 1195.5,
+  "quirks": null,
+  "warnings": []
+}
+```
+
+Every fan has these fields, whatever its type. A value the fan doesn't have is `null`, e.g. `rpm` of a fan without
+an RPM sensor. The [glossary](../development/daemon.md#glossary) explains the terms.
+
+| Field | Meaning | Unit |
+|---|---|---|
+| `label` | The label of the fan | |
+| `config` | The fan's entry of the config file, see [Formats](#stability-and-formats) | |
+| `minPwm`, `startPwm`, `maxPwm` | The PWM limits the fan runs with, `null` before the fan analysis if not configured | target PWM value, 0-255 (before the `pwmMap`) |
+| `fanCurveData` | The RPM curve: the RPM measured at each PWM value, `null` if not measured | keys: target PWM value; values: RPM |
+| `pwm` | The PWM value the fan reported last, `null` if it can't report it | raw PWM value, 0-255 (after the `pwmMap`, as the device reports it) |
+| `targetPwm` | The PWM value fan2go last chose, `null` while fan2go doesn't control the fan | target PWM value, 0-255 |
+| `rpm` | The RPM the fan reported last | RPM (revolutions per minute) |
+| `rpmMovingAvg` | The moving average of `rpm`, which fan2go bases its decisions on | RPM |
+| `quirks` | The applied [known hardware quirks](hardware-quirks.md) entry, e.g. `{"id": "corsaircpro", "version": 1}`, `null` if none. REST only. | |
+| `warnings` | See [Warnings](#warnings) | |
 
 ### Sensors
 
-`value` is the moving average of the readings in millidegrees Celsius, the value curves use. It is `null` until the
-first successful reading. The reading status is in `lastReadingTime` (`null` until the first good reading),
-`consecutiveFailures`, `readFailures` and `stale`.
+```shell
+$ curl -s localhost:9001/sensor/cpu_package
+{
+  "label": "Package id 0",
+  "config": {
+    "id": "cpu_package",
+    "hwMon": {
+      "platform": "coretemp",
+      "index": 1,
+      "channel": 1,
+      "tempInput": "/sys/class/hwmon/hwmon2/temp1_input"
+    }
+  },
+  "value": 46000,
+  "lastReadingTime": "2026-12-12T10:15:02.123456789+01:00",
+  "consecutiveFailures": 0,
+  "readFailures": 0,
+  "stale": false,
+  "warnings": []
+}
+```
+
+The answer has more fields than shown here (see [Stability and formats](#stability-and-formats)).
+
+| Field | Meaning | Unit |
+|---|---|---|
+| `config` | The sensor's entry of the config file | |
+| `value` | The moving average of the readings, the value curves use. `null` until the first successful reading. | millidegrees Celsius (`46000` is 46 °C) |
+| `lastReadingTime` | When the last good reading was, `null` until the first one | RFC 3339 |
+| `consecutiveFailures` | Failed readings since the last good one | failed readings |
+| `readFailures` | Failed readings in total | failed readings |
+| `stale` | `true` if the last good reading is older than `sensorStaleTimeout` | |
+| `warnings` | See [Warnings](#warnings) | |
 
 ### Curves
 
-`value` is the result of the last evaluation, 0-255 (see [Cycle](../how-it-works.md#cycle)), and `evaluatedAt` is when
-that happened. If the last evaluation failed (e.g. a stale sensor), `error` says why, and `value` keeps the last good
-result.
+| Field | Meaning | Unit |
+|---|---|---|
+| `config` | The curve's entry of the config file | |
+| `value` | The result of the last successful evaluation (see [Cycle](../how-it-works.md#cycle)) | curve value, 0-255 (`255` is 100 %, before the scaling to the `minPwm`..`maxPwm` of a fan) |
+| `evaluatedAt` | When the curve was last evaluated | RFC 3339 |
+| `error` | Why the last evaluation failed (e.g. a stale sensor). `value` keeps the last good result then. | |
+| `warnings` | See [Warnings](#warnings) | |
 
 In the REST endpoints, `evaluatedAt` is left out before the first evaluation, `error` is left out while evaluations
 succeed, and `value` is `0` until one succeeded. In the event stream, all three are always present (`null` or empty).
 
 ### Fan controllers
 
-A controller state has `id` (of the fan), `state` (the same states as the `fan2go_controller_state` metric), `since`
-(when it entered the state, `null` if the controller never started) and `error` (why it failed or stopped, empty
-otherwise).
+| Field | Meaning | Unit |
+|---|---|---|
+| `id` | The id of the fan | |
+| `state` | The state of the controller, the same states as the [`fan2go_controller_state`](metrics.md#fan-controllers) metric | |
+| `since` | When the controller entered the state, `null` if it never started | RFC 3339 |
+| `error` | Why it failed or stopped, empty otherwise | |
 
 ### Warnings
 
@@ -109,6 +233,25 @@ New releases can add kinds and codes, and `id` can be empty for a warning that i
 `GET /stream` is a [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) stream
 (`text/event-stream`) of all fans, sensors, curves and fan controllers.
 
+```shell
+$ curl -N 'localhost:9001/stream?interval=1s&history=0'
+event: snapshot
+id: 1
+data: {"generation":"1765530902123456789-0","seq":1,"time":"2026-12-12T10:15:02.123+01:00","fans":{"cpu":{...}},...}
+
+event: values
+id: 2
+data: {"generation":"1765530902123456789-0","seq":2,"time":"2026-12-12T10:15:03.123+01:00","fans":{"cpu":{"pwm":128,"targetPwm":128,"rpm":1200,"rpmMovingAvg":1195.5}},...}
+
+: ping
+
+event: values
+id: 3
+data: {...}
+```
+
+`-N` turns off the buffering of curl, so each event shows up when it arrives. The `{...}` are left out here.
+
 Query parameters:
 
 - `interval` (a duration, e.g. `/stream?interval=1s`): the minimum time between two `values` events, rounded up to
@@ -123,17 +266,20 @@ Each event has a type (`event:`) and JSON data on one line (`data:`):
 
 | Event      | Sent                                                     | Data                                                                                    |
 |------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| `snapshot` | first, once per connection                               | Everything: all fans, sensors, curves, controller states and warnings, with their config |
+| `snapshot` | first, once per connection                               | Everything: `time`, all fans, sensors, curves, controller states and warnings, with their config |
 | `history`  | right after the snapshot, if values were recorded        | The values of the last minutes, one entry per control cycle, oldest first: `times`, and per fan the series `pwm`, `targetPwm`, `rpm` and `rpmMovingAvg`, per sensor and per curve `value` |
-| `values`   | every `interval`                                         | The values that change during control: PWM (read and target) and RPM of the fans, sensor values and reading status, curve results, controller states |
-| `fan`      | when the config, RPM curve or PWM limits of a fan change | The fan's `id` and all its data, as in the snapshot                                     |
+| `values`   | every `interval`                                         | `time` and the values that change during control: PWM (read and target) and RPM of the fans, sensor values and reading status, curve results, controller states |
+| `fan`      | when the config, RPM curve or PWM limits of a fan change | `{"id": ..., "fan": {...}}`: the fan's `id`, and in `fan` all its data, as in the snapshot |
 | `warnings` | when a warning is set or cleared                         | All current warnings, as in `/warnings`                                                 |
 
 What a client needs to know:
 
 - `snapshot` and `values` carry the control cycle number as `id:` and in `seq`, and the `generation` of the daemon run
   and config reload. Treat `generation` as opaque and only compare it for equality.
+- `time` of a `snapshot` is when it was taken, `time` of a `values` event when its values were read.
 - An item missing from a `values` event keeps its last value.
+- fan2go checks for changes of the fans and the warnings at most once per second (rounded up to whole control
+  cycles), so a `fan` or `warnings` event can come up to a second after the change.
 - A config reload or shutdown ends the stream. Reconnect after a short delay and start over with the new snapshot.
   Right after a reload, fan limits and curve data can be `null` until `fan` events bring them.
 - Every 15 seconds (`apiv1.PingInterval`) the daemon sends a comment line (`: ping`), also between events. A stream
@@ -155,8 +301,8 @@ it all.
 
 ### Data types and the Go client
 
-The types and a client are in [`github.com/markusressel/fan2go/pkg/api/v1`](https://github.com/markusressel/fan2go/tree/master/pkg/api/v1). Units are the same as in
-the REST endpoints (see [below](#units)).
+The types and a client are in [`github.com/markusressel/fan2go/pkg/api/v1`](https://github.com/markusressel/fan2go/tree/master/pkg/api/v1). Fields and units are the same as in
+the REST endpoints (see [Fans](#fans) and the other tables above).
 
 - The PWM limits, the keys of `fanCurveData` and `targetPwm` are target values, before the `pwmMap`. `pwm` is the raw
   value the fan reported, after the `pwmMap`, like `pwm` of `/fan/<id>`.
@@ -180,21 +326,7 @@ status) mirrors internal structures and can change in any release.
 `config` holds the item's configuration as in the config file, plus values fan2go fills in (e.g. `sysfsPath`,
 `pwmPath` and `tempInput` of hwmon devices), so it changes when config keys change. All keys are camelCase.
 Durations are integer nanoseconds (`2000000000` for `2s`), as in fan2go 0.16, whatever unit a plain number has in the
-config file. Points in time (`since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
-
-### Units
-
-The same in the REST endpoints and the event stream (see the [glossary](../development/daemon.md#glossary)):
-
-| Field | Unit |
-|---|---|
-| fan `pwm` | raw PWM value, 0-255 (after the `pwmMap`, as the device reports it) |
-| fan `targetPwm`, `minPwm`, `startPwm`, `maxPwm`, the keys of `fanCurveData` | target PWM value, 0-255 (before the `pwmMap`) |
-| fan `rpm`, `rpmMovingAvg`, the values of `fanCurveData` | RPM (revolutions per minute) |
-| sensor `value` | millidegrees Celsius (`46000` is 46 °C), the moving average of the readings |
-| sensor `consecutiveFailures`, `readFailures` | failed readings |
-| curve `value` | curve value, 0-255 (`255` is 100 %, before the scaling to the `minPwm`..`maxPwm` of a fan) |
-| durations in `config` | integer nanoseconds |
+config file. Points in time (`time`, `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
 
 ### Errors
 
