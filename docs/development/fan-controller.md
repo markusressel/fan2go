@@ -39,7 +39,7 @@ The fan controller is described on four pages:
 ## Glossary
 
 The terms of the fan controller. The general terms of fan2go (PWM value, curve value and others) are in the
-[glossary of the daemon](daemon.md#glossary).
+[glossary of the daemon](interfaces.md#glossary).
 
 **Curve value**, **target value** and **raw value**: a PWM value passes through three value domains. A curve
 describes the cooling demand on a fixed `0..255` scale. The controller scales it to the fan's range, which gives the
@@ -183,7 +183,7 @@ Where `minPwm`, `startPwm` and `maxPwm` come from:
 | `maxPwm` | always wins | full range (255), so curve value 255 (100 %) is full speed; with `maxPwmRule: saturation` the saturation point of the fan | full range (255) |
 
 The saturation point is the lowest PWM value with 98 % of the peak RPM (see
-[fan-analysis.md](fan-analysis.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in)). The rules per fan
+[maxPwm](max-pwm.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in)). The rules per fan
 type are in the [next section](#one-set-of-pwm-rules-for-every-fan-type).
 
 - The scaling doesn't use `startPwm` directly: it reaches the targets through `minPwm`, and it is a kick value (see
@@ -196,7 +196,7 @@ type are in the [next section](#one-set-of-pwm-rules-for-every-fan-type).
   safe direction), as far as the fan allows (255); derived values still above it are lowered.
 - For a fan with `maxPwmRule: saturation`, `Run` raises the saturation point to the first output level that reaches
   98 % of the peak RPM once the PWM mappings are known (`alignDerivedMaxPwmWithOutputLevels`, see
-  [fan-analysis.md](fan-analysis.md)). It then applies the saturation rule saved by the analysis
+  [maxPwm](max-pwm.md)). It then applies the saturation rule saved by the analysis
   (`applyMaxPwmRule`): data analyzed by 0.16 or older keeps the `maxPwm` of 0.16 (full speed), and a fan saved with
   `fullRange` (no saturation point the analysis could rely on) or `unverified` uses the full range.
 - The derived `maxPwm` is only the top of the scaling. The fail-safe paths use the [fail-safe speed](#glossary),
@@ -629,7 +629,7 @@ fan2go's own state).
 |-----|---------|--------|
 | `fanController.adjustmentTickRate` | `200ms` | Curve evaluator cycle, so the fan update rate. Must be > 0. |
 | `controllerAdjustmentTickRate` | - | Removed in 1.0.0: validation rejects it and shows the `fanController.adjustmentTickRate` that replaces it. |
-| `fanController.pwmSetDelay` | `5ms` | Minimum wait between set and read-back during PWM map detection and the analysis; the measured readback delay is used if longer ([fan-analysis.md](fan-analysis.md)). |
+| `fanController.pwmSetDelay` | `5ms` | Wait before the first read-back during PWM map detection and the analysis ([fan-analysis.md](fan-analysis.md)); in the control loop, the readback window is `max(readbackDelay, pwmSetDelay)` once a readback delay was measured. |
 | `fanController.sensorWaitTimeout` | `60s` | Longest wait at the start of `Run` for a valid curve result before the fan is touched; `0` disables it. See [Wait for the curve before taking control](#wait-for-the-curve-before-taking-control). |
 | `rpmPollingRate` | `1s` | RPM monitor rate; also the unit of the stall reaction period (3 periods). |
 | `rpmRollingWindowSize` | `10` | n of the RPM moving average (α = 1/n). |

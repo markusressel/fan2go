@@ -178,7 +178,7 @@ so as settled). It needs 3 stable checks in a row. If
   wins, otherwise a derived `maxPwm` is raised to them as far as the fan allows, and only what is still above it is
   lowered.
 - The breakaway PWM value is not a boundary: it is stored in the `fanAnalysisInfo` record and only used for the kick
-  start (see [fan-controller.md](fan-controller.md#kick-start-from-standstill)).
+  start (see [Stall detection and kick start](fan-controller-stalls.md#kick-start-from-standstill)).
 
 A flat curve is the exception: if the RPM of target values 1..255 (target value 0 is ignored, many fans stop there)
 varies by at most `max(5% of the peak RPM, 2 * maxRpmDiffForSettledFan)`, the fan doesn't react to PWM (e.g. a header
@@ -438,7 +438,7 @@ and spin-up delay are capped at 10 s, the coast-down time at 30 s, a capped valu
 didn't stop or didn't start at all gets no breakaway value. A record without the values (data from an older version,
 or analyzed with `kickStart.mode` `fixed` or `off`) is valid: the kick start uses its fallback value (only after the
 target didn't start the fan) and default timing then (tach interval 1 s, spin-up delay 2 s, coast-down 5 s, see
-[fan-controller.md](fan-controller.md#kick-start-from-standstill)). The fields can be added by a later separate
+[Stall detection and kick start](fan-controller-stalls.md#kick-start-from-standstill)). The fields can be added by a later separate
 measurement of `minPwm`/`startPwm` without a format change.
 
 **Why**: The start boundary is found by a binary search that moves the PWM value up and down, so it is closer to the
@@ -573,7 +573,7 @@ Per-fan keys:
 | `maxPwmRule`        | `fullRange`  | see [`maxPwm`](max-pwm.md#configuration)                          |
 | `pwmSetDelay`       | global value | per-fan override of `fanController.pwmSetDelay`                   |
 | `quirks.enabled`    | `true`       | `false` doesn't apply the [known hardware quirks](../reference/hardware-quirks.md) of the device |
-| `kickStart.mode`    | `auto`       | only `auto` measures the breakaway PWM value, tach interval and spin-up delay ([fan-controller.md](fan-controller.md#kick-start-from-standstill)) |
+| `kickStart.mode`    | `auto`       | only `auto` measures the breakaway PWM value, tach interval and spin-up delay ([Stall detection and kick start](fan-controller-stalls.md#kick-start-from-standstill)) |
 
 CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map-identity]`,
 `fan2go fan --id <id> reset`, `fan2go fan --id <id> curve` (see [persistence](persistence.md)).

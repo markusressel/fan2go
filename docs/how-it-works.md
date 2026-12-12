@@ -96,7 +96,7 @@ depends on the fan:
   `sanityCheck.fanStalled.enabled: false`.
 
 Each stall counts once in `fan2go_controller_stalls_total` (see [Metrics](reference/metrics.md)). More:
-[Fan controller](development/fan-controller.md#neverstop-stall-detection).
+[Fan controller](development/fan-controller-stalls.md#neverstop-stall-detection).
 
 ## Fan Controllers
 
@@ -264,7 +264,7 @@ fails. Run `fan init` to measure the value.
 A fan without a working RPM sensor only gets a kick with an explicit value: `kickStart.pwm`, or with `mode: auto` a
 configured `startPwm` above `minPwm`. It gets the kick for `kickStart.duration` every time it should start, including
 when fan2go starts or reloads. Use `mode: off` for pumps and anything else that must never get a burst. The timing
-and the size of the steps: [Fan controller](development/fan-controller.md#kick-start-from-standstill).
+and the size of the steps: [Fan controller](development/fan-controller-stalls.md#kick-start-from-standstill).
 
 ## Sensor failures
 

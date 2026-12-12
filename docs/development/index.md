@@ -59,7 +59,10 @@ registry's consumers in [Interfaces](interfaces.md).
 | [Sensors](sensors.md) | Sensor types, how hwmon/NVIDIA/disk sensors are found, polling, moving averages, stale detection, `cmd` sensors |
 | [Curves](curves.md) | Curve types (`linear`, `staircase`, `pid`, `function`), value range, the central curve evaluator, failure propagation |
 | [Control algorithms](control-algorithms.md) | `direct` (time-based smoothing, the default) and `pid`, their defaults and tick-rate dependence, seeding at the curve value, recovery after a curve failure or a gap |
-| [Fan controller](fan-controller.md) | The per-fan runtime loop, PWM limits and `pwmMap`, control modes, restore on exit, sensor and write failures, `neverStop` stall detection |
+| [Fan controller](fan-controller.md) | The per-fan runtime loop, PWM limits and `pwmMap`, sensor, curve and write failures, controller state |
+| [Taking and handing back control](fan-controller-handback.md) | Control modes, the original state and its restore on exit, `onExit.speed`, the saved original state, panics and signals |
+| [Third-party changes](fan-controller-third-party.md) | The readback window, confirming third-party changes, sanity checks that switch themselves off |
+| [Stall detection and kick start](fan-controller-stalls.md) | The RPM average, `neverStop` stall detection, the stall check, kick start from standstill |
 | [Fan analysis](fan-analysis.md) | When the analysis runs, the RPM curve measurement, `pwmMap` and `setPwmToGetPwmMap` detection, readback delay, breakaway PWM value, `neverStop` sweeps, serialized analysis |
 | [`maxPwm`](max-pwm.md) | The full range default, `maxPwmRule: saturation`, the saved saturation rule, the outlier filter and the verification of the curve top |
 | [Persistence](persistence.md) | The bbolt database and its buckets, the process lock, the format version, `fan2go fan init` and `fan reset` |

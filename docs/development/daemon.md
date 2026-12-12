@@ -149,14 +149,14 @@ fixed defaults; they are injectable for tests (`NewFanController`), not configur
 
 ### Hand back the fans of an earlier run
 
-A saved original state (see [fan-controller.md](fan-controller.md)) means that an earlier run didn't hand the fan back
+A saved original state (see [Persist the original state](fan-controller-handback.md#persist-the-original-state-until-the-fan-is-handed-back)) means that an earlier run didn't hand the fan back
 completely: it was killed (`SIGKILL`, OOM kill, the stop timeout of systemd), crashed, or its restore failed. The fan
 may still be in manual mode at the last PWM value of that run. `handBackSavedFanStates` hands such fans back before
 any fan controller runs, whether or not the fan is still configured.
 
 "Handed back like on exit" below means `controller.HandBackSavedFanState`: `restoreControlMode` with the saved
 `onExit`. `onExit.speed` and the full speed fallback go through the `pwmMap`, like on a stop before the `pwmMap` was
-computed (`ResolveRestorePwmMap`, see "`onExit.speed` is a target value" in [fan-controller.md](fan-controller.md)): the
+computed (`ResolveRestorePwmMap`, see [`onExit.speed` is a target value](fan-controller-handback.md#onexitspeed-is-a-target-value)): the
 configured `pwmMap` saved with the state, else the saved maps of the fan id (loaded with the short database timeout of
 5 s), else full speed (raw 255). A complete hand back deletes the saved state.
 
@@ -204,7 +204,7 @@ back uses the current `onExit`):
 
 So the fan doesn't stay at the last PWM value of the earlier run (which may be low or 0) during the sensor warmup and
 the analysis, and its controller still uses the true original state: it restores the fan to it when it stops (see
-[fan-controller.md](fan-controller.md)), also with an `onExit` other than `restore`.
+[Taking and handing back control](fan-controller-handback.md)), also with an `onExit` other than `restore`.
 
 #### How the fan is found
 
@@ -294,7 +294,7 @@ curves and, for the REST API, the fan controllers).
    started again. `Run` resets the runtime state at its start (`resetRuntimeState`), so a restarted fan controller
    controls the fan like a new one. It keeps the fan state from before fan2go took over the fan, whether the fan
    still has to be handed back, what it knows about the saved original state in the database (see
-   [fan-controller.md](fan-controller.md)), its cumulative statistics counters, what the kick start learned (a fan a
+   [Taking and handing back control](fan-controller-handback.md)), its cumulative statistics counters, what the kick start learned (a fan a
    kick can't start isn't kicked again, and `kick.targetTooLowLogged`), and the log-once flags of a missing
    `setPwmToGetPwmMap` (`missingSetPwmToGetPwmMapLogged`, `missingSetPwmToGetPwmMapEntryLogged`). If its last restore was incomplete, that counts as
    a write: `Run` then restores the fan also on early errors.
@@ -650,7 +650,7 @@ needs a unit, see [Durations](../configuration/index.md#durations).
 | `tempRollingWindowSize` | `10` | readings | >= 1 ([sensors.md](sensors.md#exponential-moving-average-with-a-window-size-parameter)) |
 | `sensorStaleTimeout` | `max(10s, 10 x tempSensorPollingRate)` | duration | > `tempSensorPollingRate` ([sensors.md](sensors.md#staleness-sensorstaletimeout-with-a-derived-default)) |
 | `rpmPollingRate` | `1s` | duration | > 0 |
-| `rpmRollingWindowSize` | `10` | readings | >= 1 ([fan-controller.md](fan-controller.md#rpm-monitoring-with-an-exponential-moving-average)) |
+| `rpmRollingWindowSize` | `10` | readings | >= 1 ([Stall detection and kick start](fan-controller-stalls.md#rpm-monitoring-with-an-exponential-moving-average)) |
 | `analysis.coarseStep` | `16` | distinct PWM values | Values below 1 are used as 1. Step of the max boundary scan; the interior uses `max(2 x coarseStep, 8)` ([fan-analysis.md](fan-analysis.md#the-rpm-curve-measurement)) |
 | `analysis.sampleCount` | `3` | samples | >= 1. RPM samples per point of the fan analysis (median) |
 | `analysis.sampleDelay` | `200ms` | duration | >= 0. Time between two samples |
