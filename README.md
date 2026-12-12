@@ -16,7 +16,7 @@
 
 </div>
 
-<p align="center"><img src="screenshots/graph.png" width=90% alt="A fan curve measured by fan2go"></p>
+<p align="center"><img src="docs/images/overview.svg" width=90% alt="A sensor reads 62 °C, a curve turns it into 55 %, and the fan runs at that speed"></p>
 
 fan2go controls the fans of your computer. You tell it which temperature each fan should follow, and it sets the fan
 speeds from curves you define. It runs on Linux, as a systemd service.
