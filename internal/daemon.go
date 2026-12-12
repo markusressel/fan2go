@@ -450,6 +450,12 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 	// the number of cycles before the current one, the generation of the push API's streams. Every cycle has
 	// its own hub, which counts seq from 0, so a cycle after a failed reload needs a new generation too.
 	cycles := 0
+	// false after a reload that failed to create the objects of a valid config, until a reload succeeds. The next
+	// cycle runs with the old registry, which still lists the missing fans: if the device of one has appeared, the
+	// watcher would request the same reload again after 2 s, and every reload releases all fans. Such a failure
+	// doesn't depend on the hwmon devices (a fan that can't be created is skipped), so a retry fails the same way;
+	// the next change of the config file (or SIGHUP) requests a reload anyway.
+	reloadForMissingFans := true
 
 	for {
 		if ctx.Err() != nil {
@@ -458,7 +464,7 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 			return nil
 		}
 		// Run the active cycle. Blocks until app exit or until a reload request yields a valid config.
-		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator, live.Generation(processStart, cycles))
+		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator, live.Generation(processStart, cycles), reloadForMissingFans)
 		cycles++
 		if appExiting {
 			return nil
@@ -466,11 +472,13 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 
 		// Handle Configuration Reload
 		previousConfig := configuration.CurrentConfig
-		newReg, newControllers, newEvaluator, err := applyConfiguration(pers, *newConfig)
+		newReg, newControllers, newEvaluator, err := applyConfigurationFunc(pers, *newConfig)
 		if err != nil {
 			notifyError("Config Reload Failed", "Reload failed: %v. Keeping current configuration.", err)
+			reloadForMissingFans = false
 			continue
 		}
+		reloadForMissingFans = true
 		warnAboutSettingsThatNeedARestart(startupConfig, previousConfig, *newConfig)
 
 		// Safely swap the active state to the new objects!
@@ -484,8 +492,9 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 // runOrchestratorCycle manages the localized context for sensors, the curve evaluator, fan controllers and webservers.
 // It returns true if the application is shutting down. Otherwise, it returns the new, valid config once a reload
 // was requested (see waitForReload). All workers of the cycle have stopped when it returns.
-// generation identifies the cycle in the push API (see live.Generation).
-func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, generation string) (newConfig *configuration.Configuration, appExiting bool) {
+// generation identifies the cycle in the push API (see live.Generation). If reloadForMissingFans is false, the
+// watcher for missing hwmon devices only resolves sensors: it doesn't request a reload for a fan whose device appeared.
+func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, generation string, reloadForMissingFans bool) (newConfig *configuration.Configuration, appExiting bool) {
 	orchestratorCtx, cancelOrchestrator := context.WithCancel(ctx)
 	var orchestratorWg sync.WaitGroup
 	// the curve evaluator is stopped only after the fan controllers, which are driven by its cycles
@@ -505,7 +514,11 @@ func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *re
 	startCurveEvaluator(evaluatorCtx, evaluator, &evaluatorWg)
 	startFanControllers(orchestratorCtx, fanControllers, &orchestratorWg)
 	startWebservers(orchestratorCtx, reg, evaluator, generation, &orchestratorWg)
-	startMissingHwmonWatcher(orchestratorCtx, reg, reloadChan, &orchestratorWg)
+	var watcherReloadChan chan<- struct{}
+	if reloadForMissingFans {
+		watcherReloadChan = reloadChan
+	}
+	startMissingHwmonWatcher(orchestratorCtx, reg, watcherReloadChan, &orchestratorWg)
 
 	newConfig, appExiting = waitForReload(ctx, reloadChan, fanControllers, util.RealClock)
 	if !appExiting {
@@ -615,6 +628,9 @@ func loadNewConfiguration() (configuration.Configuration, error) {
 	}
 	return newConfig, nil
 }
+
+// applyConfigurationFunc is applyConfiguration, replaceable in tests (which then must not run in parallel)
+var applyConfigurationFunc = applyConfiguration
 
 // applyConfiguration makes newConfig the current config, and creates the registry, the fan controllers
 // and the curve evaluator for it (new curves are evaluated by the new evaluator only).
@@ -751,6 +767,10 @@ func startSensorMonitors(ctx context.Context, reg *registry.Registry, wg *sync.W
 	}
 }
 
+// missingHwmonWatcherClock is the clock of the watcher for missing hwmon devices, replaceable in tests (which then
+// must not run in parallel)
+var missingHwmonWatcherClock util.Clock = util.RealClock
+
 // startMissingHwmonWatcher runs watchMissingHwmonDevices until ctx is done
 func startMissingHwmonWatcher(ctx context.Context, reg *registry.Registry, reloadChan chan<- struct{}, wg *sync.WaitGroup) {
 	wg.Add(1)
@@ -762,7 +782,7 @@ func startMissingHwmonWatcher(ctx context.Context, reg *registry.Registry, reloa
 				ui.Error("Panic in the watcher for missing hwmon devices: %v\n%s", r, debug.Stack())
 			}
 		}()
-		watchMissingHwmonDevices(ctx, reg, reloadChan, util.RealClock)
+		watchMissingHwmonDevices(ctx, reg, reloadChan, missingHwmonWatcherClock)
 	}()
 }
 

@@ -280,3 +280,63 @@ func TestWatchMissingHwmonDevices_StaysMissing_IntervalIsCapped(t *testing.T) {
 	waitDone(t, run.done)
 	assert.Empty(t, run.reloadChan)
 }
+
+// startWatcherWithoutReloads starts watchMissingHwmonDevices without a reload channel, as after a failed reload
+func startWatcherWithoutReloads(reg *registry.Registry, clock util.Clock) watcherRun {
+	ctx, cancel := context.WithCancel(context.Background())
+	run := watcherRun{done: make(chan struct{}), cancel: cancel}
+	go func() {
+		defer close(run.done)
+		watchMissingHwmonDevices(ctx, reg, nil, clock)
+	}()
+	return run
+}
+
+// Without a reload channel, the fans aren't watched: with only missing fans, the watcher returns without scanning.
+func TestWatchMissingHwmonDevices_NoReloadChannel_OnlyFansMissing_ReturnsWithoutScanning(t *testing.T) {
+	chips := useSwitchableHwmonChips(t)
+	chips.set(amdgpuChip())
+	reg := registry.NewRegistry()
+	reg.AddMissingHwmonFan(gpuFanConfig())
+
+	// WHEN
+	run := startWatcherWithoutReloads(reg, util.NewFakeClock(time.Unix(0, 0)))
+	defer run.cancel()
+
+	// THEN
+	waitDone(t, run.done)
+	assert.Equal(t, 0, chips.scanCount())
+}
+
+// Without a reload channel, the watcher still resolves the missing sensors, and the device of a missing fan that
+// appears changes nothing.
+func TestWatchMissingHwmonDevices_NoReloadChannel_FanAppears_KeepsWatchingTheSensor(t *testing.T) {
+	chips := useSwitchableHwmonChips(t)
+	chip := amdgpuChip()
+	chip.Sensors = nil
+	chips.set(chip)
+	clock := util.NewFakeClock(time.Unix(0, 0))
+	reg := registry.NewRegistry()
+	sensor := registerUnresolvedGpuSensor(t, reg)
+	reg.AddMissingHwmonFan(gpuFanConfig())
+	run := startWatcherWithoutReloads(reg, clock)
+	defer run.cancel()
+
+	// WHEN: the device of the fan is there, the one of the sensor isn't
+	blockUntil(t, clock, 1)
+	clock.Advance(missingHwmonFirstCheckDelay)
+
+	// THEN: the watcher waits for the next scan
+	blockUntil(t, clock, 1)
+	assert.Equal(t, 1, chips.scanCount())
+	assert.False(t, sensor.IsResolved())
+
+	// WHEN: the device of the sensor appears
+	chips.set(amdgpuChip())
+	clock.Advance(2 * missingHwmonFirstCheckDelay)
+
+	// THEN: the sensor is resolved, and nothing is missing anymore
+	waitDone(t, run.done)
+	assert.True(t, sensor.IsResolved())
+	assert.Equal(t, 2, chips.scanCount())
+}
