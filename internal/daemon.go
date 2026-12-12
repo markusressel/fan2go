@@ -629,13 +629,13 @@ func loadNewConfiguration() (configuration.Configuration, error) {
 	return newConfig, nil
 }
 
+// applyConfigurationFunc is applyConfiguration, replaceable in tests
+var applyConfigurationFunc = applyConfiguration
+
 // applyConfiguration makes newConfig the current config, and creates the registry, the fan controllers
 // and the curve evaluator for it (new curves are evaluated by the new evaluator only).
 // On error, the previous config stays the current config.
 // Must only be called while no worker of the previous config is running: they read CurrentConfig.
-// applyConfigurationFunc is applyConfiguration, replaceable in tests
-var applyConfigurationFunc = applyConfiguration
-
 func applyConfiguration(pers persistence.Persistence, newConfig configuration.Configuration) (*registry.Registry, map[fans.Fan]controller.FanController, *curves.CurveEvaluator, error) {
 	oldConfig := configuration.CurrentConfig
 	configuration.CurrentConfig = newConfig
