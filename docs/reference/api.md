@@ -12,7 +12,8 @@ api:
   enabled: true   # default: false
 ```
 
-Restart fan2go (`sudo systemctl restart fan2go`), then ask for the fans:
+fan2go [reloads its config](../guides/service.md#reloading-the-configuration) when the file changes, so no restart
+is needed. Then ask for the fans:
 
 ```shell
 $ curl -s localhost:9001/fan
@@ -164,6 +165,7 @@ The answer has more fields than shown here (see [Stability and formats](#stabili
 
 | Field | Meaning | Unit |
 |---|---|---|
+| `label` | The label of the sensor, e.g. the hwmon label | |
 | `config` | The sensor's entry of the config file | |
 | `value` | The moving average of the readings, the value curves use. `null` until the first successful reading. | millidegrees Celsius (`46000` is 46 °C) |
 | `lastReadingTime` | When the last good reading was, `null` until the first one | RFC 3339 |
@@ -173,6 +175,26 @@ The answer has more fields than shown here (see [Stability and formats](#stabili
 | `warnings` | See [Warnings](#warnings) | |
 
 ### Curves
+
+```shell
+$ curl -s localhost:9001/curve/cpu_curve
+{
+  "config": {
+    "id": "cpu_curve",
+    "linear": {
+      "sensor": "cpu_package",
+      "steps": {
+        "40": 0,
+        ...
+      },
+      ...
+    }
+  },
+  "value": 54,
+  "evaluatedAt": "2026-12-12T10:15:02.123456789+01:00",
+  "warnings": []
+}
+```
 
 | Field | Meaning | Unit |
 |---|---|---|
@@ -186,6 +208,16 @@ In the REST endpoints, `evaluatedAt` is left out before the first evaluation, `e
 succeed, and `value` is `0` until one succeeded. In the event stream, all three are always present (`null` or empty).
 
 ### Fan controllers
+
+```shell
+$ curl -s localhost:9001/controller/cpu
+{
+  "id": "cpu",
+  "state": "running",
+  "since": "2026-12-12T10:00:03.456789012+01:00",
+  "error": ""
+}
+```
 
 | Field | Meaning | Unit |
 |---|---|---|
@@ -237,11 +269,11 @@ New releases can add kinds and codes, and `id` can be empty for a warning that i
 $ curl -N 'localhost:9001/stream?interval=1s&history=0'
 event: snapshot
 id: 1
-data: {"generation":"1765530902123456789-0","seq":1,"time":"2026-12-12T10:15:02.123+01:00","fans":{"cpu":{...}},...}
+data: {"generation":"1797066000000000000-0","seq":1,"time":"2026-12-12T10:15:02.123+01:00","fans":{"cpu":{...}},...}
 
 event: values
 id: 2
-data: {"generation":"1765530902123456789-0","seq":2,"time":"2026-12-12T10:15:03.123+01:00","fans":{"cpu":{"pwm":128,"targetPwm":128,"rpm":1200,"rpmMovingAvg":1195.5}},...}
+data: {"generation":"1797066000000000000-0","seq":2,"time":"2026-12-12T10:15:03.123+01:00","fans":{"cpu":{"pwm":128,"targetPwm":128,"rpm":1200,"rpmMovingAvg":1195.5}},...}
 
 : ping
 
@@ -256,7 +288,8 @@ Query parameters:
 
 - `interval` (a duration, e.g. `/stream?interval=1s`): the minimum time between two `values` events, rounded up to
   whole control cycles (`fanController.adjustmentTickRate`). Without it, you get a `values` event every cycle.
-- `history` (a duration, e.g. `/stream?history=5m`): only send the history of that long before the snapshot.
+- `history` (a duration, e.g. `/stream?history=5m`): only send the last `<duration>` of the history before the
+  snapshot.
   `history=0` sends none; without it you get everything recorded.
 
 An invalid or negative value gets `400 Bad Request`. At most `api.maxStreamClients` (default 10) clients can be
@@ -320,8 +353,8 @@ the REST endpoints (see [Fans](#fans) and the other tables above).
 From fan2go 1.0.0 on, the event stream and the types of `pkg/api/v1` follow
 [semantic versioning](../development/daemon.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed in
 a major release. Any release can add new ones. The REST endpoints, their status codes and the fields documented here
-are covered too. Anything else in the REST bodies (e.g. sensor fields besides `config`, `value` and the reading
-status) mirrors internal structures and can change in any release.
+are covered too. Anything else in the REST bodies (e.g. sensor fields besides `label`, `config`, `value` and the
+reading status) mirrors internal structures and can change in any release.
 
 `config` holds the item's configuration as in the config file, plus values fan2go fills in (e.g. `sysfsPath`,
 `pwmPath` and `tempInput` of hwmon devices), so it changes when config keys change. All keys are camelCase.

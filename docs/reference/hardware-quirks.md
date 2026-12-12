@@ -2,14 +2,24 @@
 
 Some drivers behave in ways fan2go can't detect reliably, but that are documented in the kernel docs or the driver
 source. fan2go has a small built-in registry of such devices. It applies an entry only to a device it identifies
-exactly by its hwmon `name`. It never guesses from observed behaviour.
+exactly by its hwmon `name` (and, for some entries, its modalias). It never guesses from observed behaviour.
 
 ## A warning recommends `fan init`
 
-If fan2go logs on every start that the known hardware quirks of a fan changed since it was analyzed, and recommends
-`fan2go fan --id <id> init`:
+fan2go logs one of these warnings on every start:
+
+```
+Fan cpu: The known hardware quirks of the fan changed since it was analyzed (corsaircpro v1 -> none). fan2go keeps using the saved RPM curve and pwm map and doesn't analyze the fan again on its own, because the analysis stops the fan. To measure it again, stop the daemon and run `fan2go fan --id cpu init` while you watch the temperatures.
+Fan cpu: The saved analysis data was measured before the known hardware quirk corsaircpro v1 applied (e.g. by fan2go 0.16 or older). fan2go keeps using the saved RPM curve and pwm map ...
+```
 
 - Your data is kept: fan2go keeps controlling the fan with its saved RPM curve and `pwmMap`.
+- If the readback formula of the entry no longer applies (`quirks.enabled: false`, or a changed hwmon `name` or
+  modalias) and the config has no `setPwmToGetPwmMap` with `identity`, `linear` or `values`, fan2go has to measure
+  the set→get PWM map again: a sweep through all PWM values, starting at 0, one fan at a time. It logs a second
+  warning for it. A `neverStop` fan with an RPM sensor isn't swept and isn't
+  controlled until you run `fan init` or set `setPwmToGetPwmMap: identity`. A `neverStop` fan without an RPM sensor
+  gets a 1:1 map instead.
 - To measure the fan again and stop the warning, stop the daemon, run the fan analysis while you watch the
   temperatures, and start the daemon again:
 
@@ -42,7 +52,7 @@ when the warning appears, and the exceptions for fans whose entry no longer appl
 |---|---|---|---|---|
 | `corsaircpro` | `corsaircpro` | `setPwmToGetPwmMap` from the driver formula: PWM is converted to percent with `DIV_ROUND_CLOSEST(val*100,255)` and read back with `DIV_ROUND_CLOSEST(pct*255,100)` (101 levels, e.g. 249 reads back as 250). | [docs](https://docs.kernel.org/hwmon/corsair-cpro.html), `corsair-cpro.c` [`set_pwm`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/corsair-cpro.c#L201), [`ccp_read`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/corsair-cpro.c#L294) | [#64](https://github.com/markusressel/fan2go/issues/64), [#132](https://github.com/markusressel/fan2go/issues/132) |
 | `aquacomputer` | `d5next`, `octo`, `quadro`, `aquaero` | `setPwmToGetPwmMap` is the identity. PWM is stored in centi-percent, and the round trip returns every value exactly. These four devices wait 200 ms between two control reports (`CTRL_REPORT_DELAY`), and every PWM read and write uses one, so measuring the map took minutes. | [docs](https://docs.kernel.org/hwmon/aquacomputer_d5next.html), `aquacomputer_d5next.c` [`aqc_pwm_to_percent`, `aqc_percent_to_pwm`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/aquacomputer_d5next.c#L633) | [#273](https://github.com/markusressel/fan2go/issues/273), [#324](https://github.com/markusressel/fan2go/issues/324) |
-| `thinkpad` | `thinkpad` | 8 EC levels (write `level = (pwm >> 5) & 7`), used for advice only. No readback formula: most models read back `level * 255 / 7`, but models with the ACPI `FANG`/`FANW` methods (e.g. E531) store the level in percent (`level * 100 / 7`, read `speed * 7 / 100`) and report other values, and the hwmon name is the same. Hint: fan control needs `thinkpad_acpi fan_control=1` (otherwise every write fails with EPERM). | [docs](https://docs.kernel.org/admin-guide/laptops/thinkpad-acpi.html), `thinkpad_acpi.c` [`fan_pwm1_show`, `fan_pwm1_store`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/platform/x86/lenovo/thinkpad_acpi.c#L8700), [`fan_set_level`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/platform/x86/lenovo/thinkpad_acpi.c#L8366) | [#47](https://github.com/markusressel/fan2go/issues/47) |
+| `thinkpad` | `thinkpad` | 8 EC levels (write `level = (pwm >> 5) & 7`), used for advice only. No readback formula: most models read back `level * 255 / 7`, but models with the ACPI `FANG`/`FANW` methods (e.g. E531) store the level in percent (`level * 100 / 7`, read `speed * 7 / 100`) and report other values, and the hwmon name is the same. Hint: fan control needs `thinkpad_acpi fan_control=1` (otherwise every write fails with EPERM). | [docs](https://docs.kernel.org/admin-guide/laptops/thinkpad-acpi.html), `thinkpad_acpi.c` [`fan_pwm1_show`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/platform/x86/lenovo/thinkpad_acpi.c#L8718) (readback), [`fan_pwm1_store`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/platform/x86/lenovo/thinkpad_acpi.c#L8736) (write), [`fan_set_level` `FANW` write](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/platform/x86/lenovo/thinkpad_acpi.c#L8366), [`fan_get_status` `FANG` readback](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/platform/x86/lenovo/thinkpad_acpi.c#L8148) | [#47](https://github.com/markusressel/fan2go/issues/47) |
 | `nzxtsmart2` | `nzxtsmart2` | `setPwmToGetPwmMap` from the driver formula (percent, positive values never become 0). Hint: `pwm_enable` only accepts the value it reports (1 if the device detected a fan on the channel when the driver was loaded). | [docs](https://docs.kernel.org/hwmon/nzxt-smart2.html), `nzxt-smart2.c` [`scale_pwm_value`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/nzxt-smart2.c#L209), [`set_pwm_enable`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/nzxt-smart2.c#L509) | none |
 | `it87` | `it8603`, `it8606`, `it8613`, `it8622`, `it8625`, `it8655`, `it8665`, `it8686`, `it8688`, `it8689`, `it8696`, `it8698` (all channels); `it8620`, `it8628`, `it8732` (`pwm4` and above). Modalias `platform:it87*` only. | `pwm_enable` 0 together with `pwm` 255 counts as manual mode (see [it87: pwm_enable 0 at full duty](#it87-pwm_enable-0-at-full-duty)). Hint: on channels with fan on/off control, `pwm_enable` 0 means full speed without PWM control. | `it87.c` [`pwm_mode`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1461), [`it87_devices`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L340), [`set_pwm`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1765); out-of-tree [frankcrawford/it87](https://github.com/frankcrawford/it87) `it87.c` [`pwm_mode`](https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L3890), [`it87_devices`](https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L569) | none |
 
@@ -67,8 +77,9 @@ fans:
 
 - `quirks` is only allowed on hwmon fans (validation error otherwise).
 - There is no global switch, no way to force an entry onto another device, and no user-defined entries.
-- Turning an entry off changes the readback formula of the fan, so the [`fan init` warning](#a-warning-recommends-fan-init)
-  appears.
+- Turning off an entry with a readback formula (`corsaircpro`, `aquacomputer`, `nzxtsmart2`) changes how the
+  saved data was measured, so the [`fan init` warning](#a-warning-recommends-fan-init) appears. Turning off
+  `thinkpad` or `it87` doesn't.
 
 ### Precedence and config
 
@@ -96,7 +107,6 @@ prefix, warnings at WARNING. Neither changes the result or the exit code of the 
 | `adviseOnlyPwmControlMode` | `nzxtsmart2` | warning | `controlMode.active` or `controlMode.onExit.mode` is something other than `pwm`, `manual` or `1` |
 | `adviseThinkpadFanControl` | `thinkpad` | warning / tip | `/sys/module/thinkpad_acpi/parameters/fan_control` is `N` (warning). If it can't be read, a tip names the parameter. |
 
-The registry knows the device, so it can explain why a setting won't work before the daemon fails at runtime.
 fan2go doesn't change the settings itself: entries don't set smoothing defaults.
 
 ## Devices without an entry
@@ -121,7 +131,7 @@ handled with the regular config:
   start the firmware fan control, and stop it on a `pwm1` write. SMU 14.0.2 GPUs have no writable `pwm1`.
   Sources: [`smu_v13_0.c` `smu_v13_0_set_fan_speed_pwm`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0.c#L972),
   [`smu_v13_0_set_fan_control_mode`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0.c#L1001),
-  [`smu7_thermal.c`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/pm/powerplay/hwmgr/smu7_thermal.c#L176), [`amdgpu_pm.c` `pwm1`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/pm/amdgpu_pm.c#L3069).
+  [`smu7_thermal.c` `smu7_fan_ctrl_start_smc_fan_control`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/pm/powerplay/hwmgr/smu7_thermal.c#L176), [`amdgpu_pm.c` `pwm1`](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/pm/amdgpu_pm.c#L3069).
 - **Corsair Commander Pro, fans that don't stop at 0 %** ([#316](https://github.com/markusressel/fan2go/issues/316)):
   this depends on the fan. Set `minPwm` or a `pwmMap` so that stopping writes a value that the fan reacts to.
 - **Out-of-tree NCT6687D driver** (`nct6687`): older versions cached register values for 1 s
@@ -198,7 +208,8 @@ if ((!has_fanctl_onoff(data) || nr >= 3) && data->pwm_duty[nr] == pwm_to_reg(dat
 return 1;				/* Manual mode */
 ```
 
-On chips without `FEAT_FANCTL_ONOFF`, and on `pwm4` and above (`nr >= 3`) of chips with it, a channel in manual mode
+On H2RAM channels (`it87_uses_h2ram_vectors`), frankcrawford/it87 returns the stored mode first, before this
+logic. On chips without `FEAT_FANCTL_ONOFF`, and on `pwm4` and above (`nr >= 3`) of chips with it, a channel in manual mode
 at duty 255 reads `pwm_enable` 0. Writing 1 to `pwm_enable` at `pwm` 255 reads back 0, and writing 128 to `pwm` then
 reads back 1. Writing 0 sets the duty to 255 in manual mode, so 0 and "manual at 255" are the same hardware state.
 Without the entry, fan2go fails with `PWM mode stuck to 0` whenever the duty is 255 when it switches to manual mode

@@ -1,7 +1,6 @@
 # fan2go metrics
 
-fan2go has a built-in Prometheus exporter. This page lists its metrics, their units, the 0.16 names they replace and
-an example alert.
+fan2go has a built-in Prometheus exporter.
 
 ## Setup
 
@@ -18,7 +17,8 @@ statistics:
   port: 9000
 ```
 
-After a restart of fan2go, the metrics are at [http://localhost:9000/metrics](http://localhost:9000/metrics):
+fan2go [reloads its config](../guides/service.md#reloading-the-configuration) when the file changes, so no restart
+is needed. Then the metrics are at [http://localhost:9000/metrics](http://localhost:9000/metrics):
 
 ```shell
 $ curl -s localhost:9000/metrics | grep fan2go_fan
@@ -48,15 +48,15 @@ scrape_configs:
 !!! note
 
     Before fan2go 1.0.0, the exporter listened on all interfaces by default. If a Prometheus server on another machine
-    scrapes fan2go, set `host: 0.0.0.0` (or the address of a specific interface).
+    scrapes fan2go, set `host: 0.0.0.0` (or the address of a specific interface). The exporter has no
+    authentication: everyone who can reach the port can read the metrics.
     When fan2go runs with the provided systemd unit, remote scrapes also need a drop-in that allows them, see
     [Running fan2go](../guides/service.md#systemd).
 
-A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric has the same name and
-meaning as the matching API field (see the [glossary](../development/daemon.md#glossary)).
+A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric means the same as the
+matching API field (see the [glossary](../development/daemon.md#glossary)).
 
 - The metrics of sensors, curves, fans and fan controllers have the label `id` (of the sensor, curve or fan).
-- The `fan2go_stream_*` metrics have no `id` label.
 - The exporter uses the default registry of the Prometheus Go client, so it also exports the metrics of the Go
   runtime (`go_*`), of the process (`process_*`) and of the exporter itself (`promhttp_*`).
 
@@ -138,9 +138,16 @@ groups:
           summary: "fan2go doesn't control fan {{ $labels.id }} ({{ $labels.state }})"
 ```
 
+The rule doesn't fire while fan2go is down or the exporter can't be scraped. Alert on that with Prometheus' own
+`up` metric:
+
+```promql
+up{job="fan2go"} == 0
+```
+
 Other useful expressions:
 
-```
+```promql
 fan2go_sensor_stale == 1
 increase(fan2go_controller_stalls_total[15m]) > 0
 ```

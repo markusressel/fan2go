@@ -26,6 +26,8 @@ The output on stdout is for humans and can change in any release (see
 [RELEASING.md](https://github.com/markusressel/fan2go/blob/master/RELEASING.md)). Scripts should use the
 [exit codes](#exit-codes), and the [REST API](api.md) for values.
 
+The readings, RPM values and versions in the example outputs on this page are examples.
+
 ## Global flags
 
 Every command takes these flags:
@@ -41,8 +43,7 @@ Flags:
   -v, --verbose[=true|false]    More verbose output
 ```
 
-`fan2go <command> --help` describes a command and its flags. See [Configuration](../configuration/index.md) for the
-order in which fan2go looks for the config file.
+`fan2go <command> --help` describes a command and its flags.
 
 ## The daemon
 
@@ -71,13 +72,13 @@ $ fan2go detect
           1        SYSTIN (temp1_input)   41000
 ```
 
-`detect` lists the fans and sensors of every hwmon device and NVIDIA GPU. The values are examples.
+`detect` lists the fans and sensors of every hwmon device and NVIDIA GPU.
 [First steps](../getting-started/first-steps.md#find-your-fans-and-sensors) shows how to use them in a config.
 
 - `Platform` is the name to use as `platform` in the config. If the name in `sensors` differs, it follows in
   brackets, e.g. `nct6798-isa-0290 (sensors: ...)`. Both work.
 - Fans: `Index`, `PWM Channel` and `RPM Channel` identify the fan on the device. `RPM` and `PWM` are the current
-  readings, `Mode` is the control mode (`Auto`, `Manual`, `Disabled`). `Quirks` is the id of the
+  readings, `Mode` is the control mode (`Auto`, `Manual`, `Disabled` or `Unknown`). `Quirks` is the id of the
   [known hardware quirks](hardware-quirks.md) entry of the device, `-` if it has none. A value that can't be read is
   `N/A`.
 - Sensors: `Value` is the raw reading in millidegrees Celsius (`41000` is 41 °C).
@@ -172,14 +173,16 @@ Automatic control by integrated hardware (2)
 $ sudo systemctl start fan2go
 ```
 
-The RPM value is an example. Some drivers ignore or reject a PWM value while the fan is in automatic mode, so
+Some drivers ignore or reject a PWM value while the fan is in automatic mode, so
 switch it to `pwm` first and back to `auto` when you are done.
 
 - `fan speed` without a value prints the current PWM value and its percentage of 255, e.g. `128 (50 %)`.
 - `fan speed <value>` writes a raw PWM value (0..255) as it is. It doesn't use the `minPwm`..`maxPwm` scaling and
   the `pwmMap` of the fan. It prints nothing.
-- `fan mode` without a value prints the current control mode. `fan mode <value>` sets it and prints the new mode.
-  The value is `auto`, `pwm`, `disabled`, or the `pwm_enable` value `0` (disabled), `1` (pwm) or `2` (auto).
+- `fan mode` without a value prints the current control mode. `fan mode <value>` sets it and prints the new mode:
+  `Manual PWM control, gives fan2go control (1)`, `Automatic control by integrated hardware (2)` or
+  `No control, 100% all the time (0)`. The value is `auto`, `pwm`, `disabled`, or the `pwm_enable` value `0`
+  (disabled), `1` (pwm) or `2` (auto).
 - `fan rpm` reads the RPM once and prints it, e.g. `1200 RPM`.
 - `fan speed <value>` and `fan mode <value>` refuse to run while the daemon runs with the same `dbPath`: the daemon
   controls the fans and would overwrite the value on its next update. Stop it first, or change the config of the fan
@@ -241,7 +244,8 @@ in_front
 - The PWM values in the table and on the x axis are target values (before the `pwmMap`, see the
   [glossary](../development/daemon.md#glossary)). The y axis is RPM.
 - With `--verbose`, the command also prints the saved RPM curve as JSON (target PWM value: RPM).
-- It reads the database, so it needs root, and it works while the daemon runs.
+- It reads the database, so it needs root. Without root, it can't open the database and prints
+  `No fan curve data yet...`. It works while the daemon runs.
 
 ### Re-run the fan analysis
 
@@ -251,7 +255,8 @@ $ sudo fan2go fan --id cpu init
 $ sudo systemctl start fan2go
 ```
 
-- `fan init` runs the fan analysis of one fan again: it measures the `setPwmToGetPwmMap`, the `pwmMap` and the RPM
+- `fan init` runs the fan analysis of one fan again: it measures the `setPwmToGetPwmMap` (unless a known
+  hardware quirk formula gives it), the `pwmMap` and the RPM
   curve. The saved data is replaced only if the analysis succeeds. At the end, it prints the result like
   [`fan curve`](#print-fan-curve-data).
 - The analysis stops the fan for a while, so watch the temperatures while it runs.
@@ -293,7 +298,7 @@ $ fan2go version --long
 ```
 
 `version` prints the version of fan2go. `-l`, `--long` adds the commit, and `--verbose` adds the commit and the build
-date. The versions above are examples.
+date.
 
 ## completion
 
@@ -314,6 +319,6 @@ fan2go completion bash | sudo tee /etc/bash_completion.d/fan2go
 | 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), the `dbPath` directory isn't writable, or the daemon finds a database written by a newer fan2go version |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an
-invalid config. systemd doesn't restart fan2go after a config error, since a restart can't fix it. "No fan could be
-found" is not a config error: the hardware may just not be available yet (e.g. a driver that is loaded late), so
-systemd restarts fan2go after it.
+invalid config. The provided systemd unit doesn't restart fan2go after a config error, since a restart can't fix
+it. "No fan could be found" is not a config error: the hardware may just not be available yet (e.g. a driver that is
+loaded late), so systemd restarts fan2go after it.
