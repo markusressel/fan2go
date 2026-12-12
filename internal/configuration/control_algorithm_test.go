@@ -61,6 +61,24 @@ func TestCurveUnits_UnmarshalText(t *testing.T) {
 	}
 }
 
+// 100% must be exactly 255 and 10% exactly 25.5: validation compares them against these limits
+func TestCurveUnits_UnmarshalText_PercentLimitsAreExact(t *testing.T) {
+	for text, expected := range map[string]float64{"100%": 255, "10%": 25.5} {
+		var value CurveUnits
+		require.NoError(t, value.UnmarshalText([]byte(text)))
+		assert.Equal(t, expected, value.Value(), text)
+	}
+}
+
+func TestValidateDirectControlAlgorithm_DeadbandOf100PercentIsRejected(t *testing.T) {
+	var deadband CurveUnits
+	require.NoError(t, deadband.UnmarshalText([]byte("100%")))
+
+	err := validateFans(newDirectValidationConfig(DirectControlAlgorithmConfig{Deadband: deadband}))
+
+	assert.EqualError(t, err, "fan fan: controlAlgorithm.direct.deadband must be < 255 (100%), got 255")
+}
+
 func TestCurveUnits_UnmarshalText_Invalid(t *testing.T) {
 	for _, text := range []string{"", "%", "abc", "10 %%", "NaN", "Inf%", "1e999"} {
 		var value CurveUnits
