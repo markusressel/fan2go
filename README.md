@@ -16,7 +16,7 @@
 
 </div>
 
-<p align="center"><img src="docs/images/overview.svg" width=90% alt="The curve cpu_curve: at 62 °C of the sensor cpu_package, the fan cpu runs at 55 %"></p>
+<p align="center"><img src="docs/images/overview.svg" width=90% alt="Two curves combined by their maximum give 55 %, which fan2go scales to the PWM range it measured for the fan"></p>
 
 fan2go controls the fans of your computer. You tell it which temperature each fan should follow, and it sets the fan
 speeds from curves you define. It runs on Linux, as a systemd service.

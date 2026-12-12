@@ -1,46 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" width="780" height="300" role="img"
-     aria-label="The curve cpu_curve: at 62 °C of the sensor cpu_package, the fan cpu runs at 55 %">
-  <!--
-    What fan2go does, drawn like the chart of a datasheet: the linear curve cpu_curve of the home page (40..80 °C)
-    turns the temperature of the sensor cpu_package (62 °C) into the speed of the fan cpu (55 %). The colors are the
-    ones of docs/stylesheets/extra.css (fans steel blue, sensors safety yellow, curves signal orange), light or dark by
-    the system's color scheme. Generated: x = 90 + (t - 30) * 650 / 60, y = 250 - p * 2.1.
-  -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 310" width="1000" height="310" role="img"
+     aria-label="Two curves, combined by their maximum, give 55 %. fan2go scales that to the range it measured for the fan, PWM 48 to 188: PWM 125, 1750 RPM.">
+  <!-- drawn by scripts/draw-overview.py: change the numbers there, not here -->
   <style>
-    :root { --fan: #3b6182; --sensor: #7a5c00; --curve: #a9441c; --fg: #2a323d; --muted: #556070; --grid: #c6cfd9; }
+    :root { --fan: #3b6182; --sensor: #7a5c00; --curve: #a9441c; --fg: #2a323d; --muted: #556070; --grid: #d3dbe4; --band: #3b618222; }
     @media (prefers-color-scheme: dark) {
-      :root { --fan: #8eaecb; --sensor: #e3bc4a; --curve: #e8835a; --fg: #c9d1dc; --muted: #a7b1bf; --grid: #343d4a; }
+      :root { --fan: #8eaecb; --sensor: #e3bc4a; --curve: #e8835a; --fg: #c9d1dc; --muted: #a7b1bf; --grid: #303844; --band: #8eaecb26; }
     }
-    text { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
-    .title { font-size: 14px; fill: var(--fg); }
+    text { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+    .head { font-size: 17px; font-weight: 600; fill: var(--fg); }
+    .title { font-size: 16px; fill: var(--fg); }
     .code { font-family: ui-monospace, "JetBrains Mono", "Roboto Mono", monospace; }
+    .grid { stroke: var(--grid); stroke-width: 1; fill: none; }
+    .axis { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+    .guide { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 4 3; fill: none; opacity: 0.7; }
   </style>
-
-  <path d="M90 40 V250 M198.3 40 V250 M306.7 40 V250 M415 40 V250 M523.3 40 V250 M631.7 40 V250 M740 40 V250 M90 250 H740 M90 197.5 H740 M90 145 H740 M90 92.5 H740 M90 40 H740" style="stroke: var(--grid); stroke-width: 1; fill: none"/>
-  <path d="M90 34 V250 H746" style="stroke: var(--muted); stroke-width: 1.5; fill: none"/>
-  <g>
-    <text x="90" y="268" text-anchor="middle">30</text>
-    <text x="198.3" y="268" text-anchor="middle">40</text>
-    <text x="306.7" y="268" text-anchor="middle">50</text>
-    <text x="415" y="268" text-anchor="middle">60</text>
-    <text x="523.3" y="268" text-anchor="middle">70</text>
-    <text x="631.7" y="268" text-anchor="middle">80</text>
-    <text x="740" y="268" text-anchor="middle">90</text>
-    <text x="80" y="254" text-anchor="end">0</text>
-    <text x="80" y="201.5" text-anchor="end">25</text>
-    <text x="80" y="149" text-anchor="end">50</text>
-    <text x="80" y="96.5" text-anchor="end">75</text>
-    <text x="80" y="44" text-anchor="end">100</text>
-  </g>
-
-  <path d="M90 250 H198.3 L631.7 40 H740" style="stroke: var(--curve); stroke-width: 3; fill: none; stroke-linejoin: round"/>
-  <text class="code" x="740" y="30" text-anchor="end" style="fill: var(--curve)">cpu_curve</text>
-
-  <path d="M436.7 250 V134.5 H90" style="stroke: var(--fg); stroke-width: 1; stroke-dasharray: 4 3; fill: none"/>
-  <circle cx="436.7" cy="134.5" r="5" style="fill: var(--curve)"/>
-  <text x="442.7" y="242" style="fill: var(--sensor); font-weight: 600">62 °C</text>
-  <text x="96" y="127.5" style="fill: var(--fan); font-weight: 600">55 %</text>
-
-  <text class="title" x="415" y="292" text-anchor="middle">temperature of <tspan class="code" style="fill: var(--sensor)">cpu_package</tspan> (°C)</text>
-  <text class="title" transform="translate(32 145) rotate(-90)" text-anchor="middle">speed of <tspan class="code" style="fill: var(--fan)">cpu</tspan> (%)</text>
+  <text x="80" y="24"><tspan class="head">Curves</tspan><tspan dx="10">combined with</tspan> <tspan class="code" style="fill: var(--curve)">function: maximum</tspan></text>
+  <path class="grid" d="M80 52 V250 M136.7 52 V250 M193.3 52 V250 M250 52 V250 M306.7 52 V250 M363.3 52 V250 M420 52 V250 M80 250 H420 M80 200.5 H420 M80 151 H420 M80 101.5 H420 M80 52 H420"/>
+  <path class="axis" d="M80 46 V250 H426"/>
+  <text x="80" y="267" text-anchor="middle">30</text>
+  <text x="136.7" y="267" text-anchor="middle">40</text>
+  <text x="193.3" y="267" text-anchor="middle">50</text>
+  <text x="250" y="267" text-anchor="middle">60</text>
+  <text x="306.7" y="267" text-anchor="middle">70</text>
+  <text x="363.3" y="267" text-anchor="middle">80</text>
+  <text x="420" y="267" text-anchor="middle">90</text>
+  <text x="72" y="254" text-anchor="end">0</text>
+  <text x="72" y="204.5" text-anchor="end">25</text>
+  <text x="72" y="155" text-anchor="end">50</text>
+  <text x="72" y="105.5" text-anchor="end">75</text>
+  <text x="72" y="56" text-anchor="end">100</text>
+  <text class="title" x="250" y="290" text-anchor="middle">temperature (°C)</text>
+  <text class="title" transform="translate(40 151) rotate(-90)" text-anchor="middle">curve value (%)</text>
+  <path d="M80 250 H136.7 L363.3 52 H420" style="stroke: var(--curve); stroke-width: 3; fill: none; stroke-linejoin: round"/>
+  <circle cx="261.3" cy="141.1" r="5" style="fill: var(--curve)"/>
+  <text class="code" x="88" y="68" text-anchor="start" style="fill: var(--curve)">cpu_curve</text>
+  <text x="88" y="83" text-anchor="start"><tspan class="code" style="fill: var(--sensor)">cpu_package</tspan> 62 °C → 55 %</text>
+  <path d="M80 250 H193.3 L420 52" style="stroke: var(--curve); stroke-width: 2; fill: none; stroke-linejoin: round; stroke-dasharray: 6 4; opacity: 0.75"/>
+  <circle cx="238.7" cy="210.4" r="4" style="fill: var(--curve); opacity: 0.75"/>
+  <text class="code" x="248.7" y="214.4" text-anchor="start" style="fill: var(--curve)">gpu_curve</text>
+  <text x="248.7" y="229.4" text-anchor="start"><tspan class="code" style="fill: var(--sensor)">gpu</tspan> 58 °C → 20 %</text>
+  <path class="guide" d="M261.3 141.1 H80"/>
+  <text x="86" y="134.1" style="fill: var(--curve); font-weight: 600">maximum: 55 %</text>
+  <path d="M446 150 H564" style="stroke: var(--muted); stroke-width: 1.5; fill: none"/>
+  <path d="M574 150 l-11 -6 v12 z" style="fill: var(--muted)"/>
+  <text x="505" y="140" text-anchor="middle">scaled to</text>
+  <text x="505" y="170" text-anchor="middle" class="code">48..188</text>
+  <text x="640" y="24"><tspan class="head">Fan</tspan><tspan dx="10">its RPM curve, measured by the fan analysis</tspan></text>
+  <path class="grid" d="M640 52 V250 M722.8 52 V250 M805.6 52 V250 M888.5 52 V250 M970 52 V250 M640 250 H970 M640 205 H970 M640 160 H970 M640 115 H970 M640 70 H970"/>
+  <rect x="702.1" y="52" width="181.2" height="198" style="fill: var(--band)"/>
+  <path class="axis" d="M640 46 V250 H976"/>
+  <text x="640" y="267" text-anchor="middle">0</text>
+  <text x="722.8" y="267" text-anchor="middle">64</text>
+  <text x="805.6" y="267" text-anchor="middle">128</text>
+  <text x="888.5" y="267" text-anchor="middle">192</text>
+  <text x="970" y="267" text-anchor="middle">255</text>
+  <text x="632" y="254" text-anchor="end">0</text>
+  <text x="632" y="209" text-anchor="end">500</text>
+  <text x="632" y="164" text-anchor="end">1000</text>
+  <text x="632" y="119" text-anchor="end">1500</text>
+  <text x="632" y="74" text-anchor="end">2000</text>
+  <text class="title" x="805" y="290" text-anchor="middle">PWM</text>
+  <text class="title" transform="translate(592 151) rotate(-90)" text-anchor="middle">RPM</text>
+  <path d="M640 250 H717.6 L717.6 199.6 L718.9 196.2 L720.2 192.9 L721.5 189.6 L722.8 186.5 L724.1 183.4 L725.4 180.4 L726.7 177.5 L728 174.6 L729.3 171.9 L730.6 169.2 L731.9 166.6 L733.2 164 L734.5 161.5 L735.8 159.1 L737.1 156.8 L738.4 154.5 L739.6 152.3 L740.9 150.1 L742.2 148 L743.5 145.9 L744.8 143.9 L746.1 142 L747.4 140.1 L748.7 138.2 L750 136.4 L751.3 134.7 L752.6 133 L753.9 131.3 L755.2 129.7 L756.5 128.1 L757.8 126.6 L759.1 125.1 L760.4 123.6 L761.6 122.2 L762.9 120.8 L764.2 119.5 L765.5 118.2 L766.8 116.9 L768.1 115.7 L769.4 114.5 L770.7 113.3 L772 112.2 L773.3 111 L774.6 110 L775.9 108.9 L777.2 107.9 L778.5 106.9 L779.8 105.9 L781.1 105 L782.4 104 L783.6 103.1 L784.9 102.3 L786.2 101.4 L787.5 100.6 L788.8 99.8 L790.1 99 L791.4 98.2 L792.7 97.5 L794 96.8 L795.3 96.1 L796.6 95.4 L797.9 94.7 L799.2 94 L800.5 93.4 L801.8 92.8 L803.1 92.2 L804.4 91.6 L805.6 91 L806.9 90.5 L808.2 89.9 L809.5 89.4 L810.8 88.9 L812.1 88.4 L813.4 87.9 L814.7 87.4 L816 87 L817.3 86.5 L818.6 86.1 L819.9 85.7 L821.2 85.3 L822.5 84.9 L823.8 84.5 L825.1 84.1 L826.4 83.7 L827.6 83.4 L828.9 83 L830.2 82.7 L831.5 82.3 L832.8 82 L834.1 81.7 L835.4 81.4 L836.7 81.1 L838 80.8 L839.3 80.5 L840.6 80.2 L841.9 80 L843.2 79.7 L844.5 79.4 L845.8 79.2 L847.1 78.9 L848.4 78.7 L849.6 78.5 L850.9 78.3 L852.2 78 L853.5 77.8 L854.8 77.6 L856.1 77.4 L857.4 77.2 L858.7 77 L860 76.8 L861.3 76.7 L862.6 76.5 L863.9 76.3 L865.2 76.1 L866.5 76 L867.8 75.8 L869.1 75.7 L870.4 75.5 L871.6 75.4 L872.9 75.2 L874.2 75.1 L875.5 75 L876.8 74.8 L878.1 74.7 L879.4 74.6 L880.7 74.5 L882 74.3 L883.3 74.2 L884.6 74.1 L885.9 74 L887.2 73.9 L888.5 73.8 L889.8 73.7 L891.1 73.6 L892.4 73.5 L893.6 73.4 L894.9 73.3 L896.2 73.2 L897.5 73.2 L898.8 73.1 L900.1 73 L901.4 72.9 L902.7 72.8 L904 72.8 L905.3 72.7 L906.6 72.6 L907.9 72.5 L909.2 72.5 L910.5 72.4 L911.8 72.3 L913.1 72.3 L914.4 72.2 L915.6 72.2 L916.9 72.1 L918.2 72.1 L919.5 72 L920.8 71.9 L922.1 71.9 L923.4 71.8 L924.7 71.8 L926 71.8 L927.3 71.7 L928.6 71.7 L929.9 71.6 L931.2 71.6 L932.5 71.5 L933.8 71.5 L935.1 71.5 L936.4 71.4 L937.6 71.4 L938.9 71.3 L940.2 71.3 L941.5 71.3 L942.8 71.2 L944.1 71.2 L945.4 71.2 L946.7 71.1 L948 71.1 L949.3 71.1 L950.6 71.1 L951.9 71 L953.2 71 L954.5 71 L955.8 70.9 L957.1 70.9 L958.4 70.9 L959.6 70.9 L960.9 70.9 L962.2 70.8 L963.5 70.8 L964.8 70.8 L966.1 70.8 L967.4 70.7 L968.7 70.7 L970 70.7" style="stroke: var(--fan); stroke-width: 3; fill: none; stroke-linejoin: round"/>
+  <path d="M702.1 250 v-8" style="stroke: var(--fan); stroke-width: 2"/>
+  <path d="M717.6 250 v-8" style="stroke: var(--fan); stroke-width: 2"/>
+  <path d="M883.3 250 v-8" style="stroke: var(--fan); stroke-width: 2"/>
+  <text class="code" x="723.6" y="238" style="fill: var(--fan); font-size: 14px">minPwm 48 · startPwm 60</text>
+  <circle cx="883.3" cy="74.2" r="4" style="fill: none; stroke: var(--fan); stroke-width: 2"/>
+  <text class="code" x="883.3" y="62.2" text-anchor="middle" style="fill: var(--fan); font-size: 14px">saturation 188</text>
+  <path class="guide" d="M801.8 250 V92.8 H640"/>
+  <circle cx="801.8" cy="92.8" r="5" style="fill: var(--curve)"/>
+  <text x="809.8" y="110.8" style="fill: var(--fg); font-weight: 600">PWM 125, 1750 RPM</text>
 </svg>
