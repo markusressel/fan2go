@@ -33,7 +33,6 @@ speeds from curves you define. It runs on Linux, as a systemd service.
     * [x] Command based fan/sensor
 * [x] Per fan user-defined speed curves
 * [x] Fully customizable and composable curve definitions
-* [x] Works after resume from suspend
 * [x] **Stable** device paths after reboot
 * [x] Automatic analysis of fan properties, like:
     * [x] RPM curve
@@ -74,8 +73,9 @@ yay -S fan2go-git
 Both packages install the [example configuration](/fan2go.yaml) as `/usr/share/fan2go/fan2go.yaml`. Copy it to
 `/etc/fan2go/fan2go.yaml` and adapt it (see [Configuration](#configuration)).
 
-Both packages print upgrade notes when an update contains breaking changes. The full notes for every version are on
-the [releases page](https://github.com/markusressel/fan2go/releases).
+When an update of `fan2go` contains breaking changes, it prints upgrade notes. `fan2go-git` doesn't: it gets
+breaking changes before they are released, without a warning. The full notes for every version are on the
+[releases page](https://github.com/markusressel/fan2go/releases).
 
 ## Other distributions
 
@@ -94,7 +94,7 @@ the **curves** that turn a temperature into a fan speed:
 fans:
   - id: cpu
     hwmon:
-      platform: nct6798   # the chip on the mainboard, as `fan2go detect` shows it
+      platform: nct6798   # the chip on the mainboard: part of its name in `fan2go detect`
       rpmChannel: 1
     curve: cpu_curve
 
@@ -108,8 +108,8 @@ curves:
   - id: cpu_curve
     linear:
       sensor: cpu_package
-      min: 40             # slowest at 40 °C
-      max: 80             # full speed at 80 °C
+      min: 40             # at 40 °C and below, the fan stops
+      max: 80             # at 80 °C and above, it runs at full speed
 ```
 
 > [!WARNING]
