@@ -18,18 +18,9 @@ because it writes the fan settings.
 - Anything else through a file or a command of your own, e.g. a fan controller on USB.
 
 fan2go can only control a fan whose speed the kernel lets programs set. Many laptops don't: their embedded controller
-runs the fans and exposes no PWM control, so `fan2go detect` shows no fans there. Some laptops need a kernel module
-option first, e.g. ThinkPads.
-[Known hardware quirks](reference/hardware-quirks.md) lists such devices.
-
-## What makes it different
-
-- It measures each fan with an RPM sensor the first time it sees it: the lowest PWM value at which it still spins, and
-  how its speed rises above that. A curve then sets speeds the fan can run at, instead of PWM values at which it stands
-  still.
-- When it stops, or a sensor fails, it hands each fan back to the state it found it in, usually the automatic control
-  of the BIOS. A fan whose original state is unknown runs at full speed instead.
-- It applies changes to the config file without a restart.
+runs the fans, and `fan2go detect` shows them without a PWM value (`N/A`) or not at all. ThinkPads need the kernel
+module option `thinkpad_acpi fan_control=1` first. [Known hardware quirks](reference/hardware-quirks.md) lists devices
+that need such options or behave differently.
 
 ## How it works
 
@@ -42,6 +33,7 @@ fans:
     hwmon:
       platform: nct6798   # the chip on the mainboard: part of its name in `fan2go detect`
       rpmChannel: 1
+    neverStop: true       # never stop this fan
     curve: cpu_curve
 
 sensors:
@@ -54,7 +46,7 @@ curves:
   - id: cpu_curve
     linear:
       sensor: cpu_package
-      min: 40             # at 40 °C and below, the fan stops
+      min: 40             # at 40 °C and below, the fan runs at its lowest speed
       max: 80             # at 80 °C and above, it runs at full speed
 ```
 
@@ -66,7 +58,13 @@ it.
 
 - Curves of several kinds: `linear`, `staircase`, `pid`, and `function`, which combines other curves (e.g. the
   maximum of the CPU and the GPU curve).
+- The first time it sees a fan that has an RPM sensor, it measures the lowest PWM value at which the fan still spins,
+  and how its speed rises above that. Any curve value above 0 then makes the fan spin.
+- When it stops, or a sensor fails, it hands each fan back to the state it found it in, usually the automatic control
+  of the BIOS. A fan whose original state is unknown runs at full speed instead.
+- It applies changes to the config file without a restart.
 - Device paths that stay the same after a reboot.
+- It takes the fans back after a resume from suspend, when the BIOS has reset them.
 - Notifications on the desktop when something goes wrong.
 - A Prometheus exporter, and an optional API with an event stream for tools like
   [fan2go-tui](https://github.com/markusressel/fan2go-tui).

@@ -19,7 +19,7 @@
 <p align="center"><img src="docs/images/tui.png" width=90% alt="fan2go-tui showing the RPM curves that fan2go measured for two fans, with the current PWM value and speed of each"></p>
 
 fan2go controls the fans of your computer. You tell it which temperature each fan should follow, and it sets the fan
-speeds from curves you define. It runs on Linux, as a systemd service.
+speeds from curves you define. It runs on Linux, usually as a systemd service.
 
 **Documentation: [markusressel.github.io/fan2go](https://markusressel.github.io/fan2go/)**
 
@@ -34,6 +34,7 @@ speeds from curves you define. It runs on Linux, as a systemd service.
 * [x] Per fan user-defined speed curves
 * [x] Fully customizable and composable curve definitions
 * [x] **Stable** device paths after reboot
+* [x] Takes the fans back after a resume from suspend, when the BIOS has reset them
 * [x] Automatic analysis of fan properties, like:
     * [x] RPM curve
     * [x] minimum and maximum PWM
@@ -73,8 +74,8 @@ yay -S fan2go-git
 Both packages install the [example configuration](/fan2go.yaml) as `/usr/share/fan2go/fan2go.yaml`. Copy it to
 `/etc/fan2go/fan2go.yaml` and adapt it (see [Configuration](#configuration)).
 
-When an update of `fan2go` contains breaking changes, it prints upgrade notes. `fan2go-git` doesn't: it gets
-breaking changes before they are released, without a warning. The full notes for every version are on the
+When an update of `fan2go` contains breaking changes, it prints upgrade notes. `fan2go-git` gets breaking changes
+before they are released, and their notes only after the release. The full notes for every version are on the
 [releases page](https://github.com/markusressel/fan2go/releases).
 
 ## Other distributions
@@ -96,6 +97,7 @@ fans:
     hwmon:
       platform: nct6798   # the chip on the mainboard: part of its name in `fan2go detect`
       rpmChannel: 1
+    neverStop: true       # never stop this fan
     curve: cpu_curve
 
 sensors:
@@ -108,7 +110,7 @@ curves:
   - id: cpu_curve
     linear:
       sensor: cpu_package
-      min: 40             # at 40 °C and below, the fan stops
+      min: 40             # at 40 °C and below, the fan runs at its lowest speed
       max: 80             # at 80 °C and above, it runs at full speed
 ```
 

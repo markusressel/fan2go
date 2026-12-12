@@ -12,29 +12,32 @@ $ sudo fan2go detect
 =========== hwmon: ============
 
 > Platform: nct6798-isa-0290
- Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
-          1      1            1            hwmon4/fan1  0     153  Auto    -
-          2      2            2            hwmon4/fan2  1223  104  Auto    -
- Sensors  Channel  Label                  Value
-          1        SYSTIN (temp1_input)   41000
+  Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode  Quirks
+           1      1            1            hwmon4/fan1  0     153  Auto  -
+           2      2            2            hwmon4/fan2  1223  104  Auto  -
+  Sensors  Channel  Label                 Value
+           1        SYSTIN (temp1_input)  41000
 
 > Platform: coretemp-isa-0000
- Sensors  Channel  Label                  Value
-          1        Package id 0 (temp1_input)  52000
+  Sensors  Channel  Label                       Value
+           1        Package id 0 (temp1_input)  52000
 ```
 
 Each `Platform` is a chip that has fans or sensors: `nct6798-isa-0290` is the chip on the mainboard that drives the
-fan headers, `coretemp-isa-0000` the temperature sensors of an Intel CPU. In the tables:
+fan headers, `coretemp-isa-0000` the temperature sensors of an Intel CPU. On an AMD CPU, that chip is `k10temp`, and
+the sensor to use is `Tctl`. In the tables:
 
 - `RPM Channel` is the number of the fan's speed sensor, `RPM` its current speed.
-- `PWM` is the speed setting of the fan, from 0 (stopped) to 255 (full speed). 153 is 60%.
-- `Mode` says who sets the speed. `Auto` is the BIOS, `Manual` a program such as fan2go.
+- `PWM` is the speed setting of the fan, from 0 (stopped) to 255 (full speed). 153 is 60%. `N/A` means that fan2go
+  can't set the speed of this fan.
+- `Mode` says who sets the speed. `Auto` is the BIOS, `Manual` a program such as fan2go. `Disabled` usually means full
+  speed. `Unknown` is a mode fan2go doesn't know, and `N/A` means the mode can't be read.
 - The `Value` of a sensor is in thousandths of a degree: 41000 is 41 °C.
 
 A fan with 0 RPM at a PWM value above 0, like `fan1` here, usually means that no fan is connected to that header.
 
 The labels don't say which header a fan is on. Your mainboard manual names the headers (`CPU_FAN`, `SYS_FAN1`, ...),
-and their order usually matches the channels. To check, run `sudo watch fan2go detect` and put load on the CPU: the
+and their order usually matches the channels. To check, run `sudo watch -n 1 fan2go detect --no-color` and put load on the CPU: the
 RPM of the CPU fan rises first.
 
 Write down three things: the platform of the chip your fan is on (`nct6798`), the `RPM Channel` of the fan, and the
@@ -47,8 +50,14 @@ use the number in its `Index` column as `index` instead of `rpmChannel` (see [Fa
 
 ## Write a configuration
 
-Create `/etc/fan2go/fan2go.yaml` (create the directory with `sudo mkdir -p /etc/fan2go` if it doesn't exist) with
-one fan, one sensor and one curve that connects them:
+Create the configuration file:
+
+```shell
+sudo mkdir -p /etc/fan2go
+sudoedit /etc/fan2go/fan2go.yaml
+```
+
+Put one fan, one sensor and one curve that connects them into it:
 
 ```yaml
 fans:
@@ -94,8 +103,8 @@ An error names the key that is wrong, and the command exits with code 78. Warnin
 uses, don't make it fail.
 
 `config validate` checks the file, not your hardware: a platform or channel that doesn't exist on this machine
-passes. When fan2go starts, it logs a warning for such a fan and skips it. Check them against the output of
-`fan2go detect`.
+passes. When fan2go starts, it logs a warning for such a fan or sensor and waits for its device to appear. Compare
+the platform and channels with the output of `fan2go detect`.
 
 ## Start fan2go
 
@@ -113,8 +122,8 @@ Run fan2go in the foreground first, so you see its log:
 sudo fan2go
 ```
 
-The log shows the progress of each fan. The measurement starts with `Fan 'cpu' has not yet been analyzed, starting
-initialization sequence...` and logs a line when each phase finishes, e.g. `Fan cpu: Boundary discovery (start)
+The log shows the progress of each fan. The measurement starts with the warning `Fan 'cpu' has not yet been analyzed,
+starting initialization sequence...` and logs a line when each phase finishes, e.g. `Fan cpu: Boundary discovery (start)
 finished in 12.345s`. A warning that a fan did not settle is normal. The measurement is done at
 `Fan cpu: RPM curve analysis finished in ...`. From then on, the fan follows the curve.
 

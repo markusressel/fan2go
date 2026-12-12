@@ -21,8 +21,8 @@ yay -S fan2go-git
 Both packages install the [example configuration](https://github.com/markusressel/fan2go/blob/master/fan2go.yaml)
 as `/usr/share/fan2go/fan2go.yaml`, and the systemd unit.
 
-When an update of `fan2go` contains breaking changes, it prints upgrade notes. `fan2go-git` doesn't: it gets
-breaking changes before they are released, without a warning. The full notes for every version are on the
+When an update of `fan2go` contains breaking changes, it prints upgrade notes. `fan2go-git` gets breaking changes
+before they are released, and their notes only after the release. The full notes for every version are on the
 [releases page](https://github.com/markusressel/fan2go/releases).
 
 ## Debian / Ubuntu
@@ -36,8 +36,9 @@ packages need glibc 2.34 or newer (Debian 12, Ubuntu 22.04 or newer):
 
 ```shell
 VERSION=1.0.0 # the release you want to install
-curl -LO "https://github.com/markusressel/fan2go/releases/download/${VERSION}/fan2go_${VERSION}_amd64.deb"
-sudo apt install "./fan2go_${VERSION}_amd64.deb"
+ARCH=$(dpkg --print-architecture)
+curl -LO "https://github.com/markusressel/fan2go/releases/download/${VERSION}/fan2go_${VERSION}_${ARCH}.deb"
+sudo apt install "./fan2go_${VERSION}_${ARCH}.deb"
 ```
 
 For a pre-release, the package version is e.g. `1.0.0~rc.1`, so the final `1.0.0` upgrades it; the file name is
@@ -51,11 +52,12 @@ The `.rpm` packages are for `x86_64`, `aarch64`, `ppc64le`, `s390x` and `riscv64
 
 ```shell
 VERSION=1.0.0 # the release you want to install
-curl -LO "https://github.com/markusressel/fan2go/releases/download/${VERSION}/fan2go-${VERSION}-1.x86_64.rpm"
+ARCH=$(uname -m)
+curl -LO "https://github.com/markusressel/fan2go/releases/download/${VERSION}/fan2go-${VERSION}-1.${ARCH}.rpm"
 # Fedora
-sudo dnf install "./fan2go-${VERSION}-1.x86_64.rpm"
+sudo dnf install "./fan2go-${VERSION}-1.${ARCH}.rpm"
 # openSUSE (the packages are not GPG-signed, see "Verify a download" below for how to check them instead)
-sudo zypper install --allow-unsigned-rpm "./fan2go-${VERSION}-1.x86_64.rpm"
+sudo zypper install --allow-unsigned-rpm "./fan2go-${VERSION}-1.${ARCH}.rpm"
 ```
 
 The `.deb` and `.rpm` packages install:
@@ -86,8 +88,8 @@ libsensors is optional (`libsensors5` on Debian/Ubuntu, `lm_sensors-libs` on Fed
 openSUSE, `lm_sensors` on Arch Linux), see [Device detection](../how-it-works.md#device-detection).
 
 ```shell
-VERSION=1.0.0 # the release you want to install
-curl -L -o fan2go "https://github.com/markusressel/fan2go/releases/download/${VERSION}/fan2go-linux-amd64"
+# the latest release for amd64; replace amd64 with your <arch>
+curl -L -o fan2go https://github.com/markusressel/fan2go/releases/latest/download/fan2go-linux-amd64
 chmod +x fan2go
 sudo cp ./fan2go /usr/bin/fan2go
 fan2go -h
@@ -125,19 +127,23 @@ The binary and a build of your own come without the systemd unit. The unit is
 starts `/usr/bin/fan2go` with `/etc/fan2go/fan2go.yaml`:
 
 ```shell
-VERSION=1.0.0 # the release you installed
+VERSION=$(fan2go version) # the release you installed, e.g. 1.0.0
 sudo curl -L -o /etc/systemd/system/fan2go.service \
   "https://raw.githubusercontent.com/markusressel/fan2go/${VERSION}/fan2go.service"
 sudo systemctl daemon-reload
 ```
 
-In a clone, copy `fan2go.service` from its root instead. The example configuration
-[`fan2go.yaml`](https://github.com/markusressel/fan2go/blob/master/fan2go.yaml) next to it has comments on every
-option. Don't enable the service yet: continue with [First steps](first-steps.md).
+In a clone, copy the unit from its root instead:
+
+```shell
+sudo cp fan2go.service /etc/systemd/system/ && sudo systemctl daemon-reload
+```
+
+Don't enable the service yet: continue with [First steps](first-steps.md).
 
 ## Community maintained packages
 
-These packages are maintained by others, not by the fan2go project.
+Others maintain these packages.
 
 ### NixOS
 
@@ -169,7 +175,7 @@ Removing the package stops and disables the service.
 
 ## Desktop notifications
 
-This is optional. fan2go shows a notification on the desktop when something goes wrong, if `notify-send` is
+fan2go shows a notification on the desktop when something goes wrong, if `notify-send` is
 installed: `libnotify-bin` on Debian/Ubuntu, `libnotify` on Fedora/openSUSE and Arch Linux.
 
 ## Verify a download
