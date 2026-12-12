@@ -517,8 +517,8 @@ func DefaultTrueBoolHookFunc() mapstructure.DecodeHookFuncType {
 // of a difference or rate has no offset.
 type CurveUnits float64
 
-// curveUnitsPerPercent converts a percentage of the curve value range into curve units
-const curveUnitsPerPercent = 255.0 / 100.0
+// maxCurveUnits is the curve value range that a percentage refers to: 100% is 255 curve units
+const maxCurveUnits = 255.0
 
 // Value returns the value in curve units.
 func (c CurveUnits) Value() float64 {
@@ -561,7 +561,9 @@ func parseCurveUnits(text string) (CurveUnits, error) {
 		return 0, fmt.Errorf("cannot parse %q as a number or a percentage (e.g. \"10%%\")", text)
 	}
 	if percent {
-		value *= curveUnitsPerPercent
+		// multiply first: 100% is exactly 255 (100 * 2.55 would be 254.99999999999997, which passes a check
+		// against 255)
+		value = value * maxCurveUnits / 100
 	}
 	return CurveUnits(value), nil
 }
