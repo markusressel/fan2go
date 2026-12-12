@@ -212,14 +212,15 @@ fans:
 
 - `minPwm`: the lowest PWM value at which the fan keeps spinning. Raise it if the fan stops at low curve values.
 - `startPwm`: the lowest PWM value at which the stopped fan starts. With a value that is too small, the fan may not
-  start, and (without a configured `minPwm`) may stop at low curve values.
+  start. Without a configured `minPwm`, `startPwm` is also the `minPwm`, so the fan may then stop at low curve values.
 - `maxPwm`: the PWM value for the highest curve value. Set it lower to make the fan quieter at full speed (every fan
-  type). fan2go also uses it when it needs full cooling: with `onSensorFailure: max`, or for a `neverStop` fan that
+  type). `fan2go fan --id <id> curve` shows the RPM the fan analysis measured at each PWM value, which helps to pick
+  one. fan2go also uses it when it needs full cooling: with `onSensorFailure: max`, or for a `neverStop` fan that
   stalls.
 - `maxPwmRule`: where `maxPwm` comes from if you don't set it. `fullRange` (default) is 255. `saturation` is the
   saturation point of the fan: the lowest PWM value at which it reaches 98% of its top RPM. Many fans reach it well
-  below 255, so higher values hardly make them faster. A fan at full speed at PWM 150 then uses the whole curve up to
-  150. Only hwmon and NVIDIA fans are analyzed; see [maxPwm](../how-it-works.md#maxpwm).
+  below 255, so higher values hardly make them faster. For a fan at full speed at PWM 150, the curve then spreads over
+  0 to 150. Only hwmon and NVIDIA fans are analyzed; see [maxPwm](../how-it-works.md#maxpwm).
 
 The three values are in `0..255`; `minPwm` and `startPwm` must not be greater than `maxPwm`. A `minPwm` above
 `startPwm` only gives a warning. Like every value of this section, they are target values: fan2go maps them through
@@ -347,7 +348,8 @@ back.
 ### On exit
 
 `controlMode` sets the control mode fan2go uses while it controls the fan, and what it does with the fan when it stops.
-Without it, fan2go takes manual control and hands the fan back as it found it.
+Without it, fan2go takes manual control and, when it stops, hands the fan back: it sets the control mode and speed the
+fan had before fan2go started, usually the automatic control of the BIOS.
 
 ```yaml
     controlMode:
@@ -360,9 +362,11 @@ Without it, fan2go takes manual control and hands the fan back as it found it.
 - `pwm` (default, also `manual`): manual control, fan2go sets the speed.
 - `auto` (also `automatic`): the automatic control of the device or BIOS.
 - `disabled`: the driver's "no control" mode, usually full speed.
-- An integer: hwmon fans write integers of 3 or more to `pwmX_enable` as they are (e.g. a driver specific mode like
-  5); 0, 1 and 2 mean `disabled`, `pwm` and `auto`. Negative integers, and integers of 3 or more on NVIDIA fans, are
-  rejected. The same applies to `onExit.mode`.
+- An integer: 0, 1 and 2 mean `disabled`, `pwm` and `auto`. On hwmon fans, fan2go writes 3 or more to the
+  `pwmX_enable` file of the fan as it is, for a mode of a specific driver (e.g. 5). NVIDIA fans take only 0, 1 and 2.
+  Negative integers are rejected.
+
+`onExit.mode` takes the same values.
 
 If the mode can't be set, fan2go doesn't control the fan; there is no fallback to another mode.
 
@@ -373,7 +377,7 @@ If the mode can't be set, fan2go doesn't control the fan; there is no fallback t
   started is not restored. If the original PWM value is unknown (e.g. a cmd fan without `getPwm`), the fan is set to
   full speed, unless it is handed back to automatic control.
 - `none`: leave the fan at the last speed fan2go set, for hardware controllers that remember their PWM setting (see
-  issue #416).
+  [issue #416](https://github.com/markusressel/fan2go/issues/416)).
 - `mode` and `speed`, alone or together: set this control mode, and this speed (`0..255`). `speed` is a target value:
   fan2go maps it through the `pwmMap` (it doesn't scale it to `minPwm`..`maxPwm`, and `minPwm`, `startPwm` and
   `neverStop` don't apply). If fan2go stops before it knows the `pwmMap` of the fan (e.g. during the first analysis of
@@ -403,7 +407,7 @@ raw value. For most hwmon fans, both are the same.
   the metric `fan2go_fan_pwm`.
 
 So `maxPwm` is a target value: with a `pwmMap` from 0..255 to a device range of 0..100, `maxPwm: 100` limits the fan to
-the raw value the `pwmMap` writes for 100 (39), not to 100.
+the raw value the `pwmMap` writes for 100 (100 × 100 / 255 = 39), not to 100.
 
 Without a `pwmMap`, fan2go measures it in the fan analysis. To set it:
 
@@ -489,10 +493,10 @@ controls it. Each check can be turned off per fan:
         enabled: true
 ```
 
-- `pwmValueChangedByThirdParty`: if the fan reports another PWM value than fan2go set, fan2go writes its value again
-  on the next update, whether the check is on or not (right after a write, it waits for the readback delay the fan
-  analysis measured). The check only reports it: it logs a warning if the value is still wrong about 2 seconds
-  later, or if fan2go had to restore it 3 times within 60 seconds. That usually means that another program or the BIOS
+- `pwmValueChangedByThirdParty`: logs a warning if the PWM value of the fan is still not the one fan2go set about 2
+  seconds later, or if fan2go had to set it again 3 times within 60 seconds. fan2go sets its value again on the next
+  update in any case, also with the check off; the check only reports it. Right after a write, fan2go waits for the
+  readback delay the fan analysis measured. That usually means that another program or the BIOS
   controls the fan at the same time as fan2go. The [FAQ](../guides/faq.md) has more causes.
 - `fanModeChangedByThirdParty`: reads the control mode (automatic or manual) every `throttleDuration` (default `10s`),
   and right after a failed PWM write. If another program or the BIOS changed it, fan2go sets its mode again once a
@@ -518,7 +522,8 @@ All three are on by default.
 | `file.rpmPath` | none | [File](#file) |
 | `cmd.setPwm` (`exec`, `args`, `timeout`) | required, `timeout: 2s` | [CMD](#cmd) |
 | `cmd.getPwm`, `cmd.getRpm` (`exec`, `args`, `timeout`) | none, `timeout: 2s` | [CMD](#cmd) |
-| `minPwm`, `startPwm` | measured | [Speed range](#speed-range) |
+| `minPwm` | `startPwm` | [Speed range](#speed-range) |
+| `startPwm` | measured | [Speed range](#speed-range) |
 | `maxPwm` | 255 | [Speed range](#speed-range) |
 | `maxPwmRule` | `fullRange` | [Speed range](#speed-range) |
 | `neverStop` | `false` | [Never stop and kick start](#never-stop-and-kick-start) |

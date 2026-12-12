@@ -1,13 +1,14 @@
 # Curves
 
 Each entry under `curves:` turns one or more temperatures into a speed for the fans that use it. A fan names its curve
-with `curve:`, and a curve names its sensor with `sensor:`.
+with `curve:`. A `linear`, `staircase` or `pid` curve names its sensor with `sensor:`; a `function` curve combines
+other curves.
 
 ## Which type?
 
 | You want | Type |
 |---|---|
-| Off below 40 °C, full speed at 75 °C, a straight line in between | [`linear`](#linear) with `min` and `max` |
+| Off up to 40 °C, full speed at 75 °C, a straight line in between | [`linear`](#linear) with `min` and `max` |
 | A line with bends, e.g. quiet up to 60 °C, then steep | [`linear`](#linear) with `steps` |
 | A few fixed speeds instead of a ramp | [`staircase`](#staircase) |
 | Hold a temperature, e.g. 60 °C | [`pid`](#pid) |
@@ -46,7 +47,7 @@ curves:
       steps:
         # temperature (°C): curve value
         - 40: 0%    # off
-        - 41: 1%    # the lowest speed of the fan (minPwm)
+        - 41: 1%    # the lowest speed of the fan (minPwm): from 40 to 41 °C, the fan starts
         - 50: 20%   # between 41 and 50 °C, the speed rises from 1% to 20%
         - 80: 100%  # full speed; at 65 °C, the fan runs at 60%
 ```
@@ -77,20 +78,24 @@ curves:
       sensor: cpu_package
       # (optional) default: 0 (off)
       hysteresis:
-        # The curve value only decreases once the temperature has dropped by more than 3 °C,
-        # and then follows the temperature 3 °C later. A rising temperature is followed at once.
         down: 3
       min: 40
       max: 80
 ```
 
-`hysteresis.down` works with `min` and `max` and with `steps`. It is in the unit of the sensor value divided by 1000,
-which is °C for temperature sensors (`cmd` and `file` sensors report millidegrees). It may have decimals.
+A rising temperature is followed at once. When the temperature falls, the curve keeps the value of the last
+temperature it used until the temperature is more than 3 °C below it. From then on, it uses the temperature plus
+3 °C, so the fan slows down 3 °C later than it sped up.
+
+`hysteresis.down` works with `min` and `max` and with `steps`, and may have decimals. It is in °C: fan2go divides
+the sensor value by 1000 first, so for `cmd` and `file` sensors, which report milli-units, it is in their unit
+divided by 1000 too.
 
 ## Speed values
 
 A curve value is a speed from `0` to `255`, or from `0%` to `100%`. `0%` is 0, `1%` is 1, and from there on the
-percentages rise in a straight line to `100%`, which is 255; so `20%` is about 50.
+percentages rise in a straight line to `100%`, which is 255; so `20%` is about 50. `1%` is 1 and not 2.55 because 1
+is the lowest speed of the fan (see below).
 
 fan2go maps curve values onto the speed range of each fan, from its `minPwm` to its `maxPwm` (see
 [Speed range](fans.md#speed-range)):
@@ -108,7 +113,7 @@ fan2go turns the result into the value it writes to the device is in [PWM mappin
 ## Staircase
 
 A staircase curve keeps the speed fixed within each temperature range. The fan doesn't ramp up and down with small
-changes of the temperature, so it sounds the same for longer.
+changes of the temperature.
 
 ```yaml
 curves:
@@ -129,12 +134,12 @@ curves:
 ```
 
 From 40 °C to below 50 °C, the curve value is 1; from 50 °C to below 80 °C, 50; from 80 °C on, 255. Below the lowest
-step (40 °C here), the curve value is 0, which stops the fan unless it has `neverStop: true`. The temperatures are
+step (40 °C here), the curve value is 0 (unlike a linear curve with `steps`), which stops the fan unless it has `neverStop: true`. The temperatures are
 integers in °C.
 
 ## PID
 
-A PID curve changes the speed until the temperature reaches a target. If you want to get your hands dirty:
+A PID curve changes the speed until the temperature reaches a target. It takes some tuning:
 
 ```yaml
 curves:
@@ -151,16 +156,19 @@ curves:
 The curve computes its error as `setPoint - temperature`, so a temperature above the `setPoint` gives a negative
 error. To cool, the gains must therefore be negative, like in the example: then the curve value rises with the
 temperature. fan2go warns if all non-zero gains are positive (the curve value then falls when it gets hotter), but
-accepts it for heating use cases.
+accepts it for heating use cases. The error is in °C, and the gains turn it into a curve value, which stays within
+0..255.
 
-Unlike the other curve types, a PID curve doesn't use the smoothed sensor value. It uses the last successful reading
+The other curve types use the moving average of the sensor readings (see
+[Monitoring](../how-it-works.md#monitoring)); a PID curve doesn't. It uses the last successful reading
 of the sensor, which is normally at most one `tempSensorPollingRate` old, and only advances when a new reading has
 arrived, using the time between two readings for its I and D terms. Evaluating the curve more often than the sensor
 is polled therefore doesn't change its result. The curve is evaluated once per [cycle](../how-it-works.md#cycle),
 even if several fans (or `function` curves) use it.
 
 The control algorithm of the fan smooths the curve value too (by default with a time constant of 2 seconds), which
-adds lag to the PID loop. Use `controlAlgorithm: direct` for fans with a PID curve to apply its value directly (see
+adds lag to the PID loop. Set `controlAlgorithm: direct` without options on fans with a PID curve: it turns the
+smoothing off (see
 [Smoothing](fans.md#smoothing)).
 
 See [PID controller on Wikipedia](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)
@@ -168,8 +176,8 @@ for what a PID controller is.
 
 ## Function
 
-A function curve combines the values of other curves. This one follows the hotter of CPU and GPU, because it uses the
-higher of the two curve values:
+A function curve combines the values of other curves. This one uses the higher of the values of `cpu_curve` and
+`gpu_curve`, so the fan follows whichever component needs more cooling:
 
 ```yaml
 curves:
