@@ -188,9 +188,10 @@ func (l *DirectControlLoop) Reset() {
 	l.lastOutput = math.NaN()
 }
 
-// Preset makes the next cycle continue from value. That cycle counts as no time, so the low-pass filter and
-// the ramps return value and smooth from there on.
-// Without smoothing, the next cycle applies its target. A value that is NaN or infinite counts as 255.
+// Preset makes the next cycle continue from value. That cycle counts as no time: with a time constant, or a ramp in
+// the direction of the target (rampDown for a lower target, rampUp for a higher one), it returns value, and smoothing
+// continues from there on. Without them, it applies its target (a deadband holds value only within the band).
+// A value that is NaN or infinite counts as 255.
 func (l *DirectControlLoop) Preset(value float64) {
 	l.seed(value)
 	l.lastCycleTime = time.Time{}
