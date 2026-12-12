@@ -3,6 +3,7 @@ package util
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -109,4 +110,57 @@ func TestSafeCmdExecution_BackgroundProcessKeepsOutputOpen_ReturnsOutput(t *test
 	require.NoError(t, err)
 	assert.Equal(t, "42", out)
 	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+func TestSafeCmdExecution_ScriptArgumentWritableByUser_IsNotRun(t *testing.T) {
+	// GIVEN: a root-owned interpreter and a script owned by the user running the test, as in
+	// exec: /usr/bin/sh, args: [ /home/user/fan.sh ]
+	sh := requireRootOwnedExecutable(t, "sh")
+	if os.Getuid() == 0 {
+		t.Skip("running as root: a file created by the test is owned by root")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	script := filepath.Join(dir, "fan.sh")
+	require.NoError(t, os.WriteFile(script, []byte("touch "+marker+"\n"), 0o755))
+
+	// WHEN
+	_, err := SafeCmdExecution(sh, []string{script}, 2*time.Second)
+
+	// THEN
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "argument "+script+": owner is not root")
+	assert.NoFileExists(t, marker)
+}
+
+func TestSafeCmdExecution_RootOwnedFileArgument_IsRun(t *testing.T) {
+	// GIVEN: an argument that is a file only root can change
+	cat := requireRootOwnedExecutable(t, "cat")
+	const path = "/etc/os-release"
+	if ok, err := CheckFilePermissionsForExecution(path); !ok {
+		t.Skipf("%s doesn't pass the permission check: %v", path, err)
+	}
+
+	// WHEN
+	out, err := SafeCmdExecution(cat, []string{path}, 2*time.Second)
+
+	// THEN
+	require.NoError(t, err)
+	assert.NotEmpty(t, out)
+}
+
+func TestSafeCmdExecution_ArgumentsThatAreNoFiles_AreNotChecked(t *testing.T) {
+	// GIVEN: a relative path, a missing absolute path and a directory the user owns
+	sh := requireRootOwnedExecutable(t, "sh")
+	if os.Getuid() == 0 {
+		t.Skip("running as root: a directory created by the test is owned by root")
+	}
+	dir := t.TempDir()
+
+	// WHEN
+	out, err := SafeCmdExecution(sh, []string{"-c", "echo 42", "relative.sh", "/does/not/exist", dir}, 2*time.Second)
+
+	// THEN
+	require.NoError(t, err)
+	assert.Equal(t, "42", out)
 }

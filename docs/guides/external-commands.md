@@ -68,13 +68,19 @@ resolving symlinks):
 
 Otherwise the command fails with an error like `cannot execute /usr/local/bin/kraken-fan: owner is not root`.
 
+Every argument in `args` that is the absolute path of an existing file must pass the same check, because an
+interpreter runs a script given as argument. Otherwise the command fails with an error like
+`cannot execute /usr/bin/bash: argument /home/user/fan.sh: owner is not root`.
+
 `exec` is not looked up in `PATH`: give its absolute path, e.g. `/usr/bin/nvidia-settings`, not `nvidia-settings`.
 
-!!! warning "`args` are not checked"
+!!! warning "fan2go can't see every file a command reads"
 
-    With `exec: /usr/bin/bash` and a script in `args`, fan2go checks `/usr/bin/bash`, never the script. If the
-    script is writable by a user, that user can run anything as root. Make the script itself the `exec`: give it a
-    shebang line (`#!/bin/sh`), and install it owned by root with mode 755, as in the example above.
+    fan2go only checks absolute paths that are a whole argument. It doesn't check relative paths, paths inside an
+    argument (`bash -c "source /home/user/lib.sh"`) or files that the program or script opens on its own. If one of
+    those is writable by a user, that user can run anything as root. Make the script itself the `exec`: give it a
+    shebang line (`#!/bin/sh`), install it owned by root with mode 755, as in the example above, and keep the files
+    it reads just as protected.
 
 If the config has a `cmd` fan or sensor, the config file decides what runs as root, so it must pass the same check.
 Otherwise fan2go exits with code 78. The daemon logs:
