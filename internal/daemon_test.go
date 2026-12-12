@@ -559,7 +559,7 @@ func startOrchestratorWithMissingFan(t *testing.T, succeeds func(call int32) boo
 	}()
 	t.Cleanup(func() {
 		cancel()
-		receive(t, done, "runOrchestrator")
+		require.NoError(t, receive(t, done, "runOrchestrator"))
 	})
 	return run
 }
