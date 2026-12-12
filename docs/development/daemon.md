@@ -257,9 +257,9 @@ appeared between the startup scan and the first rescan is found by the first res
 If the objects of a reload can't be created, the previous objects start again, with the old registry that still
 lists the missing fans. The watcher of that cycle only watches the sensors and logs that it doesn't wait for the
 fans. Otherwise it would find the device again after 2 s and request the same reload, which would fail the same way
-and release all fans every time. Such a failure comes from the config: a fan that can't be created is skipped and
-doesn't fail the reload. The next reload that succeeds (e.g. after the config file was fixed) creates the
-fan controller, and its cycle watches the fans again.
+and release all fans every time. Such a failure doesn't depend on the hwmon devices (a fan that can't be created is
+skipped), so a retry fails the same way. The next reload that succeeds (after a change of the config file or a
+`SIGHUP`) creates the fan controller, and its cycle watches the fans again.
 
 The fan controllers of fans whose curve uses a missing sensor don't apply `onSensorFailure` right away at startup:
 they wait up to `fanController.sensorWaitTimeout` (60 s) for their curve without touching the fan (state

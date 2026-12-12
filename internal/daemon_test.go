@@ -470,27 +470,108 @@ func TestRecoverActorPanic_ReturnsThePanicAsError(t *testing.T) {
 // next cycle doesn't request it again for the fan whose device appeared (every reload releases all fans), but keeps
 // watching the missing sensors.
 func TestRunOrchestrator_FailedReloadForAppearedFan_IsNotRequestedAgain(t *testing.T) {
+	run := startOrchestratorWithMissingFan(t, func(int32) bool { return false })
+
+	// the first scan finds the device of the fan and requests the reload, which fails
+	blockUntil(t, run.clock, 1)
+	run.clock.Advance(missingHwmonFirstCheckDelay)
+	run.awaitApplies(t, 1)
+
+	// WHEN: the watcher of the next cycle scans again
+	blockUntil(t, run.clock, 1)
+	run.clock.Advance(missingHwmonFirstCheckDelay)
+
+	// THEN: it keeps waiting for the sensor. A requested reload would have failed again before the watcher of the
+	// cycle after it waits on the clock.
+	blockUntil(t, run.clock, 1)
+	assert.Equal(t, 2, run.chips.scanCount())
+	assert.Equal(t, int32(1), run.applies.Load())
+}
+
+// After a failed reload, the next reload that succeeds makes the watcher request a reload for a fan whose device
+// appeared again.
+func TestRunOrchestrator_SuccessfulReloadAfterAFailedOne_WatchesTheFansAgain(t *testing.T) {
+	run := startOrchestratorWithMissingFan(t, func(call int32) bool { return call == 2 })
+
+	// the first scan finds the device of the fan and requests the reload, which fails
+	blockUntil(t, run.clock, 1)
+	run.clock.Advance(missingHwmonFirstCheckDelay)
+	run.awaitApplies(t, 1)
+
+	// WHEN: another reload (e.g. a change of the config file) succeeds, with a registry that lists the fan as missing
+	// (as the hwmon scan of the test doesn't create it)
+	blockUntil(t, run.clock, 1)
+	run.reloadChan <- struct{}{}
+	run.awaitApplies(t, 2)
+
+	// THEN: the watcher of the new cycle requests a reload for the fan (the watcher of the cycle before left a
+	// pending After channel behind)
+	blockUntil(t, run.clock, 2)
+	run.clock.Advance(missingHwmonFirstCheckDelay)
+	run.awaitApplies(t, 3)
+}
+
+// orchestratorWithMissingFan is a runOrchestrator whose registry lists a missing hwmon fan and a missing hwmon
+// sensor. The device of the fan appears on the first scan, the one of the sensor never.
+type orchestratorWithMissingFan struct {
+	clock      *util.FakeClock
+	chips      *switchableHwmonChips
+	reloadChan chan struct{}
+	applies    atomic.Int32
+}
+
+// startOrchestratorWithMissingFan starts runOrchestrator until the end of the test. Its reloads succeed if
+// succeeds returns true for the number of the call of applyConfigurationFunc (from 1), and fail otherwise. A
+// successful reload returns a new registry that lists the same missing fan and sensor (the same objects every time,
+// so only one reload may succeed).
+func startOrchestratorWithMissingFan(t *testing.T, succeeds func(call int32) bool) *orchestratorWithMissingFan {
 	keepCurrentConfig(t)
 	useConfigFile(t, validTestConfig)
 	captureNotifications(t)
 	configuration.CurrentConfig = configuration.Configuration{TempSensorPollingRate: time.Hour}
-	// the device of the fan appears, the one of the sensor doesn't
-	chips := useSwitchableHwmonChips(t)
+	run := &orchestratorWithMissingFan{
+		clock:      util.NewFakeClock(time.Unix(0, 0)),
+		chips:      useSwitchableHwmonChips(t),
+		reloadChan: make(chan struct{}, 1),
+	}
 	chip := amdgpuChip()
 	chip.Sensors = nil
-	chips.set(chip)
-	clock := util.NewFakeClock(time.Unix(0, 0))
+	run.chips.set(chip)
 	previousClock := missingHwmonWatcherClock
-	missingHwmonWatcherClock = clock
+	missingHwmonWatcherClock = run.clock
 	t.Cleanup(func() { missingHwmonWatcherClock = previousClock })
-	var applies atomic.Int32
+	// created here: require must not be called from the goroutine of the orchestrator
+	newReg, newFanControllers, newEvaluator := newRegistryWithMissingFan(t)
 	previousApply := applyConfigurationFunc
 	applyConfigurationFunc = func(persistence.Persistence, configuration.Configuration) (*registry.Registry, map[fans.Fan]controller.FanController, *curves.CurveEvaluator, error) {
-		applies.Add(1)
-		return nil, nil, nil, errors.New("test error")
+		if !succeeds(run.applies.Add(1)) {
+			return nil, nil, nil, errors.New("test error")
+		}
+		return newReg, newFanControllers, newEvaluator, nil
 	}
 	t.Cleanup(func() { applyConfigurationFunc = previousApply })
 
+	reg, fanControllers, evaluator := newRegistryWithMissingFan(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- runOrchestrator(ctx, run.reloadChan, nil, reg, fanControllers, evaluator)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		receive(t, done, "runOrchestrator")
+	})
+	return run
+}
+
+func (run *orchestratorWithMissingFan) awaitApplies(t *testing.T, n int32) {
+	t.Helper()
+	require.Eventually(t, func() bool { return run.applies.Load() == n }, 5*time.Second, time.Millisecond)
+}
+
+// newRegistryWithMissingFan returns a registry with a file fan, a missing hwmon fan and a missing hwmon sensor, and
+// the fan controller and curve evaluator for it.
+func newRegistryWithMissingFan(t *testing.T) (*registry.Registry, map[fans.Fan]controller.FanController, *curves.CurveEvaluator) {
 	reg := registry.NewRegistry()
 	fan := &fans.FileFan{Config: configuration.FanConfig{ID: "fan"}}
 	reg.RegisterFan(fan)
@@ -498,28 +579,16 @@ func TestRunOrchestrator_FailedReloadForAppearedFan_IsNotRequestedAgain(t *testi
 	reg.AddMissingHwmonFan(gpuFanConfig())
 	evaluator, err := newCurveEvaluator(reg, time.Hour)
 	require.NoError(t, err)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
+	return reg, map[fans.Fan]controller.FanController{fan: &runCountingController{}}, evaluator
+}
+
+// blockUntil is clock.BlockUntil(n), but fails the test instead of hanging if the clock doesn't get n waiters
+func blockUntil(t *testing.T, clock *util.FakeClock, n int) {
+	t.Helper()
+	waiting := make(chan struct{})
 	go func() {
-		done <- runOrchestrator(ctx, make(chan struct{}, 1), nil, reg, map[fans.Fan]controller.FanController{fan: &runCountingController{}}, evaluator)
+		clock.BlockUntil(n)
+		close(waiting)
 	}()
-	defer func() {
-		cancel()
-		receive(t, done, "runOrchestrator")
-	}()
-
-	// the first scan finds the device of the fan and requests the reload, which fails
-	clock.BlockUntil(1)
-	clock.Advance(missingHwmonFirstCheckDelay)
-	require.Eventually(t, func() bool { return applies.Load() == 1 }, 5*time.Second, time.Millisecond)
-
-	// WHEN: the watcher of the next cycle scans again
-	clock.BlockUntil(1)
-	clock.Advance(missingHwmonFirstCheckDelay)
-
-	// THEN: it keeps waiting for the sensor. A requested reload would have failed again before the watcher of the
-	// cycle after it waits on the clock.
-	clock.BlockUntil(1)
-	assert.Equal(t, 2, chips.scanCount())
-	assert.Equal(t, int32(1), applies.Load())
+	receive(t, waiting, fmt.Sprintf("%d waiters on the clock", n))
 }

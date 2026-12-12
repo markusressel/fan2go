@@ -453,8 +453,8 @@ func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persist
 	// false after a reload that failed to create the objects of a valid config, until a reload succeeds. The next
 	// cycle runs with the old registry, which still lists the missing fans: if the device of one has appeared, the
 	// watcher would request the same reload again after 2 s, and every reload releases all fans. Such a failure
-	// comes from the config, not from the device (a fan that can't be created is skipped), so a retry fails the same
-	// way; the next change of the config file requests a reload anyway.
+	// doesn't depend on the hwmon devices (a fan that can't be created is skipped), so a retry fails the same way;
+	// the next change of the config file (or SIGHUP) requests a reload anyway.
 	reloadForMissingFans := true
 
 	for {
@@ -629,7 +629,7 @@ func loadNewConfiguration() (configuration.Configuration, error) {
 	return newConfig, nil
 }
 
-// applyConfigurationFunc is applyConfiguration, replaceable in tests
+// applyConfigurationFunc is applyConfiguration, replaceable in tests (which then must not run in parallel)
 var applyConfigurationFunc = applyConfiguration
 
 // applyConfiguration makes newConfig the current config, and creates the registry, the fan controllers
@@ -767,7 +767,8 @@ func startSensorMonitors(ctx context.Context, reg *registry.Registry, wg *sync.W
 	}
 }
 
-// missingHwmonWatcherClock is the clock of the watcher for missing hwmon devices, replaceable in tests
+// missingHwmonWatcherClock is the clock of the watcher for missing hwmon devices, replaceable in tests (which then
+// must not run in parallel)
 var missingHwmonWatcherClock util.Clock = util.RealClock
 
 // startMissingHwmonWatcher runs watchMissingHwmonDevices until ctx is done
