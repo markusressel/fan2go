@@ -1,70 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 200" width="780" height="200" role="img"
-     aria-label="A sensor reads 62 °C, a curve turns it into 55 %, and the fan runs at that speed">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" width="780" height="300" role="img"
+     aria-label="The curve cpu_curve: at 62 °C of the sensor cpu_package, the fan cpu runs at 55 %">
   <!--
-    What fan2go does, as on the home page: the sensor cpu_package reads 62 °C, the linear curve cpu_curve (40..80 °C)
-    turns that into 55 %, and the fan cpu runs at it. The colors are the ones of docs/stylesheets/extra.css (fans
-    steel blue, sensors safety yellow, curves signal orange), light or dark by the system's color scheme.
+    What fan2go does, drawn like the chart of a datasheet: the linear curve cpu_curve of the home page (40..80 °C)
+    turns the temperature of the sensor cpu_package (62 °C) into the speed of the fan cpu (55 %). The colors are the
+    ones of docs/stylesheets/extra.css (fans steel blue, sensors safety yellow, curves signal orange), light or dark by
+    the system's color scheme. Generated: x = 90 + (t - 30) * 650 / 60, y = 250 - p * 2.1.
   -->
   <style>
-    :root { --fan: #3b6182; --sensor: #7a5c00; --curve: #a9441c; --fg: #2a323d; --muted: #556070; --box: #e1e6eb; --line: #c6cfd9; }
+    :root { --fan: #3b6182; --sensor: #7a5c00; --curve: #a9441c; --fg: #2a323d; --muted: #556070; --grid: #c6cfd9; }
     @media (prefers-color-scheme: dark) {
-      :root { --fan: #8eaecb; --sensor: #e3bc4a; --curve: #e8835a; --fg: #c9d1dc; --muted: #a7b1bf; --box: #232a33; --line: #343d4a; }
+      :root { --fan: #8eaecb; --sensor: #e3bc4a; --curve: #e8835a; --fg: #c9d1dc; --muted: #a7b1bf; --grid: #343d4a; }
     }
-    text { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--fg); }
-    .kind { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-    .id { font-family: ui-monospace, "JetBrains Mono", "Roboto Mono", monospace; font-size: 13px; fill: var(--muted); }
-    .value { font-family: ui-monospace, "JetBrains Mono", "Roboto Mono", monospace; font-size: 30px; font-weight: 600; }
-    .axis { font-size: 11px; fill: var(--muted); }
-    .box { fill: var(--box); stroke: var(--line); stroke-width: 1.5; }
-    .arrow { stroke: var(--muted); stroke-width: 2; fill: none; }
-    .head { fill: var(--muted); }
+    text { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+    .title { font-size: 14px; fill: var(--fg); }
+    .code { font-family: ui-monospace, "JetBrains Mono", "Roboto Mono", monospace; }
   </style>
-  <defs>
-    <clipPath id="sensor-box"><rect x="10" y="20" width="200" height="170" rx="10"/></clipPath>
-    <clipPath id="curve-box"><rect x="270" y="20" width="240" height="170" rx="10"/></clipPath>
-    <clipPath id="fan-box"><rect x="570" y="20" width="200" height="170" rx="10"/></clipPath>
-  </defs>
 
-  <!-- sensor -->
-  <rect class="box" x="10" y="20" width="200" height="170" rx="10"/>
-  <rect x="10" y="20" width="6" height="170" clip-path="url(#sensor-box)" style="fill: var(--sensor)"/>
-  <text class="kind" x="34" y="52" style="fill: var(--sensor)">Sensor</text>
-  <text class="id" x="34" y="74">cpu_package</text>
-  <text class="value" x="34" y="138">62 °C</text>
-
-  <!-- arrow -->
-  <path class="arrow" d="M218 105 H252"/>
-  <path class="head" d="M262 105 L250 98 V112 Z"/>
-
-  <!-- curve -->
-  <rect class="box" x="270" y="20" width="240" height="170" rx="10"/>
-  <rect x="270" y="20" width="6" height="170" clip-path="url(#curve-box)" style="fill: var(--curve)"/>
-  <text class="kind" x="294" y="52" style="fill: var(--curve)">Curve</text>
-  <text class="id" x="294" y="74">cpu_curve</text>
-  <!-- the graph: 30..90 °C on x (294..486), 0..100 % on y (168..92); linear from 40 °C (0 %) to 80 °C (100 %) -->
-  <path d="M294 168 H486" style="stroke: var(--line); stroke-width: 1"/>
-  <path d="M294 168 V88" style="stroke: var(--line); stroke-width: 1"/>
-  <path d="M294 168 H326 L454 92 H486" style="stroke: var(--curve); stroke-width: 3; fill: none; stroke-linejoin: round"/>
-  <path d="M396.4 168 V126.2 H294" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; fill: none"/>
-  <circle cx="396.4" cy="126.2" r="5" style="fill: var(--curve)"/>
-  <text class="axis" x="396.4" y="183" text-anchor="middle">62 °C</text>
-  <text class="axis" x="300" y="120">55 %</text>
-
-  <!-- arrow -->
-  <path class="arrow" d="M518 105 H552"/>
-  <path class="head" d="M562 105 L550 98 V112 Z"/>
-
-  <!-- fan -->
-  <rect class="box" x="570" y="20" width="200" height="170" rx="10"/>
-  <rect x="570" y="20" width="6" height="170" clip-path="url(#fan-box)" style="fill: var(--fan)"/>
-  <text class="kind" x="594" y="52" style="fill: var(--fan)">Fan</text>
-  <text class="id" x="594" y="74">cpu</text>
-  <text class="value" x="594" y="138">55 %</text>
-  <!-- a fan: three blades around a hub -->
-  <g transform="translate(726 136)" style="fill: var(--fan); opacity: 0.85">
-    <ellipse cx="0" cy="-13" rx="6.5" ry="12" transform="rotate(20)"/>
-    <ellipse cx="0" cy="-13" rx="6.5" ry="12" transform="rotate(140)"/>
-    <ellipse cx="0" cy="-13" rx="6.5" ry="12" transform="rotate(260)"/>
-    <circle r="5" style="fill: var(--box); stroke: var(--fan); stroke-width: 2"/>
+  <path d="M90 40 V250 M198.3 40 V250 M306.7 40 V250 M415 40 V250 M523.3 40 V250 M631.7 40 V250 M740 40 V250 M90 250 H740 M90 197.5 H740 M90 145 H740 M90 92.5 H740 M90 40 H740" style="stroke: var(--grid); stroke-width: 1; fill: none"/>
+  <path d="M90 34 V250 H746" style="stroke: var(--muted); stroke-width: 1.5; fill: none"/>
+  <g>
+    <text x="90" y="268" text-anchor="middle">30</text>
+    <text x="198.3" y="268" text-anchor="middle">40</text>
+    <text x="306.7" y="268" text-anchor="middle">50</text>
+    <text x="415" y="268" text-anchor="middle">60</text>
+    <text x="523.3" y="268" text-anchor="middle">70</text>
+    <text x="631.7" y="268" text-anchor="middle">80</text>
+    <text x="740" y="268" text-anchor="middle">90</text>
+    <text x="80" y="254" text-anchor="end">0</text>
+    <text x="80" y="201.5" text-anchor="end">25</text>
+    <text x="80" y="149" text-anchor="end">50</text>
+    <text x="80" y="96.5" text-anchor="end">75</text>
+    <text x="80" y="44" text-anchor="end">100</text>
   </g>
+
+  <path d="M90 250 H198.3 L631.7 40 H740" style="stroke: var(--curve); stroke-width: 3; fill: none; stroke-linejoin: round"/>
+  <text class="code" x="740" y="30" text-anchor="end" style="fill: var(--curve)">cpu_curve</text>
+
+  <path d="M436.7 250 V134.5 H90" style="stroke: var(--fg); stroke-width: 1; stroke-dasharray: 4 3; fill: none"/>
+  <circle cx="436.7" cy="134.5" r="5" style="fill: var(--curve)"/>
+  <text x="442.7" y="242" style="fill: var(--sensor); font-weight: 600">62 °C</text>
+  <text x="96" y="127.5" style="fill: var(--fan); font-weight: 600">55 %</text>
+
+  <text class="title" x="415" y="292" text-anchor="middle">temperature of <tspan class="code" style="fill: var(--sensor)">cpu_package</tspan> (°C)</text>
+  <text class="title" transform="translate(32 145) rotate(-90)" text-anchor="middle">speed of <tspan class="code" style="fill: var(--fan)">cpu</tspan> (%)</text>
 </svg>
