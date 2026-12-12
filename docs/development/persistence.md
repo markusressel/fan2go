@@ -87,10 +87,10 @@ timeout, and its entries of removed fans are handed back at daemon start and del
 [The file](#the-file)). Values are JSON.
 
 **Why**: bbolt is an embedded, pure Go key-value store: no external service, one file, crash-safe transactions.
-Opening it per operation lets the read-only CLI commands (`fan curve`, `fan rpm`) read the file while the daemon runs,
+Opening it per operation lets the read-only CLI command `fan curve` read the file while the daemon runs,
 because no process keeps the bbolt lock. `fan init` and `fan reset` take the exclusive process lock and refuse to run
 next to the daemon (see [below](#one-process-per-database-the-process-lock)). JSON values are easy to inspect and
-tolerant of small type changes.
+tolerant of small type changes. The reasons for bbolt and JSON aren't documented; this is the likely rationale.
 
 **Who benefits**: Packagers (no service dependency, one path to configure), users who run CLI commands while the
 daemon runs.
@@ -216,12 +216,9 @@ state whose fan is gone for good. The user asked to clear it, so it is deleted e
 
 ## Configuration
 
-| Key | Default | Used for |
-|---|---|---|
-| `dbPath` | `/var/lib/fan2go/fan2go.db` | the bbolt database file; not reloadable (restart needed). A new database makes fan2go analyze all fans again |
-
-With the systemd unit, a `dbPath` outside `/var/lib/fan2go`, `/etc/fan2go`, `/var/log/fan2go` and `/run/fan2go`
-needs `ReadWritePaths=` (see [systemd](daemon.md#systemd-hardened-unit-restart-on-any-exit)).
+`dbPath` (default `/var/lib/fan2go/fan2go.db`) is in the [table of the daemon](daemon.md#configuration). It isn't
+reloadable. With the systemd unit, a `dbPath` outside `/var/lib/fan2go`, `/etc/fan2go`, `/var/log/fan2go` and
+`/run/fan2go` needs `ReadWritePaths=` (see [systemd](daemon.md#systemd-hardened-unit-restart-on-any-exit)).
 
 CLI: `fan2go fan --id <id> init [--fan-response-delay <delay>] [--assume-pwm-map-identity]`,
 `fan2go fan --id <id> reset`, `fan2go fan --id <id> curve`.

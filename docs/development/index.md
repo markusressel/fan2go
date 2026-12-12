@@ -27,19 +27,21 @@ matching document in the same pull request.
 ## Data flow
 
 ```
-                     daemon: startup, reload (a new generation of all objects), shutdown, hand back
-hwmon watcher: resolves late sensors, reloads for late fans
-                                                    │
 sensors ──> sensor monitors ──> curve evaluator ──> fan controllers ──> fans
             (poll, smooth,      (every curve once   (control algorithm,
              detect stale)       per cycle)          pwmMap, safety checks)
-                                                      │            ^
-                               fan analysis on the    │            │ maps, RPM curve,
-                               first start, original  v            │ breakaway, maxPwm rule
-                               fan states       persistence (bbolt database)
+                                                         │        ^
+                                    writes: fan analysis │        │ reads: pwmMap, RPM curve,
+                                    results, original    │        │ readback delay, breakaway,
+                                    fan states           v        │ saturation rule
+                                                    persistence (bbolt database)
 
-registry (fans, sensors, curves, controllers) ──> REST API, push API, metrics
+registry (fans, sensors, curves, fan controllers) ──> REST API, push API, metrics
 ```
+
+The daemon creates all of these objects at startup, replaces them on a reload, and hands the fans back when it stops
+or after a crash. The hwmon watcher resolves sensors whose device appears late, and reloads for fans whose device
+appears late.
 
 Each part has its document: the daemon, the hwmon watcher and reload in [Daemon](daemon.md), sensors and their
 monitors in [Sensors](sensors.md), the curve evaluator in [Curves](curves.md), fan controllers in

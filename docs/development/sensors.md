@@ -127,7 +127,7 @@ reading ([#551](https://github.com/markusressel/fan2go/issues/551)) avoids start
 
 **Alternatives considered**: A real sliding window over the last n readings. The name `tempRollingWindowSize`
 suggests that, but the code uses an EMA. [Monitoring](../how-it-works.md#monitoring) explains that older readings still count with decreasing
-weight. An EMA needs no buffer per sensor (see "Why" above).
+weight. The reason for an EMA isn't documented; likely simplicity and no buffer per sensor.
 
 **Trade-offs**:
 
@@ -195,7 +195,8 @@ data" into an explicit error that the curves and the fan controller can act on.
 
 The default scales with the polling rate, so a slow polling rate doesn't make sensors stale between two regular
 reads. The 10 s floor tolerates about 50 failed polls in a row at the default rate of 200 ms. A cmd sensor that
-times out on every run (default timeout 2 s) is stale after about 4-5 runs.
+times out on every run (default timeout 2 s) is stale after about 4-5 runs. The exact factors (10 periods, 10 s) aren't explained in the PR; they look like a
+conservative choice for the default polling rate.
 
 **Who benefits**: Safety: fans don't run on a frozen value. Users with flaky or slow sensors can raise the timeout.
 
@@ -424,7 +425,7 @@ smartmontools sources. The PR states that it wasn't tested on hardware.
   times per second by default.
 - If a drive reports both 190 and 194, the one that comes first in the attribute table wins. On drives that sort
   the table by ID, that is 190.
-- Whether SMART reads or `drivetemp` reads wake a sleeping disk is untested.
+- It isn't documented whether SMART reads or `drivetemp` reads wake a sleeping disk.
 - Without sysfs hwmon (SMART fallback), the device is still resolved and sysfs globbed on every read.
 
 ### Lifecycle
@@ -438,7 +439,8 @@ state and averages of the old sensors are dropped.
 
 **Why**: The reload ([#498](https://github.com/markusressel/fan2go/issues/498) added reloading on config file changes) rebuilds all objects from the new config instead
 of patching them, so changed sensor definitions, polling rates and window sizes take effect without special cases.
-A sensor that is rebuilt can't keep state of the old config by mistake.
+The reason isn't documented beyond that; rebuilding is likely the simplest way to keep the objects consistent with
+the config.
 
 **Trade-offs**: A sensor whose seeding read fails after a reload has no reading and is stale until the monitor reads
 it. The fan controller waits 2 s plus one `tempSensorPollingRate`, and then up to `fanController.sensorWaitTimeout`
@@ -458,7 +460,7 @@ Global keys:
 | `sensorStaleTimeout` | unset: `max(10s, 10 x tempSensorPollingRate)` | > `tempSensorPollingRate` if set, warning below 2 x `tempSensorPollingRate` | Age after which the last successful reading is stale. |
 
 All durations need a unit, e.g. `200ms` or `10s` (see [Durations](../configuration/index.md#durations) and
-[Duration units](daemon.md#duration-units)).
+[Durations need a unit](daemon.md#durations-need-a-unit)).
 
 Per sensor (`sensors[]`):
 

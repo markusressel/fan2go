@@ -36,19 +36,6 @@ The subsystems have their own documents: [sensors](sensors.md), [curves](curves.
 - **Actor**: a top-level goroutine of the daemon's `oklog/run` group: the orchestrator, the signal handler, the config
   file watcher and the profiling webserver.
 
-### Sections
-
-| Section | What it covers |
-|---|---|
-| [Startup sequence](#startup-sequence) | Config, database, lock, objects, fan controllers; the exit code of each failure |
-| [Hand back the fans of an earlier run](#hand-back-the-fans-of-an-earlier-run) | Fans a killed or crashed run left in manual mode |
-| [Goroutines at runtime](#goroutines-at-runtime) | What runs while the daemon controls the fans |
-| [Config reload](#config-reload) | `SIGHUP` and config file changes |
-| [Wait for missing hwmon devices](#wait-for-missing-hwmon-devices) | Drivers that register their device late during boot |
-| [Shutdown](#shutdown) | `SIGINT`/`SIGTERM` |
-| [Design decisions](#design-decisions) | Failure policy, exit codes, actors, reload, signals, panics, systemd |
-| [Configuration](#configuration) | All global keys with their limits, environment variables |
-
 ### Start here by symptom
 
 - **fan2go exits with code 78 and systemd doesn't restart it**: a config error, a `dbPath` that isn't writable, or a
@@ -77,7 +64,7 @@ The subsystems have their own documents: [sensors](sensors.md), [curves](curves.
    `/etc/fan2go/`, in this order (`ConfigSearchPaths`). The systemd unit passes `-c /etc/fan2go/fan2go.yaml`.
 2. **Load and validate** (`configuration.LoadConfig`, `configuration.ValidateConfig`). Errors are logged once, sent as
    a desktop notification and returned as `loggedError` (`cmd/root.go`).
-3. **Take the database** (`runDaemon`). Each sub-step can end the start:
+3. **Take the database** (`runDaemon`). Steps 3.2 to 3.4 can end the start:
     1. Check the process owner (`checkProcessOwner`). Running as non-root only logs a hint.
     2. Create the database directory (`Persistence.Init`).
     3. Take the process lock of the database (`persistence.AcquireProcessLock`, `<dbPath>.lock`, see
@@ -254,9 +241,8 @@ the machine, so the database can't make fan2go touch anything but a fan. It can 
 back (e.g. manual control at PWM 0), and the measured `pwmMap` and RPM data that the controllers use. So the daemon
 logs a warning at startup if the database fails the check (`warnAboutUntrustedDatabase`).
 
-In a directory that fails the check, the database is opened without following a symlink (`O_NOFOLLOW`): with
-`O_CREATE`, a dangling symlink another user put there would create its target as root. The lock file (`<dbPath>.lock`,
-which is truncated) is always opened with `O_NOFOLLOW` and must be a regular file.
+In a directory that fails the check, the database is opened without following a symlink, and the lock file always is
+(see [The file](persistence.md#the-file) and [the process lock](persistence.md#one-process-per-database-the-process-lock)).
 
 ### Goroutines at runtime
 
@@ -306,10 +292,11 @@ curves and, for the REST API, the fan controllers).
    `profiling.*`), if this reload changed it and it differs from the value fan2go was started with. If the objects
    can't be created, the error is logged and notified, the old config stays current, and the previous objects are
    started again. `Run` resets the runtime state at its start (`resetRuntimeState`), so a restarted fan controller
-   controls the fan like a new one, log-once flags included. It keeps the fan state from before fan2go took over
-   the fan, whether the fan still has to be handed back, what it knows about the saved original state in the
-   database (see [fan-controller.md](fan-controller.md)), its cumulative statistics counters, and what the kick
-   start learned (a fan a kick can't start isn't kicked again). If its last restore was incomplete, that counts as
+   controls the fan like a new one. It keeps the fan state from before fan2go took over the fan, whether the fan
+   still has to be handed back, what it knows about the saved original state in the database (see
+   [fan-controller.md](fan-controller.md)), its cumulative statistics counters, what the kick start learned (a fan a
+   kick can't start isn't kicked again, and `kick.targetTooLowLogged`), and the log-once flags of a missing
+   `setPwmToGetPwmMap` (`missingSetPwmToGetPwmMapLogged`, `missingSetPwmToGetPwmMapEntryLogged`). If its last restore was incomplete, that counts as
    a write: `Run` then restores the fan also on early errors.
 
 Fan controllers don't survive a reload. Every fan is handed back and taken over again by a new controller after the
@@ -386,7 +373,7 @@ is available as `fan2go config validate`.
 
 **Why:** An invalid value used to crash the daemon after it had taken manual control (a `time.NewTicker` panic on a
 zero polling rate, NaN moving averages); #540 closed those gaps. Exiting with code 0 on config errors hid the failure
-from systemd, so it got its own exit code (see
+from systemd; #550 changed it to code 1, and a dedicated code (78) then stopped the systemd restart loop (see
 [Exit codes](#exit-codes-78-for-config-errors-returned-errors-instead-of-osexit)). Missing hardware is different: a
 single wrong `platform` or a removed fan made the whole daemon refuse to start, leaving every fan uncontrolled (#70,
 #415).
@@ -412,7 +399,7 @@ setting is a safety problem. Failing on missing hardware was the old behaviour a
   `pwmPath`, `pwmEnablePath`, `hwmonName`, `modalias` of fans, `hwMon.tempInput` of sensors) are fields of the
   config structs, so the REST API shows them, but they are not config keys: a config file that sets one fails
   validation with an error that names it (`runtimeOnlyKeysError`). Up to 0.16 they were decoded and then
-  overwritten, so `fan2go config validate` accepted e.g. `pwmPath: /etc/shadow`. A non-empty field of a loaded config
+  overwritten when the fan or sensor was resolved, so a value had no effect, and `fan2go config validate` accepted e.g. `pwmPath: /etc/shadow`. A non-empty field of a loaded config
   can only come from the file: fan2go never validates a resolved config, and the saved state in the database has its
   own types (`internal/persistence`).
 
@@ -442,6 +429,23 @@ with the replacement makes the change visible at the first start and tells the u
 Until then, it hands back the fans of an earlier run (see [Startup sequence](#startup-sequence)) and doesn't control
 any fan, and systemd doesn't restart it.
 
+### Durations need a unit
+
+**Decision:** Every duration key needs a Go duration string, or `0`. Any other plain number is rejected at load (see
+[Durations](../configuration/index.md#durations)). Keys added in 1.0 (`sensorStaleTimeout`,
+`fanController.sensorWaitTimeout`, `cmd.timeout` of sensors and fans, `kickStart.duration`,
+`controlAlgorithm.direct.timeConstant`) are a `UnitDuration` ("use a unit, e.g. 10s or 500ms"). Keys that exist in
+0.16 read a plain number as milliseconds (`time.Duration`) or seconds (`fanResponseDelay`, `SecondsOrDuration`) up to
+0.16; their error names the replacement in that unit ("write 200ms (before fan2go 1.0.0, a plain number meant
+milliseconds)"). The removed `controllerAdjustmentTickRate` still reads plain milliseconds
+(`RemovedMillisecondsDuration`), so its migration error shows the replacement.
+
+**Why:** Before, the new keys read a plain number either as milliseconds (`sensorStaleTimeout`, `cmd.timeout`) or as
+seconds (`kickStart.duration`, `timeConstant`). `sensorStaleTimeout: 10` loaded as 10 ms without a warning, so with
+the default polling rate every sensor was always stale. The older keys read plain numbers in two different units.
+Requiring a unit everywhere removes the guessing, and 1.0.0 is the release where breaking config changes are
+expected anyway.
+
 ### Exit codes: 78 for config errors, returned errors instead of `os.Exit`
 
 **Decision:** fan2go exits with one of four codes, defined in `cmd/exitcodes.go` and listed in
@@ -468,7 +472,8 @@ The codes are the same for all commands, e.g. `fan2go config validate` exits wit
 The commands that print a single value print it for humans, with its unit and a newline: `fan speed` without a value
 `128 (50 %)`, `fan rpm` `1200 RPM`, `sensor` `46.0 °C`. A value the device doesn't provide is an error wrapping
 `global.ErrNotSupported`: `Execute` prints it to stderr and exits with 69. Only the CLI commands use 69, never the
-daemon. Up to 0.16.0, these cases printed `N/A` to stdout with exit code 0, without a unit.
+daemon. Up to 0.16.0, these cases printed `N/A` to stdout with exit code 0, the values had no unit (except
+`RPM: <value>`) and no trailing newline.
 
 **Why:** Object creation errors went through pterm's `Fatal` printer, which panics: exit code 2 with a Go stack trace
 for a config mistake. `os.Exit` in `RunDaemon` skipped the NVML shutdown deferred in `main`. With one code for all
@@ -489,7 +494,8 @@ after real crashes, and only after several notifications. Code 78 for "no fan fo
 appear later (#510), so a restart can help.
 
 **Trade-offs:** After fixing the config, the user has to restart the unit; it isn't retried and the file watcher isn't
-running. Up to 0.16.0, the daemon exited with 0 on config errors and the other commands with 1.
+running. Exit code 1 for config errors (#550) was never released, so 78 is the first change since 0.16.0 (exit code
+0 for config errors of the daemon, 1 for the other commands).
 
 ### The actor model: one orchestrator, independent workers
 
@@ -516,7 +522,8 @@ back), then every object is created again. If the objects can't be created, the 
 reset runtime state, and `configuration.CurrentConfig` keeps the old value.
 
 **Why:** Rebuilding avoids reconciling old and new state (fan IDs, curve graphs, PID state, collectors); an earlier
-version kept the controllers and swapped their curves (#497). Validating before the old generation stops (#540) means
+version kept the controllers and swapped their curves (#497). Before #540, an invalid config was applied on `SIGHUP` and could crash the daemon. Validating before the old
+generation stops means
 that a typo in a saved config doesn't hand every fan back to the BIOS for a few seconds. The objects are still created
 after the old generation stopped: object creation swaps the global `configuration.CurrentConfig`, which the running
 workers read without a lock.
@@ -635,8 +642,8 @@ needs a unit, see [Durations](../configuration/index.md#durations).
 
 | Key | Default | Unit | Limits and notes |
 |---|---|---|---|
-| `dbPath` | `/var/lib/fan2go/fan2go.db` | path | Not reloadable ([persistence](persistence.md)) |
-| `runFanInitializationInParallel` | `true` | - | `false` analyzes one fan at a time ([fan-analysis.md](fan-analysis.md#optional-serialized-initialization-runfaninitializationinparallel)) |
+| `dbPath` | `/var/lib/fan2go/fan2go.db` | path | Not reloadable; a new database makes fan2go analyze all fans again ([persistence](persistence.md)) |
+| `runFanInitializationInParallel` | `true` | - | `false` analyzes one fan at a time (the example `fan2go.yaml` sets `false`; [fan-analysis.md](fan-analysis.md#optional-serialized-initialization-runfaninitializationinparallel)) |
 | `maxRpmDiffForSettledFan` | `20` | RPM | >= 0. Lower bound of the allowed drift while the fan analysis waits for a fan to settle, and of the flat RPM curve check |
 | `fanResponseDelay` | `2s` | duration | >= 0. Only used by the fan analysis (readback retries, small steps) |
 | `tempSensorPollingRate` | `200ms` | duration | > 0. Sensor monitor interval, also part of the startup warm-up |
@@ -644,12 +651,12 @@ needs a unit, see [Durations](../configuration/index.md#durations).
 | `sensorStaleTimeout` | `max(10s, 10 x tempSensorPollingRate)` | duration | > `tempSensorPollingRate` ([sensors.md](sensors.md#staleness-sensorstaletimeout-with-a-derived-default)) |
 | `rpmPollingRate` | `1s` | duration | > 0 |
 | `rpmRollingWindowSize` | `10` | readings | >= 1 ([fan-controller.md](fan-controller.md#rpm-monitoring-with-an-exponential-moving-average)) |
-| `analysis.coarseStep` | `16` | distinct PWM values | Values below 1 are used as 1 ([fan-analysis.md](fan-analysis.md#the-rpm-curve-measurement)) |
-| `analysis.sampleCount` | `3` | samples | >= 1 |
-| `analysis.sampleDelay` | `200ms` | duration | >= 0 |
-| `analysis.settleTimeout` | `30s` | duration | >= 0 |
+| `analysis.coarseStep` | `16` | distinct PWM values | Values below 1 are used as 1. Step of the max boundary scan; the interior uses `max(2 x coarseStep, 8)` ([fan-analysis.md](fan-analysis.md#the-rpm-curve-measurement)) |
+| `analysis.sampleCount` | `3` | samples | >= 1. RPM samples per point of the fan analysis (median) |
+| `analysis.sampleDelay` | `200ms` | duration | >= 0. Time between two samples |
+| `analysis.settleTimeout` | `30s` | duration | >= 0. Longest wait for a fan to settle at a point of the analysis |
 | `fanController.adjustmentTickRate` | `200ms` | duration | > 0. The length of a control cycle |
-| `fanController.pwmSetDelay` | `5ms` | duration | >= 0; `fans[].pwmSetDelay` overrides it per fan ([fan-analysis.md](fan-analysis.md#configuration)) |
+| `fanController.pwmSetDelay` | `5ms` | duration | >= 0; `fans[].pwmSetDelay` overrides it per fan. In the sweep and `measureAtPwm`: the wait before the first readback. In the control loop, the readback counts as stale for `max(readbackDelay, pwmSetDelay)` after a write ([fan-analysis.md](fan-analysis.md#measure-the-readback-delay)) |
 | `fanController.sensorWaitTimeout` | `60s` | duration | >= 0; `0` turns the wait off |
 | `controllerAdjustmentTickRate` | - | - | Removed in 1.0.0, see [above](#removed-config-forms-are-config-errors-100) |
 | `statistics.enabled` / `host` / `port` | `false` / `127.0.0.1` / `9000` | - | Prometheus exporter ([interfaces.md](interfaces.md#statistics-local-only-no-hardware-reads-on-scrape)) |
@@ -667,22 +674,6 @@ The keys of the list entries are described in the `Configuration` sections of th
 - `curves[]`: [curves.md](curves.md#configuration).
 
 CLI flags: `-c/--config`, `--no-color`, `--no-style`, `-v/--verbose`.
-
-### Duration units
-
-**Decision**: Every duration key needs a Go duration string, or `0`. Any other plain number is rejected at load
-(see [Durations](../configuration/index.md#durations)). Keys added in 1.0 (`sensorStaleTimeout`, `fanController.sensorWaitTimeout`, `cmd.timeout` of sensors and fans,
-`kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration` ("use a unit, e.g. 10s or
-500ms"). Keys that exist in 0.16 read a plain number as milliseconds (`time.Duration`) or seconds
-(`fanResponseDelay`, `SecondsOrDuration`) up to 0.16; their error names the replacement in that unit
-("write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)"). The removed `controllerAdjustmentTickRate`
-still reads plain milliseconds (`RemovedMillisecondsDuration`), so its migration error shows the replacement.
-
-**Why**: Before, the new keys read a plain number either as milliseconds (`sensorStaleTimeout`, `cmd.timeout`) or as
-seconds (`kickStart.duration`, `timeConstant`). `sensorStaleTimeout: 10` loaded as 10 ms without a warning, so with
-the default polling rate every sensor was always stale. The older keys read plain numbers in two different units.
-Requiring a unit everywhere removes the guessing, and 1.0.0 is the release where breaking config changes are
-expected anyway.
 
 ### Environment variables
 

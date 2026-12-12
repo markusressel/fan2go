@@ -101,7 +101,7 @@ RFC 3339 strings.
 
 **Fans:** every fan type has the same fields: those of `apiv1.Fan` (the push API, built by `live.FanData`, so both
 always agree), plus `quirks` (the known hardware quirks entry, `null` if none) and `warnings`, with the same `null`
-rule as the push API (see [Missing values](#missing-values-null-not-zero)). Before 1.0.0, the fans serialized
+rule as the push API (see [Missing values](#missing-values-are-null)). Before 1.0.0, the fans serialized
 themselves: file and cmd fans had no limits and no `label`, but a `movingAvg` that nothing wrote, and nvidia fans had
 internal flags under their Go names.
 
@@ -243,7 +243,7 @@ client is due for a `values` event (a few microseconds per cycle). The history e
 none with `?history=`. The history has the values of the `values` events of the items, but not the reading status of
 the sensors, the curve errors or the controller states.
 
-### Missing values: `null`, not zero
+### Missing values are `null`
 
 **Decision:** every field of the `apiv1` types is always present; a number, time, map or object an item doesn't have
 is `null` (pointers in Go), strings without a value are empty. So `null` means "not supported" or "not known yet" and

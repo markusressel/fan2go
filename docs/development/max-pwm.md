@@ -30,7 +30,7 @@ saves, with the curve, how far the saturation point of that curve can be trusted
 | | Config key `maxPwmRule` (per fan) | Saved saturation rule (`fanAnalysisInfo`, JSON field `maxPwmRule`, `fans.SaturationRule`) |
 |---|---|---|
 | Set by | the user | the analysis |
-| Values | `fullRange` (default), `saturation` | `peakRatio`, `fullRange`, `unverified`; missing for data of 0.16 and older |
+| Values | `fullRange` (default), `saturation` | `peakRatio`, `fullRange`, `unverified`; missing for data of 0.16 and older (no record) and for a record without the field (development versions) |
 | Effect | `fullRange`: `maxPwm` is 255, whatever is saved. `saturation`: the saved rule decides | only with `maxPwmRule: saturation`, see the [table below](#deriving-maxpwm-with-maxpwmrule-saturation) |
 
 A configured `maxPwm` wins over both.
@@ -42,8 +42,9 @@ A configured `maxPwm` wins over both.
 - **I set `maxPwmRule: saturation`, why is `maxPwm` still 255?** The saved rule is `unverified` (the fan was
   analyzed without the key), `fullRange` (the analysis found no saturation point it could rely on), or the fan doesn't
   saturate. The start of the fan controller logs which one. `fan2go fan --id <id> init` analyzes the fan again.
-- **Why does `onSensorFailure: max` run the fan faster than the curve does at 100%?** The fail-safe paths use the
-  fail-safe speed, never the saturation point.
+- **Why does `onSensorFailure: max` run the fan faster than the curve does at 100%?** Only with `maxPwmRule:
+  saturation` and no configured `maxPwm`: then 100% is the saturation point, but the fail-safe paths use the fail-safe
+  speed (255), never the saturation point.
 
 ## How it works
 
@@ -53,8 +54,8 @@ A configured `maxPwm` wins over both.
 [How the result is used](fan-analysis.md#how-the-result-is-used)). The saturation rule that the analysis saved can
 raise it once the PWM mappings are known.
 
-After the PWM mappings are known,
-`alignDerivedMaxPwmWithOutputLevels` checks their saturation point against the output levels of the fan: target values whose raw values read back the same are one level. The curve between two measured
+After the PWM mappings are known, `alignDerivedMaxPwmWithOutputLevels` checks the saturation point against the output
+levels of the fan: target values whose raw values read back the same are one level. The curve between two measured
 points is interpolated, so inside a level it can reach 98% although the level doesn't (8 levels: the curve reaches
 98% inside level 6, which runs at 89%). The curve value at the first target value of a level counts for the whole
 level, and `maxPwm` is raised to the first level that reaches 98% (255 if none).

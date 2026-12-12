@@ -68,7 +68,8 @@ A fan controller (`DefaultFanController.Run`) goes through these steps before it
 
 ```
 Run
- ├─ prepareController, storeInitialFanState    db directory, snapshot for the hand back
+ ├─ prepareController, storeInitialFanState    db directory, warn if neverStop can't be checked (no RPM
+ │                                             input), snapshot for the hand back
  ├─ wait 2s + tempSensorPollingRate, waitForCurve (up to sensorWaitTimeout)
  ├─ runInitializationIfNeeded
  │    checks of the saved data          (table below)
@@ -98,7 +99,7 @@ Then the result of `LoadFanRpmData` decides:
 |---|---|---|
 | Usable (or `null`, saved for a fan without an RPM sensor that still has none) | all | No analysis; the saved data is used |
 | Missing, corrupt, or `null` although the fan has an RPM sensor now (`errAnalyzedWithoutRpmSensor`) | hwmon, nvidia | `RunInitialization`: the maps, the RPM curve, the analysis info |
-| Missing | file, cmd | The fixed linear curve is saved (they aren't analyzed) |
+| Missing or corrupt | file, cmd | The fixed linear curve is saved (they aren't analyzed) |
 | Other error (e.g. the database is locked) | all | The controller stops with an error |
 
 After that, `computeFanSpecificMappings` loads the saved maps. It sweeps again if the `setPwmToGetPwmMap` is missing
@@ -548,7 +549,7 @@ the kick value for the rest of the run). They are not persisted and are lost on 
 [Fan controller](fan-controller.md)).
 `Fan.UpdateFanRpmCurveValue` exists, but nothing calls it.
 
-**Why**: The curve is measured under controlled conditions (settle waits, median of samples). Runtime RPM readings are taken under changing PWM values and would add noise. Raising `minPwm` only in
+**Why**: The reason isn't documented. Likely: the curve is measured under controlled conditions (settle waits, median of samples). Runtime RPM readings are taken under changing PWM values and would add noise. Raising `minPwm` only in
 memory is a safe reaction that doesn't spread a transient stall into the saved data.
 
 **Who benefits**: Predictable behaviour; the saved data only changes on an explicit analysis.
@@ -558,19 +559,9 @@ restart.
 
 ## Configuration
 
-Global keys (defaults from `setDefaultValues` in `internal/configuration/config.go`; `dbPath` is in
-[persistence](persistence.md#configuration)):
-
-| Key                              | Default                     | Used for                                                     |
-|----------------------------------|-----------------------------|--------------------------------------------------------------|
-| `runFanInitializationInParallel` | `true`                      | `false` analyzes one fan at a time (the example `fan2go.yaml` sets `false`) |
-| `fanResponseDelay`               | `2s`                        | wait between readback retries and after small steps; a duration with a unit, plain numbers other than `0` are rejected |
-| `maxRpmDiffForSettledFan`        | `20`                        | lower bound for the allowed mean drift when waiting for a fan to settle |
-| `analysis.coarseStep`            | `16`                        | step of the max-boundary scan; interior uses `max(2 × coarseStep, 8)` |
-| `analysis.sampleCount`           | `3`                         | RPM samples per point (median), must be >= 1                 |
-| `analysis.sampleDelay`           | `200ms`                     | time between samples                                         |
-| `analysis.settleTimeout`         | `30s`                       | max wait for a fan to settle                                 |
-| `fanController.pwmSetDelay`      | `5ms`                       | in the sweep and `measureAtPwm`: the wait before the first readback. In the control loop, the readback counts as stale for `max(readbackDelay, pwmSetDelay)` after a write |
+The global keys of the analysis (`runFanInitializationInParallel`, `fanResponseDelay`, `maxRpmDiffForSettledFan`,
+`analysis.*`, `fanController.pwmSetDelay`) are in the [table of the daemon](daemon.md#configuration), with their
+defaults and limits.
 
 Per-fan keys:
 
