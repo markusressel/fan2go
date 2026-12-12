@@ -26,7 +26,8 @@ type Configuration struct {
 
 	RunFanInitializationInParallel bool    `json:"runFanInitializationInParallel"`
 	MaxRpmDiffForSettledFan        float64 `json:"maxRpmDiffForSettledFan"`
-	// FanResponseDelay is a plain number of seconds (e.g. 2) or a duration string (e.g. "500ms")
+	// FanResponseDelay is a duration string (e.g. "2s" or "500ms"); plain numbers other than 0 are rejected (before
+	// 1.0.0 they meant seconds, see SecondsOrDuration)
 	FanResponseDelay SecondsOrDuration `json:"fanResponseDelay"`
 
 	TempSensorPollingRate time.Duration `json:"tempSensorPollingRate"`

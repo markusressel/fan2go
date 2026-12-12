@@ -107,9 +107,10 @@ reading"). `initializeSensors` only seeds the average and the last reading if th
 A value that is NaN or infinite is a failed read too. `strconv.ParseFloat` accepts `nan`, `inf` and `-inf`, so a cmd
 sensor (and the RPM and PWM readback of a cmd fan) parses its output with `util.ParseFiniteFloat`, which rejects
 them. A cmd fan also rejects an RPM value outside `[0..math.MaxInt32]` and a PWM value outside `[0..255]`, because
-converting a huge value to `int` gives an arbitrary result. As a safety net for every sensor type, `updateSensor` records any non-finite value as a failed reading
+converting a huge value to `int` gives an arbitrary result. As a safety net for every sensor type, the sensor monitor (`updateSensor`) records any non-finite value as a failed reading
 (wrapping `util.ErrNotFinite`), and starts the moving average over from the current value if it ever became
-non-finite. Before, a single NaN stayed in the moving average forever (`x + (NaN - x)/n` is NaN), but the reading
+non-finite. The seeding read in `initializeSensors` has no such check: no current backend returns a non-finite value
+without an error. Before, a single NaN stayed in the moving average forever (`x + (NaN - x)/n` is NaN), but the reading
 still counted as fresh, so the sensor never became stale and `onSensorFailure` never applied. The curves returned NaN,
 which the default `direct` control algorithm froze at its last output, and which became PWM 0 with
 `useUnscaledCurveValues` (see [curves.md](curves.md) and [fan-controller.md](fan-controller.md) for the other layers
@@ -152,8 +153,10 @@ choice for the default polling rate.
 - One global timeout for all sensors. A slow cmd sensor and a fast hwmon sensor share it.
 - The timestamp of a reading is taken after `GetValue()` returns. For a slow command, the value is older than its
   timestamp.
-- No hysteresis: a sensor that alternates between stale and fresh triggers the failure handling each time
-  (noted as a follow-up in #551).
+- Hysteresis only on the way back with `onSensorFailure: restore`: a fan that was handed back is taken over again
+  only after its curve has been evaluable for 2 x `sensorStaleTimeout` (`sensorFailureRecoveryHold` in
+  `recoverFromCurveFailure`), so a sensor that only succeeds now and then doesn't switch the control mode back and
+  forth. With `onSensorFailure: max`, the fan follows its curve again on the first evaluable cycle.
 
 ### Duration units
 
@@ -247,7 +250,8 @@ weight. The reason for an EMA isn't documented; likely simplicity and no buffer 
 
 **Decision**: An hwmon sensor is configured with a `platform` regex and a `channel` (>= 1). `hwmon.GetChips`
 discovers chips and their `tempN` features through libsensors, or in sysfs if libsensors is missing (see below).
-`hwmon.FindSensorForConfig` (used by `UpdateSensorConfigFromHwMonControllers`) then picks the first matching sensor
+`hwmon.FindSensorForConfig` (called by `initializeSensors` and the missing hwmon watcher; `fan2go sensor` uses the
+wrapper `UpdateSensorConfigFromHwMonControllers`) then picks the first matching sensor
 and stores its index, channel and sysfs input path in the config. The daemon copies the label, min and max of the
 matched sensor into the runtime `HwmonSensor` (shown in the REST API; `-1` if the chip doesn't report min or max).
 `GetValue()` reads the input file directly.
@@ -421,7 +425,8 @@ the config.
 
 **Trade-offs**: A sensor whose seeding read fails after a reload has no reading and is stale until the monitor reads
 it. The fan controller waits 2 s plus one `tempSensorPollingRate`, and then up to `fanController.sensorWaitTimeout`
-(60 s) for a valid curve result, before it touches a fan (see [fan controller](fan-controller.md)), so a sensor that
+(60 s; `0` turns the wait off) for a valid curve result, before it touches a fan (see
+[fan controller](fan-controller.md)), so a sensor that
 the monitor can read within that time doesn't trigger `onSensorFailure`. If its curve still fails after that, its fans
 go through the failure handling.
 
@@ -460,7 +465,8 @@ The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon (#
 
 ## Known limitations and open questions
 
-- **One stale timeout for all sensors**, no hysteresis between stale and fresh.
+- **One stale timeout for all sensors.** Only `onSensorFailure: restore` has a hold before fan2go takes the fan
+  over again (2 x `sensorStaleTimeout`); `max` has none.
 - **No re-resolution at runtime for NVIDIA GPUs.** NVIDIA GPUs that appear after startup need a restart (NVML). hwmon
   sensors whose chip appears later are resolved in place. A sensor whose hwmon path disappears while fan2go runs is
   not resolved again.

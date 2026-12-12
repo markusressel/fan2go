@@ -162,7 +162,7 @@ const (
 	// speed. The default.
 	MaxPwmFullRange MaxPwmRule = "fullRange"
 	// MaxPwmSaturation uses the saturation point of the fan as maxPwm: the lowest PWM value at which the fan reaches
-	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/development/fan-analysis.md). The
+	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/development/max-pwm.md). The
 	// fan uses the full range if the analysis found no saturation point it could rely on.
 	MaxPwmSaturation MaxPwmRule = "saturation"
 )

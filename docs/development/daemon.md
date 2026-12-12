@@ -156,7 +156,8 @@ database doesn't exist (it doesn't create one). It doesn't run on reload: the st
 of their fans when they hand them back, and keep them for the new controllers if the restore was incomplete.
 
 Each fan controller first creates the database directory (`Persistence.Init`). Then it waits before it touches its
-fan: `startupSensorWarmup` (2 s) plus one `tempSensorPollingRate`, so the sensor monitors have fresh readings. It then
+fan: `startupSensorWarmup` (2 s) plus one `tempSensorPollingRate`, so the sensor monitors have fresh readings. Then
+it waits up to `fanController.sensorWaitTimeout` for a valid result of its curve (`waitForCurve`). It then
 runs the fan initialization if needed, loads the saved curve and PWM mappings (which can still run the 0..255
 `setPwmToGetPwmMap` sweep if that map is missing, see [fan-analysis.md](fan-analysis.md)), takes manual control, and
 waits `startupUpdateDelay` (1 s) before its first speed update. A database read error stops that fan's controller,
@@ -212,11 +213,12 @@ sensors, curves and, for the REST API, the fan controllers).
 5. On success, the new cycle starts. A warning is logged for each key that only applies on startup (`dbPath`,
    `profiling.*`), if this reload changed it and it differs from the value fan2go was started with. If the objects
    can't be created, the error is logged and notified, the old config stays current, and the previous objects are
-   started again. Each restarted fan controller resets its runtime state first (`resetRuntimeState`), so it
-   controls the fan like a new one. It keeps the fan state from before fan2go took over the fan, whether the fan
-   still has to be handed back, what it knows about the saved original state in the database (see
-   [fan-controller.md](fan-controller.md)), its cumulative statistics counters and its log-once flags. If its last
-   restore was incomplete, that counts as a write: `Run` then restores the fan also on early errors.
+   started again. `Run` resets the runtime state at its start (`resetRuntimeState`), so a restarted fan controller
+   controls the fan like a new one, log-once flags included. It keeps the fan state from before fan2go took over
+   the fan, whether the fan still has to be handed back, what it knows about the saved original state in the
+   database (see [fan-controller.md](fan-controller.md)), its cumulative statistics counters, and what the kick
+   start learned (a fan a kick can't start isn't kicked again). If its last restore was incomplete, that counts as
+   a write: `Run` then restores the fan also on early errors.
 
 Fan controllers don't survive a reload. Every fan is handed back to its pre-fan2go state and taken over again by a
 new controller after the startup delays.
@@ -270,7 +272,8 @@ they wait up to `fanController.sensorWaitTimeout` (60 s) for their curve without
 `SIGINT` or `SIGTERM` makes the signal handler return, which cancels the shared context. Every fan controller stops
 its update loop and RPM monitor and restores its fan (`restoreControlModeOnce`, see
 [fan-controller.md](fan-controller.md)). The orchestrator waits for all of them, and the profiling webserver shuts
-down. `RunDaemon` returns, `main` shuts NVML down (`nvidia_base.CleanupAtExit`) and exits with code 0.
+down. After `g.Run()` returns, `RunDaemon` hands back the fans whose saved state is still there
+(`handBackSavedFanStatesOnExit`, e.g. an incomplete restore) and then releases the process lock. `main` shuts NVML down (`nvidia_base.CleanupAtExit`) and exits with code 0.
 
 ## Design decisions
 
@@ -344,7 +347,7 @@ doesn't restart it (see "Exit codes").
 | Code | Meaning |
 |---|---|
 | 0 | Stopped normally (`SIGINT`/`SIGTERM`), or the command succeeded |
-| 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a failing file watcher, an invalid command line, errors of other commands |
+| 1 | Any other error: no fan left after skipping missing hardware, the statistics collectors can't be registered, a panic of the orchestrator or another actor, another process holds the lock, an invalid command line, errors of other commands. A failing file watcher only warns |
 | 69 | Not supported (`EX_UNAVAILABLE` from `sysexits.h`): a command that prints a single value can't read it because the device doesn't provide it (`global.ErrNotSupported`), e.g. `fan rpm` for a fan without an RPM sensor. Only the CLI commands use it, never the daemon |
 | 78 | Config error (`EX_CONFIG` from `sysexits.h`): the config file can't be found, read, decoded or validated, the daemon can't create its curves or the curve evaluator from it, the directory of `dbPath` isn't writable (permission denied, read-only file system), or the daemon finds a database of a newer fan2go (format version) |
 
@@ -467,6 +470,8 @@ fans are only handed back by the next start (see "Hand back the fans of an earli
   deferred cleanup of `runOrchestratorCycle` runs on the way out). fan2go then exits with code 1, and systemd restarts
   it. The other actors of `RunDaemon` (signal handler, config file watcher, profiling webserver) are wrapped the same
   way (`recoverActorPanic`): their panic stops the run group, which stops the orchestrator.
+- Push API hub and missing hwmon watcher: they are optional, so a panic is logged and stops only that goroutine. The
+  streams end; a missing device is found on the next reload.
 
 **Why:** A panic in any goroutine used to end the process without restoring the fans (#548).
 
@@ -486,8 +491,9 @@ Debian/Ubuntu, `lm_sensors.service` on Arch, Fedora and openSUSE, `systemd-modul
 `Restart=always`, `RestartSec=10` and `RestartPreventExitStatus=78`
 (no restart after a config error, see "Exit codes"), passes the config with `-c`
 and `--no-style`, and restricts the process: `ProtectSystem=strict` with write access to `/sys/class/hwmon`,
-`/sys/class/thermal`, `/sys/devices` and the state directory `/var/lib/fan2go`, device access for hwmon, i2c and
-NVIDIA devices, network limited to localhost, a system call filter, `MemoryMax=256M`, `TasksMax=512`.
+`/sys/class/thermal`, `/sys/devices` and the state directory `/var/lib/fan2go`, device access for hwmon, thermal,
+i2c, misc and NVIDIA devices and read-only access to SCSI and extended block devices (`block-sd`, `block-blkext`, for
+SMART reads of `disk` sensors), network limited to localhost, a system call filter, `MemoryMax=256M`, `TasksMax=512`.
 
 **Why:** fan2go needs root for sysfs writes, but nothing else of root's power. `Restart=always` brings fan control
 back after a crash. A config error can't be fixed by a restart, so it ends the restarts; `systemctl status` shows the
@@ -1020,8 +1026,9 @@ checked if it has any, and every executable is checked before it runs.
   (only while they run). Whoever comes second refuses to run, with an error that says to stop the other process
   first (see [fan-analysis.md](fan-analysis.md)): a value written by the CLI would be overwritten by the daemon on its
   next update. The lock is per database, not per fan: a second daemon with another `dbPath` isn't detected.
-  Read-only commands (`fan speed` and `fan mode` without a value, `fan rpm`, `fan curve`) don't take it. If the
-  directory of `dbPath` doesn't exist, no daemon can run, and `fan speed`/`fan mode` write without the lock.
+  Read-only commands (`fan speed` and `fan mode` without a value, `fan rpm`, `fan curve`) don't take it. The daemon
+  creates the directory of `dbPath` (`Persistence.Init`). If it doesn't exist, no daemon has used the database, and
+  `fan speed`/`fan mode` write without the lock. A user who can't write the lock file takes a shared lock instead.
 - **Skipped NVIDIA devices are never retried** (#510). An NVIDIA device that appears after startup needs a reload or
   restart. Missing hwmon devices are watched (see "Wait for missing hwmon devices"). When the device of a missing
   fan appears, the reload releases all fans briefly, like any reload. If that reload fails, the fan gets no

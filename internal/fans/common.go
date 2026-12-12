@@ -242,7 +242,7 @@ const (
 	// MaxPwmRpmRatio is the fraction of the peak RPM that the saturation point (maxPwmRule: saturation) must
 	// reach: it is the lowest PWM value whose RPM is at least this fraction of the peak. 98% keeps the loss of top speed of a
 	// fan that doesn't saturate within the usual tach noise (1-3%), and still cuts off the flat top of a
-	// fan that saturates early (see docs/development/fan-analysis.md).
+	// fan that saturates early (see docs/development/max-pwm.md).
 	MaxPwmRpmRatio = 0.98
 )
 

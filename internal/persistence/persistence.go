@@ -31,7 +31,7 @@ const (
 // Increment it when a change of the stored data would make an older fan2go misread it, delete it as corrupt (e.g. a
 // new encoding of an existing entry) or use it with a different meaning. New fields and buckets that an older
 // version ignores don't need a new version. An older fan2go refuses to open a database with a newer format version
-// (ErrUnsupportedFormat), see "Database format version" in docs/development/fan-analysis.md.
+// (ErrUnsupportedFormat), see "Database format version" in docs/development/persistence.md.
 const FormatVersion = 1
 
 // ErrUnsupportedFormat is returned when a database is opened whose format version is newer than FormatVersion (or

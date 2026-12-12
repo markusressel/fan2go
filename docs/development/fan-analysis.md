@@ -5,8 +5,10 @@ accepts, what it reports back, at which PWM the fan starts to spin and how the R
 measures this once per fan (the "initialization sequence") and stores the result in a local bbolt database, so later
 starts skip the measurement. The code lives in `internal/controller/fan_analysis.go` (the RPM curve measurement),
 `internal/controller/controller.go` (when to analyze, the PWM mappings, locking and hand-back),
-`internal/persistence/persistence.go` (storage), `internal/fans/common.go` (deriving `startPwm`/`maxPwm`) and
-`cmd/fan/init.go` / `cmd/fan/reset.go` (CLI).
+`internal/controller/fan_analysis_breakaway.go` (the breakaway measurement), `internal/controller/kick_start.go` (the
+kick start that uses it), `internal/persistence/persistence.go` (storage), `internal/persistence/analysis_info.go` (the
+`fanAnalysisInfo` record), `internal/persistence/process_lock.go` (the process lock), `internal/fans/common.go`
+(deriving `startPwm`/`maxPwm`) and `cmd/fan/init.go` / `cmd/fan/reset.go` (CLI).
 
 ## How it works
 
@@ -17,7 +19,10 @@ Run
  ├─ prepareController            create the db directory, warn if neverStop can't be checked
  ├─ storeInitialFanState         snapshot pwm_enable and PWM for the hand-back
  ├─ wait sensor warm-up          2s + tempSensorPollingRate
+ ├─ waitForCurve                 up to sensorWaitTimeout for a valid curve result
  ├─ runInitializationIfNeeded
+ │    checkKnownQuirksOfSavedAnalysisData, refuseSetPwmToGetPwmMapSweepOfNeverStopFan
+ │                                (hwmon fans), migrateSavedNvidiaPercentData
  │    LoadFanRpmData ── ok ─────────────────────────────────────────────┐
  │        ├─ missing / corrupt / no curve although the fan has an RPM    │
  │        │  sensor (hwmon, nvidia) ─► RunInitialization                 │
@@ -41,8 +46,8 @@ Run
  │                                 setPwmToGetPwmMap is missing or corrupt, or
  │                                 was assumed for a fan without neverStop now;
  │                                 neverStop fans aren't swept here: hwmon fans
- │                                 with an RPM sensor and saved data stop with
- │                                 an error before, the others get an assumed
+ │                                 with an RPM sensor and saved data stopped with
+ │                                 an error before LoadFanRpmData, the others get an assumed
  │                                 1:1 map; file and cmd fans are swept here on
  │                                 their first start)
  ├─ alignDerivedMaxPwmWithOutputLevels, applyMaxPwmRule, loadReadbackDelay,
@@ -131,6 +136,9 @@ so as settled). It needs 3 stable checks in a row. If
   field `maxPwmRule`, `fans.SaturationRule`) can raise it once the PWM mappings are known (`applyMaxPwmRule`, see below). See
   [`maxPwm` is the full range, the saturation point is opt-in](#maxpwm-is-the-full-range-the-saturation-point-is-opt-in).
 - `minPwm`: set to `startPwm`.
+- Then `clampDerivedPwmBoundaries` makes sure `minPwm` and `startPwm` aren't above `maxPwm`: a configured value
+  wins, otherwise a derived `maxPwm` is raised to them as far as the fan allows, and only what is still above it is
+  lowered.
 - The breakaway PWM value is not a boundary: it is stored in the `fanAnalysisInfo` record and only used for the kick
   start (see [fan-controller.md](fan-controller.md#kick-start-from-standstill)).
 
@@ -188,7 +196,9 @@ on every reading (1000 analyses of a fan saturating at PWM 150, 75 of them `full
 (with a single top sample compared to the fastest one and 2%: 17 of 200). A fan that slows down by less than about 5%
 gets the general message, which also suggests `maxPwm`.
 
-The analysis logs these warnings only for fans with `maxPwmRule: saturation`; the others use the full range anyway.
+Only the two messages about the full range (slows down, implausible top) depend on the rule: the analysis logs them
+as warnings only for fans with `maxPwmRule: saturation`, the others use the full range anyway. The warnings about
+dropped outliers and "Unable to verify the top of the RPM curve" are logged for every fan.
 
 `fan2go fan curve` applies the rule of the fan too, and shows it in the row "Max PWM Rule". Its row "Measured Max
 PWM" is the saturation point of the saved data, also for fans that don't use it, marked "(unverified)" for the
@@ -548,7 +558,9 @@ fan, for `max(readbackDelay, pwmSetDelay)` after a write (`readbackMayBeStale`):
 
 - the `pwmValueChangedByThirdParty` check is skipped, because the fan may still report the old value;
 - `setTargetPwm` compares the target with the value it wrote last instead of the readback. Before, a write of A, B,
-  A within the delay read back A (the old value) for the second A and skipped it, so B stayed.
+  A within the delay read back A (the old value) for the second A and skipped it, so B stayed. If the fan reports a
+  value lower than any it may still report from before, it is written again at once (`restoreLowerPwmInStaleWindow`,
+  at most once per window).
 
 Without a measured delay (0, or a record without the field), all of this behaves like before.
 
@@ -648,7 +660,9 @@ position and temperature; the kick start adds a margin and raises the value at r
 boundary and coarse interior sampling, followed by interpolation and smoothing (#480, which addressed #104 and #28).
 
 **Why**: The previous approach stepped through the range and took about 7 minutes per fan, and single bad readings
-produced spiky curves (#104). The adaptive approach takes about 1.5 minutes and gives a smooth, monotonic curve.
+produced spiky curves (#104). The adaptive approach took about 1.5 minutes and gives a smooth, monotonic curve. The
+breakaway measurement (up to about 2 minutes) and the verification of the curve top (roughly 1 minute) came later, so
+an analysis takes about one to a few minutes per fan.
 
 **Who benefits**: Users with several fans and slow fans (less waiting, less noise). The controller, because a
 monotonic, full-range curve has no gaps or spikes.
@@ -660,7 +674,8 @@ monotonic, full-range curve has no gaps or spikes.
 - The binary search assumes "spins at PWM x" is monotonic and has no hysteresis. In practice a fan that slows down
   keeps spinning at lower PWM values than it needs to start from standstill. The search moves up and down, so the
   measured start boundary is a mix of both. fan2go therefore uses the same value for `minPwm` and `startPwm`. The
-  PWM value that starts the fan from standstill is measured separately for the kick start (see below).
+  PWM value that starts the fan from standstill is measured separately for the kick start (see
+  [Measure the breakaway PWM value](#measure-the-breakaway-pwm-value)).
 - Only the measured points are real data; the rest is interpolated and smoothed.
 
 ### Noise-aware, robust per-point measurement
@@ -718,7 +733,9 @@ next to the daemon anyway (see "`fan2go fan init`" below).
 ### Persistence: one bbolt file, opened per operation
 
 **Decision**: Data is stored in a bbolt database at `dbPath` (default `/var/lib/fan2go/fan2go.db`). The daemon calls
-`Persistence.Init`, which creates the parent directory (mode 0755); the file is created with mode 0600. Every
+`Persistence.Init`, which creates the parent directory (mode 0755); the file is created with mode 0600. In a
+directory that fails the trust check (`persistence.CheckDatabaseTrust`, `internal/persistence/trust.go`), the file is
+opened with `O_NOFOLLOW`. Every
 `Load`/`Save`/`Delete` opens the database, runs one transaction and closes it again. bbolt takes an exclusive
 file lock on open and waits up to 1 minute (`bolt.Options{Timeout: 1 * time.Minute}`) before it gives up.
 
@@ -743,13 +760,15 @@ A database is used by one fan2go process at a time: the daemon, `fan init`, `fan
 `fan speed` and `fan mode` take an advisory lock (`flock`) on `<dbPath>.lock` and refuse to run if another process
 holds it (`persistence.AcquireProcessLock`). The file contains the PID of the holder for the error message. The kernel
 releases the lock when the process exits, also after `SIGKILL`, so a lock file left behind never blocks and needs no
-stale-PID check. A user that can't write the lock file (`fan speed <value>` for a file fan, without root) takes a
+stale-PID check. If the directory of `dbPath` doesn't exist, `fan speed <value>` and `fan mode <value>` take no lock
+(no daemon has used it). A user that can't write the lock file (`fan speed <value>` for a file fan, without root) takes a
 shared lock on it instead (`persistence.AcquireProcessLockShared`). Read-only commands don't take the lock: `fan curve`,
 `fan rpm`, and `fan speed` and `fan mode` without a value.
 
 **Why**: bbolt is an embedded, pure Go key-value store: no external service, one file, crash-safe transactions. Opening
-it per operation lets the daemon and CLI commands (`fan init`, `fan reset`, `fan curve`) share the file, because no
-process keeps the lock. JSON values are easy to inspect and tolerant of small type changes. The reasons for bbolt and
+it per operation lets the read-only CLI commands (`fan curve`, `fan rpm`) read the file while the daemon runs,
+because no process keeps the bbolt lock. `fan init` and `fan reset` take the exclusive process lock and refuse to run
+next to the daemon. JSON values are easy to inspect and tolerant of small type changes. The reasons for bbolt and
 JSON aren't documented; this is the likely rationale.
 
 **Who benefits**: Packagers (no service dependency, one path to configure), users who run CLI commands while the
@@ -860,13 +879,13 @@ Global keys (defaults from `setDefaultValues` in `internal/configuration/config.
 |----------------------------------|-----------------------------|--------------------------------------------------------------|
 | `dbPath`                         | `/var/lib/fan2go/fan2go.db` | bbolt database file; not reloadable (restart needed)         |
 | `runFanInitializationInParallel` | `true`                      | `false` analyzes one fan at a time (the example `fan2go.yaml` sets `false`) |
-| `fanResponseDelay`               | `2` (seconds)               | wait between readback retries and after small steps; number = seconds, or a duration string |
+| `fanResponseDelay`               | `2s`                        | wait between readback retries and after small steps; a duration with a unit, plain numbers other than `0` are rejected |
 | `maxRpmDiffForSettledFan`        | `20`                        | lower bound for the allowed mean drift when waiting for a fan to settle |
 | `analysis.coarseStep`            | `16`                        | step of the max-boundary scan; interior uses `max(2 × coarseStep, 8)` |
 | `analysis.sampleCount`           | `3`                         | RPM samples per point (median), must be >= 1                 |
 | `analysis.sampleDelay`           | `200ms`                     | time between samples                                         |
 | `analysis.settleTimeout`         | `30s`                       | max wait for a fan to settle                                 |
-| `fanController.pwmSetDelay`      | `5ms`                       | minimum wait between writing and reading back PWM (sweep and analysis); the measured readback delay is used if longer |
+| `fanController.pwmSetDelay`      | `5ms`                       | in the sweep and `measureAtPwm`: the wait before the first readback. In the control loop, the readback counts as stale for `max(readbackDelay, pwmSetDelay)` after a write |
 
 Per-fan keys:
 

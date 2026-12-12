@@ -14,7 +14,8 @@ import (
 const BucketFanAnalysisInfo = "fanAnalysisInfo"
 
 // FanAnalysisInfo describes how the saved analysis data of a fan (RPM curve, setPwmToGetPwmMap, pwmMap)
-// was measured. If it differs from the current one, the data is measured again.
+// was measured. If the known hardware quirks entry differs from the current one, usable data is kept and a warning on
+// every start recommends `fan2go fan --id <id> init` (see controller.checkKnownQuirksOfSavedAnalysisData).
 type FanAnalysisInfo struct {
 	// Quirk is the id of the known hardware quirks entry that applied to the fan, "" if none
 	Quirk string `json:"quirk"`
