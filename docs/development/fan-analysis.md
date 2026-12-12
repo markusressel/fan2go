@@ -619,3 +619,5 @@ Runtime:
 
 - <a id="maxpwm-is-the-full-range-the-saturation-point-is-opt-in"></a>`maxPwm` is the full range, the saturation point
   is opt-in: [`maxPwm`](max-pwm.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in).
+- <a id="the-saved-saturation-rule-of-the-curve"></a>The saved saturation rule of the curve:
+  [`maxPwm`](max-pwm.md#the-saved-saturation-rule-of-the-curve).
