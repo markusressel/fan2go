@@ -16,7 +16,7 @@ Without libsensors, or if `/etc/sensors3.conf` can't be read, fan2go logs a warn
 itself, the same way libsensors 3.6.2 does. Everything works, except that `/etc/sensors3.conf` doesn't apply.
 
 A fan's `index` counts only the inputs that are not ignored, so an `ignore` statement can change it. `channel` isn't
-affected. Run `fan2go detect` to see what fan2go found. Details: [sensors.md](development/sensors.md).
+affected. Run `fan2go detect` to see what fan2go found. Details: [Sensors (design)](development/sensors.md).
 
 ## Known hardware quirks
 
@@ -37,7 +37,7 @@ entry's formula. To measure the map instead, set `quirks.enabled: false` on the 
 
 When a release adds an entry with a readback formula or changes one, fan2go keeps the saved data of the affected fans
 and logs a warning on every start that recommends `fan2go fan --id <id> init`. Sources, and recipes for devices
-without an entry (e.g. Dell laptops, AMD GPUs): [hardware-quirks.md](reference/hardware-quirks.md).
+without an entry (e.g. Dell laptops, AMD GPUs): [Known hardware quirks](reference/hardware-quirks.md).
 
 ## Initialization
 
@@ -110,7 +110,7 @@ value for a change by another program. Fans analyzed by an older version have no
 If the analysis of a fan fails, the fan may need more time to react. Raise `fanResponseDelay` in the config, or pass
 `--fan-response-delay <delay>` to `fan init`. The default is `2s`; like every duration it needs a unit, e.g. `500ms` (see [Durations](configuration/index.md#durations)).
 
-More: [fan-analysis.md](development/fan-analysis.md).
+More: [Fan analysis](development/fan-analysis.md).
 
 ## Fans that must never stop
 
@@ -155,7 +155,7 @@ For a `neverStop` fan with an RPM sensor, fan2go counts the fan as stalled when 
 the PWM target doesn't change. It then raises the fan's minimum PWM by 1 (not saved), waits 3 `rpmPollingRate`
 periods, and repeats. If the fan still doesn't spin at its `maxPwm`, fan2go gives up and restores the state the fan had
 before. A broken tach signal on a spinning fan ends the same way, so check the tach, or turn off `neverStop` for that
-fan. Each stall counts once in `fan2go_controller_stalls_total` (see [metrics.md](reference/metrics.md)).
+fan. Each stall counts once in `fan2go_controller_stalls_total` (see [Metrics](reference/metrics.md)).
 
 fan2go only does this once it has seen the RPM sensor work (at least 50 RPM, in the analysis data or since it took
 control). Before that, a fan reading 0 RPM may just have no tach signal. fan2go then runs it at `maxPwm` once, for the
@@ -193,7 +193,7 @@ Fans analyzed by an older fan2go have no measured start value. They try the targ
 A fan without a working RPM sensor only gets a kick with an explicit value: `kickStart.pwm`, or with `mode: auto` a
 configured `startPwm` above `minPwm`. It gets the kick for `kickStart.duration` (default 3 s) every time it should
 start, including when fan2go starts or reloads. Use `mode: off` for pumps and anything else that must never get a
-burst. Details: [fan-controller.md](development/fan-controller.md#kick-start-from-standstill).
+burst. Details: [Fan controller](development/fan-controller.md#kick-start-from-standstill).
 
 ## Sensor failures
 
@@ -226,8 +226,8 @@ that appears late during boot. fan2go keeps looking for missing hwmon devices an
 
 The config is rejected if a polling rate, `sensorStaleTimeout` or `fanController.adjustmentTickRate` isn't above 0, if
 a rolling window size is below 1, or if `sensorStaleTimeout` isn't longer than `tempSensorPollingRate`. fan2go warns if
-it is shorter than twice `tempSensorPollingRate`. More: [sensors.md](development/sensors.md),
-[fan-controller.md](development/fan-controller.md).
+it is shorter than twice `tempSensorPollingRate`. More: [Sensors (design)](development/sensors.md),
+[Fan controller](development/fan-controller.md).
 
 ## Fan Controllers
 
@@ -344,4 +344,4 @@ block that replaces it. Its omitted values were 0, so write all three, with `i` 
 
 The first cycle after a start or reload applies the curve value directly, and the loop starts as if it had settled
 there. After a pause longer than `2s` or 5 cycles, whichever is longer (e.g. a sensor failure), it doesn't try to
-catch up all at once. More: [control-algorithms.md](development/control-algorithms.md).
+catch up all at once. More: [Control algorithms](development/control-algorithms.md).

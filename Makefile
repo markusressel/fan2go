@@ -68,6 +68,7 @@ DOCS_PORT  ?= 8001
 
 docs: ## Build the documentation site into site/ (a broken link or anchor fails)
 	${ZENSICAL} build --clean --strict
+	python3 scripts/check-terms.py site
 
 docs-serve: ## Serve the documentation on http://localhost:$(DOCS_PORT), rebuilt on changes
 	${ZENSICAL} serve --dev-addr localhost:${DOCS_PORT}

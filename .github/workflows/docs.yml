@@ -17,6 +17,7 @@ on:
       - 'docs/**'
       - 'zensical.toml'
       - 'pages/**'
+      - 'scripts/check-terms.py'
       - '.github/workflows/docs.yml'
 
 permissions:
@@ -42,6 +43,8 @@ jobs:
           python-version: 3.x
       - run: pip install "$ZENSICAL"
       - run: zensical build --clean --strict
+      # the links of docs/javascripts/terms.js, which the strict build can't see
+      - run: python3 scripts/check-terms.py site
 
   deploy:
     if: github.event_name == 'push'
@@ -56,6 +59,8 @@ jobs:
       - run: pip install "$ZENSICAL" "$MIKE"
       # --strict: a broken link or anchor fails the build (mike builds without it)
       - run: zensical build --clean --strict
+      # the links of docs/javascripts/terms.js, which the strict build can't see
+      - run: python3 scripts/check-terms.py site
       - name: Prepare gh-pages
         run: |
           git config user.name "github-actions[bot]"

@@ -24,6 +24,14 @@ navigation:
 - The README and messages of the binary link to the site without a version
   (`https://markusressel.github.io/fan2go/guides/service/`). `pages/404.html` forwards such a link to the version
   the root shows (`latest`, or `dev` before the first release), so the page must keep its path.
+- The site colors fans, sensors and curves (the words and their keys in `code`) by `docs/javascripts/entities.js`,
+  with the colors of `docs/stylesheets/extra.css`. Write them as these words: "a fan", "the curve of a fan", not "a
+  cooler" or "a profile". The RPM sensor and the measured RPM curve of a fan stay uncolored ("RPM sensor", "fan
+  curve").
+- `docs/javascripts/terms.js` links the first mention of a term on each page to the section that explains it, like
+  Wikipedia. A new config key or concept with a section of its own gets an entry; `make docs` checks the targets
+  (`scripts/check-terms.py`). Write the term the same way everywhere, so it is found: `minPwm` in `code`, "fan
+  analysis" in the text.
 - Notes use the site's admonitions (`!!! note`, `!!! warning "Title"`), not GitHub's `> [!NOTE]`. The README is for
   GitHub and keeps `> [!NOTE]`.
 - Before a release, check the documents against the code and fix any drift (see [RELEASING.md](RELEASING.md)).
