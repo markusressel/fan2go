@@ -775,10 +775,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-doesnt-my-fan-appear-in-fan2go-detect" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Why doesn't my fan appear in <code>fan2go detect</code>?
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>fan2go config validate</code> says the config is OK, but the fan isn't found
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-no-valid-fan-configurations-exiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        ERROR: no valid fan configurations, exiting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#warning-pwm-of-fan-was-changed-by-third-party" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         WARNING: PWM of <code>&lt;fan&gt;</code> was changed by third party!
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-does-my-fan-stop-at-low-temperatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Why does my fan stop at low temperatures?
       </span>
     </span>
   </a>
@@ -1327,10 +1371,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-doesnt-my-fan-appear-in-fan2go-detect" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Why doesn't my fan appear in <code>fan2go detect</code>?
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>fan2go config validate</code> says the config is OK, but the fan isn't found
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-no-valid-fan-configurations-exiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        ERROR: no valid fan configurations, exiting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#warning-pwm-of-fan-was-changed-by-third-party" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         WARNING: PWM of <code>&lt;fan&gt;</code> was changed by third party!
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-does-my-fan-stop-at-low-temperatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Why does my fan stop at low temperatures?
       </span>
     </span>
   </a>
@@ -1450,40 +1538,91 @@
 
 <h1 id="faq">FAQ<a class="headerlink" href="#faq" title="Permanent link">&para;</a></h1>
 <h2 id="why-are-my-sata-hdd-drives-not-detected">Why are my SATA HDD drives not detected?<a class="headerlink" href="#why-are-my-sata-hdd-drives-not-detected" title="Permanent link">&para;</a></h2>
-<p><strong>TL;DR</strong>: <code>modprobe drivetemp</code></p>
-<p>While <em>lm-sensors</em> doesn't provide temperature sensors of SATA drives by default, you can use the kernel module
-<code>drivetemp</code> to enable this. See <a href="https://wiki.archlinux.org/title/Lm_sensors#S.M.A.R.T._drive_temperature">here</a></p>
+<p>lm-sensors and <code>fan2go detect</code> only show SATA drives when the kernel module <code>drivetemp</code> is loaded. You don't need it
+for a temperature: a <a href="../../configuration/sensors/#disk"><code>disk</code> sensor</a> reads the temperature of a SATA drive through
+S.M.A.R.T. without <code>drivetemp</code>.</p>
+<p>To see the drive in <code>fan2go detect</code> (and use it as a <code>hwmon</code> sensor), load the module now and at every boot:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sudo<span class="w"> </span>modprobe<span class="w"> </span>drivetemp
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">echo</span><span class="w"> </span>drivetemp<span class="w"> </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>tee<span class="w"> </span>/etc/modules-load.d/drivetemp.conf
+</span></code></pre></div>
+<p>See also the <a href="https://wiki.archlinux.org/title/Lm_sensors#S.M.A.R.T._drive_temperature">Arch Wiki</a>.</p>
+<h2 id="why-doesnt-my-fan-appear-in-fan2go-detect">Why doesn't my fan appear in <code>fan2go detect</code>?<a class="headerlink" href="#why-doesnt-my-fan-appear-in-fan2go-detect" title="Permanent link">&para;</a></h2>
+<p>Most likely the kernel driver for the chip that controls the fan isn't loaded. Run <code>sudo sensors-detect</code> (from
+lm-sensors): it suggests the modules for your hardware, e.g. <code>nct6775</code> or <code>it87</code> for the Super I/O chip of a
+mainboard. Load them with <code>sudo modprobe &lt;module&gt;</code>, and add them to a file in <code>/etc/modules-load.d/</code> to load them at
+every boot. Then run <code>fan2go detect</code> again.</p>
+<p>If the module doesn't load, check <code>dmesg</code>. On some mainboards the driver refuses to load because the chip is
+reserved by ACPI (a message about an ACPI resource conflict). Newer kernels support many ASUS boards through ACPI
+WMI in the <code>nct6775</code> driver, without a workaround. Otherwise there are two workarounds, both at your own risk:</p>
+<ul>
+<li>The <code>it87</code> driver has the module parameter <code>ignore_resource_conflict=1</code>, which affects only this driver.</li>
+<li>The kernel parameter <code>acpi_enforce_resources=lax</code> ignores these conflicts for every driver.</li>
+</ul>
+<p>With both, the driver and the firmware access the chip at the same time. That can give wrong readings, or a write
+that lands in the wrong register. See <a href="../../how-it-works/#device-detection">Device detection</a>
+for how fan2go finds fans.</p>
+<h2 id="fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found"><code>fan2go config validate</code> says the config is OK, but the fan isn't found<a class="headerlink" href="#fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found" title="Permanent link">&para;</a></h2>
+<p><code>config validate</code> checks the config file, not the hardware. It doesn't report a hwmon fan that it can't find. When
+the daemon can't find a hwmon fan, it logs:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>couldn't update fan config from hwmon for &lt;id&gt;: no hwmon fan matched fan config: ... Skipping until it appears.
+</span></code></pre></div>
+<p>Compare <code>platform</code>, <code>index</code> or <code>channel</code> of the fan with the output of <code>fan2go detect</code>, see
+<a href="../../configuration/fans/#hwmon">HwMon</a>. If the fan isn't in <code>fan2go detect</code> at all, see
+<a href="#why-doesnt-my-fan-appear-in-fan2go-detect">the entry above</a>. fan2go keeps checking for the skipped fan and takes
+control of it once its device appears (e.g. a driver that is loaded late during boot).</p>
+<h2 id="error-no-valid-fan-configurations-exiting">ERROR: no valid fan configurations, exiting<a class="headerlink" href="#error-no-valid-fan-configurations-exiting" title="Permanent link">&para;</a></h2>
+<p>fan2go found none of the configured fans, so it has nothing to control. The warnings before this line name each fan
+and the reason it was skipped: a hwmon fan that wasn't found (see
+<a href="#fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found">the entry above</a>), or <code>unable to process fan
+configuration of '&lt;id&gt;'</code>. This is not a config error (exit code 1, not 78), because the hardware may only be
+missing for now: the systemd unit starts fan2go again after 10 seconds (see <a href="../../reference/cli/#exit-codes">Exit codes</a>).</p>
 <h2 id="warning-pwm-of-fan-was-changed-by-third-party">WARNING: PWM of <code>&lt;fan&gt;</code> was changed by third party!<a class="headerlink" href="#warning-pwm-of-fan-was-changed-by-third-party" title="Permanent link">&para;</a></h2>
-<p>If you see this log message while running fan2go, fan2go detected a change of the PWM value for the given fan
-that was not caused by fan2go itself. This usually means that fan2go is not the only program controlling the fan
-and something else (like f.ex. the mainboard or another fan control software) is also running and changing the speed
-of the fan, competing with fan2go. Since fan2go cannot figure out what other software is, you have to investigate
-this yourself.</p>
-<p>fan2go writes its own value again on the next update whenever the fan reports another one, whether this check is
-enabled or not (right after a write of fan2go, a higher value waits until the measured readback delay of the driver,
-at most 2 seconds, has passed). It only warns once the change is confirmed: the PWM value still doesn't match about 2 seconds later,
-it changed again after fan2go restored it, or fan2go had to restore it 3 times within 60 seconds. A single wrong
-reading (e.g. when the BIOS and the kernel driver access the same chip at the same time) is restored too, but not
-reported, and neither is a reported value that is still on its way from the previous value of fan2go to the new
-one. Every restore is counted in the <code>fan2go_controller_pwm_restores_total</code> metric: if a fan
-runs slower or faster than expected now and then without a warning, check it.</p>
-<p>While the PWM value keeps being changed, only the first change, every 25<sup>th</sup> change in a row and the recovery are
-logged. Every confirmed change is counted in the <code>fan2go_controller_unexpected_pwm_values_total</code> metric
-(see <a href="../../reference/metrics/">Statistics</a>).</p>
-<p>Another common reason this message can occur is when the driver of the fan in question does not actually support
-setting the PWM directly and uses some kind of virtual PWM instead. This has been a problem mostly on AMD graphics
-cards but is probably not limited to them. See #64 for more detail.</p>
-<p>If you are sure that this warning is not justified, you can disable this check on a per-fan basis.
-See the <code>sanityCheck</code> section in the <a href="../../configuration/fans/#advanced-options">fan configuration</a> for more details.</p>
+<p>Another program or the BIOS changes the PWM value of the fan, and fights fan2go for it. Find the other controller and
+stop it. If the driver causes the warning, see
+<a href="../../reference/hardware-quirks/#devices-without-an-entry">Devices without an entry</a>.</p>
+<p>fan2go writes its own value again whenever the fan reports another one. It only warns when the change is
+confirmed: the PWM value is still wrong about 2 seconds later, it changed again after fan2go restored it, or fan2go had
+to restore it 3 times within 60 seconds. A single wrong reading is restored without a warning. While the PWM value
+keeps being changed, only the first change, every 25<sup>th</sup> change in a row and the recovery are logged. If a fan runs
+slower or faster than expected now and then without a warning, check the <code>fan2go_controller_pwm_restores_total</code>
+metric (see <a href="../../reference/metrics/">Metrics</a>).</p>
+<p>Common causes:</p>
+<ul>
+<li><strong>The BIOS</strong> still controls the fan, e.g. because a fan mode in the BIOS setup (like "Smart Fan" or "Q-Fan")
+  takes the fan back. Set the fan to a manual or full-speed mode in the BIOS, or turn off its fan control.</li>
+<li><strong>Other fan control software</strong> runs at the same time, e.g. CoolerControl, <code>fancontrol</code> (lm-sensors), thinkfan or
+  a vendor tool.</li>
+<li><strong>The driver</strong> reports another value than the one that was written, e.g. on AMD GPUs (<code>amdgpu</code>,
+  <a href="https://github.com/markusressel/fan2go/issues/148">#148</a>, <a href="https://github.com/markusressel/fan2go/issues/196">#196</a>).
+  See <a href="../../reference/hardware-quirks/#devices-without-an-entry">Devices without an entry</a> for the config of these
+  devices. fan2go handles some of them on its own, e.g. the Corsair Commander Pro, which rounds the PWM value to
+  whole percent (<a href="https://github.com/markusressel/fan2go/issues/64">#64</a>, see
+  <a href="../../reference/hardware-quirks/">Known hardware quirks</a>).</li>
+</ul>
+<p>To find the other program, look for running fan control services, e.g. with
+<code>systemctl list-units --type=service | grep -i -E 'fan|cool'</code>, and stop and disable them. Then stop fan2go and watch
+the PWM value of the fan with <code>watch -n1 sudo fan2go fan --id &lt;id&gt; speed</code>: if the value still changes, the BIOS or
+the driver changes it.</p>
+<p>If the warning isn't justified, turn the check off for this fan with <code>sanityCheck.pwmValueChangedByThirdParty</code>
+(see <a href="../../configuration/fans/#advanced-options">Advanced options</a>). fan2go still writes its value again when the
+fan reports another one; it only stops warning. Every confirmed change is counted in the
+<code>fan2go_controller_unexpected_pwm_values_total</code> metric, and every restore in <code>fan2go_controller_pwm_restores_total</code>. How the check confirms a change is described in
+<a href="../../development/fan-controller/#confirm-third-party-changes-before-reporting-them">Fan controller</a>.</p>
+<h2 id="why-does-my-fan-stop-at-low-temperatures">Why does my fan stop at low temperatures?<a class="headerlink" href="#why-does-my-fan-stop-at-low-temperatures" title="Permanent link">&para;</a></h2>
+<p>The curve gives <code>0</code> there, and <code>0</code> means "fan off". A curve value is the speed a curve asks for at the current
+temperature, from <code>0</code> (off) to <code>255</code> or <code>100%</code> (full speed). A <code>linear</code> curve gives <code>0</code> at and below its <code>min</code>
+temperature. To keep the fan spinning, set <code>neverStop: true</code> on the fan: a curve value of <code>0</code> then runs it at
+<code>minPwm</code>. See <a href="../../configuration/curves/#speed-values">Speed values</a> and
+<a href="../../how-it-works/#fans-that-must-never-stop">Fans that must never stop</a>.</p>
 <h2 id="why-doesnt-my-fan-get-faster-in-the-upper-part-of-the-curve">Why doesn't my fan get faster in the upper part of the curve?<a class="headerlink" href="#why-doesnt-my-fan-get-faster-in-the-upper-part-of-the-curve" title="Permanent link">&para;</a></h2>
-<p>Many fans reach their top speed well below PWM 255. By default, curve value <code>100%</code> is full speed (PWM 255), like
-in fan2go 0.16, so such a fan runs at the same speed in the upper part of the curve. To use the whole
-curve range for speed changes, set <code>maxPwmRule: saturation</code> for the fan (and run <code>fan2go fan --id &lt;id&gt; init</code> if fan2go
-asks for it), or set <code>maxPwm</code> to the PWM value at which the fan reaches its top speed. <code>fan2go fan --id &lt;id&gt; curve</code>
-shows the saturation point that fan2go measured ("Measured Max PWM"; marked "unverified" until an analysis with
-<code>maxPwmRule: saturation</code> has verified it).</p>
+<p>Many fans reach their top speed well below PWM 255. By default, curve value <code>100%</code> (the highest value a curve can
+give) is full speed (PWM 255), like in fan2go 0.16, so such a fan runs at the same speed in the upper part of the
+curve. To use the whole curve range for speed changes, set <code>maxPwmRule: saturation</code> for the fan (and run
+<code>fan2go fan --id &lt;id&gt; init</code> if fan2go asks for it), or set <code>maxPwm</code> to the PWM value at which the fan reaches its top
+speed. <code>fan2go fan --id &lt;id&gt; curve</code> shows the saturation point that fan2go measured ("Measured Max PWM"; marked
+"unverified" until an analysis with <code>maxPwmRule: saturation</code> has verified it).</p>
 <h2 id="my-components-are-overheating-during-initialization-what-can-i-do-about-this">My components are overheating during initialization, what can I do about this?<a class="headerlink" href="#my-components-are-overheating-during-initialization-what-can-i-do-about-this" title="Permanent link">&para;</a></h2>
-<p><strong>TL;DR</strong>: Analyze the fans while the system is idle, one fan at a time.</p>
+<p>Analyze the fans while the system is idle, one fan at a time.</p>
 <p>The initialization phase measures the RPM curve of each fan with an RPM sensor (hwmon and nvidia fans). It takes a few
 minutes per fan and stops the fan several times, which can lead to overheating of components that are under load.
 Normally it runs only once per fan: the result is saved and used on every later start (see
