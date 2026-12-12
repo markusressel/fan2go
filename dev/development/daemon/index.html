@@ -2229,6 +2229,12 @@ hwmon sensor or fan whose device wasn't found:</p>
 <p>Only sensors and fans whose hwmon device wasn't matched are watched. A fan whose device is found but that can't be
 created (e.g. an unreadable file) isn't recorded, so it doesn't trigger a reload on every scan. A device that already
 appeared between the startup scan and the first rescan is found by the first rescan.</p>
+<p>If the objects of a reload can't be created, the previous objects start again, with the old registry that still
+lists the missing fans. The watcher of that cycle only watches the sensors and logs that it doesn't wait for the
+fans. Otherwise it would find the device again after 2 s and request the same reload, which would fail the same way
+and release all fans every time. Such a failure doesn't depend on the hwmon devices (a fan that can't be created is
+skipped), so a retry fails the same way. The next reload that succeeds (after a change of the config file or a
+<code>SIGHUP</code>) creates the fan controller, and its cycle watches the fans again.</p>
 <p>The fan controllers of fans whose curve uses a missing sensor don't apply <code>onSensorFailure</code> right away at startup:
 they wait up to <code>fanController.sensorWaitTimeout</code> (60 s) for their curve without touching the fan (state
 <code>waitingForSensors</code>, see "Wait for the curve before taking control" in <a href="../fan-controller/">fan-controller.md</a>).</p>
@@ -3159,8 +3165,9 @@ checked if it has any, and every executable is checked before it runs.</p>
   directory of <code>dbPath</code> doesn't exist, no daemon can run, and <code>fan speed</code>/<code>fan mode</code> write without the lock.</li>
 <li><strong>Skipped NVIDIA devices are never retried</strong> (#510). An NVIDIA device that appears after startup needs a reload or
   restart. Missing hwmon devices are watched (see "Wait for missing hwmon devices"). When the device of a missing
-  fan appears, the reload releases all fans briefly, like any reload. If that reload fails (e.g. the config file was
-  changed to an invalid one meanwhile), the watcher doesn't run again until the next successful reload.</li>
+  fan appears, the reload releases all fans briefly, like any reload. If that reload fails, the fan gets no
+  controller until a reload succeeds: an invalid config file leaves the current cycle running, and its watcher has
+  returned. If the objects can't be created, the restarted cycle watches only the sensors.</li>
 <li><strong>No fan at all means exit.</strong> If every fan was skipped, fan2go exits with code 1 instead of waiting for their
   devices; systemd restarts it.</li>
 <li><strong>A killed daemon can't hand the fans back.</strong> After <code>SIGKILL</code> or an OOM kill, fans stay in manual mode at their
