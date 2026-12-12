@@ -1078,6 +1078,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1308,6 +1314,87 @@
     
   
   Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
 
     
   </span>
@@ -1723,7 +1810,7 @@ the driver changes it.</p>
 (see <a href="../../configuration/fans/#sanity-checks">Sanity checks</a>). fan2go still writes its value again when the
 fan reports another one; it only stops warning. Every confirmed change is counted in the
 <code>fan2go_controller_unexpected_pwm_values_total</code> metric, and every restore in <code>fan2go_controller_pwm_restores_total</code>. How the check confirms a change is described in
-<a href="../../development/fan-controller/#confirm-third-party-changes-before-reporting-them">Fan controller</a>.</p>
+<a href="../../development/fan-controller-third-party/#confirm-third-party-changes-before-reporting-them">Fan controller</a>.</p>
 <h2 id="why-does-my-fan-stop-at-low-temperatures">Why does my fan stop at low temperatures?<a class="headerlink" href="#why-does-my-fan-stop-at-low-temperatures" title="Permanent link">&para;</a></h2>
 <p>The curve gives <code>0</code> there, and <code>0</code> means "fan off". A curve value is the speed a curve asks for at the current
 temperature, from <code>0</code> (off) to <code>255</code> or <code>100%</code> (full speed). A <code>linear</code> curve gives <code>0</code> at and below its <code>min</code>

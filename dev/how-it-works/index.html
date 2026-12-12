@@ -1193,6 +1193,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1423,6 +1429,87 @@
     
   
   Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
 
     
   </span>
@@ -1973,7 +2060,7 @@ depends on the fan:</p>
   <code>sanityCheck.fanStalled.enabled: false</code>.</li>
 </ul>
 <p>Each stall counts once in <code>fan2go_controller_stalls_total</code> (see <a href="../reference/metrics/">Metrics</a>). More:
-<a href="../development/fan-controller/#neverstop-stall-detection">Fan controller</a>.</p>
+<a href="../development/fan-controller-stalls/#neverstop-stall-detection">Fan controller</a>.</p>
 <h2 id="fan-controllers">Fan Controllers<a class="headerlink" href="#fan-controllers" title="Permanent link">&para;</a></h2>
 <p>Each fan has a controller. The fan's curve gives the target, the control algorithm turns the target into the next PWM
 value, and the controller writes it, within <code>minPwm</code>, <code>maxPwm</code> and <code>neverStop</code>.</p>
@@ -2126,7 +2213,7 @@ fails. Run <code>fan init</code> to measure the value.</p>
 <p>A fan without a working RPM sensor only gets a kick with an explicit value: <code>kickStart.pwm</code>, or with <code>mode: auto</code> a
 configured <code>startPwm</code> above <code>minPwm</code>. It gets the kick for <code>kickStart.duration</code> every time it should start, including
 when fan2go starts or reloads. Use <code>mode: off</code> for pumps and anything else that must never get a burst. The timing
-and the size of the steps: <a href="../development/fan-controller/#kick-start-from-standstill">Fan controller</a>.</p>
+and the size of the steps: <a href="../development/fan-controller-stalls/#kick-start-from-standstill">Fan controller</a>.</p>
 <h2 id="sensor-failures">Sensor failures<a class="headerlink" href="#sensor-failures" title="Permanent link">&para;</a></h2>
 <p>Curves don't read sensors; they use the values the sensor monitors recorded. A failed reading leaves the value
 unchanged. Only the first failure in a row and the recovery are logged.</p>

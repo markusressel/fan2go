@@ -1156,6 +1156,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1386,6 +1392,87 @@
     
   
   Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
 
     
   </span>
@@ -2117,7 +2204,7 @@ Without the entry, fan2go fails with <code>PWM mode stuck to 0</code> whenever t
    write errors. Afterwards <code>pwm</code> isn't 255, so the sanity check sees <code>pwm_enable</code> 0 as disabled again and switches
    the fan to manual mode, which fails with <code>PWM mode stuck to 0</code> if the channel really is in on/off mode.</li>
 <li>fan2go keeps writing 255. It doesn't write 254 to keep <code>pwm_enable</code> at 1. This includes a kick at full speed
-   when a fan starts from standstill (see <a href="../../development/fan-controller/#kick-start-from-standstill">Fan controller</a>): the
+   when a fan starts from standstill (see <a href="../../development/fan-controller-stalls/#kick-start-from-standstill">Fan controller</a>): the
    <code>pwm_enable</code> 0 it reads during the kick is taken as manual mode, and the write of the target after it confirms it.</li>
 </ol>
 <p>fan2go already switches a fan to manual mode before it writes <code>pwm</code> (<code>takeManualControl</code> before the analysis and the

@@ -19,7 +19,7 @@
       
       
       
-        <link rel="prev" href="../fan-controller/">
+        <link rel="prev" href="../fan-controller-stalls/">
       
       
         <link rel="next" href="../max-pwm/">
@@ -943,6 +943,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1173,6 +1179,87 @@
     
   
   Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
 
     
   </span>
@@ -1953,6 +2040,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -2199,7 +2292,7 @@ so as settled). It needs 3 stable checks in a row. If
   wins, otherwise a derived <code>maxPwm</code> is raised to them as far as the fan allows, and only what is still above it is
   lowered.</li>
 <li>The breakaway PWM value is not a boundary: it is stored in the <code>fanAnalysisInfo</code> record and only used for the kick
-  start (see <a href="../fan-controller/#kick-start-from-standstill">fan-controller.md</a>).</li>
+  start (see <a href="../fan-controller-stalls/#kick-start-from-standstill">Stall detection and kick start</a>).</li>
 </ul>
 <p>A flat curve is the exception: if the RPM of target values 1..255 (target value 0 is ignored, many fans stop there)
 varies by at most <code>max(5% of the peak RPM, 2 * maxRpmDiffForSettledFan)</code>, the fan doesn't react to PWM (e.g. a header
@@ -2450,7 +2543,7 @@ and spin-up delay are capped at 10 s, the coast-down time at 30 s, a capped valu
 didn't stop or didn't start at all gets no breakaway value. A record without the values (data from an older version,
 or analyzed with <code>kickStart.mode</code> <code>fixed</code> or <code>off</code>) is valid: the kick start uses its fallback value (only after the
 target didn't start the fan) and default timing then (tach interval 1 s, spin-up delay 2 s, coast-down 5 s, see
-<a href="../fan-controller/#kick-start-from-standstill">fan-controller.md</a>). The fields can be added by a later separate
+<a href="../fan-controller-stalls/#kick-start-from-standstill">Stall detection and kick start</a>). The fields can be added by a later separate
 measurement of <code>minPwm</code>/<code>startPwm</code> without a format change.</p>
 <p><strong>Why</strong>: The start boundary is found by a binary search that moves the PWM value up and down, so it is closer to the
 value that keeps a spinning fan turning than to the one that starts it (see
@@ -2586,7 +2679,7 @@ defaults and limits.</p>
 <tr>
 <td><code>kickStart.mode</code></td>
 <td><code>auto</code></td>
-<td>only <code>auto</code> measures the breakaway PWM value, tach interval and spin-up delay (<a href="../fan-controller/#kick-start-from-standstill">fan-controller.md</a>)</td>
+<td>only <code>auto</code> measures the breakaway PWM value, tach interval and spin-up delay (<a href="../fan-controller-stalls/#kick-start-from-standstill">Stall detection and kick start</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -2665,7 +2758,7 @@ defaults and limits.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../fan-controller/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Fan controller">
+          <a href="../fan-controller-stalls/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Stall detection and kick start">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -2675,7 +2768,7 @@ defaults and limits.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Fan controller
+                Stall detection and kick start
               </div>
             </div>
           </a>

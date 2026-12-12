@@ -943,6 +943,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1402,6 +1408,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#adding-a-curve-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding a curve type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1474,6 +1491,87 @@
     
   
   Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
 
     
   </span>
@@ -1874,6 +1972,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#adding-a-curve-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding a curve type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1941,6 +2050,12 @@
       
         
           
+        
+      
+        
+      
+        
+      
         
       
         
@@ -2066,8 +2181,8 @@ when it starts. After each cycle it sends a notification to every subscriber. Ea
 <li>Without <code>steps</code>: <code>min</code> maps to <code>0</code>, <code>max</code> maps to <code>255</code>, linear in between. At or above <code>max</code> the value is <code>255</code>,
   at or below <code>min</code> it is <code>0</code>.</li>
 <li>If both <code>steps</code> and <code>min</code>/<code>max</code> are set, <code>steps</code> wins, and validation warns that <code>min</code>/<code>max</code> are ignored.</li>
-<li>Without <code>steps</code>, validation requires <code>min &lt; max</code>. A curve with neither (both <code>0</code>) used to return <code>255</code> for every
-  temperature at or above 0 °C.</li>
+<li>Without <code>steps</code>, validation requires <code>min &lt; max</code>. A curve with neither (both <code>0</code>) is rejected ("linear curve needs
+  either steps or min and max"). Before 1.0.0 such a curve returned <code>255</code> for every temperature at or above 0 °C.</li>
 <li><code>hysteresis.down</code> (degrees, default <code>0</code> = off) delays and offsets a falling temperature, see "Temperature
   hysteresis on linear curves" below.</li>
 </ul>
@@ -2079,8 +2194,8 @@ before the first evaluation and while the temperature is below the lowest step (
 <p><code>hysteresis.down</code> delays a step down: the curve only moves to a lower step once the temperature has fallen
 <code>down</code> degrees below the temperature of the current step (<code>LastTemp</code>), i.e. at <code>LastTemp - down</code> or lower. The
 comparison uses the moving average as a float. Moving up has no hysteresis. <code>down</code> is a float like
-<code>linear.hysteresis.down</code> and must be <code>&gt;= 0</code> (before 1.0.0 it was an integer: a fraction was truncated and a
-negative value was accepted, which turned the hysteresis off).</p>
+<code>linear.hysteresis.down</code> and must be <code>&gt;= 0</code> (before 1.0.0 it was a truncated integer, and a negative value turned the
+hysteresis off).</p>
 <h3 id="pid">PID<a class="headerlink" href="#pid" title="Permanent link">&para;</a></h3>
 <p><code>PidSpeedCurve</code> runs a PID loop (<code>util.PidLoop</code>) with output range <code>0..255</code>, anti-windup on, anti-winddown off. The
 integral is clamped so the I term stays within the output range (#529). The error is <code>setPoint - temperature</code>, so a
@@ -2169,8 +2284,8 @@ subscription has no ticker of its own. At startup, it waits for the first cycle 
 yet (<code>ErrCurveNotEvaluated</code>), instead of treating that as a failure.</p>
 <p><strong>Why</strong>: a fan controller should act right after the curves have been evaluated, on the values of that cycle. A slow
 controller (e.g. one that waits for a slow PWM write) must not block the evaluator or the other fans. Without the
-startup wait, a controller that started before the first cycle would set its fan to <code>maxPwm</code> and notify a sensor
-failure (#553).</p>
+startup wait, a controller that started before the first cycle would set its fan to <code>maxPwm</code> (then the default
+<code>onSensorFailure: max</code>) and notify a sensor failure (#553).</p>
 <p><strong>Who benefits</strong>: everyone: all fans see the same cycle, and one stuck fan doesn't delay the others.</p>
 <p><strong>Trade-offs</strong>: a slow controller skips cycles instead of catching up. That is intended: it always acts on the
 latest result. The control algorithm still runs once per update; its time-based options use the time between two
@@ -2207,26 +2322,33 @@ evaluates the curve or how many fans use it.</p>
   <code>controlAlgorithm: direct</code> without options avoids that.</li>
 </ul>
 <h3 id="failure-propagation-sensor-stale-curve-error-onsensorfailure">Failure propagation: sensor stale -&gt; curve error -&gt; onSensorFailure<a class="headerlink" href="#failure-propagation-sensor-stale-curve-error-onsensorfailure" title="Permanent link">&para;</a></h3>
-<p><strong>Decision</strong>: a curve fails when its sensor is stale (no successful reading within <code>sensorStaleTimeout</code>, or none at
-all), when the sensor or a sub-curve doesn't exist, when the evaluation panics, or when its sensor value or its
-result is NaN or infinite. The error wraps <code>sensors.ErrSensorStale</code> or <code>util.ErrNotFinite</code> where that applies. The
-non-finite checks are a safety net: the sensor monitor never records such a value (see <a href="../sensors/">sensors.md</a>).
-<code>getSensorReading</code> checks the last reading and the moving average, and every curve type stores a non-finite result
-as an error (<code>checkFiniteResult</code> in <code>storeResult</code>). A PID curve whose loop returns a non-finite value also resets
-its loop and forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more
-often than sensors are read) steps the loop again and fails again, instead of returning the previous value. The
-config validation rejects non-finite <code>pid.setPoint</code>, <code>pid.p</code>, <code>pid.i</code> and <code>pid.d</code>. A <code>function</code> curve fails if <strong>any</strong> of its sub-curves failed in this
-cycle, for every function type, including <code>minimum</code>. On error, the curve keeps its last successful value, but stores
-the error. The fan controller doesn't use the value then. It applies the fan's <code>onSensorFailure</code> action (<code>restore</code> by
-default: hand the fan back to the BIOS, or <code>max</code> where that isn't possible) and tries again on the next cycle.</p>
+<p><strong>Decision</strong>: a curve fails when:</p>
+<ul>
+<li>its sensor is stale (no successful reading within <code>sensorStaleTimeout</code>, or none at all); the error wraps
+  <code>sensors.ErrSensorStale</code>;</li>
+<li>the sensor or a sub-curve doesn't exist;</li>
+<li>the evaluation panics (see <a href="#panics-are-contained-per-curve">Panics are contained per curve</a>);</li>
+<li>its sensor value or its result is NaN or infinite; the error wraps <code>util.ErrNotFinite</code>. These checks are a safety
+  net: the sensor monitor never records such a value (see <a href="../sensors/">sensors.md</a>). <code>getSensorReading</code> checks the
+  last reading and the moving average, and every curve type stores a non-finite result as an error
+  (<code>checkFiniteResult</code> in <code>storeResult</code>). A PID curve whose loop returns a non-finite value also resets its loop and
+  forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more often than
+  sensors are read) steps the loop again and fails again, instead of returning the previous value. The config
+  validation rejects non-finite <code>pid.setPoint</code>, <code>pid.p</code>, <code>pid.i</code> and <code>pid.d</code>;</li>
+<li>it is a <code>function</code> curve and <strong>any</strong> of its sub-curves failed in this cycle, for every function type, including
+  <code>minimum</code>.</li>
+</ul>
+<p>On error, the curve keeps its last successful value, but stores the error. The fan controller doesn't use the value
+then. It applies the fan's <code>onSensorFailure</code> action and tries again on the next cycle. What <code>restore</code> (the default)
+and <code>max</code> do, and how a fan recovers, is described in
+<a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>.</p>
 <p><strong>Why</strong>: before #551 the behaviour depended on the sensor and curve type, and none of it was fail-safe: linear and
 staircase curves used the last average forever, a file sensor error counted as 0 °C, a PID curve stopped its
 controller. A NaN sensor value made the linear and PID curves return NaN without an error, and the staircase curve
 the value of no step (0). Failing the whole function curve is deliberate: a <code>maximum</code> over two sensors must not silently ignore the
 one that can't be read (comment in <code>FunctionSpeedCurve.evaluate</code>).</p>
 <p><strong>Who benefits</strong>: safety. A broken or vanished sensor never leaves a fan at a value from a curve that can't be
-evaluated anymore: the fan goes back to the BIOS (<code>onSensorFailure: restore</code>, the default) or to its max speed
-(<code>max</code>, also the fallback where the BIOS can't take over).</p>
+evaluated anymore: the fan's <code>onSensorFailure</code> action takes over.</p>
 <p><strong>Alternatives considered</strong>: ignoring failed sub-curves in function curves (rejected, see above); keeping the last
 value (the old behaviour, not fail-safe).</p>
 <p><strong>Trade-offs</strong>:</p>
@@ -2236,9 +2358,9 @@ value (the old behaviour, not fail-safe).</p>
   the <code>error</code> field next to <code>value</code>. The Prometheus collector reads <code>CurrentResult()</code>: it exports
   <code>fan2go_curve_failing</code> (1 while the last evaluation failed) and omits <code>fan2go_curve_value</code> then, so a dashboard
   doesn't show the old value while the fans run at max.</li>
-<li>Recovery has no hysteresis on the curve side. With <code>onSensorFailure: restore</code>, the fan controller waits for
-  twice the <code>sensorStaleTimeout</code> without errors before it takes a handed back fan over again (see
-  <a href="../fan-controller/">fan-controller.md</a>). With <code>max</code>, a fan follows a sensor that flaps between stale and fresh.</li>
+<li>Recovery has no hysteresis on the curve side. The fan controller has one for <code>onSensorFailure: restore</code>, not for
+  <code>max</code> (see
+  <a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>).</li>
 </ul>
 <h3 id="panics-are-contained-per-curve">Panics are contained per curve<a class="headerlink" href="#panics-are-contained-per-curve" title="Permanent link">&para;</a></h3>
 <p><strong>Decision</strong>: <code>CurveEvaluator.evaluate</code> recovers a panic in one curve, logs it with a stack trace and stores it as
@@ -2264,7 +2386,7 @@ first cycle (the controllers wait for it). This also happens for curves whose co
 <p><strong>Decision</strong>: if the time between the reading of the last step and the new reading is longer than
 <code>sensorStaleTimeout</code>, the PID curve counts that time as <code>max(1s, tempSensorPollingRate)</code>: it uses that as <code>dt</code> of the
 step (<code>PidLoop.ResumeAtMeasured</code>) and keeps its integral, like the <code>pid</code> control algorithm does for a gap (see
-<a href="../control-algorithms/">control-algorithms.md</a>, "The PID algorithm doesn't integrate over a gap").</p>
+<a href="../control-algorithms/#the-pid-algorithm-doesnt-integrate-over-a-gap">The <code>pid</code> algorithm doesn't integrate over a gap</a>).</p>
 <p><strong>Why</strong>: applying the whole outage as one large <code>dt</code> would make the I term jump (#551). Starting over instead (an
 earlier fix for #551) threw the integral away: the first step was P only. A cooling curve that held a high speed
 through its I term then dropped to the P term (e.g. <code>0.5</code> with the example gains of <a href="../../configuration/curves/#pid">Curves</a>, 10 °C above the <code>setPoint</code>),
@@ -2276,8 +2398,9 @@ a temperature change during the outage doesn't count as a change within <code>ma
 large <code>d</code>). The <code>pid</code> control algorithm uses <code>ResumeAt</code>, which keeps the last measured value: it measures its own
 output, and a slow fan runs every cycle as a gap, so its D term has to keep working there.</p>
 <p><strong>Trade-offs</strong>: the P and I terms react to the new temperature at once, the D term only from the next reading on.
-During the outage the fan ran its <code>onSensorFailure</code> action (handed back to the BIOS by default, or <code>maxPwm</code>),
-so the fan comes from there; the control algorithm smooths the way back to the curve value.</p>
+During the outage the fan ran its <code>onSensorFailure</code> action, so the fan comes from there; the control algorithm
+smooths the way back to the curve value (see
+<a href="../control-algorithms/#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure">The control loop continues from the fan's speed</a>).</p>
 <h3 id="percent-values-for-steps">Percent values for steps<a class="headerlink" href="#percent-values-for-steps" title="Permanent link">&para;</a></h3>
 <p><strong>Decision</strong>: step values accept a plain number (<code>0..255</code>) or a percent value. <code>0%</code> is <code>0</code> (off), <code>1%</code> is <code>1</code>
 (minimum speed, mapped to <code>minPwm</code>), <code>100%</code> is <code>255</code> (#390).</p>
@@ -2292,12 +2415,11 @@ temperature has fallen <code>hysteresis.down</code> degrees below the current st
 (#444). A linear curve with smoothing still follows every change.</p>
 <p><strong>Who benefits</strong>: users who care about noise more than about the exact temperature.</p>
 <p><strong>Trade-offs</strong>: no hysteresis for stepping up. The hysteresis compares against the temperature of the current step,
-not against the temperature at which the step was entered. Before 1.0.0 the measured temperature was truncated to
-whole degrees, so the curve stepped down after a drop of up to one degree less than <code>down</code> (step 50, <code>down: 5</code>: at
-45.9 °C). Since 1.0.0 it compares without truncation and steps down at exactly <code>down</code> (at 45 °C), i.e. up to one
-degree later than before; the fan stays at the faster step a little longer. Below 0 °C it is the other way round
-(the truncation went towards 0, i.e. up): a staircase with negative step temperatures (e.g. a <code>cmd</code> sensor that
-reports something other than a temperature) may step down up to one unit earlier than before.</p>
+not against the temperature at which the step was entered. Since 1.0.0 it compares without truncating the temperature
+to whole degrees, so it steps down at exactly <code>down</code> (step 50, <code>down: 5</code>: at 45 °C). Before, the truncation made it
+step down after a drop of up to one degree less than <code>down</code> (at 45.9 °C). Below 0 °C the truncation went towards 0,
+i.e. up, so a staircase with negative step temperatures (e.g. a <code>cmd</code> sensor that reports something other than a
+temperature) may now step down up to one unit earlier.</p>
 <h3 id="temperature-hysteresis-on-linear-curves">Temperature hysteresis on linear curves<a class="headerlink" href="#temperature-hysteresis-on-linear-curves" title="Permanent link">&para;</a></h3>
 <p><strong>Decision</strong>: <code>linear.hysteresis.down</code> (degrees, a float, default <code>0</code> = off) evaluates the curve at an effective
 temperature instead of the measured one (<code>LinearSpeedCurve.applyHysteresis</code>, a backlash on the temperature):</p>
@@ -2322,6 +2444,30 @@ which are audible; the backlash decreases continuously.</p>
 <p><strong>Trade-offs</strong>: after a fall the fan runs as if it were <code>down</code> degrees warmer, until the temperature rises again.
 A temperature above the last effective one is followed at once (cooling is never delayed); a smaller rise after a
 fall stays within the band.</p>
+<h2 id="adding-a-curve-type">Adding a curve type<a class="headerlink" href="#adding-a-curve-type" title="Permanent link">&para;</a></h2>
+<p>A new curve type touches these places (names as in <code>internal/curves</code> and <code>internal/configuration</code>):</p>
+<ol>
+<li>A config block in <code>CurveConfig</code> (<code>internal/configuration/curves.go</code>), next to <code>Linear</code>, <code>Staircase</code>, <code>PID</code> and
+   <code>Function</code>. Steps with percent values are converted in <code>applyTransformations</code> (<code>internal/configuration/config.go</code>,
+   with <code>transformCurveSteps</code>).</li>
+<li>Validation in <code>validateCurves</code> (<code>internal/configuration/validation.go</code>): count the block in the "exactly one curve
+   type" check, and validate its fields (finite values, references). A curve that references other curves adds them
+   to the dependency graph there, so the cycle check covers it, and to <code>isCurveConfigInUse</code>, so the curves it uses
+   don't count as unused.</li>
+<li>A curve type in <code>internal/curves</code> that implements <code>SpeedCurve</code> (<code>GetId</code>, <code>Evaluate</code>, <code>CurrentValue</code>,
+   <code>CurrentResult</code>) and guards its state with its own mutex.</li>
+<li><code>storeResult(value, err, now)</code> (the <code>resultStore</code> interface): store the value only without an error, pass it
+   through <code>checkFiniteResult</code>, and keep the last good value on error. <code>Evaluate</code> ends with it, and the evaluator
+   calls it to store a panic as the curve's error.</li>
+<li><code>BindRegistry(RegistryReader)</code>: <code>Registry.RegisterCurve</code> calls it, so the curve can look up its sensors and
+   sub-curves. Read sensors through <code>getSensorReading</code> (staleness and non-finite checks), never with <code>GetValue</code>.</li>
+<li>Optional <code>dependencies() []string</code>, if the curve reads other curves: <code>evaluationOrder</code> evaluates them first.</li>
+<li>Optional <code>SetClock(util.Clock)</code>, so tests can drive the staleness check (<code>CurveEvaluator.SetClock</code> passes it on).</li>
+<li><code>MarshalJSON</code> in <code>internal/curves/json.go</code>, for the REST API, taken from a snapshot under the curve's lock.</li>
+<li>A case in <code>NewSpeedCurve</code> (<code>internal/curves/curve.go</code>) that builds the type from its config block.</li>
+<li>Optionally the drawing in <code>cmd/curve/list.go</code>, the config docs (<a href="../../configuration/curves/">Curves</a>) and this
+    page.</li>
+</ol>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
 <p>Curve definitions (under <code>curves:</code>):</p>
 <table>
@@ -2434,7 +2580,7 @@ fall stays within the band.</p>
 <tr>
 <td>fan <code>onSensorFailure</code></td>
 <td><code>restore</code></td>
-<td>What a fan does while its curve fails.</td>
+<td>What a fan does while its curve fails, see <a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>.</td>
 </tr>
 <tr>
 <td>fan <code>useUnscaledCurveValues</code></td>
@@ -2450,8 +2596,9 @@ fall stays within the band.</p>
 <li><code>fan2go curve list</code> draws no graph for <code>min</code>/<code>max</code> linear curves.</li>
 <li>One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.</li>
 <li>A reload resets all curve state, even for unchanged curves.</li>
-<li>A flapping sensor (stale, fresh, stale) notifies on every flap with <code>onSensorFailure: max</code>. With <code>restore</code> (the
-  default), the fan stays handed back until the sensor has been fresh for twice the <code>sensorStaleTimeout</code>.</li>
+<li>A flapping sensor (stale, fresh, stale) notifies on every flap with <code>onSensorFailure: max</code>, and keeps a fan
+  handed back with <code>restore</code> (see
+  <a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>).</li>
 <li>Open question: should a <code>function</code> curve of type <code>maximum</code> keep working with the remaining sub-curves, or fall
   back to <code>255</code> for the failed one, instead of failing as a whole? The current choice favours safety.</li>
 </ul>

@@ -943,6 +943,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1173,6 +1179,87 @@
     
   
   Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
 
     
   </span>
@@ -1441,6 +1528,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -1558,7 +1651,19 @@ registry's consumers in <a href="interfaces/">Interfaces</a>.</p>
 </tr>
 <tr>
 <td><a href="fan-controller/">Fan controller</a></td>
-<td>The per-fan runtime loop, PWM limits and <code>pwmMap</code>, control modes, restore on exit, sensor and write failures, <code>neverStop</code> stall detection</td>
+<td>The per-fan runtime loop, PWM limits and <code>pwmMap</code>, sensor, curve and write failures, controller state</td>
+</tr>
+<tr>
+<td><a href="fan-controller-handback/">Taking and handing back control</a></td>
+<td>Control modes, the original state and its restore on exit, <code>onExit.speed</code>, the saved original state, panics and signals</td>
+</tr>
+<tr>
+<td><a href="fan-controller-third-party/">Third-party changes</a></td>
+<td>The readback window, confirming third-party changes, sanity checks that switch themselves off</td>
+</tr>
+<tr>
+<td><a href="fan-controller-stalls/">Stall detection and kick start</a></td>
+<td>The RPM average, <code>neverStop</code> stall detection, the stall check, kick start from standstill</td>
 </tr>
 <tr>
 <td><a href="fan-analysis/">Fan analysis</a></td>
