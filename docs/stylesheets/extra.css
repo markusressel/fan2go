@@ -1,0 +1,134 @@
+/*
+ * The colors of the site. Both schemes are softer than pure white on black or black on white (15..20:1): the dark one
+ * is a blue-gray, the light one a light steel gray. The body text has about 10:1 in the dark scheme and 11:1 in the
+ * light one, WCAG AA asks for 4.5:1. The accent is the blue of the icon (#0097ff), lighter on dark and darker on
+ * light, so links keep at least 4.5:1.
+ */
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 215;
+  --md-default-bg-color: #1d232b;
+  --md-default-bg-color--light: #1d232bb3;
+  --md-default-bg-color--lighter: #1d232b4d;
+  --md-default-bg-color--lightest: #1d232b1f;
+  --md-default-fg-color: #d3dae3;
+  --md-default-fg-color--light: #a7b1bf;
+  --md-default-fg-color--lighter: #a7b1bf80;
+  --md-default-fg-color--lightest: #a7b1bf29;
+  --md-typeset-color: #c9d1dc;
+  --md-typeset-a-color: #5cb6ff;
+  --md-primary-fg-color: #161b21;
+  --md-primary-fg-color--light: #252c36;
+  --md-primary-fg-color--dark: #11151a;
+  --md-primary-bg-color: #d3dae3;
+  --md-primary-bg-color--light: #a7b1bf;
+  --md-accent-fg-color: #8ccbff;
+  --md-accent-fg-color--transparent: #5cb6ff1f;
+  --md-code-bg-color: #161b21;
+  --md-code-fg-color: #c9d1dc;
+  --md-footer-bg-color: #161b21;
+  --md-footer-bg-color--dark: #11151a;
+  --md-footer-fg-color: #d3dae3;
+  --md-footer-fg-color--light: #a7b1bf;
+  --md-footer-fg-color--lighter: #8a95a5;
+  --md-typeset-table-color: #343d4a;
+  --md-admonition-bg-color: #232a33;
+}
+
+/* the theme makes the headings of the dark scheme pure white */
+[data-md-color-scheme="slate"] .md-typeset :is(h1, h2, h3, h4, h5, h6),
+[data-md-color-scheme="slate"] .md-header__title {
+  color: #e4e9ef;
+}
+
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #eceff2;
+  --md-default-bg-color--light: #eceff2b3;
+  --md-default-bg-color--lighter: #eceff24d;
+  --md-default-bg-color--lightest: #eceff21f;
+  --md-default-fg-color: #1f2630;
+  --md-default-fg-color--light: #556070;
+  --md-typeset-color: #2a323d;
+  --md-typeset-a-color: #005fb8;
+  --md-primary-fg-color: #e2e7ec;
+  --md-primary-fg-color--light: #f4f6f8;
+  --md-primary-fg-color--dark: #d8dee5;
+  --md-primary-bg-color: #1f2630;
+  --md-primary-bg-color--light: #556070;
+  --md-accent-fg-color: #0058ab;
+  --md-accent-fg-color--transparent: #005fb81a;
+  --md-code-bg-color: #e1e6eb;
+  --md-code-fg-color: #1f2630;
+  --md-footer-bg-color: #e2e7ec;
+  --md-footer-bg-color--dark: #d8dee5;
+  --md-footer-fg-color: #1f2630;
+  --md-footer-fg-color--light: #556070;
+  --md-footer-fg-color--lighter: #556070;
+  --md-typeset-table-color: #c6cfd9;
+}
+
+/* the header ends in a plain line instead of a shadow */
+.md-header {
+  box-shadow: none;
+  border-bottom: 1px solid var(--md-typeset-table-color);
+}
+
+/* the light header in the gray of the scheme, not the white of the theme */
+[data-md-color-scheme="default"] .md-header {
+  background-color: var(--md-primary-fg-color);
+}
+
+/* tables and code blocks with a rounded border */
+.md-typeset table:not([class]) {
+  border: 1px solid var(--md-typeset-table-color);
+  border-radius: 6px;
+}
+
+.md-typeset pre > code {
+  border: 1px solid var(--md-typeset-table-color);
+  border-radius: 6px;
+}
+
+/*
+ * The three parts of a configuration in their colors, marked by javascripts/entities.js, as words and as their keys
+ * in `code`. Signal colors of machine labels, muted like paint on steel: fans steel blue, sensors safety yellow (heat),
+ * curves signal orange. Each has at least 5:1 on the page and on code.
+ */
+[data-md-color-scheme="slate"] {
+  --f2g-fan: #8eaecb;
+  --f2g-sensor: #e3bc4a;
+  --f2g-curve: #e8835a;
+}
+
+[data-md-color-scheme="default"] {
+  --f2g-fan: #3b6182;
+  --f2g-sensor: #7a5c00;
+  --f2g-curve: #a9441c;
+}
+
+.md-typeset .f2g-fan {
+  color: var(--f2g-fan);
+}
+
+.md-typeset .f2g-sensor {
+  color: var(--f2g-sensor);
+}
+
+.md-typeset .f2g-curve {
+  color: var(--f2g-curve);
+}
+
+/* a link that entities.js or terms.js made keeps its color, with a dotted line until it is hovered */
+.md-typeset a.f2g-term {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+.md-typeset a.f2g-term:hover {
+  text-decoration-style: solid;
+}
+
+/* the terms of a definition list stand out from their text, as the bold names of a list do */
+.md-typeset dt {
+  font-weight: 600;
+}
