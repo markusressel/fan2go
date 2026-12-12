@@ -3,7 +3,7 @@
 fan2go is a daemon that controls the fans of your computer. You tell it which temperature each fan should follow,
 and it sets the fan speeds from curves you define. It runs on Linux, as a systemd service.
 
-![Two curves combined by their maximum give 55 %, which fan2go scales to the PWM range it measured for the fan](images/overview.svg)
+![fan2go-tui showing the RPM curves that fan2go measured for two fans, with the current PWM value and speed of each](images/tui.png)
 
 ## What it can control
 
