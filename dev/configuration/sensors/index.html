@@ -1817,8 +1817,8 @@ start (exit code 78).</p>
 </span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">      </span><span class="c1"># (optional) how long it may run before it is killed and counts as failed, default: 2s</span>
 </span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">      </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2s</span>
 </span></code></pre></div>
-<p>fan2go only checks the permissions of the file in <code>exec</code>, not of files in <code>args</code>. So run a script directly (owned by
-root, with a <code>#!</code> line), not as an argument of <code>bash</code>. Under the systemd unit, <code>/home</code> and <code>/root</code> are hidden: see
+<p>fan2go checks the permissions of the file in <code>exec</code> and of the files <code>args</code> name, but not of files the program reads
+on its own. Run a script directly (owned by root, with a <code>#!</code> line). Under the systemd unit, <code>/home</code> and <code>/root</code> are hidden: see
 <a href="../../guides/external-commands/">External commands</a> for this and for what the program must print.</p>
 <h2 id="upgrading-from-016">Upgrading from 0.16<a class="headerlink" href="#upgrading-from-016" title="Permanent link">&para;</a></h2>
 <div class="admonition note">

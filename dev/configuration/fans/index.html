@@ -2186,8 +2186,9 @@ others (or by a group other than root), else fan2go refuses to start (exit code 
 </span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"--rpm"</span><span class="w"> </span><span class="p p-Indicator">]</span>
 </span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
 </span></code></pre></div>
-<p><code>exec</code> is an absolute path; it isn't looked up in <code>PATH</code>. fan2go only checks the permissions of the file in <code>exec</code>, so
-run a script directly (owned by root, with a <code>#!</code> line), not as an argument of <code>bash</code>.</p>
+<p><code>exec</code> is an absolute path; it isn't looked up in <code>PATH</code>. fan2go checks the permissions of the file in <code>exec</code> and of
+the files <code>args</code> name, but not of files the program reads on its own. Run a script directly (owned by root,
+with a <code>#!</code> line).</p>
 <p>Without <code>getPwm</code>, fan2go doesn't know the speed the fan had before it started, and sets the fan to full speed when it
 stops (see <a href="#on-exit">On exit</a> to change that). Like file fans, cmd fans aren't analyzed.</p>
 <h2 id="advanced-options">Advanced options<a class="headerlink" href="#advanced-options" title="Permanent link">&para;</a></h2>

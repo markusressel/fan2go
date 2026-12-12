@@ -1726,12 +1726,20 @@ resolving symlinks):</p>
 <li>is not writable by others.</li>
 </ul>
 <p>Otherwise the command fails with an error like <code>cannot execute /usr/local/bin/kraken-fan: owner is not root</code>.</p>
+<p>Every file that an argument in <code>args</code> names must pass the same check, because an interpreter runs a script given as
+argument. That is an argument that is a path (a relative one is taken from the working directory of fan2go, <code>/</code> under
+the systemd unit), the absolute path after the first <code>=</code> (<code>--file=/path</code>), or an absolute path attached to a short
+option (<code>-r/path</code>). Directories and devices owned by root (like <code>/dev/null</code>) are not checked. Otherwise the command
+fails with an error like <code>cannot execute /usr/bin/bash: argument /home/user/fan.sh: owner is not root</code>. This also
+applies to data files, e.g. <code>sensors -c /home/user/sensors.conf</code>: install them owned by root, too.</p>
 <p><code>exec</code> is not looked up in <code>PATH</code>: give its absolute path, e.g. <code>/usr/bin/nvidia-settings</code>, not <code>nvidia-settings</code>.</p>
 <div class="admonition warning">
-<p class="admonition-title"><code>args</code> are not checked</p>
-<p>With <code>exec: /usr/bin/bash</code> and a script in <code>args</code>, fan2go checks <code>/usr/bin/bash</code>, never the script. If the
-script is writable by a user, that user can run anything as root. Make the script itself the <code>exec</code>: give it a
-shebang line (<code>#!/bin/sh</code>), and install it owned by root with mode 755, as in the example above.</p>
+<p class="admonition-title">fan2go can't see every file a command reads</p>
+<p>fan2go doesn't check paths inside an argument (<code>bash -c "source /home/user/lib.sh"</code>), files that the program or
+script opens on its own, or the directories above a file. If one of
+those is writable by a user, that user can run anything as root. Make the script itself the <code>exec</code>: give it a
+shebang line (<code>#!/bin/sh</code>), install it owned by root with mode 755, as in the example above, and keep the files
+it reads just as protected.</p>
 </div>
 <p>If the config has a <code>cmd</code> fan or sensor, the config file decides what runs as root, so it must pass the same check.
 Otherwise fan2go exits with code 78. The daemon logs:</p>

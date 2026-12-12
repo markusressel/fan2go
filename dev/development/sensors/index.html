@@ -2489,7 +2489,11 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.</p>
 <li>It parses stdout as a finite float in milli-units (<code>NaN</code> and <code>Inf</code> make the read fail). Only newlines are stripped
   from the output, so trailing spaces or a <code>\r</code> make the read fail.</li>
 <li>Before each run, the executable must pass <code>util.CheckFilePermissionsForExecution</code>: owned by root, not writable by
-  others, and not writable by its group unless that group is root. The config file itself must pass the same check
+  others, and not writable by its group unless that group is root. So must every file an argument names, because an
+  interpreter runs a script given as argument (<code>bash /path/script.sh</code>): a path (relative ones from fan2go's working
+  directory), the absolute path after <code>=</code>, or one attached to a short option (<code>-r/path</code>). Any file but a directory or
+  a root-owned device counts, so a FIFO in place of a script fails. Paths inside an argument, files the command opens
+  on its own and the directories above a file are not checked (<code>util.checkFileArgs</code>). The config file itself must pass the same check
   if it contains a cmd sensor or fan.</li>
 <li>Each run has a timeout (<code>cmd.timeout</code>, default 2 s, configurable since <a href="https://github.com/markusressel/fan2go/issues/542">#542</a>).</li>
 <li>The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms
