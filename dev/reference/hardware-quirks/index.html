@@ -65,6 +65,8 @@
       
     
     
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
     <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
@@ -1589,7 +1591,7 @@ device it identifies exactly. It never guesses from observed behaviour.</p>
 <li><code>hwmon.GetChips</code> reads the raw <code>name</code> file of every hwmon device (<code>HwMonController.HwmonName</code>, e.g.
    <code>corsaircpro</code>) and its <code>device/modalias</code>. <code>UpdateFanConfigFromHwMonControllers</code> copies both into the runtime
    part of the fan config (<code>HwMonFanConfig.HwmonName</code>, <code>Modalias</code>). The config file can't set them (a validation
-   error, see <a href="../../development/daemon/#fail-early-on-config-errors-but-skip-missing-hardware">daemon.md</a>), so a config can't select
+   error, see <a href="../../development/daemon/#fail-early-on-config-errors-but-skip-missing-hardware">The daemon</a>), so a config can't select
    the entry of another device.</li>
 <li><code>fans.NewFan</code> looks up the entry for a hwmon fan (<code>quirks.ForFan</code>) and stores it in the fan.
    <code>fans.KnownQuirksOf(fan)</code> returns it, or nil for no entry and for non-hwmon fans.</li>
@@ -1728,7 +1730,7 @@ Without the entry, fan2go fails with <code>PWM mode stuck to 0</code> whenever t
    write errors. Afterwards <code>pwm</code> isn't 255, so the sanity check sees <code>pwm_enable</code> 0 as disabled again and switches
    the fan to manual mode, which fails with <code>PWM mode stuck to 0</code> if the channel really is in on/off mode.</li>
 <li>fan2go keeps writing 255. It doesn't write 254 to keep <code>pwm_enable</code> at 1. This includes a kick at full speed
-   when a fan starts from standstill (see <a href="../../development/fan-controller/#kick-start-from-standstill">fan-controller.md</a>): the
+   when a fan starts from standstill (see <a href="../../development/fan-controller/#kick-start-from-standstill">Fan controller</a>): the
    <code>pwm_enable</code> 0 it reads during the kick is taken as manual mode, and the write of the target after it confirms it.</li>
 </ol>
 <p>fan2go already switches a fan to manual mode before it writes <code>pwm</code> (<code>takeManualControl</code> before the analysis and the
@@ -2054,6 +2056,10 @@ handled with the regular config:</p>
     
       <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
       
     
   </body>

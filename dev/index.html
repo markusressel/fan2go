@@ -63,6 +63,8 @@
       
     
     
+      <link rel="stylesheet" href="./stylesheets/extra.css">
+    
     <script>__md_scope=new URL(".",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
@@ -1392,7 +1394,7 @@
 <h1 id="fan2go">fan2go<a class="headerlink" href="#fan2go" title="Permanent link">&para;</a></h1>
 <p>fan2go is a daemon that controls the fans of your computer. You tell it which temperature each fan should follow,
 and it sets the fan speeds from curves you define. It runs on Linux, as a systemd service.</p>
-<p><img alt="A fan curve measured by fan2go" src="images/graph.png" /></p>
+<p><img alt="fan2go-tui showing the RPM curves that fan2go measured for two fans, with the current PWM value and speed of each" src="images/tui.png" /></p>
 <h2 id="what-it-can-control">What it can control<a class="headerlink" href="#what-it-can-control" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Fans and temperature sensors of the mainboard, the CPU and AMD GPUs: everything the kernel exposes as hwmon
@@ -1539,6 +1541,10 @@ continuously and sets each fan to the speed of its curve. <a href="how-it-works/
     
       <script src="./assets/javascripts/bundle.6e080b7b.min.js"></script>
       
+      
+        <script src="./javascripts/terms.js"></script>
+      
+        <script src="./javascripts/entities.js"></script>
       
     
   </body>

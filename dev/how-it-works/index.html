@@ -65,6 +65,8 @@
       
     
     
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
     <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
@@ -1682,7 +1684,7 @@ Sensor, fan and PWM values are read and written in sysfs directly.</p>
 <p>Without libsensors, or if <code>/etc/sensors3.conf</code> can't be read, fan2go logs a warning and scans <code>/sys/class/hwmon</code>
 itself, the same way libsensors 3.6.2 does. Everything works, except that <code>/etc/sensors3.conf</code> doesn't apply.</p>
 <p>A fan's <code>index</code> counts only the inputs that are not ignored, so an <code>ignore</code> statement can change it. <code>channel</code> isn't
-affected. Run <code>fan2go detect</code> to see what fan2go found. Details: <a href="../development/sensors/">sensors.md</a>.</p>
+affected. Run <code>fan2go detect</code> to see what fan2go found. Details: <a href="../development/sensors/">Sensors (design)</a>.</p>
 <h2 id="known-hardware-quirks">Known hardware quirks<a class="headerlink" href="#known-hardware-quirks" title="Permanent link">&para;</a></h2>
 <p>For a few devices, fan2go knows from the kernel docs and driver sources how the driver behaves, and handles it
 automatically. Devices are matched by their hwmon name. Applied entries are logged at startup, and <code>fan2go detect</code>
@@ -1727,7 +1729,7 @@ lists them in the <code>Quirks</code> column.</p>
 entry's formula. To measure the map instead, set <code>quirks.enabled: false</code> on the fan.</p>
 <p>When a release adds an entry with a readback formula or changes one, fan2go keeps the saved data of the affected fans
 and logs a warning on every start that recommends <code>fan2go fan --id &lt;id&gt; init</code>. Sources, and recipes for devices
-without an entry (e.g. Dell laptops, AMD GPUs): <a href="../reference/hardware-quirks/">hardware-quirks.md</a>.</p>
+without an entry (e.g. Dell laptops, AMD GPUs): <a href="../reference/hardware-quirks/">Known hardware quirks</a>.</p>
 <h2 id="initialization">Initialization<a class="headerlink" href="#initialization" title="Permanent link">&para;</a></h2>
 <p>The first time fan2go sees a fan, it measures how the fan responds to PWM values. It doesn't step through all 256
 values:</p>
@@ -1786,7 +1788,7 @@ value for a change by another program. Fans analyzed by an older version have no
 <code>fan init</code>. <code>pwmSetDelay</code> sets a minimum wait after each write.</p>
 <p>If the analysis of a fan fails, the fan may need more time to react. Raise <code>fanResponseDelay</code> in the config, or pass
 <code>--fan-response-delay &lt;delay&gt;</code> to <code>fan init</code>. The default is <code>2s</code>; like every duration it needs a unit, e.g. <code>500ms</code> (see <a href="../configuration/#durations">Durations</a>).</p>
-<p>More: <a href="../development/fan-analysis/">fan-analysis.md</a>.</p>
+<p>More: <a href="../development/fan-analysis/">Fan analysis</a>.</p>
 <h2 id="fans-that-must-never-stop">Fans that must never stop<a class="headerlink" href="#fans-that-must-never-stop" title="Permanent link">&para;</a></h2>
 <p>With <code>neverStop: true</code>, fan2go never sets the fan below its <code>minPwm</code>, even at curve value 0. Like every <code>minPwm</code>, it
 is a value before the <code>pwmMap</code>.</p>
@@ -1822,7 +1824,7 @@ change it.</p>
 the PWM target doesn't change. It then raises the fan's minimum PWM by 1 (not saved), waits 3 <code>rpmPollingRate</code>
 periods, and repeats. If the fan still doesn't spin at its <code>maxPwm</code>, fan2go gives up and restores the state the fan had
 before. A broken tach signal on a spinning fan ends the same way, so check the tach, or turn off <code>neverStop</code> for that
-fan. Each stall counts once in <code>fan2go_controller_stalls_total</code> (see <a href="../reference/metrics/">metrics.md</a>).</p>
+fan. Each stall counts once in <code>fan2go_controller_stalls_total</code> (see <a href="../reference/metrics/">Metrics</a>).</p>
 <p>fan2go only does this once it has seen the RPM sensor work (at least 50 RPM, in the analysis data or since it took
 control). Before that, a fan reading 0 RPM may just have no tach signal. fan2go then runs it at <code>maxPwm</code> once, for the
 kick timeout (5 s with the defaults) or until it reads as spinning. If it still reads 0, fan2go warns and leaves the
@@ -1852,7 +1854,7 @@ For cmd or file fans whose RPM updates slowly, set <code>rpmPollingRate</code> t
 <p>A fan without a working RPM sensor only gets a kick with an explicit value: <code>kickStart.pwm</code>, or with <code>mode: auto</code> a
 configured <code>startPwm</code> above <code>minPwm</code>. It gets the kick for <code>kickStart.duration</code> (default 3 s) every time it should
 start, including when fan2go starts or reloads. Use <code>mode: off</code> for pumps and anything else that must never get a
-burst. Details: <a href="../development/fan-controller/#kick-start-from-standstill">fan-controller.md</a>.</p>
+burst. Details: <a href="../development/fan-controller/#kick-start-from-standstill">Fan controller</a>.</p>
 <h2 id="sensor-failures">Sensor failures<a class="headerlink" href="#sensor-failures" title="Permanent link">&para;</a></h2>
 <p>Curves don't read sensors; they use the values the sensor monitors recorded. A failed reading leaves the value
 unchanged. Only the first failure in a row and the recovery are logged.</p>
@@ -1878,8 +1880,8 @@ gradually. Entering and leaving the failure state is logged and notified once ea
 that appears late during boot. fan2go keeps looking for missing hwmon devices and picks them up when they appear.</p>
 <p>The config is rejected if a polling rate, <code>sensorStaleTimeout</code> or <code>fanController.adjustmentTickRate</code> isn't above 0, if
 a rolling window size is below 1, or if <code>sensorStaleTimeout</code> isn't longer than <code>tempSensorPollingRate</code>. fan2go warns if
-it is shorter than twice <code>tempSensorPollingRate</code>. More: <a href="../development/sensors/">sensors.md</a>,
-<a href="../development/fan-controller/">fan-controller.md</a>.</p>
+it is shorter than twice <code>tempSensorPollingRate</code>. More: <a href="../development/sensors/">Sensors (design)</a>,
+<a href="../development/fan-controller/">Fan controller</a>.</p>
 <h2 id="fan-controllers">Fan Controllers<a class="headerlink" href="#fan-controllers" title="Permanent link">&para;</a></h2>
 <p>Each fan has a controller. The fan's curve gives the target, the control algorithm turns the target into the next PWM
 value, and the controller writes it, within <code>minPwm</code>, <code>maxPwm</code> and <code>neverStop</code>.</p>
@@ -1991,7 +1993,7 @@ overshoot, so lower <code>i</code> if you raise <code>adjustmentTickRate</code>.
 block that replaces it. Its omitted values were 0, so write all three, with <code>i</code> above 0.</p>
 <p>The first cycle after a start or reload applies the curve value directly, and the loop starts as if it had settled
 there. After a pause longer than <code>2s</code> or 5 cycles, whichever is longer (e.g. a sensor failure), it doesn't try to
-catch up all at once. More: <a href="../development/control-algorithms/">control-algorithms.md</a>.</p>
+catch up all at once. More: <a href="../development/control-algorithms/">Control algorithms</a>.</p>
 
 
 
@@ -2102,6 +2104,10 @@ catch up all at once. More: <a href="../development/control-algorithms/">control
     
       <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
+      
+        <script src="../javascripts/terms.js"></script>
+      
+        <script src="../javascripts/entities.js"></script>
       
     
   </body>
