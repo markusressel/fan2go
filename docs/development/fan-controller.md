@@ -19,6 +19,7 @@ This page covers the controller after the fan is set up. Other pages cover what 
 The fan controller is described on four pages:
 
 - This page, the core loop:
+    - [Glossary](#glossary): the terms all four pages use.
     - [How it works](#how-it-works): the update loop, its state and its startup timing.
     - [The update loop](#the-update-loop): driven by the curve evaluator, the injectable clock.
     - [PWM values](#pwm-values): from curve value to PWM value, the PWM rules per fan type, nvidia fans, skipped
@@ -37,6 +38,9 @@ The fan controller is described on four pages:
 
 ## Glossary
 
+The terms of the fan controller. The general terms of fan2go (PWM value, curve value and others) are in the
+[glossary of the daemon](daemon.md#glossary).
+
 **Curve value**, **target value** and **raw value**: a PWM value passes through three value domains. A curve
 describes the cooling demand on a fixed `0..255` scale. The controller scales it to the fan's range, which gives the
 target. The `pwmMap` maps the target to the raw value that is written to the device. Mixing the domains up caused
@@ -52,7 +56,8 @@ bugs (#541, #543), so the code comments mark the domain of each value.
 `pwmMap`. `onSensorFailure: max`, the `neverStop` stall check and the kick cap use it, for every fan type and in
 both scaling modes. A saturation point (`maxPwmRule: saturation`) is never the fail-safe speed.
 
-**Kick**: a PWM value above the target, held until a fan that stands still spins, then replaced by the target (see
+**Kick**: a PWM value above the target, held until a fan that stands still spins, then replaced by the target.
+Without a credible tach, it is held for `kickStart.duration` (see
 [Kick start from standstill](fan-controller-stalls.md#kick-start-from-standstill)).
 
 **Handed back**: the fan ends up in a control mode other than manual PWM after `restoreControlMode`
@@ -126,7 +131,7 @@ several times per cycle. The reasons, alternatives and trade-offs of the central
 in [One central evaluator](curves.md#one-central-evaluator-every-curve-once-per-cycle) and
 [Notification instead of a second ticker](curves.md#notification-instead-of-a-second-ticker).
 
-**Trade-offs** for the controller: a slow fan (e.g. a `cmd` fan with slow commands) skips cycles instead of
+**Trade-offs**: For the controller, a slow fan (e.g. a `cmd` fan with slow commands) skips cycles instead of
 queueing them. The update loop still selects on its own context, so stopping and restoring a fan doesn't depend on
 the evaluator, which the daemon stops only after all controllers (`runOrchestratorCycle`).
 
@@ -174,7 +179,7 @@ Where `minPwm`, `startPwm` and `maxPwm` come from:
 | Value | Configured | Not configured, with RPM curve data (`AttachFanRpmCurveData`) | Not configured, without RPM curve data |
 |---|---|---|---|
 | `minPwm` | always wins | the `startPwm` (configured or measured) | the configured `startPwm`, else 0 |
-| `startPwm` | always wins | measured by the fan analysis | file and cmd fans: `minPwm`, at least 1 |
+| `startPwm` | always wins | measured by the fan analysis | file and cmd fans: `minPwm`, at least 1; hwmon and nvidia fans: none (`GetStartPwm` returns 255; the `minPwm` rule and the kick start read a configured `startPwm` from the config) |
 | `maxPwm` | always wins | full range (255), so curve value 255 (100 %) is full speed; with `maxPwmRule: saturation` the saturation point of the fan | full range (255) |
 
 The saturation point is the lowest PWM value with 98 % of the peak RPM (see
@@ -242,17 +247,20 @@ configured from it (see above). File and cmd fans aren't analyzed, and hwmon/nvi
 - With `useUnscaledCurveValues`, a value between 1 and `minPwm` is raised to `minPwm` (step 3 above). A configured
   `maxPwm` doesn't cap unscaled values: this mode writes the curve values as they are.
 
-**Why**: The differences between fan types were never intended: up to 0.16, file and cmd fans (which started as test
-stubs) ignored a configured `minPwm`, `startPwm` and `maxPwm`, although the README documented `maxPwm` for every fan
-type.
+**Why**: The differences between fan types were never intended. File and cmd fans started as test stubs that
+returned fixed values (`minPwm` 0, `maxPwm` 255), and the `minPwm`/`maxPwm` config keys were later wired only into
+hwmon fans, although the README documented `maxPwm` ("limit the max speed of a fan") for every fan type. Up to 0.16,
+file and cmd fans ignored a configured `minPwm`, `startPwm` and `maxPwm`, except that a configured `maxPwm` limited
+their fail-safe speed: `onSensorFailure: max` meant less than the curve maximum.
 
 - `minPwm` defaults to `startPwm` for every fan, not only through the analysis. Otherwise an hwmon fan without an
   RPM sensor and with `startPwm: 30` got a kick at 30 and then a low target (e.g. PWM 4), where it may stall without
   anything noticing, and `neverStop` gave it a floor of 0. Now it gets a steady target of at least 30 (34 for that
   curve value), and no kick, because the target is already at `startPwm` (`explicitKickStartLevel`).
-- An unscaled value between 1 and `minPwm` is raised to `minPwm` instead of becoming 0. The `minPwm` of an analysis
-  is the start PWM, which is higher than the value that keeps a spinning fan turning, so 0 stopped fans that would
-  have kept spinning. Raising it matches the scaled mode and `neverStop`: 0 means off, anything above means at least
+- An unscaled value between 1 and `minPwm` is raised to `minPwm`. Up to 0.16 it became 0 ("the fan wouldn't spin
+  anyway"), the only path where a curve value above 0 stopped a fan. The `minPwm` of an analysis is the start PWM,
+  which is higher than the value that keeps a spinning fan turning, so 0 stopped fans that would have kept
+  spinning. Raising it matches the scaled mode and `neverStop`: 0 means off, anything above means at least
   the lowest spinning speed.
 - These rules only raise targets, except a configured `maxPwm` on file and cmd fans, which now limits them as
   configured. The scaled target grows with `minPwm`, unscaled values below it are raised, and the `neverStop` floor
@@ -281,8 +289,10 @@ and reports fan speeds in percent, so `NvidiaFan.SetPwm` converts the value with
 with `fans.NvidiaPercentToPwm` (`floor(percent * 255 / 100)`, the highest PWM value that converts to that percent).
 Rounding up never sets the fan slower than the PWM value asks for, and every one of the 101 speeds is reachable.
 
-Up to 0.16, nvidia fans used percent directly (default `maxPwm` 100, values above it clamped), so a config copied
-from an hwmon fan saturated the fan from ~39 % of the range on, and every new feature needed an nvidia exception.
+Up to 0.16, nvidia fans used percent directly: their default `maxPwm` was 100, and `SetPwm` silently clamped values
+above 100. Validation and the docs allowed 0..255, so a config copied from an hwmon fan (e.g. `maxPwm: 255`) or a
+curve with `useUnscaledCurveValues` saturated the fan at 100 % from ~39 % of the range on, and every new feature
+needed an nvidia exception (full range, kick step, output levels).
 
 **Migration of saved data**: the analysis info records the range of the saved values (`pwmRange: 255`). When the fan
 controller of an nvidia fan starts and its saved data has no `pwmRange` (saved by 0.16 or older, or by a 1.0.0
@@ -401,7 +411,8 @@ stateDiagram-v2
     holding --> sensorFailureRestored: curve fails again<br/>(hold starts over)
     holding --> takeOver: evaluable for<br/>sensorFailureRecoveryHold
     takeOver --> running: manual control taken
-    takeOver --> sensorFailureRestored: taking manual control fails<br/>(retried every cycle)
+    takeOver --> takeOver: taking manual control fails<br/>(retried every cycle, no new hold)
+    takeOver --> sensorFailureRestored: curve fails again
 ```
 
 `holding` and `takeOver` are steps inside `sensorFailureRestored`, not states of their own: the state stays
@@ -433,9 +444,12 @@ stateDiagram-v2
 
 **Why `restore` is the default**:
 
-- It is what fan2go 0.16 did for curve errors (#415: "If a failure occurs during runtime the fan is restored to its
-  original state as configured"). #551 had made `max` the default; 1.0 returns to the hand-back, but keeps the
-  controller running, so control resumes when the sensor recovers.
+- It is what fan2go 0.16 did for curve errors: an error of `UpdateFanSpeed` (a PID curve, a curve whose sensor was
+  not found) handed the fan back to its original mode. The maintainer described this as the design in #415: "If a
+  failure occurs during runtime the fan is restored to its original state as configured". 0.16 had no stale
+  detection: a sensor that stopped delivering readings kept its last value, and the fan kept following the curve
+  with it. #551 had made `max` the default; 1.0 returns to the hand-back, but keeps the controller running, so
+  control resumes when the sensor recovers (0.16 stopped the controller until a restart).
 - The firmware curve keeps controlling the fan: most boards hand a fan back to an automatic curve that reacts to
   temperature. That is the state the fan was in before fan2go, and the state it returns to when fan2go exits.
 - Several sensor losses are normal states, not faults: a GPU that isn't ready at boot (#510; a sensor skipped at
@@ -657,9 +671,9 @@ their pages ([third-party changes](fan-controller-third-party.md#constants),
 | `defaultStartupSensorWarmup` | 2 s | `internal/controller/controller.go` |
 | `defaultStartupUpdateDelay` | 1 s | `internal/controller/controller.go` |
 | `pwmWriteFailureTimeout`, `pwmWriteFailureMinAttempts` | 10 s and 3 attempts | `internal/controller/controller.go` |
-| `failureLogInterval` | every 25th of a series of failures is logged | `internal/controller/controller.go` |
-| `maxReadbackDelay` | 2 s, the longest readback delay that is measured and stored | `internal/controller/controller.go` |
-| `sensorFailureRecoveryHold()` | 2 × `sensorStaleTimeout` | `internal/controller/controller.go` |
+| `failureLogInterval` | every 25th of a series of failures is logged (also by the third-party checks) | `internal/controller/controller.go` |
+| `maxReadbackDelay` | 2 s, the longest readback delay that is measured and stored, so the longest readback window with the default `pwmSetDelay` | `internal/controller/controller.go` |
+| `sensorFailureRecoveryHold()` | derived: 2 × `sensorStaleTimeout` | `internal/controller/controller.go` |
 
 ## Known limitations and open questions
 
@@ -675,5 +689,5 @@ Limitations of the topics on the other pages are listed there:
 - One global update rate for all fans (see [the update loop](#the-update-loop-is-driven-by-the-curve-evaluator-not-by-its-own-ticker)).
 - A reload hands every fan back for about 3.2 s and loses `minPwmOffset` (see
   [Reload rebuilds everything](#reload-rebuilds-everything)).
-- Without config values, `minPwm` is the measured `startPwm`, which is closer to the PWM value that keeps the fan
-  spinning than to the one that starts it (see [From curve value to PWM value](#from-curve-value-to-pwm-value)).
+- Without config values, `minPwm` is the measured `startPwm` (see
+  [Stall detection and kick start](fan-controller-stalls.md#known-limitations)).

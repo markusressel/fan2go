@@ -72,7 +72,7 @@ when it starts. After each cycle it sends a notification to every subscriber. Ea
   at or below `min` it is `0`.
 - If both `steps` and `min`/`max` are set, `steps` wins, and validation warns that `min`/`max` are ignored.
 - Without `steps`, validation requires `min < max`. A curve with neither (both `0`) is rejected ("linear curve needs
-  either steps or min and max").
+  either steps or min and max"). Before 1.0.0 such a curve returned `255` for every temperature at or above 0 °C.
 - `hysteresis.down` (degrees, default `0` = off) delays and offsets a falling temperature, see "Temperature
   hysteresis on linear curves" below.
 
@@ -343,8 +343,10 @@ temperature has fallen `hysteresis.down` degrees below the current step (#486).
 
 **Trade-offs**: no hysteresis for stepping up. The hysteresis compares against the temperature of the current step,
 not against the temperature at which the step was entered. Since 1.0.0 it compares without truncating the temperature
-to whole degrees, so it steps down at exactly `down` (step 50, `down: 5`: at 45 °C, up to one degree later than
-before; below 0 °C up to one unit earlier).
+to whole degrees, so it steps down at exactly `down` (step 50, `down: 5`: at 45 °C). Before, the truncation made it
+step down after a drop of up to one degree less than `down` (at 45.9 °C). Below 0 °C the truncation went towards 0,
+i.e. up, so a staircase with negative step temperatures (e.g. a `cmd` sensor that reports something other than a
+temperature) may now step down up to one unit earlier.
 
 ### Temperature hysteresis on linear curves
 
@@ -381,10 +383,12 @@ fall stays within the band.
 A new curve type touches these places (names as in `internal/curves` and `internal/configuration`):
 
 1. A config block in `CurveConfig` (`internal/configuration/curves.go`), next to `Linear`, `Staircase`, `PID` and
-   `Function`.
+   `Function`. Steps with percent values are converted in `applyTransformations` (`internal/configuration/config.go`,
+   with `transformCurveSteps`).
 2. Validation in `validateCurves` (`internal/configuration/validation.go`): count the block in the "exactly one curve
    type" check, and validate its fields (finite values, references). A curve that references other curves adds them
-   to the dependency graph there, so the cycle check covers it.
+   to the dependency graph there, so the cycle check covers it, and to `isCurveConfigInUse`, so the curves it uses
+   don't count as unused.
 3. A curve type in `internal/curves` that implements `SpeedCurve` (`GetId`, `Evaluate`, `CurrentValue`,
    `CurrentResult`) and guards its state with its own mutex.
 4. `storeResult(value, err, now)` (the `resultStore` interface): store the value only without an error, pass it

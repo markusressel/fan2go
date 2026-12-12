@@ -55,25 +55,25 @@ and reads the value again on every update. The confirmation delay is `max(readba
 update loop doesn't wait for it. The confirmation only decides the report: the PWM value has been restored on the
 update that read it. The control mode is different (see below).
 
-A pending PWM mismatch ends in one of these outcomes:
+A pending mismatch (PWM or mode) ends in one of these outcomes. Rows marked "PWM only" don't apply to the mode:
 
 | Outcome | When | What fan2go does |
 |---|---|---|
-| Confirmed | A read after the delay still shows an unexpected value. Or a read before it shows one after a read of the expected value, without a write of fan2go in between: a value cached by the driver can't change back and forth, so this catches a third party that writes again faster than the delay. A write of fan2go starts over, because a readback that lags behind may show fan2go's previous value after it (e.g. during a ramp). | Counts it in `UnexpectedPwmValueCount` (metric `fan2go_controller_unexpected_pwm_values_total`) and warns, rate-limited: the first change, every 25th in a row and the recovery. |
-| Restored | A read after the delay shows the expected value after fan2go restored it. That was a read glitch or a third party change that the restore undid; fan2go can't tell. | Logs it at debug level. Every restore is counted in `PwmRestoredBeforeConfirmationCount` (metric `fan2go_controller_pwm_restores_total`, at most once per readback window), whether the pending mismatch also saw a new target or not. |
-| Repeated restores | 3 restored mismatches within 60 s (`repeatedRestoreCount`, `repeatedRestoreWindow`). | Reports a third party change: one count in `UnexpectedPwmValueCount` and the warning "PWM of `<fan>` was changed by third party! fan2go had to restore its PWM value ... 3 times within 1m0s", rate-limited per series (first, every 25th, and an INFO line once there was no restore for 60 s). Then the count starts over. A confirmed change resets it, because that one is reported already. |
-| Glitch | A read after the delay shows the expected value, and fan2go didn't write in between. Since every PWM mismatch is restored at once, this only happens for the PWM when the restore write failed. | Counts it in `PwmReadGlitchCount` / `ControlModeReadGlitchCount` (metrics `fan2go_controller_pwm_read_glitches_total`, `fan2go_controller_control_mode_read_glitches_total`). |
-| Overwritten | fan2go wrote a new target in between, and no restore. | Ignores it. |
-| Readback still settling | The first read lies between the value fan2go wrote before and the new one, within 10 s after that new value (`readbackSettleWindow`, `readbackMaySettle`). This is most likely a readback that lags behind or ramps towards the new value: no measured readback delay (e.g. a fan analyzed by an older version), or a readback that settles more slowly than the measured delay. | Its restore doesn't count towards repeated restores. A read that confirms it is only logged at debug level as long as it is still in that range. |
+| Confirmed | A read after the delay still shows an unexpected value. Or a read before it shows one after a read of the expected value, without a write of fan2go in between: a value cached by the driver can't change back and forth, so this catches a third party that writes again faster than the delay. A write of fan2go starts over, because a readback that lags behind may show fan2go's previous value after it (e.g. during a ramp). | PWM: counts it in `UnexpectedPwmValueCount` (metric `fan2go_controller_unexpected_pwm_values_total`) and warns, rate-limited: the first change, every 25th in a row and the recovery. Mode: writes `controlMode.active` (`trySetManualPwm`), see below. |
+| Restored | A read after the delay shows the expected value after fan2go restored it. That was a read glitch or a third party change that the restore undid; fan2go can't tell. | Logs it at debug level. PWM only: every restore is counted in `PwmRestoredBeforeConfirmationCount` (metric `fan2go_controller_pwm_restores_total`, at most once per readback window), whether the pending mismatch also saw a new target or not. |
+| Repeated restores (PWM only) | 3 restored mismatches within 60 s (`repeatedRestoreCount`, `repeatedRestoreWindow`). | Reports a third party change: one count in `UnexpectedPwmValueCount` and the warning "PWM of `<fan>` was changed by third party! fan2go had to restore its PWM value ... 3 times within 1m0s", rate-limited per series (first, every 25th, and an INFO line once there was no restore for 60 s). Then the count starts over. A confirmed change resets it, because that one is reported already. |
+| Glitch | A read after the delay shows the expected value, and fan2go didn't write in between. Since every PWM mismatch is restored at once, this only happens for the PWM when the restore write failed. | Counts it in `PwmReadGlitchCount` (PWM) or `ControlModeReadGlitchCount` (mode) (metrics `fan2go_controller_pwm_read_glitches_total`, `fan2go_controller_control_mode_read_glitches_total`). |
+| Overwritten | fan2go wrote a new target in between, and no restore. | Ignores it (mode: logged at debug level). |
+| Readback still settling (PWM only) | The first read lies between the value fan2go wrote before and the new one, within 10 s after that new value (`readbackSettleWindow`, `readbackMaySettle`). This is most likely a readback that lags behind or ramps towards the new value: no measured readback delay (e.g. a fan analyzed by an older version), or a readback that settles more slowly than the measured delay. | Its restore doesn't count towards repeated restores. A read that confirms it is only logged at debug level as long as it is still in that range. |
 
 A PWM value that can't be read drops a pending mismatch.
 
 **Control mode**: a single unexpected read doesn't write the mode. On a racy bus, the `pwm_enable` write is a
 read-modify-write of a configuration register, and a fan in automatic mode is under firmware control, not stopped.
 
-- The mode is read again on every update. A read at least `modeRecheckDelay` after the first one can still show a
-  mode other than the active one and other than disabled. Then `trySetManualPwm` writes `controlMode.active`, before
-  the confirmation. `modeRecheckDelay` is the measured readback delay, but at least 1.5 s
+- The mode is read again on every update. If a read at least `modeRecheckDelay` after the first one still shows a
+  mode other than the active one and other than disabled, `trySetManualPwm` writes `controlMode.active`, before the
+  confirmation. `modeRecheckDelay` is the measured readback delay, but at least 1.5 s
   (`defaultModeRecheckDelay`, the cache period of `it87`) and at most the confirmation delay.
 - Disabled (full speed on most drivers) is only restored after the confirmation.
 - A restored mode is logged at debug level.
@@ -168,7 +168,8 @@ config while the RPM monitor read it (#544).
 
 ## Constants
 
-Not configurable.
+Not configurable. `maxReadbackDelay` (the longest readback window with the default `pwmSetDelay`) and
+`failureLogInterval` are in the [table of the core page](fan-controller.md#constants).
 
 | Constant | Value | Where |
 |---|---|---|
@@ -176,8 +177,6 @@ Not configurable.
 | `defaultModeRecheckDelay` | 1.5 s, the shortest `modeRecheckDelay` | `internal/controller/third_party_check.go` |
 | `repeatedRestoreCount`, `repeatedRestoreWindow` | 3 restores within 60 s | `internal/controller/third_party_check.go` |
 | `readbackSettleWindow` | 10 s | `internal/controller/third_party_check.go` |
-| `maxReadbackDelay` | 2 s, the longest readback delay, so the longest readback window with the default `pwmSetDelay` | `internal/controller/controller.go` |
-| `failureLogInterval` | 25 | `internal/controller/controller.go` |
 
 ## Known limitations
 

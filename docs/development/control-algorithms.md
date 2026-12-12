@@ -218,8 +218,9 @@ spikes for a second). With the measured value equal to the previous output, the 
 at steady state the output comes from the I term alone, and a change of the curve value is followed with a time
 constant of about `1/i` seconds. [How it works](../how-it-works.md#pid-control-algorithm) describes it this way.
 
-RPM feedback is not used: RPM and PWM are in different units, the relation between them is non-linear and
-fan-specific, and many fans have no RPM sensor (`cmd` and `file` fans, some hwmon fans).
+The quantity a fan controller could measure is RPM, but RPM and PWM are in different units, the relation between
+them is non-linear and fan-specific, and many fans have no RPM sensor (`cmd` and `file` fans, some hwmon fans).
+The code doesn't document why a filter was chosen over RPM feedback; these are the likely reasons.
 
 **Who benefits**: Users of the `pid` algorithm (the default before 1.0.0): noisy or spiky sensors don't make the fans
 audibly hunt. Users who want a real temperature feedback loop use a `pid` curve instead (see

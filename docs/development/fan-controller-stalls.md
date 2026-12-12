@@ -188,21 +188,27 @@ The phases of a supervised start:
 stateDiagram-v2
     [*] --> kicking: direct reading and last 2 samples<br/>show standstill, kick value known<br/>and above the target
     [*] --> watching: otherwise
-    watching --> kicking: 2 samples in a row show standstill<br/>(taken after responseDelay)
+    watching --> kicking: 2 samples in a row show standstill (after responseDelay),<br/>or stopped at the target after a kick (once, one step higher)
     watching --> started: 2 samples in a row spinning at the target<br/>(after coastDown + responseDelay)
     watching --> unjudged: no verdict after<br/>coastDown + 2 × watch window
+    watching --> tooLowTarget: stopped at the target again
+    watching --> startEnded: standstill, mode fixed with<br/>kickStart.pwm not above the target
+    watching --> gaveUp: standstill, mode auto and<br/>no kick value above the target
     kicking --> watching: 2 samples in a row spinning<br/>(after the readback delay)
     kicking --> kicking: failed after kickTimeout,<br/>mode auto: one step higher
-    kicking --> gaveUp: failed at the fail-safe speed (auto),<br/>or failed with mode fixed
+    kicking --> gaveUp: failed at the fail-safe speed (mode auto)
+    kicking --> startEnded: failed with mode fixed
     kicking --> unjudged: samples can't judge it<br/>for 3 × kickTimeout
-    watching --> kicking: stopped at the target after a kick:<br/>one more kick, one step higher
-    watching --> tooLowTarget: stopped at the target again
     started --> [*]
     unjudged --> [*]
+    startEnded --> [*]
     gaveUp --> [*]
     tooLowTarget --> [*]
 ```
 
+`gaveUp` (mode `auto`) disables the kick start of the fan until a reload or restart (`kick.disabled`). `startEnded`
+(mode `fixed`) only ends this start (`finishKickStart`): the next start from standstill is supervised and kicked
+again. `tooLowTarget` stops the supervision of starts at that target or below for the run.
 A target that stops the fan, or a curve failure, ends the supervision from every phase.
 
 How a start is supervised:
@@ -303,8 +309,11 @@ Measured values above their limits (10 s; coast-down 30 s) are capped, and logge
 - If even the kick at the fail-safe speed fails, `mode: auto` gives up: it logs a warning and doesn't kick the fan
   again until its config is reloaded or fan2go restarts (this survives the restart of the controller after an error).
   A broken tach would otherwise get a full-speed burst at every start. The fan gets its target, and the stall checks
-  take over.
-- `mode: fixed` doesn't raise `kickStart.pwm`: it logs a warning and the fan gets its target.
+  take over. The same happens when the target didn't start the fan and no kick value above the target is left
+  (the target is at the fail-safe speed already).
+- `mode: fixed` doesn't raise `kickStart.pwm`: it logs a warning, ends this start, and the fan gets its target. It
+  doesn't give up for the run: the next start from standstill is kicked again. The same happens when the target
+  didn't start the fan and `kickStart.pwm` isn't above it (warned once per run).
 
 #### Fans whose RPM can't be checked
 
@@ -333,9 +342,7 @@ standstill at every start from a stopping target and at the first update of a ru
   `fan2go_controller_failed_kick_starts_total`, `fan2go_controller_kick_start_pwm`. Kicks are logged at DEBUG, the
   first kick value of a run and a raised or lowered value at INFO, giving up as a WARNING.
 
-#### Why this design
-
-Fans have static friction: the PWM value that starts a stopped fan (breakaway) is often much higher than the
+**Why**: Fans have static friction: the PWM value that starts a stopped fan (breakaway) is often much higher than the
 one that keeps it spinning. The analysis measures the start boundary while it moves the PWM value up and down, so
 it is closer to the latter. A large, slow case fan that spins down to PWM 32 needed PWM 116 to start. fan2go set it
 to its `startPwm` 45 from standstill, and it stayed at 0 RPM. Without `neverStop`, it stayed stopped (the stall check
@@ -414,8 +421,6 @@ Not configurable.
 | `minSpinningRepeatWindow`, `maxSpinningRepeatWindow` | a repeated reading is the same sample within 2.5–5 s | `internal/controller/kick_start.go` |
 | `kickStartGiveUpTimeouts` | a kick that can't be judged ends after 3 kick timeouts | `internal/controller/kick_start.go` |
 | `defaultTimedKickDuration` | 3 s, the kick of a fan whose RPM can't be checked | `internal/controller/kick_start.go` |
-
-A kick after a stop at the target is repeated once per start, one step higher.
 
 ## Known limitations
 

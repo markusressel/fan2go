@@ -37,7 +37,8 @@ On hwmon, `SetControlMode` reads `pwm_enable` back to verify it:
 - A write-only `pwm_enable` (e.g. `dell_smm_hwmon`, #229) is accepted without verification.
 - Many `it87` chips report manual mode at `pwm` 255 as `pwm_enable` 0. For them, the
   [`it87` known hardware quirks entry](../reference/hardware-quirks.md#it87-pwm_enable-0-at-full-duty) makes 0 with
-  `pwm` 255 count as manual mode (also in the `fanModeChangedByThirdParty` sanity check).
+  `pwm` 255 count as manual mode (also in the `fanModeChangedByThirdParty` sanity check, see
+  [Third-party changes](fan-controller-third-party.md#sanity-checks-switch-themselves-off-when-they-cannot-work)).
 
 Config validation rejects negative integers (all fans) and integers `>= 3` on nvidia fans, in `active` and
 `onExit.mode`. hwmon fans reject a negative mode and nvidia fans a mode `>= 3` when it is set; on exit that meant
@@ -45,7 +46,8 @@ full speed and an incomplete restore whose saved state warned on every start. On
 automatic control (use `auto`); on `cmd` and `file` fans the mode has no effect.
 
 **Why**: fan2go cannot set the speed unless the driver is in manual mode. Up to 0.16.0, a failed write of `pwm`
-fell back to `disabled` (`pwm_enable=0`), without a documented reason or a device that needs it. Per the kernel
+fell back to `disabled` (`pwm_enable=0`). That fallback came with the first working version (2021, 052cb34) without
+a documented reason, and no issue names a device that needs it. Per the kernel
 hwmon docs and driver sources, `0` is not supported by `dell_smm_hwmon`, `f71882fg` (`EINVAL`) and `it87` on
 IT8603E/IT8623E, so the fallback only replaced the real error with a second one. On most other drivers (e.g.
 `nct6775`, other `it87` chips) `0` means full speed, and PWM writes have no effect: the controller kept running and
