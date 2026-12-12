@@ -89,9 +89,8 @@ fan reports another one; it only stops warning. Every confirmed change is counte
 
 The curve gives `0` there, and `0` means "fan off". A curve value is the speed a curve asks for at the current
 temperature, from `0` (off) to `255` or `100%` (full speed). A `linear` curve gives `0` at and below its `min`
-temperature. To keep the fan spinning, set
-`neverStop: true` on the fan: a curve value of `0` then runs it at `minPwm`. See
-[Speed values](../configuration/curves.md#speed-values) and
+temperature. To keep the fan spinning, set `neverStop: true` on the fan: a curve value of `0` then runs it at
+`minPwm`. See [Speed values](../configuration/curves.md#speed-values) and
 [Fans that must never stop](../how-it-works.md#fans-that-must-never-stop).
 
 ## Why doesn't my fan get faster in the upper part of the curve?
