@@ -29,10 +29,18 @@ const (
 //   - A fan whose device appeared needs a new fan controller: the watcher requests a reload of the config, which
 //     creates it, and returns.
 //
+// If reloadChan is nil, the fans aren't watched: the last reload failed (see runOrchestrator), and requesting it
+// again would fail the same way.
+//
 // It returns when ctx is done, when it requested the reload, or when nothing is missing (anymore).
 func watchMissingHwmonDevices(ctx context.Context, reg *registry.Registry, reloadChan chan<- struct{}, clock util.Clock) {
 	missingSensors := reg.MissingHwmonSensors()
 	missingFans := reg.MissingHwmonFans()
+	if reloadChan == nil && len(missingFans) > 0 {
+		ui.Warning("Not waiting for the hwmon device of %s: the last reload failed. Its fan controller is created by "+
+			"the next reload that succeeds.", strings.Join(hwmonIds(nil, missingFans), ", "))
+		missingFans = nil
+	}
 	if len(missingSensors) == 0 && len(missingFans) == 0 {
 		return
 	}

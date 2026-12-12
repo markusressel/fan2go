@@ -2,6 +2,7 @@ package internal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,7 +13,9 @@ import (
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/controller"
+	"github.com/markusressel/fan2go/internal/curves"
 	"github.com/markusressel/fan2go/internal/fans"
+	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/spf13/viper"
@@ -461,4 +464,62 @@ func TestRecoverActorPanic_ReturnsThePanicAsError(t *testing.T) {
 	err := recoverActorPanic("signal handler", func() error { panic("test panic") })()
 	assert.EqualError(t, err, "panic in signal handler: test panic")
 	assert.NoError(t, recoverActorPanic("signal handler", func() error { return nil })())
+}
+
+// A reload requested by the watcher for missing hwmon devices fails to create the objects of the valid config: the
+// next cycle doesn't request it again for the fan whose device appeared (every reload releases all fans), but keeps
+// watching the missing sensors.
+func TestRunOrchestrator_FailedReloadForAppearedFan_IsNotRequestedAgain(t *testing.T) {
+	keepCurrentConfig(t)
+	useConfigFile(t, validTestConfig)
+	captureNotifications(t)
+	configuration.CurrentConfig = configuration.Configuration{TempSensorPollingRate: time.Hour}
+	// the device of the fan appears, the one of the sensor doesn't
+	chips := useSwitchableHwmonChips(t)
+	chip := amdgpuChip()
+	chip.Sensors = nil
+	chips.set(chip)
+	clock := util.NewFakeClock(time.Unix(0, 0))
+	previousClock := missingHwmonWatcherClock
+	missingHwmonWatcherClock = clock
+	t.Cleanup(func() { missingHwmonWatcherClock = previousClock })
+	var applies atomic.Int32
+	previousApply := applyConfigurationFunc
+	applyConfigurationFunc = func(persistence.Persistence, configuration.Configuration) (*registry.Registry, map[fans.Fan]controller.FanController, *curves.CurveEvaluator, error) {
+		applies.Add(1)
+		return nil, nil, nil, errors.New("test error")
+	}
+	t.Cleanup(func() { applyConfigurationFunc = previousApply })
+
+	reg := registry.NewRegistry()
+	fan := &fans.FileFan{Config: configuration.FanConfig{ID: "fan"}}
+	reg.RegisterFan(fan)
+	registerUnresolvedGpuSensor(t, reg)
+	reg.AddMissingHwmonFan(gpuFanConfig())
+	evaluator, err := newCurveEvaluator(reg, time.Hour)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- runOrchestrator(ctx, make(chan struct{}, 1), nil, reg, map[fans.Fan]controller.FanController{fan: &runCountingController{}}, evaluator)
+	}()
+	defer func() {
+		cancel()
+		receive(t, done, "runOrchestrator")
+	}()
+
+	// the first scan finds the device of the fan and requests the reload, which fails
+	clock.BlockUntil(1)
+	clock.Advance(missingHwmonFirstCheckDelay)
+	require.Eventually(t, func() bool { return applies.Load() == 1 }, 5*time.Second, time.Millisecond)
+
+	// WHEN: the watcher of the next cycle scans again
+	clock.BlockUntil(1)
+	clock.Advance(missingHwmonFirstCheckDelay)
+
+	// THEN: it keeps waiting for the sensor. A requested reload would have failed again before the watcher of the
+	// cycle after it waits on the clock.
+	clock.BlockUntil(1)
+	assert.Equal(t, 2, chips.scanCount())
+	assert.Equal(t, int32(1), applies.Load())
 }
