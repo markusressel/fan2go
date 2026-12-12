@@ -63,20 +63,9 @@
   --md-typeset-table-color: #d3dbe4;
 }
 
-/* a thin line under the header: cool to hot, like a curve from idle to full speed */
+/* the header ends in a plain line instead of a shadow */
 .md-header {
   box-shadow: none;
-}
-
-.md-header::after {
-  content: "";
-  display: block;
-  height: 3px;
-  background: linear-gradient(to right, #0078ff, #00c850, #f0dc00, #dc281e);
-  opacity: 0.85;
-}
-
-[data-md-color-scheme="default"] .md-header {
   border-bottom: 1px solid var(--md-typeset-table-color);
 }
 
@@ -92,19 +81,20 @@
 }
 
 /*
- * The three parts of a configuration in their colors, marked by javascripts/entities.js: fans (the air, cyan),
- * sensors (the heat, amber) and curves (violet), as words and as their keys in `code`.
+ * The three parts of a configuration in their colors, marked by javascripts/entities.js, as words and as their keys
+ * in `code`. Signal colors of machine labels, muted like paint on steel: fans steel blue, sensors safety yellow (heat),
+ * curves signal orange. Each has at least 5:1 on the page and on code.
  */
 [data-md-color-scheme="slate"] {
-  --f2g-fan: #4fc8d8;
-  --f2g-sensor: #e5a55a;
-  --f2g-curve: #c39af0;
+  --f2g-fan: #8eaecb;
+  --f2g-sensor: #e3bc4a;
+  --f2g-curve: #e8835a;
 }
 
 [data-md-color-scheme="default"] {
-  --f2g-fan: #0a7585;
-  --f2g-sensor: #a85400;
-  --f2g-curve: #7044c4;
+  --f2g-fan: #3b6182;
+  --f2g-sensor: #7a5c00;
+  --f2g-curve: #a9441c;
 }
 
 .md-typeset .f2g-fan {
