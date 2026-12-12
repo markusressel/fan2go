@@ -13,7 +13,7 @@ sudo fan2go
 Without `-c`, fan2go uses the first `fan2go.yaml` it finds in this order (`.yml` and `.json` work too):
 
 1. the current directory (`./fan2go.yaml`)
-2. the home directory of the user that runs fan2go (`$HOME/fan2go.yaml`)
+2. the home directory of the user that runs fan2go (`$HOME/fan2go.yaml`; with `sudo`, usually `/root`)
 3. `/etc/fan2go/fan2go.yaml`
 
 So a `fan2go.yaml` in the directory you start fan2go from wins over the one in `/etc/fan2go`. The log names the file it
@@ -29,8 +29,9 @@ Stop it with Ctrl+C. fan2go hands every fan back as configured by `controlMode.o
 ## Systemd
 
 The packages come with a [systemd unit file](https://github.com/markusressel/fan2go/blob/master/fan2go.service). If
-you installed the binary or compiled fan2go yourself, install the unit first as described in
-[Installing fan2go](../getting-started/install.md), then run `sudo systemctl daemon-reload` so systemd sees it.
+you installed the binary or compiled fan2go yourself, install the unit first: copy `fan2go.service` from the tag of
+your release to `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` so systemd sees it. The unit expects
+the binary at `/usr/bin/fan2go`. See [Installing fan2go](../getting-started/install.md).
 
 Enable it, so fan2go starts now and at every boot:
 
@@ -67,14 +68,14 @@ The unit restricts what fan2go can access:
   `/var/log/fan2go` and `/run/fan2go`, and its own private `/tmp` and `/var/tmp` (`PrivateTmp=true`), which no other
   program sees and which are emptied when fan2go stops. `/home`, `/root` and `/run/user` are hidden
   (`ProtectHome=true`).
-- **Devices:** fan2go can open only the devices the unit allows (`DeviceAllow=`): hwmon, thermal, I2C, NVIDIA GPUs and
-  disks (read-only), among a few others.
+- **Devices:** fan2go can open only the devices the unit allows (`DeviceAllow=`): hwmon, thermal, I2C and NVIDIA
+  GPUs, disks read-only, and a few others.
 - **External commands:** the commands of `cmd` fans and sensors run in the same sandbox. See
   [Running under systemd](external-commands.md#running-under-systemd) for what that breaks.
 
 A `dbPath` outside the writable directories can't be written, so fan2go doesn't start: it needs to write its lock
 file (`<dbPath>.lock`) and the database. It exits with a config error (exit code 78) that names the directory. Keep
-the database in `/var/lib/fan2go` (the default): `/run/fan2go` is emptied at every boot.
+the database in `/var/lib/fan2go` (the default): `/run/fan2go` is deleted every time fan2go stops.
 
 To lift a restriction, add a drop-in with `sudo systemctl edit fan2go`, for example:
 
@@ -99,7 +100,7 @@ Then restart fan2go with `sudo systemctl restart fan2go`.
 ## Reloading the configuration
 
 fan2go reloads its configuration when the content of the config file changes, or when it receives `SIGHUP`
-(e.g. `sudo systemctl kill -s HUP fan2go`). You don't need to restart it:
+(e.g. `sudo systemctl kill -s HUP fan2go`), without a restart. On a reload:
 
 - The new config is validated first. If it is invalid, the error is logged and sent as a notification, and fan2go
   keeps running with the current config without touching the fans.

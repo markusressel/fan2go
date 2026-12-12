@@ -8,7 +8,7 @@ and why a script that works in your shell can fail under the systemd unit. The k
 ## What the command must print
 
 fan2go reads the standard output of the command. It removes leading and trailing newlines, and the rest must be a
-single number: no unit, no spaces, no second line. Standard error is ignored. A command that exits with a code other
+single number: no unit, no spaces, no second line. Standard error is not part of the value; if the command fails, fan2go logs it. A command that exits with a code other
 than 0, prints something else or runs longer than its `timeout` (default: 2s) counts as failed.
 
 | Command | Gets | Must print |
@@ -21,7 +21,11 @@ than 0, prints something else or runs longer than its `timeout` (default: 2s) co
 Numbers with decimals are accepted; for `getPwm` and `getRpm` the decimal part is dropped. `NaN` and `Inf` count as a
 failed reading.
 
-For example, a script that sets the fan speed of an AIO cooler with `liquidctl`, which takes a percentage:
+If `fan2go detect` lists your device, use a hwmon fan or sensor instead of a command. The `nzxt-kraken2` driver of
+Linux 5.13 and newer, for instance, exposes the liquid temperature of the Kraken X42, X52, X62 and X72.
+
+A script that sets the fan speed of an NZXT Kraken with `liquidctl`, which takes a percentage. It needs a
+model with a `fan` channel (Kraken X42, X52, X62, X72, Z53, Z63, Z73); the X53, X63 and X73 only have `pump`:
 
 ```sh
 #!/bin/sh
@@ -47,13 +51,7 @@ fans:
     curve: liquid_curve
 ```
 
-A sensor script works the same way. This one prints the liquid temperature of the same cooler in milli-degrees:
-
-```sh
-#!/bin/sh
-liquidctl --match kraken status --json \
-  | jq '.[0].status[] | select(.key == "Liquid temperature") | .value * 1000 | floor'
-```
+A sensor script works the same way: it prints the value in milli-units.
 
 `liquidctl` also needs access to the USB device under the systemd unit, see
 [Running under systemd](#running-under-systemd).
@@ -72,23 +70,25 @@ Otherwise the command fails with an error like `cannot execute /usr/local/bin/kr
 
 `exec` is not looked up in `PATH`: give its absolute path, e.g. `/usr/bin/nvidia-settings`, not `nvidia-settings`.
 
-!!! warning "Only `exec` is checked, not `args`"
+!!! warning "`args` are not checked"
 
     With `exec: /usr/bin/bash` and a script in `args`, fan2go checks `/usr/bin/bash`, never the script. If the
     script is writable by a user, that user can run anything as root. Make the script itself the `exec`: give it a
     shebang line (`#!/bin/sh`), and install it owned by root with mode 755, as in the example above.
 
 If the config has a `cmd` fan or sensor, the config file decides what runs as root, so it must pass the same check.
-Otherwise the validation fails with exit code 78:
+Otherwise fan2go exits with code 78. The daemon logs:
 
 ```
-Error: configuration validation failed: config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
+config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
 ```
+
+`fan2go config validate` prints the same message after `Error: configuration validation failed: `.
 
 ## Side effects
 
 Commands run often: a sensor command at every sensor reading, `getPwm` and `getRpm` while fan2go monitors the fan,
-and `setPwm` whenever the PWM value changes. Keep in mind:
+and `setPwm` whenever the PWM value changes.
 
 - A command can wake up hardware. On a laptop with hybrid graphics, `nvidia-settings` can wake up the dedicated GPU,
   which uses much more power on battery.
@@ -113,6 +113,9 @@ a script that works in a shell may fail under the unit. These restrictions may a
 - Device access is limited to the devices the unit allows (`DeviceAllow=`). Tools that talk to USB or HID devices,
   e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
   `ipmitool` on the local BMC (in-band, `/dev/ipmi0`) needs `DeviceAllow=char-ipmidev rw`.
+- For some Corsair devices, `liquidctl` stores state in `/run/liquidctl`, which the unit makes read-only. A drop-in
+  with `RuntimeDirectory=liquidctl` creates it as writable (untested; systemd adds it to the `fan2go` directory of
+  the unit).
 - The network restriction of the unit (only localhost) applies to commands, too, e.g. to `ipmitool -I lanplus`.
 - `NoNewPrivileges=true` and the limited capabilities (`CapabilityBoundingSet=`) keep commands from gaining
   privileges: `sudo`, `su` or `runuser` don't work in scripts.
@@ -132,6 +135,8 @@ ProtectHome=false
 # liquidctl
 DeviceAllow=char-hidraw rw
 DeviceAllow=char-usb_device rw
+# liquidctl keeps state in /run/liquidctl for some Corsair devices (untested)
+RuntimeDirectory=liquidctl
 # ipmitool on the local BMC
 DeviceAllow=char-ipmidev rw
 ```

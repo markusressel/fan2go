@@ -23,15 +23,20 @@ mainboard. Load them with `sudo modprobe <module>`, and add them to a file in `/
 every boot. Then run `fan2go detect` again.
 
 If the module doesn't load, check `dmesg`. On some mainboards the driver refuses to load because the chip is
-reserved by ACPI (a message about an ACPI resource conflict). The kernel parameter `acpi_enforce_resources=lax` is a
-common workaround, but it lets the driver and the BIOS access the chip at the same time, so use it at your own risk.
-Newer kernels support some of these boards without it. See [Device detection](../how-it-works.md#device-detection)
+reserved by ACPI (a message about an ACPI resource conflict). Newer kernels support many ASUS boards through ACPI
+WMI in the `nct6775` driver, without a workaround. Otherwise there are two workarounds, both at your own risk:
+
+- The `it87` driver has the module parameter `ignore_resource_conflict=1`, which affects only this driver.
+- The kernel parameter `acpi_enforce_resources=lax` ignores these conflicts for every driver.
+
+With both, the driver and the firmware access the chip at the same time. That can give wrong readings, or a write
+that lands in the wrong register. See [Device detection](../how-it-works.md#device-detection)
 for how fan2go finds fans.
 
 ## `fan2go config validate` says the config is OK, but the fan isn't found
 
-`config validate` checks the config file, not the hardware: it doesn't look for the fans. When the daemon can't find
-a hwmon fan, it logs:
+`config validate` checks the config file, not the hardware. It doesn't report a hwmon fan that it can't find. When
+the daemon can't find a hwmon fan, it logs:
 
 ```
 couldn't update fan config from hwmon for <id>: no hwmon fan matched fan config: ... Skipping until it appears.
@@ -52,13 +57,16 @@ missing for now: the systemd unit starts fan2go again after 10 seconds (see [Exi
 
 ## WARNING: PWM of `<fan>` was changed by third party!
 
-Another program or the BIOS changes the PWM value of the fan, and fights fan2go for it. Find it and stop it, or turn
-off the check if the driver causes the warning.
+Another program or the BIOS changes the PWM value of the fan, and fights fan2go for it. Find the other controller and
+stop it. If the driver causes the warning, see
+[Devices without an entry](../reference/hardware-quirks.md#devices-without-an-entry).
 
 fan2go writes its own value again whenever the fan reports another one. It only warns when the change is
 confirmed: the PWM value is still wrong about 2 seconds later, it changed again after fan2go restored it, or fan2go had
 to restore it 3 times within 60 seconds. A single wrong reading is restored without a warning. While the PWM value
-keeps being changed, only the first change, every 25th change in a row and the recovery are logged.
+keeps being changed, only the first change, every 25th change in a row and the recovery are logged. If a fan runs
+slower or faster than expected now and then without a warning, check the `fan2go_controller_pwm_restores_total`
+metric (see [Metrics](../reference/metrics.md)).
 
 Common causes:
 
@@ -75,14 +83,13 @@ Common causes:
 
 To find the other program, look for running fan control services, e.g. with
 `systemctl list-units --type=service | grep -i -E 'fan|cool'`, and stop and disable them. Then stop fan2go and watch
-the PWM file of the fan (`watch cat /sys/class/hwmon/hwmon<N>/pwm<M>`, the path is in `fan2go detect`): if the value
-still changes, the BIOS or the driver changes it.
+the PWM value of the fan with `watch -n1 sudo fan2go fan --id <id> speed`: if the value still changes, the BIOS or
+the driver changes it.
 
 If the warning isn't justified, turn the check off for this fan with `sanityCheck.pwmValueChangedByThirdParty`
 (see [Advanced options](../configuration/fans.md#advanced-options)). fan2go still writes its value again when the
 fan reports another one; it only stops warning. Every confirmed change is counted in the
-`fan2go_controller_unexpected_pwm_values_total` metric, and every restore in `fan2go_controller_pwm_restores_total`
-(see [Metrics](../reference/metrics.md)). How the check confirms a change is described in
+`fan2go_controller_unexpected_pwm_values_total` metric, and every restore in `fan2go_controller_pwm_restores_total`. How the check confirms a change is described in
 [Fan controller](../development/fan-controller.md#confirm-third-party-changes-before-reporting-them).
 
 ## Why does my fan stop at low temperatures?
