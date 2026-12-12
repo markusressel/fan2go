@@ -122,7 +122,7 @@ $ curl -s localhost:9001/fan/cpu
 ```
 
 Every fan has these fields, whatever its type. A value the fan doesn't have is `null`, e.g. `rpm` of a fan without
-an RPM sensor. The [glossary](../development/daemon.md#glossary) explains the terms.
+an RPM sensor. The [glossary](../development/interfaces.md#glossary) explains the terms.
 
 | Field | Meaning | Unit |
 |---|---|---|
@@ -351,7 +351,7 @@ the REST endpoints (see [Fans](#fans) and the other tables above).
 ## Stability and formats
 
 From fan2go 1.0.0 on, the event stream and the types of `pkg/api/v1` follow
-[semantic versioning](../development/daemon.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed in
+[semantic versioning](../development/conventions.md#versioning-and-upgrade-notes): fields and event types are only removed or renamed in
 a major release. Any release can add new ones. The REST endpoints, their status codes and the fields documented here
 are covered too. Anything else in the REST bodies (e.g. sensor fields besides `label`, `config`, `value` and the
 reading status) mirrors internal structures and can change in any release.

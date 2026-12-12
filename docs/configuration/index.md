@@ -57,7 +57,7 @@ option and is a good starting point. The `.deb` and `.rpm` packages install it a
 
 ## Global options
 
-All global options are optional. These are their defaults; the [glossary](../development/daemon.md#glossary) explains
+All global options are optional. These are their defaults; the [glossary](../development/interfaces.md#glossary) explains
 the values fan2go reports, and [the daemon design](../development/daemon.md#configuration) has a table of all keys with
 their limits:
 

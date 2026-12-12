@@ -740,10 +740,3 @@ Config:
   daemon unit passes `-c`, so it isn't affected. Changing the order would break setups that rely on it.
 - **`CurrentConfig` is global mutable state**, see
   [Contributor rules](conventions.md#concurrency-leaf-locks-one-writer-per-fan-race-in-ci).
-
-## Moved sections
-
-Links from other pages still point here; the sections moved:
-
-- <a id="glossary"></a>The glossary: [Interfaces](interfaces.md#glossary).
-- <a id="versioning-and-upgrade-notes"></a>Versioning and upgrade notes: [Contributor rules](conventions.md#versioning-and-upgrade-notes).

@@ -614,10 +614,3 @@ Runtime:
   analyzed anymore, so the new config only takes effect after the analysis. See [Daemon](daemon.md#config-reload).
 - The RPM curve is never updated at runtime; the `neverStop` `minPwm` offset and a kick value raised at runtime are
   not persisted.
-
-## Moved sections
-
-- <a id="maxpwm-is-the-full-range-the-saturation-point-is-opt-in"></a>`maxPwm` is the full range, the saturation point
-  is opt-in: [`maxPwm`](max-pwm.md#maxpwm-is-the-full-range-the-saturation-point-is-opt-in).
-- <a id="the-saved-saturation-rule-of-the-curve"></a>The saved saturation rule of the curve:
-  [`maxPwm`](max-pwm.md#the-saved-saturation-rule-of-the-curve).

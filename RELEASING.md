@@ -34,7 +34,7 @@ option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log line
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
-the release notes. See [docs/development/daemon.md](docs/development/daemon.md#versioning-and-upgrade-notes) for the reasons.
+the release notes. See [docs/development/daemon.md](docs/development/conventions.md#versioning-and-upgrade-notes) for the reasons.
 
 For a breaking change:
 

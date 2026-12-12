@@ -87,7 +87,7 @@ the PWM value of the fan with `watch -n1 sudo fan2go fan --id <id> speed`: if th
 the driver changes it.
 
 If the warning isn't justified, turn the check off for this fan with `sanityCheck.pwmValueChangedByThirdParty`
-(see [Advanced options](../configuration/fans.md#advanced-options)). fan2go still writes its value again when the
+(see [Sanity checks](../configuration/fans.md#sanity-checks)). fan2go still writes its value again when the
 fan reports another one; it only stops warning. Every confirmed change is counted in the
 `fan2go_controller_unexpected_pwm_values_total` metric, and every restore in `fan2go_controller_pwm_restores_total`. How the check confirms a change is described in
 [Fan controller](../development/fan-controller.md#confirm-third-party-changes-before-reporting-them).

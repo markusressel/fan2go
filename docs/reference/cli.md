@@ -242,7 +242,7 @@ in_front
 - The table shows the `minPwm`, `startPwm` and `maxPwm` the fan runs with, the rule that gives its `maxPwm`, and
   the values the fan analysis measured (`-` if none).
 - The PWM values in the table and on the x axis are target values (before the `pwmMap`, see the
-  [glossary](../development/daemon.md#glossary)). The y axis is RPM.
+  [glossary](../development/interfaces.md#glossary)). The y axis is RPM.
 - With `--verbose`, the command also prints the saved RPM curve as JSON (target PWM value: RPM).
 - It reads the database, so it needs root. Without root, it can't open the database and prints
   `No fan curve data yet...`. It works while the daemon runs.

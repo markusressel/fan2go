@@ -366,7 +366,7 @@ it uses and why:
   measurement, until you run `fan init`.
 
 `fan2go fan --id <id> curve` shows the rule ("Max PWM Rule") and the measured saturation point ("Measured Max PWM").
-More: [Fan analysis](development/fan-analysis.md#the-saved-saturation-rule-of-the-curve).
+More: [Fan analysis](development/max-pwm.md#the-saved-saturation-rule-of-the-curve).
 
 The **fail-safe speed** is the configured `maxPwm`, or 255, never a `maxPwm` derived by the analysis. fan2go uses it
 with `onSensorFailure: max`, for a `neverStop` fan that doesn't spin, and as the highest kick.

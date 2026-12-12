@@ -47,7 +47,7 @@ The user pages (all but `development/`) are for someone who meets fan2go for the
   example are which ("`cpu` is a fan, `cpu_curve` a curve").
 - Concrete beats general when it is as short: "the BIOS", not "an external controller".
 - One word for one thing. A value fan2go writes is a "PWM value" (0..255); a value of a curve is a "curve value";
-  the glossary in `development/daemon.md` has the others. Config keys stay as they are.
+  the glossary in `development/interfaces.md` has the others. Config keys stay as they are.
 - Each detail has one home, by section, and the others link to it:
     - Home, How it works and Getting started: what it is, why, and one example. No defaults, timings or edge cases.
     - Configuration: every option, what it does, its default, an example.

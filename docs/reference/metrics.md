@@ -54,7 +54,7 @@ scrape_configs:
     [Running fan2go](../guides/service.md#systemd).
 
 A scrape doesn't read any sensor or fan: the metrics are values fan2go keeps anyway. Each metric means the same as the
-matching API field (see the [glossary](../development/daemon.md#glossary)).
+matching API field (see the [glossary](../development/interfaces.md#glossary)).
 
 - The metrics of sensors, curves, fans and fan controllers have the label `id` (of the sensor, curve or fan).
 - The exporter uses the default registry of the Prometheus Go client, so it also exports the metrics of the Go
@@ -97,7 +97,7 @@ The counters count since fan2go started or reloaded its config.
 | `fan2go_controller_failed_kick_starts_total` | counter | Kicks that didn't start the fan. |
 | `fan2go_controller_kick_start_pwm` | gauge | PWM value (0-255) of the last kick, 0 if none since fan2go started or reloaded. A target value before the `pwmMap`, like `minPwm`, `startPwm` and `kickStart.pwm`. |
 | `fan2go_controller_unexpected_pwm_values_total` | counter | PWM changes by another program that fan2go confirmed, by a second read or by 3 restores within 60 seconds (see the [FAQ](../guides/faq.md#warning-pwm-of-fan-was-changed-by-third-party)). |
-| `fan2go_controller_pwm_read_glitches_total` | counter | Unexpected PWM values that a second read didn't confirm. |
+| `fan2go_controller_pwm_read_glitches_total` | counter | Unexpected PWM values that a second read didn't confirm, without a write of fan2go in between. fan2go sets its value again at once, so most glitches are counted in `fan2go_controller_pwm_restores_total` instead. |
 | `fan2go_controller_control_mode_read_glitches_total` | counter | Unexpected control modes that a second read didn't confirm. |
 | `fan2go_controller_pwm_restores_total` | counter | Times the fan reported a different PWM value than fan2go set, and fan2go wrote its value again right away, before a second read could confirm a change by another program. Repeated restores shortly after one write count once. |
 | `fan2go_controller_min_pwm_increases_total` | counter | Times fan2go raised the `minPwm` of a stalled `neverStop` fan. |
@@ -110,7 +110,7 @@ These metrics have no `id` label. The counters count since fan2go started, also 
 | Metric | Type | Meaning |
 |---|---|---|
 | `fan2go_stream_clients` | gauge | Connected clients of the [event stream](api.md#event-stream). |
-| `fan2go_stream_events_total{type}` | counter | Events sent. |
+| `fan2go_stream_events_total{type}` | counter | Events sent, by `type`: `snapshot`, `values`, `fan`, `warnings`, `history`. |
 | `fan2go_stream_values_dropped_total` | counter | `values` events that slow clients skipped. |
 | `fan2go_stream_disconnects_total{reason}` | counter | Why streams ended: `client`, `writeTimeout` or `closed`. |
 | `fan2go_stream_rejected_total` | counter | Streams refused because `api.maxStreamClients` clients were connected. |
