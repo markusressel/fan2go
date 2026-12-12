@@ -31,7 +31,7 @@ Stop it with Ctrl+C. fan2go hands every fan back as configured by `controlMode.o
 The packages come with a [systemd unit file](https://github.com/markusressel/fan2go/blob/master/fan2go.service). If
 you installed the binary or compiled fan2go yourself, install the unit first: copy `fan2go.service` from the tag of
 your release to `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` so systemd sees it. The unit expects
-the binary at `/usr/bin/fan2go`. See [Installing fan2go](../getting-started/install.md).
+the binary at `/usr/bin/fan2go`. See [Installing fan2go](../getting-started/install.md#install-the-systemd-unit).
 
 Enable it, so fan2go starts now and at every boot:
 
