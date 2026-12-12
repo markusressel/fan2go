@@ -446,10 +446,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#verify-a-download" class="md-nav__link">
+  <a href="#compile-yourself" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Verify a download
+        Compile yourself
       </span>
     </span>
   </a>
@@ -457,10 +457,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#compile-yourself" class="md-nav__link">
+  <a href="#install-the-systemd-unit" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Compile yourself
+        Install the systemd unit
       </span>
     </span>
   </a>
@@ -503,6 +503,39 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrades-and-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrades and removal
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#desktop-notifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Desktop notifications
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verify-a-download" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Verify a download
+      </span>
+    </span>
+  </a>
   
 </li>
       
@@ -1421,10 +1454,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#verify-a-download" class="md-nav__link">
+  <a href="#compile-yourself" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Verify a download
+        Compile yourself
       </span>
     </span>
   </a>
@@ -1432,10 +1465,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#compile-yourself" class="md-nav__link">
+  <a href="#install-the-systemd-unit" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Compile yourself
+        Install the systemd unit
       </span>
     </span>
   </a>
@@ -1478,6 +1511,39 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrades-and-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrades and removal
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#desktop-notifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Desktop notifications
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verify-a-download" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Verify a download
+      </span>
+    </span>
+  </a>
   
 </li>
       
@@ -1569,10 +1635,9 @@
 
 
 <h1 id="installing-fan2go">Installing fan2go<a class="headerlink" href="#installing-fan2go" title="Permanent link">&para;</a></h1>
-<p>fan2go uses the hwmon devices of the kernel for temperature and RPM sensor readings, as well as PWM controls.
-<a href="https://github.com/lm-sensors/lm-sensors">lm-sensors</a> helps to find and load the kernel modules for your hardware,
-so you should <a href="https://wiki.archlinux.org/index.php/Lm_sensors#Installation">set it up first</a>. fan2go loads the
-libsensors library of lm-sensors at runtime if it is installed (see <a href="../../how-it-works/#device-detection">Device detection</a>).</p>
+<p>Set up <a href="https://wiki.archlinux.org/index.php/Lm_sensors#Installation">lm-sensors</a> first: it finds and loads the
+drivers for the fans and sensors of your hardware. Then install fan2go with one of the blocks below, and continue
+with <a href="../first-steps/">First steps</a>.</p>
 <h2 id="arch-linux">Arch Linux<a class="headerlink" href="#arch-linux" title="Permanent link">&para;</a></h2>
 <p>Stable releases:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>yay<span class="w"> </span>-S<span class="w"> </span>fan2go
@@ -1580,52 +1645,48 @@ libsensors library of lm-sensors at runtime if it is installed (see <a href="../
 <p>Development version, built from the latest <code>master</code>. It contains unreleased changes, including breaking ones:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>yay<span class="w"> </span>-S<span class="w"> </span>fan2go-git
 </span></code></pre></div>
-<p>Both packages install the <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a> as <code>/usr/share/fan2go/fan2go.yaml</code>. Copy it to
-<code>/etc/fan2go/fan2go.yaml</code> and adapt it (see <a href="../first-steps/">First steps</a>).</p>
-<p>Both packages print upgrade notes when an update contains breaking changes. The full notes for every version are on
-the <a href="https://github.com/markusressel/fan2go/releases">releases page</a>.</p>
+<p>Both packages install the <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a>
+as <code>/usr/share/fan2go/fan2go.yaml</code>, and the systemd unit.</p>
+<p>When an update of <code>fan2go</code> contains breaking changes, it prints upgrade notes. <code>fan2go-git</code> gets breaking changes
+before they are released, and their notes only after the release. The full notes for every version are on the
+<a href="https://github.com/markusressel/fan2go/releases">releases page</a>.</p>
 <h2 id="debian-ubuntu">Debian / Ubuntu<a class="headerlink" href="#debian-ubuntu" title="Permanent link">&para;</a></h2>
-<p>Releases after <code>0.16.0</code> have <code>.deb</code> packages for <code>amd64</code>, <code>arm64</code>, <code>ppc64el</code>, <code>s390x</code> and <code>riscv64</code>. There is no
-package repository: download the package of the release and install it with apt, which also installs the recommended
-<code>libsensors5</code>. The packages need glibc 2.34 or newer (Debian 12, Ubuntu 22.04 or newer):</p>
+<p>From 1.0.0 on, every release has <code>.deb</code> and <code>.rpm</code> packages, a source archive and signed attestations. Older
+releases only have the <a href="#binary">binaries</a>.</p>
+<p>The <code>.deb</code> packages are for <code>amd64</code>, <code>arm64</code>, <code>ppc64el</code>, <code>s390x</code> and <code>riscv64</code>. There is no package repository:
+download the package of the release and install it with apt, which also installs the recommended <code>libsensors5</code>. The
+packages need glibc 2.34 or newer (Debian 12, Ubuntu 22.04 or newer):</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">1</span>.0.0<span class="w"> </span><span class="c1"># the release you want to install</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go_</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">_amd64.deb"</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span><span class="s2">"./fan2go_</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">_amd64.deb"</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nv">ARCH</span><span class="o">=</span><span class="k">$(</span>dpkg<span class="w"> </span>--print-architecture<span class="k">)</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go_</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">_</span><span class="si">${</span><span class="nv">ARCH</span><span class="si">}</span><span class="s2">.deb"</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span><span class="s2">"./fan2go_</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">_</span><span class="si">${</span><span class="nv">ARCH</span><span class="si">}</span><span class="s2">.deb"</span>
 </span></code></pre></div>
 <p>For a pre-release, the package version is e.g. <code>1.0.0~rc.1</code>, so the final <code>1.0.0</code> upgrades it; the file name is
 <code>fan2go_1.0.0-rc.1_amd64.deb</code>.</p>
 <h2 id="fedora-opensuse">Fedora / openSUSE<a class="headerlink" href="#fedora-opensuse" title="Permanent link">&para;</a></h2>
-<p>Releases after <code>0.16.0</code> have <code>.rpm</code> packages for <code>x86_64</code>, <code>aarch64</code>, <code>ppc64le</code>, <code>s390x</code> and <code>riscv64</code>. They need
-glibc 2.34 or newer (Fedora 35, RHEL 9, openSUSE Leap 15.6 or newer) and recommend <code>lm_sensors-libs</code> (Fedora/RHEL)
-or <code>libsensors4</code> (openSUSE), which dnf and zypper install by default:</p>
+<p>The <code>.rpm</code> packages are for <code>x86_64</code>, <code>aarch64</code>, <code>ppc64le</code>, <code>s390x</code> and <code>riscv64</code>. They need glibc 2.34 or newer
+(Fedora 35, RHEL 9, openSUSE Leap 15.6 or newer) and recommend <code>lm_sensors-libs</code> (Fedora/RHEL) or <code>libsensors4</code>
+(openSUSE), which dnf and zypper install by default:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">1</span>.0.0<span class="w"> </span><span class="c1"># the release you want to install</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-1.x86_64.rpm"</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># Fedora</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>sudo<span class="w"> </span>dnf<span class="w"> </span>install<span class="w"> </span><span class="s2">"./fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-1.x86_64.rpm"</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># openSUSE (the packages are not GPG-signed, see "Verify a download" below for how to check them instead)</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>sudo<span class="w"> </span>zypper<span class="w"> </span>install<span class="w"> </span>--allow-unsigned-rpm<span class="w"> </span><span class="s2">"./fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-1.x86_64.rpm"</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">ARCH</span><span class="o">=</span><span class="k">$(</span>uname<span class="w"> </span>-m<span class="k">)</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-1.</span><span class="si">${</span><span class="nv">ARCH</span><span class="si">}</span><span class="s2">.rpm"</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Fedora</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>sudo<span class="w"> </span>dnf<span class="w"> </span>install<span class="w"> </span><span class="s2">"./fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-1.</span><span class="si">${</span><span class="nv">ARCH</span><span class="si">}</span><span class="s2">.rpm"</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># openSUSE (the packages are not GPG-signed, see "Verify a download" below for how to check them instead)</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>sudo<span class="w"> </span>zypper<span class="w"> </span>install<span class="w"> </span>--allow-unsigned-rpm<span class="w"> </span><span class="s2">"./fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-1.</span><span class="si">${</span><span class="nv">ARCH</span><span class="si">}</span><span class="s2">.rpm"</span>
 </span></code></pre></div>
 <p>The <code>.deb</code> and <code>.rpm</code> packages install:</p>
 <ul>
-<li>the binary as <code>/usr/bin/fan2go</code> (with NVIDIA GPU support, see below),</li>
+<li>the binary as <code>/usr/bin/fan2go</code> (with NVIDIA GPU support, see <a href="#binary">Binary</a>),</li>
 <li>the <a href="../../guides/service/#systemd">systemd unit</a> as <code>/usr/lib/systemd/system/fan2go.service</code>,</li>
-<li>the <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a> as <code>/usr/share/doc/fan2go/fan2go.yaml.example</code>, and an empty
-  <code>/etc/fan2go</code> directory.</li>
+<li>the <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a> as
+  <code>/usr/share/doc/fan2go/fan2go.yaml.example</code>, and an empty <code>/etc/fan2go</code> directory.</li>
 </ul>
-<p>The packages don't install a configuration, and the service is not enabled or started. Copy the example and adapt it
-to your hardware first (see <a href="../../configuration/">Configuration</a>), then enable the service:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>sudo<span class="w"> </span>cp<span class="w"> </span>/usr/share/doc/fan2go/fan2go.yaml.example<span class="w"> </span>/etc/fan2go/fan2go.yaml
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>sudo<span class="w"> </span>nano<span class="w"> </span>/etc/fan2go/fan2go.yaml
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>fan2go
-</span></code></pre></div>
+<p>They don't install a configuration, and they don't enable or start the service: the first start of fan2go measures
+your fans and stops them for a while. Write the configuration and start fan2go as described in
+<a href="../first-steps/">First steps</a>.</p>
 <p>Minimal container images (e.g. the <code>ubuntu</code> Docker image) exclude <code>/usr/share/doc</code> from installed packages; there,
-download <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">fan2go.yaml</a> from the repository instead. Upgrades restart a running service, so it runs the
-new version. Before that, the upgrade checks the service's config with <code>fan2go config validate</code>. If the new version
-rejects it, the service is not restarted: the old version keeps running, and the upgrade prints a warning with the
-error. Fix the config, then run <code>sudo systemctl restart fan2go</code>. The check covers only the config file, not whether
-the <code>dbPath</code> is writable or the configured hardware can be found. Removing the package stops and disables the
-service. Desktop notifications need <code>notify-send</code> (<code>libnotify-bin</code> on Debian/Ubuntu, <code>libnotify</code> on
-Fedora/openSUSE).</p>
+download <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">fan2go.yaml</a> from the repository instead.</p>
 <h2 id="binary">Binary<a class="headerlink" href="#binary" title="Permanent link">&para;</a></h2>
 <p>Every release also has the plain binaries:</p>
 <ul>
@@ -1636,63 +1697,94 @@ Fedora/openSUSE).</p>
 <p><code>&lt;arch&gt;</code> is one of <code>amd64</code>, <code>arm64</code>, <code>ppc64le</code>, <code>s390x</code> and <code>riscv64</code>. The binaries need glibc 2.34 or newer (e.g.
 Debian 12, Ubuntu 22.04, Fedora 35, RHEL 9, openSUSE Leap 15.6 or newer). The same binary runs on all of them.
 libsensors is optional (<code>libsensors5</code> on Debian/Ubuntu, <code>lm_sensors-libs</code> on Fedora/RHEL, <code>libsensors4</code> on
-openSUSE, <code>lm_sensors</code> on Arch Linux), see <a href="../../how-it-works/#device-detection">Device detection</a>. <code>notify-send</code> (libnotify) is
-optional, for desktop notifications.</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>-L<span class="w"> </span>-o<span class="w"> </span>fan2go<span class="w"> </span>https://github.com/markusressel/fan2go/releases/latest/download/fan2go-linux-amd64
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>chmod<span class="w"> </span>+x<span class="w"> </span>fan2go
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>sudo<span class="w"> </span>cp<span class="w"> </span>./fan2go<span class="w"> </span>/usr/bin/fan2go
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>fan2go<span class="w"> </span>-h
+openSUSE, <code>lm_sensors</code> on Arch Linux), see <a href="../../how-it-works/#device-detection">Device detection</a>.</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># the latest release for amd64; replace amd64 with your &lt;arch&gt;</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>curl<span class="w"> </span>-L<span class="w"> </span>-o<span class="w"> </span>fan2go<span class="w"> </span>https://github.com/markusressel/fan2go/releases/latest/download/fan2go-linux-amd64
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>chmod<span class="w"> </span>+x<span class="w"> </span>fan2go
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>sudo<span class="w"> </span>cp<span class="w"> </span>./fan2go<span class="w"> </span>/usr/bin/fan2go
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>fan2go<span class="w"> </span>-h
 </span></code></pre></div>
-<h2 id="verify-a-download">Verify a download<a class="headerlink" href="#verify-a-download" title="Permanent link">&para;</a></h2>
-<p>From the first release after <code>0.16.0</code> on, every release asset (binaries, packages, source archive and <code>SHA256SUMS</code>)
-has a signed <a href="https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations">build provenance attestation</a>:
-it proves that the file was built from this repository by its release workflow. Verify a file with the
-<a href="https://cli.github.com/">GitHub CLI</a>:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="c1"># optionally, also require the release workflow as the signer</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--signer-workflow<span class="w"> </span>markusressel/fan2go/.github/workflows/go.yml
-</span></code></pre></div>
-<p>Without the GitHub CLI, use <a href="https://docs.sigstore.dev/cosign/">cosign</a> (2.4 or newer) and the attestation bundle
-<code>fan2go-&lt;version&gt;.sigstore.json</code> of the release:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">1</span>.0.0
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>cosign<span class="w"> </span>verify-blob-attestation<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--bundle<span class="w"> </span><span class="s2">"fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>--new-bundle-format<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>--type<span class="w"> </span>slsaprovenance1<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span>--certificate-identity<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/.github/workflows/go.yml@refs/tags/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">  </span>fan2go-linux-amd64
-</span></code></pre></div>
-<p><code>SHA256SUMS</code> lists the checksums of all other assets of a release: <code>sha256sum --ignore-missing -c SHA256SUMS</code>.</p>
+<p>The binary comes without the systemd unit: see <a href="#install-the-systemd-unit">Install the systemd unit</a>.</p>
 <h2 id="compile-yourself">Compile yourself<a class="headerlink" href="#compile-yourself" title="Permanent link">&para;</a></h2>
 <p>fan2go needs Go and a C compiler. It doesn't need the libsensors headers, because it loads libsensors at runtime:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/markusressel/fan2go.git
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">cd</span><span class="w"> </span>fan2go
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>make<span class="w"> </span>build
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>sudo<span class="w"> </span>cp<span class="w"> </span>./bin/fan2go<span class="w"> </span>/usr/bin/fan2go
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>sudo<span class="w"> </span>chmod<span class="w"> </span>ug+x<span class="w"> </span>/usr/bin/fan2go
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/markusressel/fan2go.git
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nb">cd</span><span class="w"> </span>fan2go
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>make<span class="w"> </span>build
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>sudo<span class="w"> </span>cp<span class="w"> </span>./bin/fan2go<span class="w"> </span>/usr/bin/fan2go
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>sudo<span class="w"> </span>chmod<span class="w"> </span>ug+x<span class="w"> </span>/usr/bin/fan2go
 </span></code></pre></div>
 <p>Use <code>make build-no-nvml</code> for a build without NVIDIA GPU support. A build without cgo
-(<code>CGO_ENABLED=0 go build -tags disable_nvml</code>) works too, but always detects devices without libsensors. Releases after <code>0.16.0</code> also have a source archive
-with all Go modules vendored (<code>fan2go-&lt;version&gt;-source.tar.gz</code>): with Go 1.26 or newer, it builds without network
-access.</p>
+(<code>CGO_ENABLED=0 go build -tags disable_nvml</code>) works too, but always detects devices without libsensors. The source
+archive of a release (<code>fan2go-&lt;version&gt;-source.tar.gz</code>) has all Go modules vendored: with Go 1.26 or newer, it builds
+without network access.</p>
+<div class="admonition warning">
+<p class="admonition-title">Don't run fan2go inside the clone</p>
+<p>Without <code>-c</code>, fan2go uses the first <code>fan2go.yaml</code> it finds in <code>./</code>, <code>$HOME/</code> and <code>/etc/fan2go/</code>. Inside the
+clone, that is the example configuration of the repository. Run fan2go from another directory, or pass
+<code>-c /etc/fan2go/fan2go.yaml</code>.</p>
+</div>
+<h2 id="install-the-systemd-unit">Install the systemd unit<a class="headerlink" href="#install-the-systemd-unit" title="Permanent link">&para;</a></h2>
+<p>The binary and a build of your own come without the systemd unit. The unit is
+<a href="https://github.com/markusressel/fan2go/blob/master/fan2go.service"><code>fan2go.service</code></a> in the repository, and it
+starts <code>/usr/bin/fan2go</code> with <code>/etc/fan2go/fan2go.yaml</code>:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="k">$(</span>fan2go<span class="w"> </span>version<span class="k">)</span><span class="w"> </span><span class="c1"># the release you installed, e.g. 1.0.0</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>sudo<span class="w"> </span>curl<span class="w"> </span>-L<span class="w"> </span>-o<span class="w"> </span>/etc/systemd/system/fan2go.service<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="s2">"https://raw.githubusercontent.com/markusressel/fan2go/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go.service"</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>daemon-reload
+</span></code></pre></div>
+<p>In a clone, copy the unit from its root instead:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>sudo<span class="w"> </span>cp<span class="w"> </span>fan2go.service<span class="w"> </span>/etc/systemd/system/<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>systemctl<span class="w"> </span>daemon-reload
+</span></code></pre></div>
+<p>Don't enable the service yet: continue with <a href="../first-steps/">First steps</a>.</p>
 <h2 id="community-maintained-packages">Community maintained packages<a class="headerlink" href="#community-maintained-packages" title="Permanent link">&para;</a></h2>
-<p>These packages are maintained by others, not by the fan2go project.</p>
+<p>Others maintain these packages.</p>
 <h3 id="nixos">NixOS<a class="headerlink" href="#nixos" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Nix with <a href="https://nixos.wiki/wiki/Flakes">Flakes</a>:</li>
 </ul>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>nix<span class="w"> </span>profile<span class="w"> </span>install<span class="w"> </span>nixpkgs#fan2go
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>nix<span class="w"> </span>profile<span class="w"> </span>install<span class="w"> </span>nixpkgs#fan2go
 </span></code></pre></div>
 <ul>
 <li>Nix stable:</li>
 </ul>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>nix-env<span class="w"> </span>-f<span class="w"> </span><span class="s1">'&lt;nixpkgs&gt;'</span><span class="w"> </span>-iA<span class="w"> </span>fan2go
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>nix-env<span class="w"> </span>-f<span class="w"> </span><span class="s1">'&lt;nixpkgs&gt;'</span><span class="w"> </span>-iA<span class="w"> </span>fan2go
 </span></code></pre></div>
 <h3 id="debian-ubuntu-johnwbyrdfan2go-package">Debian / Ubuntu (johnwbyrd/fan2go-package)<a class="headerlink" href="#debian-ubuntu-johnwbyrdfan2go-package" title="Permanent link">&para;</a></h3>
 <p>See: <a href="https://github.com/johnwbyrd/fan2go-package/">https://github.com/johnwbyrd/fan2go-package/</a></p>
+<h2 id="upgrades-and-removal">Upgrades and removal<a class="headerlink" href="#upgrades-and-removal" title="Permanent link">&para;</a></h2>
+<p>This applies to the <code>.deb</code> and <code>.rpm</code> packages. An upgrade restarts a running service, so it runs the new version.
+Before that, the upgrade checks the service's config with <code>fan2go config validate</code>. If the new version rejects it,
+the service is not restarted: the old version keeps running, and the upgrade prints a warning with the error. Fix the
+config, then run <code>sudo systemctl restart fan2go</code>. The check covers only the config file, not whether the <code>dbPath</code> is
+writable or the configured hardware can be found.</p>
+<p>Removing the package stops and disables the service.</p>
+<h2 id="desktop-notifications">Desktop notifications<a class="headerlink" href="#desktop-notifications" title="Permanent link">&para;</a></h2>
+<p>fan2go shows a notification on the desktop when something goes wrong, if <code>notify-send</code> is
+installed: <code>libnotify-bin</code> on Debian/Ubuntu, <code>libnotify</code> on Fedora/openSUSE and Arch Linux.</p>
+<h2 id="verify-a-download">Verify a download<a class="headerlink" href="#verify-a-download" title="Permanent link">&para;</a></h2>
+<p>Every release asset (binaries, packages, source archive and <code>SHA256SUMS</code>) has a signed
+<a href="https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations">build provenance attestation</a>:
+it proves that the file was built from this repository by its release workflow. Verify a file with the
+<a href="https://cli.github.com/">GitHub CLI</a>:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="c1"># optionally, also require the release workflow as the signer</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span>--signer-workflow<span class="w"> </span>markusressel/fan2go/.github/workflows/go.yml
+</span></code></pre></div>
+<p>Without the GitHub CLI, use <a href="https://docs.sigstore.dev/cosign/">cosign</a> (2.4 or newer) and the attestation bundle
+<code>fan2go-&lt;version&gt;.sigstore.json</code> of the release:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">1</span>.0.0
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>cosign<span class="w"> </span>verify-blob-attestation<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--bundle<span class="w"> </span><span class="s2">"fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">  </span>--new-bundle-format<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span>--type<span class="w"> </span>slsaprovenance1<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">  </span>--certificate-identity<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/.github/workflows/go.yml@refs/tags/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">  </span>fan2go-linux-amd64
+</span></code></pre></div>
+<p><code>SHA256SUMS</code> lists the checksums of the other assets of a release, except the attestation bundle
+<code>fan2go-&lt;version&gt;.sigstore.json</code>: <code>sha256sum --ignore-missing -c SHA256SUMS</code>.</p>
 
 
 

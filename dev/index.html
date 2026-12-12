@@ -1393,52 +1393,66 @@
 
 <h1 id="fan2go">fan2go<a class="headerlink" href="#fan2go" title="Permanent link">&para;</a></h1>
 <p>fan2go is a daemon that controls the fans of your computer. You tell it which temperature each fan should follow,
-and it sets the fan speeds from curves you define. It runs on Linux, as a systemd service.</p>
-<p><img alt="fan2go-tui showing the RPM curves that fan2go measured for two fans, with the current PWM value and speed of each" src="images/tui.png" /></p>
+and it sets the fan speeds from curves you define. It runs on Linux, usually as a systemd service. It needs root,
+because it writes the fan settings.</p>
+<figure>
+  <img alt="fan2go-tui showing the RPM curves that fan2go measured for two fans, with the current PWM value and speed of each" src="images/tui.png" />
+<br />
+<figcaption>fan2go-tui, a terminal UI for fan2go. It is a separate program that talks to the daemon over its API.</figcaption>
+</figure>
 <h2 id="what-it-can-control">What it can control<a class="headerlink" href="#what-it-can-control" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Fans and temperature sensors of the mainboard, the CPU and AMD GPUs: everything the kernel exposes as hwmon
-  devices (what <code>sensors</code> of lm-sensors shows).</li>
+  devices, which is what <code>sensors</code> of lm-sensors shows.</li>
 <li>Fans and the temperature of NVIDIA GPUs, through NVML.</li>
 <li>Disk temperatures of SATA and NVMe drives.</li>
 <li>Anything else through a file or a command of your own, e.g. a fan controller on USB.</li>
 </ul>
+<p>fan2go can only control a fan whose speed the kernel lets programs set. Many laptops don't: their embedded controller
+runs the fans, and <code>fan2go detect</code> shows them without a PWM value (<code>N/A</code>) or not at all. ThinkPads need the kernel
+module option <code>thinkpad_acpi fan_control=1</code> first. <a href="reference/hardware-quirks/">Known hardware quirks</a> lists devices
+that need such options or behave differently.</p>
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
-<p>A configuration has three lists. <strong>Fans</strong> are the fans fan2go controls, <strong>sensors</strong> are the temperatures it reads, and
-<strong>curves</strong> connect them: a curve turns a temperature into a fan speed.</p>
+<p>A configuration has three lists: <strong>fans</strong> to control, <strong>sensors</strong> to read, and <strong>curves</strong> that turn a temperature
+into a fan speed.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">fans</span><span class="p">:</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nct6798</span><span class="w">   </span><span class="c1"># the chip on the mainboard, as `fan2go detect` shows it</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nct6798</span><span class="w">   </span><span class="c1"># the chip on the mainboard: part of its name in `fan2go detect`</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="nt">rpmChannel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nt">sensors</span><span class="p">:</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">coretemp</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">      </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="nt">curves</span><span class="p">:</span>
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="nt">linear</span><span class="p">:</span>
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">      </span><span class="nt">sensor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">      </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span><span class="w">             </span><span class="c1"># slowest at 40 °C</span>
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">80</span><span class="w">             </span><span class="c1"># full speed at 80 °C</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">neverStop</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">       </span><span class="c1"># never stop this fan</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nt">sensors</span><span class="p">:</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">coretemp</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">      </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="nt">curves</span><span class="p">:</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">    </span><span class="nt">linear</span><span class="p">:</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">      </span><span class="nt">sensor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span><span class="w">             </span><span class="c1"># at 40 °C and below, the fan runs at its lowest speed</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">      </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">80</span><span class="w">             </span><span class="c1"># at 80 °C and above, it runs at full speed</span>
 </span></code></pre></div>
-<p><code>cpu</code> is a fan, <code>cpu_package</code> a sensor and <code>cpu_curve</code> a curve. The first time fan2go sees a fan, it measures how it
-responds: the lowest speed at which it still spins, and its speed at each PWM value. From then on it reads the sensors
-continuously and sets each fan to the speed of its curve. <a href="how-it-works/">How fan2go works</a> explains each step.</p>
+<p><code>cpu</code> is a fan, <code>cpu_package</code> a sensor and <code>cpu_curve</code> a curve. <a href="getting-started/first-steps/">First steps</a> walks
+you through writing this for your own machine, and <a href="how-it-works/">How fan2go works</a> explains what fan2go does with
+it.</p>
 <h2 id="features">Features<a class="headerlink" href="#features" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Curves of several kinds: linear, steps, PID, and functions that combine other curves (e.g. the maximum of the CPU
-  and the GPU curve).</li>
-<li>Device paths that stay the same after a reboot, and control that continues after a resume from suspend.</li>
-<li>Safe defaults: when a sensor fails or fan2go stops, it hands each fan back to the state it found it in, usually the
-  automatic control of the BIOS. A fan whose original state is unknown runs at full speed instead.</li>
+<li>Curves of several kinds: <code>linear</code>, <code>staircase</code>, <code>pid</code>, and <code>function</code>, which combines other curves (e.g. the
+  maximum of the CPU and the GPU curve).</li>
+<li>The first time it sees a fan that has an RPM sensor, it measures the lowest PWM value at which the fan still spins,
+  and how its speed rises above that. Any curve value above 0 then makes the fan spin.</li>
+<li>When it stops, or a sensor fails, it hands each fan back to the state it found it in, usually the automatic control
+  of the BIOS. A fan whose original state is unknown runs at full speed instead.</li>
+<li>It applies changes to the config file without a restart.</li>
+<li>Device paths that stay the same after a reboot.</li>
+<li>It takes the fans back after a resume from suspend, when the BIOS has reset them.</li>
 <li>Notifications on the desktop when something goes wrong.</li>
 <li>A Prometheus exporter, and an optional API with an event stream for tools like
-  <a href="https://github.com/markusressel/fan2go-tui">fan2go-tui</a>, a terminal UI.</li>
+  <a href="https://github.com/markusressel/fan2go-tui">fan2go-tui</a>.</li>
 </ul>
 <h2 id="where-to-start">Where to start<a class="headerlink" href="#where-to-start" title="Permanent link">&para;</a></h2>
 <ul>

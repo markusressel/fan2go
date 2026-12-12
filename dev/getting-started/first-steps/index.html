@@ -1477,71 +1477,106 @@ the first start needs a few more for each fan.</p>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">===========</span><span class="w"> </span>hwmon:<span class="w"> </span><span class="o">============</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>&gt;<span class="w"> </span>Platform:<span class="w"> </span>nct6798-isa-0290
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w"> </span>Fans<span class="w">     </span>Index<span class="w">  </span>PWM<span class="w"> </span>Channel<span class="w">  </span>RPM<span class="w"> </span>Channel<span class="w">  </span>Label<span class="w">        </span>RPM<span class="w">   </span>PWM<span class="w">  </span>Mode<span class="w">    </span>Quirks
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">          </span><span class="m">1</span><span class="w">      </span><span class="m">1</span><span class="w">            </span><span class="m">1</span><span class="w">            </span>hwmon4/fan1<span class="w">  </span><span class="m">0</span><span class="w">     </span><span class="m">153</span><span class="w">  </span>Manual<span class="w">  </span>-
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">          </span><span class="m">2</span><span class="w">      </span><span class="m">2</span><span class="w">            </span><span class="m">2</span><span class="w">            </span>hwmon4/fan2<span class="w">  </span><span class="m">1223</span><span class="w">  </span><span class="m">104</span><span class="w">  </span>Manual<span class="w">  </span>-
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w"> </span>Sensors<span class="w">  </span>Channel<span class="w">  </span>Label<span class="w">                  </span>Value
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">          </span><span class="m">1</span><span class="w">        </span>SYSTIN<span class="w"> </span><span class="o">(</span>temp1_input<span class="o">)</span><span class="w">   </span><span class="m">41000</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>Fans<span class="w">     </span>Index<span class="w">  </span>PWM<span class="w"> </span>Channel<span class="w">  </span>RPM<span class="w"> </span>Channel<span class="w">  </span>Label<span class="w">        </span>RPM<span class="w">   </span>PWM<span class="w">  </span>Mode<span class="w">  </span>Quirks
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">           </span><span class="m">1</span><span class="w">      </span><span class="m">1</span><span class="w">            </span><span class="m">1</span><span class="w">            </span>hwmon4/fan1<span class="w">  </span><span class="m">0</span><span class="w">     </span><span class="m">153</span><span class="w">  </span>Auto<span class="w">  </span>-
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">           </span><span class="m">2</span><span class="w">      </span><span class="m">2</span><span class="w">            </span><span class="m">2</span><span class="w">            </span>hwmon4/fan2<span class="w">  </span><span class="m">1223</span><span class="w">  </span><span class="m">104</span><span class="w">  </span>Auto<span class="w">  </span>-
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span>Sensors<span class="w">  </span>Channel<span class="w">  </span>Label<span class="w">                 </span>Value
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">           </span><span class="m">1</span><span class="w">        </span>SYSTIN<span class="w"> </span><span class="o">(</span>temp1_input<span class="o">)</span><span class="w">  </span><span class="m">41000</span>
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
 </span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>&gt;<span class="w"> </span>Platform:<span class="w"> </span>coretemp-isa-0000
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w"> </span>Sensors<span class="w">  </span>Channel<span class="w">  </span>Label<span class="w">                  </span>Value
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">          </span><span class="m">1</span><span class="w">        </span>Package<span class="w"> </span>id<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="o">(</span>temp1_input<span class="o">)</span><span class="w">  </span><span class="m">52000</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span>Sensors<span class="w">  </span>Channel<span class="w">  </span>Label<span class="w">                       </span>Value
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">           </span><span class="m">1</span><span class="w">        </span>Package<span class="w"> </span>id<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="o">(</span>temp1_input<span class="o">)</span><span class="w">  </span><span class="m">52000</span>
 </span></code></pre></div>
+<p>Each <code>Platform</code> is a chip that has fans or sensors: <code>nct6798-isa-0290</code> is the chip on the mainboard that drives the
+fan headers, <code>coretemp-isa-0000</code> the temperature sensors of an Intel CPU. On an AMD CPU, that chip is <code>k10temp</code>, and
+the sensor to use is <code>Tctl</code>. In the tables:</p>
+<ul>
+<li><code>RPM Channel</code> is the number of the fan's speed sensor, <code>RPM</code> its current speed.</li>
+<li><code>PWM</code> is the speed setting of the fan, from 0 (stopped) to 255 (full speed). 153 is 60%. <code>N/A</code> means that fan2go
+  can't set the speed of this fan.</li>
+<li><code>Mode</code> says who sets the speed. <code>Auto</code> is the BIOS, <code>Manual</code> a program such as fan2go. <code>Disabled</code> usually means full
+  speed. <code>Unknown</code> is a mode fan2go doesn't know, and <code>N/A</code> means the mode can't be read.</li>
+<li>The <code>Value</code> of a sensor is in thousandths of a degree: 41000 is 41 °C.</li>
+</ul>
+<p>A fan with 0 RPM at a PWM value above 0, like <code>fan1</code> here, usually means that no fan is connected to that header.</p>
+<p>The labels don't say which header a fan is on. Your mainboard manual names the headers (<code>CPU_FAN</code>, <code>SYS_FAN1</code>, ...),
+and their order usually matches the channels. To check, run <code>sudo watch -n 1 fan2go detect --no-color</code> and put load on the CPU: the
+RPM of the CPU fan rises first.</p>
 <p>Write down three things: the platform of the chip your fan is on (<code>nct6798</code>), the <code>RPM Channel</code> of the fan, and the
-platform and <code>Channel</code> of the sensor it should follow. A fan that is missing here usually needs a kernel module:
-see <a href="../install/">Installing fan2go</a> for lm-sensors.</p>
+platform and <code>Channel</code> of the sensor it should follow. <code>platform</code> only needs a part of the name that <code>fan2go detect</code>
+shows, and upper and lower case don't matter: <code>nct6798</code> matches <code>nct6798-isa-0290</code>.</p>
+<p>A fan that is missing here usually needs a kernel module: set up lm-sensors as described in
+<a href="../install/">Installing fan2go</a>. If the <code>RPM Channel</code> of your fan is <code>N/A</code>, the fan has no speed sensor: in the next step,
+use the number in its <code>Index</code> column as <code>index</code> instead of <code>rpmChannel</code> (see <a href="../../configuration/fans/#hwmon">Fans</a>).</p>
 <h2 id="write-a-configuration">Write a configuration<a class="headerlink" href="#write-a-configuration" title="Permanent link">&para;</a></h2>
-<p>Create <code>/etc/fan2go/fan2go.yaml</code> with one fan, one sensor and one curve that connects them:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">fans</span><span class="p">:</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu</span><span class="w">                 </span><span class="c1"># a name of your choice</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nct6798</span><span class="w">     </span><span class="c1"># the chip of the fan</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">      </span><span class="nt">rpmChannel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w">         </span><span class="c1"># its RPM Channel</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span><span class="w">        </span><span class="c1"># the curve that sets its speed</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="nt">sensors</span><span class="p">:</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">coretemp</span>
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">      </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="nt">curves</span><span class="p">:</span>
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
-</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">    </span><span class="nt">linear</span><span class="p">:</span>
-</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="w">      </span><span class="nt">sensor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
-</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="w">      </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span><span class="w">               </span><span class="c1"># at 40 °C and below, the fan runs at its lowest speed</span>
-</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="w">      </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">80</span><span class="w">               </span><span class="c1"># at 80 °C and above, at full speed</span>
+<p>Create the configuration file:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/etc/fan2go
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudoedit<span class="w"> </span>/etc/fan2go/fan2go.yaml
+</span></code></pre></div>
+<p>Put one fan, one sensor and one curve that connects them into it:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu</span><span class="w">                 </span><span class="c1"># a name of your choice</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nct6798</span><span class="w">     </span><span class="c1"># the chip of the fan</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">      </span><span class="nt">rpmChannel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w">         </span><span class="c1"># its RPM Channel</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nt">neverStop</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">         </span><span class="c1"># at curve value 0, run at the lowest speed instead of stopping</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span><span class="w">        </span><span class="c1"># the curve that sets its speed</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="nt">sensors</span><span class="p">:</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="nt">hwmon</span><span class="p">:</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">      </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">coretemp</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">      </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>
+</span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="nt">curves</span><span class="p">:</span>
+</span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">    </span><span class="nt">linear</span><span class="p">:</span>
+</span><span id="__span-2-18"><a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="w">      </span><span class="nt">sensor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_package</span>
+</span><span id="__span-2-19"><a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">      </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span><span class="w">               </span><span class="c1"># at 40 °C and below, the curve value is 0</span>
+</span><span id="__span-2-20"><a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">      </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">80</span><span class="w">               </span><span class="c1"># at 80 °C and above, the fan runs at full speed</span>
 </span></code></pre></div>
 <p><code>cpu</code>, <code>cpu_package</code> and <code>cpu_curve</code> are IDs you choose: the fan names its curve, and the curve names its sensor.
-<a href="../../configuration/fans/">Fans</a>, <a href="../../configuration/sensors/">Sensors</a> and <a href="../../configuration/curves/">Curves</a>
+Between <code>min</code> and <code>max</code>, the speed rises with the temperature. At <code>min</code> and below, the curve value is 0: with
+<code>neverStop: true</code> the fan runs at the lowest speed at which it still spins, without it the fan stops. Leave
+<code>neverStop</code> out only for a fan that may stop, e.g. a case fan.</p>
+<p><a href="../../configuration/fans/">Fans</a>, <a href="../../configuration/sensors/">Sensors</a> and <a href="../../configuration/curves/">Curves</a>
 describe every option. The <a href="https://github.com/markusressel/fan2go/blob/master/fan2go.yaml">example configuration</a>
 has more of them, with comments.</p>
 <h2 id="check-it">Check it<a class="headerlink" href="#check-it" title="Permanent link">&para;</a></h2>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>$<span class="w"> </span>sudo<span class="w"> </span>fan2go<span class="w"> </span>config<span class="w"> </span>validate
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w"> </span>INFO<span class="w">  </span>Using<span class="w"> </span>configuration<span class="w"> </span>file<span class="w"> </span>at:<span class="w"> </span>/etc/fan2go/fan2go.yaml
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w"> </span>SUCCESS<span class="w">  </span>Config<span class="w"> </span>looks<span class="w"> </span>good!<span class="w"> </span>:<span class="o">)</span>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>$<span class="w"> </span>sudo<span class="w"> </span>fan2go<span class="w"> </span>config<span class="w"> </span>validate
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w"> </span>INFO<span class="w">  </span>Using<span class="w"> </span>configuration<span class="w"> </span>file<span class="w"> </span>at:<span class="w"> </span>/etc/fan2go/fan2go.yaml
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w"> </span>SUCCESS<span class="w">  </span>Config<span class="w"> </span>looks<span class="w"> </span>good!<span class="w"> </span>:<span class="o">)</span>
 </span></code></pre></div>
 <p>An error names the key that is wrong, and the command exits with code 78. Warnings, e.g. about a curve that no fan
 uses, don't make it fail.</p>
+<p><code>config validate</code> checks the file, not your hardware: a platform or channel that doesn't exist on this machine
+passes. When fan2go starts, it logs a warning for such a fan or sensor and waits for its device to appear. Compare
+the platform and channels with the output of <code>fan2go detect</code>.</p>
 <h2 id="start-fan2go">Start fan2go<a class="headerlink" href="#start-fan2go" title="Permanent link">&para;</a></h2>
 <div class="admonition warning">
 <p class="admonition-title">The first start stops your fans</p>
 <p>The first time fan2go sees a fan with an RPM sensor, it measures how the fan responds to its PWM values. That
-takes a few minutes per fan and stops the fan several times, also with <code>neverStop: true</code>. Run it while the
-system is idle. <a href="../../how-it-works/#fans-that-must-never-stop">Fans that must never stop</a> shows how to avoid
-the stop for a pump.</p>
+takes about 1.5 to 5 minutes per fan, longer for large or slow fans, and stops the fan several times, also with
+<code>neverStop: true</code>. All fans are measured at the same time. Run it while the system is idle, and don't stop it in
+between: an interrupted measurement starts again on the next start.
+<a href="../../how-it-works/#fans-that-must-never-stop">Fans that must never stop</a> shows how to avoid the stop for a pump.</p>
 </div>
 <p>Run fan2go in the foreground first, so you see its log:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>sudo<span class="w"> </span>fan2go
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>sudo<span class="w"> </span>fan2go
 </span></code></pre></div>
-<p>Once the analysis is done, the fan follows the curve. Stop fan2go with Ctrl+C: it hands the fan back to the state
-it found it in, usually the automatic control of the BIOS (<code>controlMode.onExit</code> in
-<a href="../../configuration/fans/#advanced-options">Advanced options</a> changes that).
-The results of the analysis are saved, so the next start doesn't measure the fan again.</p>
+<p>The log shows the progress of each fan. The measurement starts with the warning <code>Fan 'cpu' has not yet been analyzed,
+starting initialization sequence...</code> and logs a line when each phase finishes, e.g. <code>Fan cpu: Boundary discovery (start)
+finished in 12.345s</code>. A warning that a fan did not settle is normal. The measurement is done at
+<code>Fan cpu: RPM curve analysis finished in ...</code>. From then on, the fan follows the curve.</p>
+<p>Stop fan2go with Ctrl+C: it hands the fan back to the state it found it in, usually the automatic control of the BIOS
+(<code>controlMode.onExit</code> in <a href="../../configuration/fans/#advanced-options">Advanced options</a> changes that). The results of
+the measurement are saved, so the next start doesn't measure the fan again.</p>
 <h2 id="run-it-as-a-service">Run it as a service<a class="headerlink" href="#run-it-as-a-service" title="Permanent link">&para;</a></h2>
-<p>The packages come with a systemd unit. Enable it, and fan2go starts at boot:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>fan2go
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>fan2go<span class="w"> </span>-f
+<p>The Arch Linux, <code>.deb</code> and <code>.rpm</code> packages come with a systemd unit. With the binary or a build of your own, install
+the unit first, as described in <a href="../install/#install-the-systemd-unit">Install the systemd unit</a>. Enable it, and fan2go
+starts at boot:</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>fan2go
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>fan2go<span class="w"> </span>-f
 </span></code></pre></div>
 <p>fan2go applies changes to the config file without a restart. <a href="../../guides/service/">Running fan2go</a> explains the
 reload, the restrictions of the unit and how to lift them.</p>
