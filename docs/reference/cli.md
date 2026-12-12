@@ -172,8 +172,8 @@ Automatic control by integrated hardware (2)
 $ sudo systemctl start fan2go
 ```
 
-The RPM value is an example. Many drivers ignore a PWM value while the fan is in automatic mode, so switch it to
-`pwm` first and back to `auto` when you are done.
+The RPM value is an example. Some drivers ignore or reject a PWM value while the fan is in automatic mode, so
+switch it to `pwm` first and back to `auto` when you are done.
 
 - `fan speed` without a value prints the current PWM value and its percentage of 255, e.g. `128 (50 %)`.
 - `fan speed <value>` writes a raw PWM value (0..255) as it is. It doesn't use the `minPwm`..`maxPwm` scaling and
