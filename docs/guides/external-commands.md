@@ -68,16 +68,19 @@ resolving symlinks):
 
 Otherwise the command fails with an error like `cannot execute /usr/local/bin/kraken-fan: owner is not root`.
 
-Every argument in `args` that is the absolute path of an existing file must pass the same check, because an
-interpreter runs a script given as argument. Otherwise the command fails with an error like
-`cannot execute /usr/bin/bash: argument /home/user/fan.sh: owner is not root`.
+Every file that an argument in `args` names must pass the same check, because an interpreter runs a script given as
+argument. That is an argument that is a path (a relative one is taken from the working directory of fan2go, `/` under
+the systemd unit), the absolute path after the first `=` (`--file=/path`), or an absolute path attached to a short
+option (`-r/path`). Directories and devices owned by root (like `/dev/null`) are not checked. Otherwise the command
+fails with an error like `cannot execute /usr/bin/bash: argument /home/user/fan.sh: owner is not root`. This also
+applies to data files, e.g. `sensors -c /home/user/sensors.conf`: install them owned by root, too.
 
 `exec` is not looked up in `PATH`: give its absolute path, e.g. `/usr/bin/nvidia-settings`, not `nvidia-settings`.
 
 !!! warning "fan2go can't see every file a command reads"
 
-    fan2go only checks absolute paths that are a whole argument. It doesn't check relative paths, paths inside an
-    argument (`bash -c "source /home/user/lib.sh"`) or files that the program or script opens on its own. If one of
+    fan2go doesn't check paths inside an argument (`bash -c "source /home/user/lib.sh"`), files that the program or
+    script opens on its own, or the directories above a file. If one of
     those is writable by a user, that user can run anything as root. Make the script itself the `exec`: give it a
     shebang line (`#!/bin/sh`), install it owned by root with mode 755, as in the example above, and keep the files
     it reads just as protected.

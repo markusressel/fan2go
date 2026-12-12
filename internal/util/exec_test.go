@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -112,25 +113,57 @@ func TestSafeCmdExecution_BackgroundProcessKeepsOutputOpen_ReturnsOutput(t *test
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
 
-func TestSafeCmdExecution_ScriptArgumentWritableByUser_IsNotRun(t *testing.T) {
-	// GIVEN: a root-owned interpreter and a script owned by the user running the test, as in
-	// exec: /usr/bin/sh, args: [ /home/user/fan.sh ]
-	sh := requireRootOwnedExecutable(t, "sh")
+// userOwned makes path owned by nobody (uid 65534) when the test runs as root, so that it fails the permission check
+// as a file of the user running the test does.
+func userOwned(t *testing.T, path string) {
+	t.Helper()
 	if os.Getuid() == 0 {
-		t.Skip("running as root: a file created by the test is owned by root")
+		require.NoError(t, os.Lchown(path, 65534, 65534))
 	}
+}
+
+func TestSafeCmdExecution_ScriptArgumentWritableByUser_IsNotRun(t *testing.T) {
+	sh := requireRootOwnedExecutable(t, "sh")
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "ran")
 	script := filepath.Join(dir, "fan.sh")
 	require.NoError(t, os.WriteFile(script, []byte("touch "+marker+"\n"), 0o755))
+	userOwned(t, script)
+	t.Chdir(dir)
+
+	for name, args := range map[string][]string{
+		// exec: /usr/bin/sh, args: [ /home/user/fan.sh ]
+		"absolute path": {script},
+		// relative to the working directory of fan2go, like the command takes it
+		"relative path": {"fan.sh"},
+		"after =":       {"--file=" + script},
+		"short option":  {"-x" + script},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// WHEN
+			_, err := SafeCmdExecution(sh, args, 2*time.Second)
+
+			// THEN
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "argument "+args[0]+": owner is not root")
+			assert.NoFileExists(t, marker)
+		})
+	}
+}
+
+func TestSafeCmdExecution_FifoArgument_IsNotRun(t *testing.T) {
+	// GIVEN: a FIFO in place of a script, which a user could write commands into
+	sh := requireRootOwnedExecutable(t, "sh")
+	fifo := filepath.Join(t.TempDir(), "fan.sh")
+	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
+	userOwned(t, fifo)
 
 	// WHEN
-	_, err := SafeCmdExecution(sh, []string{script}, 2*time.Second)
+	_, err := SafeCmdExecution(sh, []string{fifo}, 2*time.Second)
 
 	// THEN
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "argument "+script+": owner is not root")
-	assert.NoFileExists(t, marker)
+	assert.Contains(t, err.Error(), "owner is not root")
 }
 
 func TestSafeCmdExecution_RootOwnedFileArgument_IsRun(t *testing.T) {
@@ -150,15 +183,15 @@ func TestSafeCmdExecution_RootOwnedFileArgument_IsRun(t *testing.T) {
 }
 
 func TestSafeCmdExecution_ArgumentsThatAreNoFiles_AreNotChecked(t *testing.T) {
-	// GIVEN: a relative path, a missing absolute path and a directory the user owns
+	// GIVEN: values, missing paths, a path below a file, a directory a user owns and /dev/null, which others can write
 	sh := requireRootOwnedExecutable(t, "sh")
-	if os.Getuid() == 0 {
-		t.Skip("running as root: a directory created by the test is owned by root")
-	}
 	dir := t.TempDir()
+	userOwned(t, dir)
 
 	// WHEN
-	out, err := SafeCmdExecution(sh, []string{"-c", "echo 42", "relative.sh", "/does/not/exist", dir}, 2*time.Second)
+	out, err := SafeCmdExecution(sh, []string{
+		"-c", "echo 42", "128", "", "missing.sh", "/does/not/exist", "/etc/os-release/x", "--dir=" + dir, dir, "/dev/null",
+	}, 2*time.Second)
 
 	// THEN
 	require.NoError(t, err)

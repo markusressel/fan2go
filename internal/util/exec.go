@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,8 +21,8 @@ import (
 const cmdWaitDelay = 500 * time.Millisecond
 
 // SafeCmdExecution runs the given executable and returns its trimmed stdout.
-// The executable must pass CheckFilePermissionsForExecution, and so must every argument that is the absolute path of
-// an existing regular file, e.g. a script in "bash /path/to/script.sh".
+// The executable must pass CheckFilePermissionsForExecution, and so must every file an argument names, e.g. the
+// script in "bash /path/to/script.sh" (see checkFileArgs).
 //
 // The command runs in its own process group. When the timeout is reached, the whole process
 // group is killed, including processes the command started in the background.
@@ -74,25 +75,62 @@ func SafeCmdExecution(executable string, args []string, timeout time.Duration) (
 	return strout, nil
 }
 
-// checkFileArgs checks every argument that is the absolute path of an existing regular file with
-// CheckFilePermissionsForExecution. An interpreter runs a script given as argument, so a script that a user can
-// change would let that user run anything as root, although the interpreter itself passes the check.
+// checkFileArgs checks every file that an argument names with CheckFilePermissionsForExecution. An interpreter runs
+// a script given as argument, so a script that a user can change would let that user run anything as root, although
+// the interpreter itself passes the check.
 //
-// This can't find every file a command reads: relative paths, paths inside an argument (e.g. "bash -c 'source
-// /path'") and files the command opens on its own are not checked.
+// An argument names a file if it is a path (relative ones are taken from the working directory of fan2go, like the
+// command does), if its part after the first "=" is an absolute path ("--file=/path"), or if it is a short option
+// with an attached absolute path ("-r/path"). Every existing file counts except directories and devices owned by root,
+// so a user can't replace a script with a FIFO and write the commands into it.
+//
+// This can't find every file a command reads: paths inside an argument (e.g. "bash -c 'source /path'"), files the
+// command opens on its own, and the directories above a file are not checked.
 func checkFileArgs(args []string) error {
 	for _, arg := range args {
-		if !filepath.IsAbs(arg) {
-			continue
-		}
-		info, err := os.Stat(arg)
-		if err != nil || !info.Mode().IsRegular() {
-			// no file (yet), or e.g. a directory or device: nothing that can be run
-			continue
-		}
-		if _, err := CheckFilePermissionsForExecution(arg); err != nil {
-			return fmt.Errorf("argument %s: %s", arg, err)
+		for _, path := range pathsInArgument(arg) {
+			if err := checkFileArg(path); err != nil {
+				return fmt.Errorf("argument %s: %w", arg, err)
+			}
 		}
 	}
 	return nil
+}
+
+// pathsInArgument returns the paths that arg may name, see checkFileArgs.
+func pathsInArgument(arg string) []string {
+	if arg == "" {
+		return nil
+	}
+	paths := []string{arg}
+	if _, value, found := strings.Cut(arg, "="); found && filepath.IsAbs(value) {
+		paths = append(paths, value)
+	}
+	if len(arg) > 2 && arg[0] == '-' && arg[1] != '-' && filepath.IsAbs(arg[2:]) {
+		paths = append(paths, arg[2:])
+	}
+	return paths
+}
+
+// checkFileArg checks the file at path, if there is one, see checkFileArgs.
+func checkFileArg(path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		// no file, e.g. a value like "128", or a path below a file
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return nil
+	}
+	if info.Mode()&os.ModeDevice != 0 {
+		// only root can create a device, and one owned by root (e.g. /dev/null) can't hold a script
+		if stat, ok := info.Sys().(*syscall.Stat_t); ok && stat.Uid == 0 {
+			return nil
+		}
+	}
+	_, err = CheckFilePermissionsForExecution(path)
+	return err
 }

@@ -182,7 +182,7 @@ fans:
 ```
 
 `exec` is an absolute path; it isn't looked up in `PATH`. fan2go checks the permissions of the file in `exec` and of
-absolute file paths in `args`, but not of files the program reads on its own. Run a script directly (owned by root,
+the files `args` name, but not of files the program reads on its own. Run a script directly (owned by root,
 with a `#!` line).
 
 Without `getPwm`, fan2go doesn't know the speed the fan had before it started, and sets the fan to full speed when it
