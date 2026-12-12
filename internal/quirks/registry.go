@@ -52,8 +52,10 @@ var registry = []*Entry{
 		Description: "ThinkPad embedded controller (thinkpad_acpi)",
 		Sources: []string{
 			"https://docs.kernel.org/admin-guide/laptops/thinkpad-acpi.html",
-			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8700",
-			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8366",
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8718", // fan_pwm1_show: readback
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8736", // fan_pwm1_store: write
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8366", // fan_set_level: FANW write
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8148", // fan_get_status: FANG readback
 			"https://github.com/markusressel/fan2go/issues/47",
 		},
 		Match: Match{Names: []string{"thinkpad"}},
