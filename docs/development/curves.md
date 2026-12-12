@@ -71,8 +71,8 @@ when it starts. After each cycle it sends a notification to every subscriber. Ea
 - Without `steps`: `min` maps to `0`, `max` maps to `255`, linear in between. At or above `max` the value is `255`,
   at or below `min` it is `0`.
 - If both `steps` and `min`/`max` are set, `steps` wins, and validation warns that `min`/`max` are ignored.
-- Without `steps`, validation requires `min < max`. A curve with neither (both `0`) used to return `255` for every
-  temperature at or above 0 °C.
+- Without `steps`, validation requires `min < max`. A curve with neither (both `0`) is rejected ("linear curve needs
+  either steps or min and max").
 - `hysteresis.down` (degrees, default `0` = off) delays and offsets a falling temperature, see "Temperature
   hysteresis on linear curves" below.
 
@@ -86,8 +86,8 @@ before the first evaluation and while the temperature is below the lowest step (
 `hysteresis.down` delays a step down: the curve only moves to a lower step once the temperature has fallen
 `down` degrees below the temperature of the current step (`LastTemp`), i.e. at `LastTemp - down` or lower. The
 comparison uses the moving average as a float. Moving up has no hysteresis. `down` is a float like
-`linear.hysteresis.down` and must be `>= 0` (before 1.0.0 it was an integer: a fraction was truncated and a
-negative value was accepted, which turned the hysteresis off).
+`linear.hysteresis.down` and must be `>= 0` (before 1.0.0 it was a truncated integer, and a negative value turned the
+hysteresis off).
 
 ### PID
 
@@ -172,8 +172,8 @@ yet (`ErrCurveNotEvaluated`), instead of treating that as a failure.
 
 **Why**: a fan controller should act right after the curves have been evaluated, on the values of that cycle. A slow
 controller (e.g. one that waits for a slow PWM write) must not block the evaluator or the other fans. Without the
-startup wait, a controller that started before the first cycle would set its fan to `maxPwm` and notify a sensor
-failure (#553).
+startup wait, a controller that started before the first cycle would set its fan to `maxPwm` (then the default
+`onSensorFailure: max`) and notify a sensor failure (#553).
 
 **Who benefits**: everyone: all fans see the same cycle, and one stuck fan doesn't delay the others.
 
@@ -223,18 +223,26 @@ evaluates the curve or how many fans use it.
 
 ### Failure propagation: sensor stale -> curve error -> onSensorFailure
 
-**Decision**: a curve fails when its sensor is stale (no successful reading within `sensorStaleTimeout`, or none at
-all), when the sensor or a sub-curve doesn't exist, when the evaluation panics, or when its sensor value or its
-result is NaN or infinite. The error wraps `sensors.ErrSensorStale` or `util.ErrNotFinite` where that applies. The
-non-finite checks are a safety net: the sensor monitor never records such a value (see [sensors.md](sensors.md)).
-`getSensorReading` checks the last reading and the moving average, and every curve type stores a non-finite result
-as an error (`checkFiniteResult` in `storeResult`). A PID curve whose loop returns a non-finite value also resets
-its loop and forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more
-often than sensors are read) steps the loop again and fails again, instead of returning the previous value. The
-config validation rejects non-finite `pid.setPoint`, `pid.p`, `pid.i` and `pid.d`. A `function` curve fails if **any** of its sub-curves failed in this
-cycle, for every function type, including `minimum`. On error, the curve keeps its last successful value, but stores
-the error. The fan controller doesn't use the value then. It applies the fan's `onSensorFailure` action (`restore` by
-default: hand the fan back to the BIOS, or `max` where that isn't possible) and tries again on the next cycle.
+**Decision**: a curve fails when:
+
+- its sensor is stale (no successful reading within `sensorStaleTimeout`, or none at all); the error wraps
+  `sensors.ErrSensorStale`;
+- the sensor or a sub-curve doesn't exist;
+- the evaluation panics (see [Panics are contained per curve](#panics-are-contained-per-curve));
+- its sensor value or its result is NaN or infinite; the error wraps `util.ErrNotFinite`. These checks are a safety
+  net: the sensor monitor never records such a value (see [sensors.md](sensors.md)). `getSensorReading` checks the
+  last reading and the moving average, and every curve type stores a non-finite result as an error
+  (`checkFiniteResult` in `storeResult`). A PID curve whose loop returns a non-finite value also resets its loop and
+  forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more often than
+  sensors are read) steps the loop again and fails again, instead of returning the previous value. The config
+  validation rejects non-finite `pid.setPoint`, `pid.p`, `pid.i` and `pid.d`;
+- it is a `function` curve and **any** of its sub-curves failed in this cycle, for every function type, including
+  `minimum`.
+
+On error, the curve keeps its last successful value, but stores the error. The fan controller doesn't use the value
+then. It applies the fan's `onSensorFailure` action and tries again on the next cycle. What `restore` (the default)
+and `max` do, and how a fan recovers, is described in
+[Sensor and curve failures](fan-controller.md#sensor-and-curve-failures-restore-by-default-max-on-request).
 
 **Why**: before #551 the behaviour depended on the sensor and curve type, and none of it was fail-safe: linear and
 staircase curves used the last average forever, a file sensor error counted as 0 °C, a PID curve stopped its
@@ -243,8 +251,7 @@ the value of no step (0). Failing the whole function curve is deliberate: a `max
 one that can't be read (comment in `FunctionSpeedCurve.evaluate`).
 
 **Who benefits**: safety. A broken or vanished sensor never leaves a fan at a value from a curve that can't be
-evaluated anymore: the fan goes back to the BIOS (`onSensorFailure: restore`, the default) or to its max speed
-(`max`, also the fallback where the BIOS can't take over).
+evaluated anymore: the fan's `onSensorFailure` action takes over.
 
 **Alternatives considered**: ignoring failed sub-curves in function curves (rejected, see above); keeping the last
 value (the old behaviour, not fail-safe).
@@ -256,9 +263,9 @@ value (the old behaviour, not fail-safe).
   the `error` field next to `value`. The Prometheus collector reads `CurrentResult()`: it exports
   `fan2go_curve_failing` (1 while the last evaluation failed) and omits `fan2go_curve_value` then, so a dashboard
   doesn't show the old value while the fans run at max.
-- Recovery has no hysteresis on the curve side. With `onSensorFailure: restore`, the fan controller waits for
-  twice the `sensorStaleTimeout` without errors before it takes a handed back fan over again (see
-  [fan-controller.md](fan-controller.md)). With `max`, a fan follows a sensor that flaps between stale and fresh.
+- Recovery has no hysteresis on the curve side. The fan controller has one for `onSensorFailure: restore`, not for
+  `max` (see
+  [Sensor and curve failures](fan-controller.md#sensor-and-curve-failures-restore-by-default-max-on-request)).
 
 ### Panics are contained per curve
 
@@ -293,7 +300,7 @@ first cycle (the controllers wait for it). This also happens for curves whose co
 **Decision**: if the time between the reading of the last step and the new reading is longer than
 `sensorStaleTimeout`, the PID curve counts that time as `max(1s, tempSensorPollingRate)`: it uses that as `dt` of the
 step (`PidLoop.ResumeAtMeasured`) and keeps its integral, like the `pid` control algorithm does for a gap (see
-[control-algorithms.md](control-algorithms.md), "The PID algorithm doesn't integrate over a gap").
+[The `pid` algorithm doesn't integrate over a gap](control-algorithms.md#the-pid-algorithm-doesnt-integrate-over-a-gap)).
 
 **Why**: applying the whole outage as one large `dt` would make the I term jump (#551). Starting over instead (an
 earlier fix for #551) threw the integral away: the first step was P only. A cooling curve that held a high speed
@@ -309,8 +316,9 @@ large `d`). The `pid` control algorithm uses `ResumeAt`, which keeps the last me
 output, and a slow fan runs every cycle as a gap, so its D term has to keep working there.
 
 **Trade-offs**: the P and I terms react to the new temperature at once, the D term only from the next reading on.
-During the outage the fan ran its `onSensorFailure` action (handed back to the BIOS by default, or `maxPwm`),
-so the fan comes from there; the control algorithm smooths the way back to the curve value.
+During the outage the fan ran its `onSensorFailure` action, so the fan comes from there; the control algorithm
+smooths the way back to the curve value (see
+[The control loop continues from the fan's speed](control-algorithms.md#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure)).
 
 ### Percent values for steps
 
@@ -334,12 +342,9 @@ temperature has fallen `hysteresis.down` degrees below the current step (#486).
 **Who benefits**: users who care about noise more than about the exact temperature.
 
 **Trade-offs**: no hysteresis for stepping up. The hysteresis compares against the temperature of the current step,
-not against the temperature at which the step was entered. Before 1.0.0 the measured temperature was truncated to
-whole degrees, so the curve stepped down after a drop of up to one degree less than `down` (step 50, `down: 5`: at
-45.9 °C). Since 1.0.0 it compares without truncation and steps down at exactly `down` (at 45 °C), i.e. up to one
-degree later than before; the fan stays at the faster step a little longer. Below 0 °C it is the other way round
-(the truncation went towards 0, i.e. up): a staircase with negative step temperatures (e.g. a `cmd` sensor that
-reports something other than a temperature) may step down up to one unit earlier than before.
+not against the temperature at which the step was entered. Since 1.0.0 it compares without truncating the temperature
+to whole degrees, so it steps down at exactly `down` (step 50, `down: 5`: at 45 °C, up to one degree later than
+before; below 0 °C up to one unit earlier).
 
 ### Temperature hysteresis on linear curves
 
@@ -371,6 +376,29 @@ which are audible; the backlash decreases continuously.
 A temperature above the last effective one is followed at once (cooling is never delayed); a smaller rise after a
 fall stays within the band.
 
+## Adding a curve type
+
+A new curve type touches these places (names as in `internal/curves` and `internal/configuration`):
+
+1. A config block in `CurveConfig` (`internal/configuration/curves.go`), next to `Linear`, `Staircase`, `PID` and
+   `Function`.
+2. Validation in `validateCurves` (`internal/configuration/validation.go`): count the block in the "exactly one curve
+   type" check, and validate its fields (finite values, references). A curve that references other curves adds them
+   to the dependency graph there, so the cycle check covers it.
+3. A curve type in `internal/curves` that implements `SpeedCurve` (`GetId`, `Evaluate`, `CurrentValue`,
+   `CurrentResult`) and guards its state with its own mutex.
+4. `storeResult(value, err, now)` (the `resultStore` interface): store the value only without an error, pass it
+   through `checkFiniteResult`, and keep the last good value on error. `Evaluate` ends with it, and the evaluator
+   calls it to store a panic as the curve's error.
+5. `BindRegistry(RegistryReader)`: `Registry.RegisterCurve` calls it, so the curve can look up its sensors and
+   sub-curves. Read sensors through `getSensorReading` (staleness and non-finite checks), never with `GetValue`.
+6. Optional `dependencies() []string`, if the curve reads other curves: `evaluationOrder` evaluates them first.
+7. Optional `SetClock(util.Clock)`, so tests can drive the staleness check (`CurveEvaluator.SetClock` passes it on).
+8. `MarshalJSON` in `internal/curves/json.go`, for the REST API, taken from a snapshot under the curve's lock.
+9. A case in `NewSpeedCurve` (`internal/curves/curve.go`) that builds the type from its config block.
+10. Optionally the drawing in `cmd/curve/list.go`, the config docs ([Curves](../configuration/curves.md)) and this
+    page.
+
 ## Configuration
 
 Curve definitions (under `curves:`):
@@ -401,7 +429,7 @@ Related global and fan options:
 | `tempSensorPollingRate`           | `200ms`                                     | How often new readings arrive.               |
 | `tempRollingWindowSize`           | `10`                                        | Smoothing of the average (linear, staircase).|
 | `sensorStaleTimeout`              | `max(10s, 10 x tempSensorPollingRate)`      | When a curve fails because of a stale sensor.|
-| fan `onSensorFailure`             | `restore`                                   | What a fan does while its curve fails.       |
+| fan `onSensorFailure`             | `restore`                                   | What a fan does while its curve fails, see [Sensor and curve failures](fan-controller.md#sensor-and-curve-failures-restore-by-default-max-on-request). |
 | fan `useUnscaledCurveValues`      | `false`                                     | Use curve values as raw PWM values.          |
 
 ## Known limitations and open questions
@@ -411,7 +439,8 @@ Related global and fan options:
 - `fan2go curve list` draws no graph for `min`/`max` linear curves.
 - One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.
 - A reload resets all curve state, even for unchanged curves.
-- A flapping sensor (stale, fresh, stale) notifies on every flap with `onSensorFailure: max`. With `restore` (the
-  default), the fan stays handed back until the sensor has been fresh for twice the `sensorStaleTimeout`.
+- A flapping sensor (stale, fresh, stale) notifies on every flap with `onSensorFailure: max`, and keeps a fan
+  handed back with `restore` (see
+  [Sensor and curve failures](fan-controller.md#sensor-and-curve-failures-restore-by-default-max-on-request)).
 - Open question: should a `function` curve of type `maximum` keep working with the remaining sub-curves, or fall
   back to `255` for the failed one, instead of failing as a whole? The current choice favours safety.
