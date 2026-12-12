@@ -16,6 +16,8 @@ fans:
 [curve](curves.md). `fan2go detect` lists the fans of your machine (see
 [First steps](../getting-started/first-steps.md#find-your-fans-and-sensors)).
 
+fan2go sets the speed of a fan with a PWM value, from 0 (off) to 255 (full speed).
+
 The `id` is your choice. fan2go uses it in logs, for `--id` on the command line, in the API and the metrics, and as
 the key of the saved results of the fan analysis: a new `id` makes fan2go analyze the fan again.
 
@@ -132,21 +134,24 @@ fans:
   - id: file_fan
     file:
       # the file fan2go writes the PWM value to, and reads it from
-      path: /tmp/file_fan
+      path: /run/fan2go/file_fan
       # (optional) a file with the current RPM of the fan
-      rpmPath: /tmp/file_fan_rpm
+      rpmPath: /run/fan2go/file_fan_rpm
     curve: cpu_curve
 ```
 
 ```shell
-> cat /tmp/file_fan
+> cat /run/fan2go/file_fan
 255
-> cat /tmp/file_fan_rpm
+> cat /run/fan2go/file_fan_rpm
 3421
 ```
 
 A leading `~/` in `path` and `rpmPath` is expanded to the home directory of the user running fan2go (`~user/` is not
-expanded). fan2go doesn't analyze file fans: set their speed range yourself (see [Speed range](#speed-range)).
+expanded). Under the [systemd unit](../guides/service.md#systemd), fan2go has a private `/tmp`, and `/home` and
+`/root` are hidden, so `~/` doesn't work there; `/run/fan2go/` is writable.
+
+fan2go doesn't analyze file fans: set their speed range yourself (see [Speed range](#speed-range)).
 
 ### CMD
 
@@ -186,9 +191,9 @@ stops (see [On exit](#on-exit) to change that). Like file fans, cmd fans aren't 
 
 All of these are optional. Most fans work without them: on its first start, fan2go measures each hwmon and NVIDIA fan
 with an RPM sensor (the fan analysis, see [How it works](../how-it-works.md#initialization)). It finds the lowest PWM
-value at which the fan starts, the speed it reaches at each PWM value, and the values the device accepts. A PWM value
-is the speed fan2go sets, from 0 (off) to 255 (full speed). The options below correct the results, or change how fan2go
-drives the fan. The short examples are keys of a fan entry, next to `curve`.
+value at which the fan starts, the speed it reaches at each PWM value, and the values the device accepts. The options
+below correct the results, or change how fan2go drives the fan. The short examples are keys of a fan entry, next to
+`curve`.
 
 ### Speed range
 
@@ -215,8 +220,8 @@ fans:
   start. Without a configured `minPwm`, `startPwm` is also the `minPwm`, so the fan may then stop at low curve values.
 - `maxPwm`: the PWM value for the highest curve value. Set it lower to make the fan quieter at full speed (every fan
   type). `fan2go fan --id <id> curve` shows the RPM the fan analysis measured at each PWM value, which helps to pick
-  one. fan2go also uses it when it needs full cooling: with `onSensorFailure: max`, or for a `neverStop` fan that
-  stalls.
+  one. fan2go also uses a configured `maxPwm` when it needs full cooling: with `onSensorFailure: max`, or for a
+  `neverStop` fan that stalls.
 - `maxPwmRule`: where `maxPwm` comes from if you don't set it. `fullRange` (default) is 255. `saturation` is the
   saturation point of the fan: the lowest PWM value at which it reaches 98% of its top RPM. Many fans reach it well
   below 255, so higher values hardly make them faster. For a fan at full speed at PWM 150, the curve then spreads over
@@ -276,8 +281,7 @@ and gives the fan a higher PWM value for a moment (a kick) if it doesn't move. `
   burst of a higher PWM value.
 
 `kickStart.pwm` is the PWM value of the kick, `1..255` and at most `maxPwm` (if configured). It is required for
-`fixed`; with `auto`, it is the first kick value. With `auto`, a `startPwm` above `minPwm` is the kick value too; at or
-below `minPwm` it can't be a kick, and the kick uses the measured value.
+`fixed`; with `auto`, it is the first kick value.
 
 `kickStart.duration` is how long a kick is held if fan2go can't read the RPM of the fan (no RPM sensor, or one that
 hasn't been seen working). It is `1s` to `60s`, default `3s`; a shorter value is held for 1s. With a working RPM
@@ -303,7 +307,7 @@ fans:
 ```
 
 `direct` has these options, each 0 (off) unless set. A fan without `controlAlgorithm` uses `timeConstant: 2s` and
-`deadband: 1%`.
+`deadband: 1%`. Options you leave out are off: `direct: {rampDown: 2%}` has no time constant and no deadband.
 
 - `timeConstant`: the fan covers about 63% of a change within this time, and 99% within five times this time. A
   longer time is calmer but slower. A unit is required.
@@ -311,14 +315,19 @@ fans:
 - `deadband`: changes smaller than this are ignored. Off (0), full speed (255), and starting or stopping the fan
   always go through.
 
-`rampUp`, `rampDown` and `deadband` are curve values (0..255) or percent, where 1% is 2.55: `rampDown: 2%` takes
-the fan from full speed to off in 50 seconds. `controlAlgorithm: direct` without options turns smoothing off; use it
-for a fan with a [PID curve](curves.md#pid). Starting values for laptops, desktops and water cooling are in
+`rampUp`, `rampDown` and `deadband` are in curve units (0..255) or percent of that range, where 1% is 2.55 (unlike a
+curve value in `steps`, where 1% is 1): `rampDown: 2%` takes the fan from full speed to off in 50 seconds.
+`controlAlgorithm: direct` without options turns smoothing off; use it for a fan with a [PID curve](curves.md#pid).
+An empty `direct:` key is rejected. Starting values for laptops, desktops and water cooling are in
 [Direct Control Algorithm](../how-it-works.md#direct-control-algorithm).
+
+fan2go rejects negative values and a `deadband` of 100% (255) or more. It warns about a `timeConstant` below `100ms`
+or above `1m`, a `rampUp` that takes more than a minute from off to full speed, and a `deadband` above 10%.
 
 The other algorithm is `pid`, the default before 1.0.0. It also works as a filter on the curve value; it doesn't
 measure the fan. Its options are `p`, `i` and `d` (defaults `0.05`, `0.4`, `0.01`); `controlAlgorithm: pid` uses the
-defaults. See [PID Control Algorithm](../how-it-works.md#pid-control-algorithm) for how fan2go checks them.
+defaults, and so does each gain you leave out. See [PID Control Algorithm](../how-it-works.md#pid-control-algorithm)
+for the stability check of the gains.
 
 ```yaml
 controlAlgorithm:
@@ -381,7 +390,8 @@ If the mode can't be set, fan2go doesn't control the fan; there is no fallback t
 - `mode` and `speed`, alone or together: set this control mode, and this speed (`0..255`). `speed` is a target value:
   fan2go maps it through the `pwmMap` (it doesn't scale it to `minPwm`..`maxPwm`, and `minPwm`, `startPwm` and
   `neverStop` don't apply). If fan2go stops before it knows the `pwmMap` of the fan (e.g. during the first analysis of
-  a fan without a configured `pwmMap`), it writes full speed instead.
+  a fan without a configured `pwmMap` or `setPwmToGetPwmMap`, or if the database couldn't be read), it writes full
+  speed instead.
 
 ```yaml
     controlMode:
@@ -391,8 +401,11 @@ If the mode can't be set, fan2go doesn't control the fan; there is no fallback t
 ```
 
 More `SIGINT`, `SIGTERM` or `SIGHUP` signals while fan2go stops are ignored until all fans are handed back; use
-`SIGKILL` to force it. If fan2go is killed or crashes, it hands the fan back like on exit the next time it starts,
-from the original state it saved in the database: see
+`SIGKILL` to force it.
+
+If fan2go is killed or crashes, the original state stays in the database. On the next start, fan2go sets each
+configured fan to it until its fan controller takes over, and hands back right away the fans it can't control
+(removed from the config, or a start that fails). See
 [Hand back the fans of an earlier run](../development/daemon.md#hand-back-the-fans-of-an-earlier-run).
 
 ### PWM mapping
@@ -494,10 +507,10 @@ controls it. Each check can be turned off per fan:
 ```
 
 - `pwmValueChangedByThirdParty`: logs a warning if the PWM value of the fan is still not the one fan2go set about 2
-  seconds later, or if fan2go had to set it again 3 times within 60 seconds. fan2go sets its value again on the next
-  update in any case, also with the check off; the check only reports it. Right after a write, fan2go waits for the
-  readback delay the fan analysis measured. That usually means that another program or the BIOS
-  controls the fan at the same time as fan2go. The [FAQ](../guides/faq.md) has more causes.
+  seconds later, or if fan2go had to set it again 3 times within 60 seconds. Right after a write, fan2go waits for
+  the readback delay the fan analysis measured before it counts a different value. Such a change usually means that
+  another program or the BIOS controls the fan at the same time as fan2go. fan2go sets its value again on the next
+  update in any case, also with the check off; the check only reports it. The [FAQ](../guides/faq.md) has more causes.
 - `fanModeChangedByThirdParty`: reads the control mode (automatic or manual) every `throttleDuration` (default `10s`),
   and right after a failed PWM write. If another program or the BIOS changed it, fan2go sets its mode again once a
   second read, about 1.5 seconds later, shows the change too. The restore is only logged at debug level.
@@ -522,7 +535,7 @@ All three are on by default.
 | `file.rpmPath` | none | [File](#file) |
 | `cmd.setPwm` (`exec`, `args`, `timeout`) | required, `timeout: 2s` | [CMD](#cmd) |
 | `cmd.getPwm`, `cmd.getRpm` (`exec`, `args`, `timeout`) | none, `timeout: 2s` | [CMD](#cmd) |
-| `minPwm` | `startPwm` | [Speed range](#speed-range) |
+| `minPwm` | `startPwm` (see the table) | [Speed range](#speed-range) |
 | `startPwm` | measured | [Speed range](#speed-range) |
 | `maxPwm` | 255 | [Speed range](#speed-range) |
 | `maxPwmRule` | `fullRange` | [Speed range](#speed-range) |
@@ -548,7 +561,7 @@ Durations need a unit (see [Durations](index.md#durations)).
 
 ## Upgrading from 0.16
 
-!!! note "Upgrading from 0.16"
+!!! note
 
     fan2go 1.0.0 refuses to start with most of the old forms and says what to write instead.
 
@@ -565,6 +578,7 @@ Durations need a unit (see [Durations](index.md#durations)).
     - **A `pwmMap` with bare points** (e.g. `pwmMap: {0: 0, 255: 255}`) was removed. fan2go refuses to start with it
       and shows the `values` block that replaces it.
     - **`controlLoop`** was replaced by `controlAlgorithm`, and `maxPwmChangePerCycle` by `rampUp` and `rampDown`.
-      The default changed from `pid` to `direct`: set `controlAlgorithm: pid` to keep the old behaviour.
+      The default changed from `pid` to `direct`: set `controlAlgorithm: pid` to keep the old behaviour. An omitted
+      gain of `controlAlgorithm.pid` takes its default now (before 1.0.0: 0); set it to `0` to turn its term off.
     - **Fans analyzed by fan2go 0.16 or older** have no measured saturation point. With `maxPwmRule: saturation`,
       fan2go logs on every start whether to run `fan2go fan --id <id> init`.

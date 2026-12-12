@@ -1,7 +1,7 @@
 # Configuration
 
 fan2go reads its configuration from a YAML file, usually `/etc/fan2go/fan2go.yaml`. The file has three lists: fans,
-sensors and curves. Each fan follows a curve, and each curve reads a sensor:
+sensors and curves. Each fan follows a curve, and each curve reads a sensor or combines other curves:
 
 ```yaml
 fans:
@@ -121,8 +121,8 @@ Every duration needs a unit, e.g. `500ms`, `10s`, `1m` or `1m30s` (Go duration s
 ## Changing the configuration
 
 fan2go reloads the configuration when the file changes, or when it receives `SIGHUP`. You don't need to restart it,
-except for `dbPath` and `profiling`: they only take effect after a restart. An invalid file doesn't stop fan2go: it
-logs the error and keeps the configuration it has. See
+except for `dbPath` and `profiling`: they only take effect after a restart. An invalid file doesn't stop a running
+fan2go: it logs the error and keeps the configuration it has. See
 [Reloading the configuration](../guides/service.md#reloading-the-configuration).
 
 ## Verify your configuration

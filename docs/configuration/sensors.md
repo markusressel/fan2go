@@ -19,7 +19,8 @@ below.
 - CPU, mainboard, AMD GPU: [`hwmon`](#hwmon), e.g. platform `coretemp` or `k10temp` for the CPU, `amdgpu` for an AMD
   GPU.
 - NVIDIA GPU: [`nvidia`](#nvidia).
-- SATA or NVMe drive: [`disk`](#disk), which finds the drive by a name that doesn't change between boots.
+- SATA or NVMe drive: [`disk`](#disk), which finds the drive by its path in `/dev/disk/by-id/`, which doesn't
+  change between boots.
 - A value from somewhere else: [`file`](#file) reads a file, [`cmd`](#cmd) runs a program.
 
 ## HwMon
@@ -42,10 +43,10 @@ sensors:
 sensor, so `channel: 1` reads `temp1_input`:
 
 ```shell
-> Platform: amdgpu-pci-0031
- Sensors  Channel  Label                  Value
-          1        edge (temp1_input)     58000
-          2        junction (temp2_input) 61000
+> Platform: coretemp-isa-0000
+ Sensors  Channel  Label                       Value
+          1        Package id 0 (temp1_input)  52000
+          2        Core 0 (temp2_input)        49000
 ```
 
 ## NVIDIA
@@ -81,9 +82,8 @@ sensors:
       device: /dev/disk/by-id/nvme-Samsung_SSD_980_1TB_S1234567890
 ```
 
-SATA drives need the `drivetemp` kernel module (in the kernel since 5.6). Without it, fan2go reads the temperature
-from the SMART data of the drive. NVMe drives need the hwmon support of the NVMe driver (`CONFIG_NVME_HWMON`, since
-kernel 5.5).
+fan2go reads a SATA drive through the `drivetemp` kernel module (in the kernel since 5.6), or else from the SMART
+data of the drive. NVMe drives need the hwmon support of the NVMe driver (`CONFIG_NVME_HWMON`, since kernel 5.5).
 
 ## File
 
@@ -92,11 +92,13 @@ sensors:
   - id: file_sensor
     file:
       # the file with the sensor value
-      path: /tmp/file_sensor
+      path: /run/fan2go/file_sensor
 ```
 
 The file contains an integer in milli-units, e.g. millidegrees: `10000` is 10 °C. A leading `~/` in `path` is
-expanded to the home directory of the user running fan2go.
+expanded to the home directory of the user running fan2go. Under the [systemd unit](../guides/service.md#systemd),
+fan2go has a private `/tmp`, and `/home` and `/root` are hidden, so `~/` doesn't work there; `/run/fan2go/` is
+writable.
 
 ```shell
 > cat /tmp/file_sensor
@@ -125,12 +127,12 @@ sensors:
 ```
 
 fan2go only checks the permissions of the file in `exec`, not of files in `args`. So run a script directly (owned by
-root, with a `#!` line), not as an argument of `bash`. Under the systemd unit, `/home` is hidden: see
+root, with a `#!` line), not as an argument of `bash`. Under the systemd unit, `/home` and `/root` are hidden: see
 [External commands](../guides/external-commands.md) for this and for what the program must print.
 
 ## Upgrading from 0.16
 
-!!! note "Upgrading from 0.16"
+!!! note
 
     - **`index` of hwmon sensors** was removed in 1.0.0, because it counted the temperature inputs of the chip and
       could resolve to a different input (see [Sensors design](../development/sensors.md)). fan2go refuses to start

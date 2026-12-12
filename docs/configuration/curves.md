@@ -32,8 +32,8 @@ curves:
 line from 0 to 255. At or below `min`, it is 0, which stops the fan, unless the fan has `neverStop: true` (see
 [Never stop and kick start](fans.md#never-stop-and-kick-start)). `max` must be greater than `min`.
 
-Temperatures are integers in °C. fan2go cuts the decimals off a `min` or `max` (`40.5` is 40) and rejects decimals in
-the temperatures of `steps`.
+The temperatures of a curve (`min`, `max`, the temperatures of `steps`) are whole °C. fan2go cuts the decimals off a
+`min` or `max` (`40.5` is 40) and rejects decimals in the temperatures of `steps`.
 
 For a line with bends, set `steps` instead: each step is a temperature and the curve value at that temperature.
 fan2go draws straight lines between the steps. Below the lowest step, the curve has the value of the lowest step;
@@ -47,7 +47,7 @@ curves:
       steps:
         # temperature (°C): curve value
         - 40: 0%    # off
-        - 41: 1%    # the lowest speed of the fan (minPwm): from 40 to 41 °C, the fan starts
+        - 41: 1%    # 41 °C: the lowest speed of the fan (minPwm); below 41 °C it stays off
         - 50: 20%   # between 41 and 50 °C, the speed rises from 1% to 20%
         - 80: 100%  # full speed; at 65 °C, the fan runs at 60%
 ```
@@ -91,25 +91,6 @@ temperature it used until the temperature is more than 3 °C below it. From then
 the sensor value by 1000 first, so for `cmd` and `file` sensors, which report milli-units, it is in their unit
 divided by 1000 too.
 
-## Speed values
-
-A curve value is a speed from `0` to `255`, or from `0%` to `100%`. `0%` is 0, `1%` is 1, and from there on the
-percentages rise in a straight line to `100%`, which is 255; so `20%` is about 50. `1%` is 1 and not 2.55 because 1
-is the lowest speed of the fan (see below).
-
-fan2go maps curve values onto the speed range of each fan, from its `minPwm` to its `maxPwm` (see
-[Speed range](fans.md#speed-range)):
-
-| Curve value | Fan |
-|---|---|
-| `0` / `0%` | off, unless the fan has `neverStop: true`: then it runs at `minPwm` |
-| `1`..`255` / `1%`..`100%` | from `minPwm` to `maxPwm`, in a straight line |
-
-So `1%` is the lowest speed at which the fan keeps spinning, and `100%` is full speed (PWM 255), unless the fan has
-a `maxPwm` or uses its saturation point (`maxPwmRule: saturation`). With `useUnscaledCurveValues: true`, a fan uses the
-curve values as PWM values without this mapping (see [Unscaled curve values](fans.md#unscaled-curve-values)). How
-fan2go turns the result into the value it writes to the device is in [PWM mapping](fans.md#pwm-mapping).
-
 ## Staircase
 
 A staircase curve keeps the speed fixed within each temperature range. The fan doesn't ramp up and down with small
@@ -134,8 +115,8 @@ curves:
 ```
 
 From 40 °C to below 50 °C, the curve value is 1; from 50 °C to below 80 °C, 50; from 80 °C on, 255. Below the lowest
-step (40 °C here), the curve value is 0 (unlike a linear curve with `steps`), which stops the fan unless it has `neverStop: true`. The temperatures are
-integers in °C.
+step (40 °C here), the curve value is 0 (unlike a linear curve with `steps`), which stops the fan unless it has
+`neverStop: true`. The temperatures are whole °C.
 
 ## PID
 
@@ -168,10 +149,10 @@ even if several fans (or `function` curves) use it.
 
 The control algorithm of the fan smooths the curve value too (by default with a time constant of 2 seconds), which
 adds lag to the PID loop. Set `controlAlgorithm: direct` without options on fans with a PID curve: it turns the
-smoothing off (see
-[Smoothing](fans.md#smoothing)).
+smoothing off (see [Smoothing](fans.md#smoothing)).
 
-See [PID controller on Wikipedia](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)
+See
+[PID controller on Wikipedia](https://en.wikipedia.org/wiki/Proportional%E2%80%93integral%E2%80%93derivative_controller)
 for what a PID controller is.
 
 ## Function
@@ -198,3 +179,22 @@ curves:
 - `sum`: the sum of the values, at most 255.
 - `difference`: the first value minus all others, at least 0.
 - `delta`: the highest value minus the lowest.
+
+## Speed values
+
+A curve value is a speed from `0` to `255`, or from `0%` to `100%`. `0%` is 0, `1%` is 1, and from there on the
+percentages rise in a straight line to `100%`, which is 255; so `20%` is about 50. `1%` is 1 and not 2.55 because 1
+is the lowest speed of the fan (see below).
+
+fan2go maps curve values onto the speed range of each fan, from its `minPwm` to its `maxPwm` (see
+[Speed range](fans.md#speed-range)):
+
+| Curve value | Fan |
+|---|---|
+| below 1 (`0`, `0%`) | off, unless the fan has `neverStop: true`: then it runs at `minPwm` |
+| `1`..`255` / `1%`..`100%` | from `minPwm` to `maxPwm`, in a straight line |
+
+So `1%` is the lowest speed at which the fan keeps spinning, and `100%` is full speed (PWM 255), unless the fan has
+a `maxPwm` or uses its saturation point (`maxPwmRule: saturation`). With `useUnscaledCurveValues: true`, a fan uses the
+curve values as PWM values without this mapping (see [Unscaled curve values](fans.md#unscaled-curve-values)). How
+fan2go turns the result into the value it writes to the device is in [PWM mapping](fans.md#pwm-mapping).
