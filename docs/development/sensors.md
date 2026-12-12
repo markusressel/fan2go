@@ -18,6 +18,21 @@ The code lives in:
 What a curve does with a stale sensor and how a fan reacts to it is described in [curves](curves.md) and
 [fan controller](fan-controller.md).
 
+## Start here by symptom
+
+- **A sensor is stale, and its fans went to their fail-safe speed (`onSensorFailure: max`) or back to the BIOS**: the sensor had no successful reading
+  for `sensorStaleTimeout`. See [Sensor failures](../how-it-works.md#sensor-failures) for what the fans do, and
+  [Staleness](#staleness-sensorstaletimeout-with-a-derived-default) and
+  [A read failure is never a value](#a-read-failure-is-never-a-value) here.
+- **A fan doesn't go back under fan2go's control right after its sensor recovers**: with `onSensorFailure: restore`,
+  fan2go waits until the curve has been evaluable for 2 x `sensorStaleTimeout` (see
+  [Staleness](#staleness-sensorstaletimeout-with-a-derived-default)).
+- **An hwmon sensor isn't found at startup, or reads the wrong input**: see
+  [hwmon sensors](#hwmon-sensors-are-resolved-by-platform-regex-plus-channel).
+- **A cmd sensor always fails**: see [cmd sensors](#cmd-sensors-root-owned-executables-timeouts-and-process-groups).
+- **The value of a sensor lags behind the temperature**: see
+  [the moving average](#exponential-moving-average-with-a-window-size-parameter).
+
 ## How it works
 
 ```
@@ -71,7 +86,9 @@ interface.
 
 ## Design decisions
 
-### Sensors are polled by a monitor, curves never read hardware
+### Polling and smoothing
+
+#### Sensors are polled by a monitor, curves never read hardware
 
 **Decision**: Every sensor gets its own monitor goroutine (`startSensorMonitors` in `internal/daemon.go`). The
 monitor reads the sensor once right away, then every `tempSensorPollingRate`. Curves, the REST API and the
@@ -79,41 +96,77 @@ Prometheus exporter only read the recorded values. They never call `GetValue()`.
 `initializeSensors`, each sensor is read twice in quick succession at startup and on reload.
 
 **Why**: Reading a sensor can be slow or block: a cmd sensor may run for up to its timeout, a SMART ioctl talks to
-the disk, NVML calls go to the driver. Before #551, the PID curve read its sensor synchronously, and one failed read
-stopped the fan controller. Before #550, each Prometheus scrape read every sensor, so anyone who could reach the port
+the disk, NVML calls go to the driver. Before [#551](https://github.com/markusressel/fan2go/issues/551), the PID curve read its sensor synchronously, and one failed read
+stopped the fan controller. Before [#550](https://github.com/markusressel/fan2go/issues/550), each Prometheus scrape read every sensor, so anyone who could reach the port
 could trigger cmd scripts and SMART ioctls. With a single reader per sensor, the cost of a sensor is fixed by the
 polling rate and doesn't grow with the number of curves, fans or scrapes.
 
 **Who benefits**: Users with cmd or disk sensors (no extra script runs or ioctls per curve or scrape). Everyone,
 because one slow sensor only delays its own monitor, not the curve evaluation or other sensors.
 
-**Alternatives considered**: Reading sensors on demand in the curve. Rejected in #551: it couples the control
+**Alternatives considered**: Reading sensors on demand in the curve. Rejected in [#551](https://github.com/markusressel/fan2go/issues/551): it couples the control
 loop to the latency and errors of each backend. An event-driven sensor, curve and fan pipeline is listed as a
-possible follow-up in #551, but isn't implemented.
+possible follow-up in [#551](https://github.com/markusressel/fan2go/issues/551), but isn't implemented.
 
 **Trade-offs**: A curve sees a value that is up to one polling period old. One goroutine per sensor. Each sensor
 is polled even if no curve uses it (the config validation only warns about unused sensors).
 
-### A read failure is never a value
+#### Exponential moving average with a "window size" parameter
+
+**Decision**: After each successful read, the monitor updates the moving average with
+`util.UpdateExponentialMovingAvg(old, tempRollingWindowSize, value)`, i.e. `old + (value - old) / n`. If the result is
+less than 0.5 away from the new value, the new value is used exactly. The first successful reading replaces the
+average instead of being averaged with it.
+
+**Why**: Raw temperature readings jitter, and fans that follow them directly change speed audibly. An EMA needs only
+the previous value, not a buffer. The snap to the exact value ([#547](https://github.com/markusressel/fan2go/issues/547)) lets a constant input reach its value: before,
+a temperature that stayed exactly at a staircase step never reached that step. Replacing the average on the first
+reading ([#551](https://github.com/markusressel/fan2go/issues/551)) avoids starting from 0.
+
+**Who benefits**: Users who want quiet, smooth fan changes. Linear and staircase curves use the average.
+
+**Alternatives considered**: A real sliding window over the last n readings. The name `tempRollingWindowSize`
+suggests that, but the code uses an EMA. [Monitoring](../how-it-works.md#monitoring) explains that older readings still count with decreasing
+weight. The reason for an EMA isn't documented; likely simplicity and no buffer per sensor.
+
+**Trade-offs**:
+
+- After a step change, the average covers about 2/3 of the change after n readings, and about 95% after 3n. With
+  the defaults (200 ms, n = 10), that is about 2 s and 6 s.
+- The PID curve uses the raw last reading, not the average, so it isn't smoothed by this setting (see
+  [curves](curves.md)).
+- After a recovery, the average continues from the value before the outage. It is not reset like on the first
+  reading. With the defaults, it catches up within a few seconds.
+
+### Failures and staleness
+
+#### A read failure is never a value
 
 **Decision**: `GetValue()` returns an error for every failed read. The monitor then calls `RecordFailure()`, and
 leaves both the moving average and the last successful reading unchanged.
 
-**Why**: Before #551, a failed file sensor read was reported as 0 °C. The average decayed towards 0, and fans slowed
+**Why**: Before [#551](https://github.com/markusressel/fan2go/issues/551), a failed file sensor read was reported as 0 °C. The average decayed towards 0, and fans slowed
 down or stopped while the real temperature was unknown. A sensor that couldn't be read at startup was seeded with 0
 too. Now, `FileSensor.GetValue` returns the error (with the comment "a failed read must never look like a valid
 reading"). `initializeSensors` only seeds the average and the last reading if the first read succeeds.
 
-A value that is NaN or infinite is a failed read too. `strconv.ParseFloat` accepts `nan`, `inf` and `-inf`, so a cmd
-sensor (and the RPM and PWM readback of a cmd fan) parses its output with `util.ParseFiniteFloat`, which rejects
-them. A cmd fan also rejects an RPM value outside `[0..math.MaxInt32]` and a PWM value outside `[0..255]`, because
-converting a huge value to `int` gives an arbitrary result. As a safety net for every sensor type, `updateSensor` records any non-finite value as a failed reading
-(wrapping `util.ErrNotFinite`), and starts the moving average over from the current value if it ever became
-non-finite. Before, a single NaN stayed in the moving average forever (`x + (NaN - x)/n` is NaN), but the reading
-still counted as fresh, so the sensor never became stale and `onSensorFailure` never applied. The curves returned NaN,
-which the default `direct` control algorithm froze at its last output, and which became PWM 0 with
-`useUnscaledCurveValues` (see [curves.md](curves.md) and [fan-controller.md](fan-controller.md) for the other layers
-of the defence). A NaN average also made the REST API fail to encode the sensor.
+A value that is NaN or infinite is a failed read too:
+
+- `strconv.ParseFloat` accepts `nan`, `inf` and `-inf`, so a cmd sensor (and the RPM and PWM readback of a cmd fan)
+  parses its output with `util.ParseFiniteFloat`, which rejects them.
+- A cmd fan also rejects an RPM value outside `[0..math.MaxInt32]` and a PWM value outside `[0..255]`, because
+  converting a huge value to `int` gives an arbitrary result.
+- As a safety net, the sensor monitor (`updateSensor`) records any non-finite value of any sensor type as a failed
+  reading (wrapping `util.ErrNotFinite`), and starts the moving average over from the current value if it ever
+  became non-finite.
+- The seeding read in `initializeSensors` has no such check: no current backend returns a non-finite value without an
+  error.
+
+Before, a single NaN stayed in the moving average forever (`x + (NaN - x)/n` is NaN), but the reading still counted
+as fresh, so the sensor never became stale and `onSensorFailure` never applied. The curves returned NaN, which the
+default `direct` control algorithm froze at its last output, and which became PWM 0 with `useUnscaledCurveValues`
+(see [curves.md](curves.md) and [fan-controller.md](fan-controller.md) for the other layers of the defence). A NaN
+average also made the REST API fail to encode the sensor.
 
 **Who benefits**: Safety. A broken sensor can no longer look like a cold component.
 
@@ -124,61 +177,49 @@ API shows `stale`, `lastReadingTime`, `consecutiveFailures` and `readFailures`, 
 (see "Reading status is exported"). A sensor that was never read successfully has no `fan2go_sensor_value` sample
 (its average is meaningless), and its `value` and `lastReadingTime` are `null` in the REST API and the event stream.
 
-### Staleness: sensorStaleTimeout with a derived default
+#### Staleness: sensorStaleTimeout with a derived default
 
 **Decision**: A sensor value is stale if the last successful reading is older than `sensorStaleTimeout`, or if
-there was no successful reading yet (`sensors.FreshReading`). If `sensorStaleTimeout` isn't set, the effective
-value is `max(10s, 10 x tempSensorPollingRate)` (`Configuration.GetSensorStaleTimeout`). An explicit value must be
-longer than `tempSensorPollingRate` (`validateSensorStaleTimeout`): a shorter one makes every sensor stale between two
-readings, so the fans would run at their `onSensorFailure` setting most of the time. Below 2 x
-`tempSensorPollingRate`, validation warns, because a single late or failed reading makes the sensor stale. The daemon
-logs the effective value when it starts the sensor monitors.
+there was no successful reading yet (`sensors.FreshReading`).
 
-**Why**: Before #551, linear and staircase curves kept using the last average forever when a sensor disappeared
+- If `sensorStaleTimeout` isn't set, the effective value is `max(10s, 10 x tempSensorPollingRate)`
+  (`Configuration.GetSensorStaleTimeout`).
+- An explicit value must be longer than `tempSensorPollingRate` (`validateSensorStaleTimeout`): a shorter one makes
+  every sensor stale between two readings, so the fans would run at their `onSensorFailure` setting most of the time.
+- Below 2 x `tempSensorPollingRate`, validation warns, because a single late or failed reading makes the sensor stale.
+- The daemon logs the effective value when it starts the sensor monitors.
+
+**Why**: Before [#551](https://github.com/markusressel/fan2go/issues/551), linear and staircase curves kept using the last average forever when a sensor disappeared
 (driver unloaded, GPU powered off, disk removed). The only sign was a warning on every poll. A timeout turns "no new
 data" into an explicit error that the curves and the fan controller can act on.
 
 The default scales with the polling rate, so a slow polling rate doesn't make sensors stale between two regular
 reads. The 10 s floor tolerates about 50 failed polls in a row at the default rate of 200 ms. A cmd sensor that
-times out on every run (default timeout 2 s) is stale after about 4-5 runs. The exact factors (10 periods, 10 s) aren't explained in the PR; they look like a conservative
-choice for the default polling rate.
+times out on every run (default timeout 2 s) is stale after about 4-5 runs. The exact factors (10 periods, 10 s) aren't explained in the PR; they look like a
+conservative choice for the default polling rate.
 
 **Who benefits**: Safety: fans don't run on a frozen value. Users with flaky or slow sensors can raise the timeout.
 
-**Alternatives considered**: A per-sensor timeout is listed as a follow-up in #551, but isn't implemented.
+**Alternatives considered**: A per-sensor timeout is listed as a follow-up in [#551](https://github.com/markusressel/fan2go/issues/551), but isn't implemented.
 
 **Trade-offs**:
 
 - One global timeout for all sensors. A slow cmd sensor and a fast hwmon sensor share it.
 - The timestamp of a reading is taken after `GetValue()` returns. For a slow command, the value is older than its
   timestamp.
-- No hysteresis: a sensor that alternates between stale and fresh triggers the failure handling each time
-  (noted as a follow-up in #551).
+- Hysteresis only on the way back with `onSensorFailure: restore`: a fan that was handed back is taken over again
+  only after its curve has been evaluable for 2 x `sensorStaleTimeout` (`sensorFailureRecoveryHold` in
+  `recoverFromCurveFailure`), so a sensor that only succeeds now and then doesn't switch the control mode back and
+  forth. With `onSensorFailure: max`, the fan follows its curve again on the first evaluable cycle.
 
-### Duration units
-
-**Decision**: Every duration key needs a Go duration string, or `0`. Any other plain number is rejected at load.
-Keys added in 1.0 (`sensorStaleTimeout`, `fanController.sensorWaitTimeout`, `cmd.timeout` of sensors and fans,
-`kickStart.duration`, `controlAlgorithm.direct.timeConstant`) are a `UnitDuration` ("use a unit, e.g. 10s or
-500ms"). Keys that exist in 0.16 read a plain number as milliseconds (`time.Duration`) or seconds
-(`fanResponseDelay`, `SecondsOrDuration`) up to 0.16; their error names the replacement in that unit
-("write 200ms (before fan2go 1.0.0, a plain number meant milliseconds)"). The removed `controllerAdjustmentTickRate`
-still reads plain milliseconds (`RemovedMillisecondsDuration`), so its migration error shows the replacement.
-
-**Why**: Before, the new keys read a plain number either as milliseconds (`sensorStaleTimeout`, `cmd.timeout`) or as
-seconds (`kickStart.duration`, `timeConstant`). `sensorStaleTimeout: 10` loaded as 10 ms without a warning, so with
-the default polling rate every sensor was always stale. The older keys read plain numbers in two different units.
-Requiring a unit everywhere removes the guessing, and 1.0.0 is the release where breaking config changes are
-expected anyway.
-
-### Failures are logged once, not on every poll
+#### Failures are logged once, not on every poll
 
 **Decision**: `recordSensorFailure` logs only the first failure of a series ("further errors are not logged until
 it recovers"). `updateSensor` logs the recovery with the number of failed readings. The sensor monitor sends no
 desktop notifications. Notifications come from the fan controller when a curve can't be evaluated, and from
 `initializeSensors` when a sensor is skipped or the hwmon device of a sensor isn't found at startup or reload.
 
-**Why**: At the default rate of 200 ms, one broken sensor produced 5 warnings per second (#551).
+**Why**: At the default rate of 200 ms, one broken sensor produced 5 warnings per second ([#551](https://github.com/markusressel/fan2go/issues/551)).
 
 **Who benefits**: People running fan2go headless under systemd: the journal stays readable.
 
@@ -186,7 +227,7 @@ desktop notifications. Notifications come from the fan controller when a curve c
 timeout and failed command. `CmdSensor.GetValue` returns an unparsable or non-finite output as an error, which the
 monitor logs once.
 
-### Reading status is exported
+#### Reading status is exported
 
 **Decision**: `ReadingTracker` counts the consecutive and the total failed readings next to the last successful
 one. `GetReadingStatus` returns all of it as one snapshot (`ReadingStatus`), and `ReadingStatus.IsStale` applies the
@@ -204,73 +245,50 @@ notification of the fan controller. A never-read sensor exported 0, which looks 
 (wall clock, global `sensorStaleTimeout`). The counters start at 0 on every reload, because the sensors are
 recreated.
 
-### Panics in a sensor backend are failed readings
+#### Panics in a sensor backend are failed readings
 
 **Decision**: `safeUpdateSensor` recovers a panic in `updateSensor`, logs it with a stack trace, and records it as a
 failed reading. The monitor keeps running. A panic elsewhere in the monitor stops only that monitor, and `Run`
 returns it as an error.
 
-**Why**: The sensor backends include cgo (NVML) and a raw ioctl. Before #548, a panic in a monitor goroutine killed
+**Why**: The sensor backends include cgo (NVML) and a raw ioctl. Before [#548](https://github.com/markusressel/fan2go/issues/548), a panic in a monitor goroutine killed
 the whole daemon without restoring the fans.
 
 **Who benefits**: Safety: the other fans stay controlled, and the affected fans go through the normal
 sensor failure handling once the value is stale.
 
-### Exponential moving average with a "window size" parameter
+### Backends
 
-**Decision**: After each successful read, the monitor updates the moving average with
-`util.UpdateExponentialMovingAvg(old, tempRollingWindowSize, value)`, i.e. `old + (value - old) / n`. If the result is
-less than 0.5 away from the new value, the new value is used exactly. The first successful reading replaces the
-average instead of being averaged with it.
-
-**Why**: Raw temperature readings jitter, and fans that follow them directly change speed audibly. An EMA needs only
-the previous value, not a buffer. The snap to the exact value (#547) lets a constant input reach its value: before,
-a temperature that stayed exactly at a staircase step never reached that step. Replacing the average on the first
-reading (#551) avoids starting from 0.
-
-**Who benefits**: Users who want quiet, smooth fan changes. Linear and staircase curves use the average.
-
-**Alternatives considered**: A real sliding window over the last n readings. The name `tempRollingWindowSize`
-suggests that, but the code uses an EMA. [Monitoring](../how-it-works.md#monitoring) explains that older readings still count with decreasing
-weight. The reason for an EMA isn't documented; likely simplicity and no buffer per sensor.
-
-**Trade-offs**:
-
-- After a step change, the average covers about 2/3 of the change after n readings, and about 95% after 3n. With
-  the defaults (200 ms, n = 10), that is about 2 s and 6 s.
-- The PID curve uses the raw last reading, not the average, so it isn't smoothed by this setting (see
-  [curves](curves.md)).
-- After a recovery, the average continues from the value before the outage. It is not reset like on the first
-  reading. With the defaults, it catches up within a few seconds.
-
-### hwmon sensors are resolved by platform regex plus channel
+#### hwmon sensors are resolved by platform regex plus channel
 
 **Decision**: An hwmon sensor is configured with a `platform` regex and a `channel` (>= 1). `hwmon.GetChips`
-discovers chips and their `tempN` features through libsensors, or in sysfs if libsensors is missing (see below).
-`hwmon.FindSensorForConfig` (used by `UpdateSensorConfigFromHwMonControllers`) then picks the first matching sensor
+discovers chips and their `tempN` features through libsensors, or in sysfs if libsensors is missing (see
+[libsensors](#libsensors-is-loaded-at-runtime-with-a-sysfs-fallback)).
+`hwmon.FindSensorForConfig` (called by `initializeSensors` and the missing hwmon watcher; `fan2go sensor` uses the
+wrapper `UpdateSensorConfigFromHwMonControllers`) then picks the first matching sensor
 and stores its index, channel and sysfs input path in the config. The daemon copies the label, min and max of the
 matched sensor into the runtime `HwmonSensor` (shown in the REST API; `-1` if the chip doesn't report min or max).
 `GetValue()` reads the input file directly.
 
 - `channel` is the `N` of `tempN_input`. It comes from the kernel and doesn't change when other inputs appear or
-  disappear (#452, issue #286).
+  disappear ([#452](https://github.com/markusressel/fan2go/issues/452), issue [#286](https://github.com/markusressel/fan2go/issues/286)).
 - `index` is the 1-based position among the temperature inputs of the chip, in libsensors order. fan2go still sets
   it when it resolves the sensor (shown by the REST API). The config key `index` was the older option, deprecated
   in favour of `channel` and removed in 1.0.0: validation rejects it (`removedHwmonSensorIndexError`) and points to
   the `Channel` column of `fan2go detect`, whose rows are in the order the index counted. It doesn't name the
   channel itself, because the index depends on the hardware and on `/etc/sensors3.conf`, which validation doesn't
   read. A hard error instead of dropping the key keeps a
-  config from silently resolving to another input or to none (see "Removed config forms are config errors" in
-  [daemon.md](daemon.md)).
+  config from silently resolving to another input or to none (see
+  [Removed config forms are config errors](daemon.md#removed-config-forms-are-config-errors-100)).
 - `platform` is a case-insensitive regex that only has to match part of the name. It is matched against fan2go's
   platform names first (`computeIdentifier`, shown by `fan2go detect`). Only if no sensor matches that way, it is
-  matched against the libsensors chip names (`computeLmSensorsName`, as printed by `sensors`) (#550, issue #535).
+  matched against the libsensors chip names (`computeLmSensorsName`, as printed by `sensors`) ([#550](https://github.com/markusressel/fan2go/issues/550), issue [#535](https://github.com/markusressel/fan2go/issues/535)).
 
 **Why**: The `hwmonN` directory numbers change between boots, so a fixed sysfs path isn't stable. A platform name
 plus a channel identifies the input independently of that numbering. The fan2go names and the libsensors names
 differ for PCI and ISA addresses >= 0x1000 (`nvme-pci-05a00` vs. `nvme-pci-5a00`), so a name copied from `sensors`
-didn't match before #550. Matching the fan2go names first keeps existing configs resolving to the same sensor.
-The libsensors name is formatted in Go, because the libsensors function for it could crash on an error (#550).
+didn't match before [#550](https://github.com/markusressel/fan2go/issues/550). Matching the fan2go names first keeps existing configs resolving to the same sensor.
+The libsensors name is formatted in Go, because the libsensors function for it could crash on an error ([#550](https://github.com/markusressel/fan2go/issues/550)).
 
 **Who benefits**: Users who copy names from `sensors`, users with NVMe drives or other PCI chips at high addresses,
 and users whose chips expose several temperature inputs.
@@ -279,10 +297,10 @@ and users whose chips expose several temperature inputs.
 
 - Resolution happens at startup and on reload. A sensor whose chip isn't found then is watched: when the chip appears
   (e.g. a module loaded after fan2go started, or amdgpu still initializing during boot), the sensor is resolved in
-  place, without a reload (see "Wait for missing hwmon devices" in [daemon.md](daemon.md)). If the sysfs path disappears, reads
+  place, without a reload (see [Wait for missing hwmon devices](daemon.md#wait-for-missing-hwmon-devices)). If the sysfs path disappears, reads
   fail and the sensor becomes stale; it isn't resolved again (e.g. to a new `hwmonN`) until the next reload.
 - If the regex matches several chips, the first chip (in libsensors order) that has the channel wins.
-  A broad regex like `nvme` can pick a different drive when the chip order changes. Issue #435 shows that chip
+  A broad regex like `nvme` can pick a different drive when the chip order changes. Issue [#435](https://github.com/markusressel/fan2go/issues/435) shows that chip
   numbering, e.g. `drivetemp-0-*` vs. `drivetemp-13-*`, can change between boots. The `disk` sensor type exists
   for that case.
 - A sensor that can't be resolved is created without an input, with a warning and a "Sensor Not Found"
@@ -291,7 +309,7 @@ and users whose chips expose several temperature inputs.
 - libsensors is used only for discovery. fan2go reads the raw sysfs value, so `compute` statements from the
   libsensors config don't apply to it.
 
-### libsensors is loaded at runtime, with a sysfs fallback
+#### libsensors is loaded at runtime, with a sysfs fallback
 
 **Decision**: fan2go doesn't link libsensors. `internal/hwmon/lmsensors` loads it with `dlopen()` the first time chips
 are detected, trying `libsensors.so.5`, `libsensors.so.4` and `libsensors.so` in this order, and resolves the few
@@ -327,15 +345,15 @@ lm-sensors.
 - The libsensors ABI is declared in fan2go. It is stable since lm-sensors 3.0 (2007), and a missing symbol makes
   loading fail, which falls back to sysfs.
 
-### NVIDIA sensors through NVML, optional at build time
+#### NVIDIA sensors through NVML, optional at build time
 
 **Decision**: `nvidia.device` is a case-insensitive regex matched against identifiers like
 `nvidia-10DE2489-0800` (vendor and device ID plus a PCI address computed like libsensors does, see
 `nvidia_base.GetDeviceID`). `CreateNvidiaSensor` looks up the device and reads the temperature once. If either
 fails, it returns an error and the sensor is skipped. `nvidia.index` is accepted but unused, because NVML exposes
-only one GPU temperature (`TEMPERATURE_GPU`). Builds with the `disable_nvml` tag (#396) contain a stub, and config
+only one GPU temperature (`TEMPERATURE_GPU`). Builds with the `disable_nvml` tag ([#396](https://github.com/markusressel/fan2go/issues/396)) contain a stub, and config
 validation rejects `nvidia` sensors there. Validation also rejects an empty `nvidia.device`, which would match the
-first GPU (#550).
+first GPU ([#550](https://github.com/markusressel/fan2go/issues/550)).
 
 **Why**: NVIDIA's proprietary driver doesn't expose GPU temperatures through hwmon. NVML is the official interface.
 The build tag lets packagers build fan2go without the NVML dependency.
@@ -345,18 +363,21 @@ The build tag lets packagers build fan2go without the NVML dependency.
 **Trade-offs**: NVML is initialized once per process (`nvidia_base`). If that fails, e.g. because the driver isn't
 loaded yet, it isn't retried on reload. Only a restart finds the GPU then.
 
-### cmd sensors: root-owned executables, timeouts and process groups
+#### cmd sensors: root-owned executables, timeouts and process groups
 
-**Decision**: A cmd sensor runs `exec` with `args` through `util.SafeCmdExecution` on every poll, and parses
-stdout as a finite float in milli-units (`NaN` and `Inf` make the read fail). Only newlines are stripped from the output, so trailing spaces or a `\r` make the
-read fail. Before each run, the executable must pass
-`util.CheckFilePermissionsForExecution`: owned by root, not writable by others, and not writable by its group
-unless that group is root. The config file itself must pass the same check if it contains a cmd sensor or fan.
-Each run has a timeout (`cmd.timeout`, default 2 s, configurable since #542). The command runs in its own process
-group. On timeout, the whole group is killed, and fan2go waits at most 500 ms more for the output (#548).
+**Decision**: A cmd sensor runs `exec` with `args` through `util.SafeCmdExecution` on every poll.
 
-**Why**: fan2go runs as root, so a command that a regular user can modify would be a privilege escalation. The check was added together with the cmd sensor in #96.
-Before #548, a command that started a background process holding its stdout open blocked the call until that
+- It parses stdout as a finite float in milli-units (`NaN` and `Inf` make the read fail). Only newlines are stripped
+  from the output, so trailing spaces or a `\r` make the read fail.
+- Before each run, the executable must pass `util.CheckFilePermissionsForExecution`: owned by root, not writable by
+  others, and not writable by its group unless that group is root. The config file itself must pass the same check
+  if it contains a cmd sensor or fan.
+- Each run has a timeout (`cmd.timeout`, default 2 s, configurable since [#542](https://github.com/markusressel/fan2go/issues/542)).
+- The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms
+  more for the output ([#548](https://github.com/markusressel/fan2go/issues/548)).
+
+**Why**: fan2go runs as root, so a command that a regular user can modify would be a privilege escalation. The check was added together with the cmd sensor in [#96](https://github.com/markusressel/fan2go/issues/96).
+Before [#548](https://github.com/markusressel/fan2go/issues/548), a command that started a background process holding its stdout open blocked the call until that
 process exited, which also blocked the restore on shutdown. A failed start (e.g. a missing exec bit) panicked.
 
 **Who benefits**: Users who integrate sensors fan2go doesn't support natively (IPMI, network sensors, custom
@@ -371,7 +392,7 @@ scripts). Safety: a hanging script can't block fan2go beyond its timeout.
   Validation warns if `cmd.timeout` (incl. the default) is not shorter than the effective `sensorStaleTimeout`.
 - Side effects of frequent runs (e.g. `nvidia-settings` waking a dGPU) are documented in [External commands](../guides/external-commands.md#side-effects).
 
-### disk sensors: stable device paths, sysfs first, SMART fallback
+#### disk sensors: stable device paths, sysfs first, SMART fallback
 
 **Decision**: `disk.device` accepts an absolute path (`/dev/sda`, `/dev/disk/by-id/...`), a name under `/dev`
 (`sda`, `disk/by-id/...`) or a bare by-id name (`ata-...`, `nvme-...`). `DiskSensor.GetValue` resolves the
@@ -386,13 +407,13 @@ The device is resolved on every read. The `temp*_input` file found in sysfs is r
 name: while the device resolves to the same name, the next reads go to it directly, without globbing sysfs. If such
 a read fails, `GetValue` looks the file up again in the same call.
 
-**Why**: Issue #435: with an HBA, the `drivetemp` hwmon chips were numbered differently on each boot, so fan2go
+**Why**: Issue [#435](https://github.com/markusressel/fan2go/issues/435): with an HBA, the `drivetemp` hwmon chips were numbered differently on each boot, so fan2go
 failed to start. `/dev/disk/by-id` names are stable, and resolving them again after a failed read follows the
 device even if its `sdX` name changes, and a removed disk isn't read anymore. Globbing sysfs on every read cost
 about three times as much CPU as the read itself (pprof of a daemon with three disk sensors), so the found file is
 remembered. Resolving stays on every read: the kernel reuses free `sdX` names and hwmon numbers, so a remembered
-file alone could read a replacement disk in a hot-swap bay. The SMART fallback (#453) covers SATA disks without `drivetemp`. The SMART buffer layout was
-wrong until #550: the sector count was in the wrong byte, so every SMART read failed. The fix follows the kernel and
+file alone could read a replacement disk in a hot-swap bay. The SMART fallback ([#453](https://github.com/markusressel/fan2go/issues/453)) covers SATA disks without `drivetemp`. The SMART buffer layout was
+wrong until [#550](https://github.com/markusressel/fan2go/issues/550): the sector count was in the wrong byte, so every SMART read failed. The fix follows the kernel and
 smartmontools sources. The PR states that it wasn't tested on hardware.
 
 **Who benefits**: Users with many disks, HBAs or hot-swap bays who drive case fans by disk temperature.
@@ -407,21 +428,24 @@ smartmontools sources. The PR states that it wasn't tested on hardware.
 - It isn't documented whether SMART reads or `drivetemp` reads wake a sleeping disk.
 - Without sysfs hwmon (SMART fallback), the device is still resolved and sysfs globbed on every read.
 
-### Sensors are recreated on reload
+### Lifecycle
+
+#### Sensors are recreated on reload
 
 **Decision**: On a config reload with a valid config, the daemon first stops the old sensor monitors
 (`runOrchestratorCycle`), then
 `InitializeObjects` creates new sensor objects, resolves hwmon sensors again, and seeds them with one read. Reading
 state and averages of the old sensors are dropped.
 
-**Why**: The reload (#498 added reloading on config file changes) rebuilds all objects from the new config instead
+**Why**: The reload ([#498](https://github.com/markusressel/fan2go/issues/498) added reloading on config file changes) rebuilds all objects from the new config instead
 of patching them, so changed sensor definitions, polling rates and window sizes take effect without special cases.
 The reason isn't documented beyond that; rebuilding is likely the simplest way to keep the objects consistent with
 the config.
 
 **Trade-offs**: A sensor whose seeding read fails after a reload has no reading and is stale until the monitor reads
 it. The fan controller waits 2 s plus one `tempSensorPollingRate`, and then up to `fanController.sensorWaitTimeout`
-(60 s) for a valid curve result, before it touches a fan (see [fan controller](fan-controller.md)), so a sensor that
+(60 s; `0` turns the wait off) for a valid curve result, before it touches a fan (see
+[fan controller](fan-controller.md)), so a sensor that
 the monitor can read within that time doesn't trigger `onSensorFailure`. If its curve still fails after that, its fans
 go through the failure handling.
 
@@ -435,14 +459,15 @@ Global keys:
 | `tempRollingWindowSize` | `10` | >= 1 | `n` of the EMA: each reading moves the average by 1/n towards it. |
 | `sensorStaleTimeout` | unset: `max(10s, 10 x tempSensorPollingRate)` | > `tempSensorPollingRate` if set, warning below 2 x `tempSensorPollingRate` | Age after which the last successful reading is stale. |
 
-All durations need a unit, e.g. `200ms` or `10s` (see "Duration units" above).
+All durations need a unit, e.g. `200ms` or `10s` (see [Durations](../configuration/index.md#durations) and
+[Durations need a unit](daemon.md#durations-need-a-unit)).
 
 Per sensor (`sensors[]`):
 
 | Key | Notes |
 |---|---|
 | `id` | Unique. Referenced by `linear`, `staircase` and `pid` curves. |
-| `hwmon.platform` | Regex, see above. |
+| `hwmon.platform` | Regex, see [hwmon sensors](#hwmon-sensors-are-resolved-by-platform-regex-plus-channel). |
 | `hwmon.channel` | Required, >= 1. The `index` of older versions was removed in 1.0.0: validation rejects it and points to `fan2go detect`. |
 | `nvidia.device` | Regex, not empty. Only in builds with NVML. |
 | `nvidia.index` | Accepted, unused. |
@@ -455,12 +480,13 @@ Per fan, `onSensorFailure` (`restore` by default, or `max`) decides what happens
 evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor option. See
 [fan controller](fan-controller.md).
 
-The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon (#545), reads it once with
+The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon ([#545](https://github.com/markusressel/fan2go/issues/545)), reads it once with
 `GetValue()` and prints the value in °C (the millidegrees divided by 1000, e.g. `46.0 °C`). It doesn't use the monitor, the average or the staleness check.
 
 ## Known limitations and open questions
 
-- **One stale timeout for all sensors**, no hysteresis between stale and fresh.
+- **One stale timeout for all sensors.** Only `onSensorFailure: restore` has a hold before fan2go takes the fan
+  over again (2 x `sensorStaleTimeout`); `max` has none.
 - **No re-resolution at runtime for NVIDIA GPUs.** NVIDIA GPUs that appear after startup need a restart (NVML). hwmon
   sensors whose chip appears later are resolved in place. A sensor whose hwmon path disappears while fan2go runs is
   not resolved again.

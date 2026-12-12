@@ -40,7 +40,7 @@
       "REST API": "reference/api/#rest-endpoints",
       "Prometheus": "reference/metrics/",
       "external commands": "guides/external-commands/",
-      "glossary": "development/daemon/#glossary"
+      "glossary": "development/interfaces/#glossary"
     },
     "code": {
       "fans": "configuration/fans/",

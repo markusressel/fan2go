@@ -46,11 +46,15 @@ nav = [
   { "Development" = [
     "development/index.md",
     { "Daemon" = "development/daemon.md" },
+    { "Interfaces" = "development/interfaces.md" },
+    { "Contributor rules" = "development/conventions.md" },
     { "Sensors" = "development/sensors.md" },
     { "Curves" = "development/curves.md" },
     { "Control algorithms" = "development/control-algorithms.md" },
     { "Fan controller" = "development/fan-controller.md" },
     { "Fan analysis" = "development/fan-analysis.md" },
+    { "maxPwm" = "development/max-pwm.md" },
+    { "Persistence" = "development/persistence.md" },
   ] },
   { "Releases" = "https://github.com/markusressel/fan2go/releases" },
 ]

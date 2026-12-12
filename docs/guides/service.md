@@ -24,7 +24,7 @@ sudo fan2go -c /etc/fan2go/custom.yaml
 ```
 
 Stop it with Ctrl+C. fan2go hands every fan back as configured by `controlMode.onExit` (see
-[Advanced options](../configuration/fans.md#advanced-options)).
+[On exit](../configuration/fans.md#on-exit)).
 
 ## Systemd
 
