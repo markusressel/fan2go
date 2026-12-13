@@ -12,17 +12,18 @@ const subsystemCurve = "curve"
 type CurveCollector struct {
 	curves []curves.SpeedCurve
 	value  *prometheus.Desc
-	err    *prometheus.Desc
+	// failing is a 0/1 gauge
+	failing *prometheus.Desc
 }
 
 func NewCurveCollector(curves []curves.SpeedCurve) *CurveCollector {
 	return &CurveCollector{
 		curves: curves,
 		value: prometheus.NewDesc(prometheus.BuildFQName(namespace, subsystemCurve, "value"),
-			"Current value of the curve, not exported while the last evaluation failed (see fan2go_curve_error) or before the first one",
+			"Current value of the curve, not exported while the last evaluation failed (see fan2go_curve_failing) or before the first one",
 			[]string{"id"}, nil,
 		),
-		err: prometheus.NewDesc(prometheus.BuildFQName(namespace, subsystemCurve, "error"),
+		failing: prometheus.NewDesc(prometheus.BuildFQName(namespace, subsystemCurve, "failing"),
 			"1 if the last evaluation of the curve failed (e.g. a sensor is stale), so the fans using it apply their onSensorFailure action; 0 otherwise. Not exported before the first evaluation",
 			[]string{"id"}, nil,
 		),
@@ -31,7 +32,7 @@ func NewCurveCollector(curves []curves.SpeedCurve) *CurveCollector {
 
 func (collector *CurveCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.value
-	ch <- collector.err
+	ch <- collector.failing
 }
 
 // Collect implements required collect function for all prometheus collectors
@@ -45,10 +46,10 @@ func (collector *CurveCollector) Collect(ch chan<- prometheus.Metric) {
 		}
 		if result.Err != nil {
 			// the value is the last successful one, which doesn't control the fans anymore
-			ch <- prometheus.MustNewConstMetric(collector.err, prometheus.GaugeValue, 1, curveId)
+			ch <- prometheus.MustNewConstMetric(collector.failing, prometheus.GaugeValue, 1, curveId)
 			continue
 		}
-		ch <- prometheus.MustNewConstMetric(collector.err, prometheus.GaugeValue, 0, curveId)
+		ch <- prometheus.MustNewConstMetric(collector.failing, prometheus.GaugeValue, 0, curveId)
 		ch <- prometheus.MustNewConstMetric(collector.value, prometheus.GaugeValue, result.Value, curveId)
 	}
 }

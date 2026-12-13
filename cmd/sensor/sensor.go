@@ -13,9 +13,10 @@ import (
 var sensorId string
 
 var Command = &cobra.Command{
-	Use:              "sensor",
-	Short:            "Sensor related commands",
-	Long:             ``,
+	Use:   "sensor",
+	Short: "Print the current value of a sensor",
+	Long: `Reads the sensor given with --id once and prints its value in degrees Celsius, e.g. "46.0 °C" (the raw value
+in millidegrees divided by 1000). This is a single reading, not the moving average the curves use.`,
 	TraverseChildren: true,
 	Args:             cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -30,8 +31,9 @@ var Command = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%d", int(value))
-		return nil
+		// sensor values are in millidegrees Celsius, like everywhere in fan2go
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%.1f °C\n", value/1000)
+		return err
 	},
 }
 
@@ -76,7 +78,7 @@ func getSensor(id string) (sensors.Sensor, error) {
 }
 
 // resolveHwmonSensorConfig fills in the sysfs temp input of a hwmon sensor
-// config, matching it by index or by channel exactly like the daemon does
+// config, matching it by channel exactly like the daemon does
 // (see hwmon.UpdateSensorConfigFromHwMonControllers).
 func resolveHwmonSensorConfig(controllers []*hwmon.HwMonController, config *configuration.SensorConfig) error {
 	if err := hwmon.UpdateSensorConfigFromHwMonControllers(controllers, config); err != nil {

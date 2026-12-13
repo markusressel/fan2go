@@ -15,7 +15,7 @@ import (
 
 func TestNewFanController_DefaultTiming(t *testing.T) {
 	// WHEN
-	controller := NewFanController(mockPersistence{}, &MockFan{ID: "fan"}, nil, control_loop.NewDirectControlLoop(nil), time.Second, false)
+	controller := NewFanController(mockPersistence{}, &MockFan{ID: "fan"}, nil, control_loop.NewDirectControlLoop(), time.Second, false)
 
 	// THEN: the startup delays keep their previous hard-coded values and the real clock is used
 	assert.Equal(t, 2*time.Second, controller.startupSensorWarmup)
@@ -64,7 +64,7 @@ func TestFanController_Run_CancelledDuringSensorWarmup_DoesNotTouchFan(t *testin
 		persistence:         mockPersistence{hasSavedPwmData: true},
 		fan:                 fan,
 		updateRate:          time.Second,
-		controlLoop:         control_loop.NewDirectControlLoop(nil),
+		controlLoop:         control_loop.NewDirectControlLoop(),
 		clock:               clock,
 		startupSensorWarmup: defaultStartupSensorWarmup,
 		startupUpdateDelay:  defaultStartupUpdateDelay,
@@ -111,7 +111,7 @@ func TestFanController_Run_WaitsForStartupDelaysOnClock(t *testing.T) {
 		fan:                 fan,
 		curve:               MockCurve{ID: "curve", Value: &curveValue},
 		updateRate:          time.Second,
-		controlLoop:         control_loop.NewDirectControlLoop(nil),
+		controlLoop:         control_loop.NewDirectControlLoop(),
 		clock:               clock,
 		startupSensorWarmup: defaultStartupSensorWarmup,
 		startupUpdateDelay:  defaultStartupUpdateDelay,
@@ -181,7 +181,7 @@ func TestFanController_Run_CancelledDuringSetPwmToGetPwmDetection_RestoresFan(t 
 		persistence:         mockPersistence{hasSavedPwmData: true},
 		fan:                 fan,
 		updateRate:          time.Second,
-		controlLoop:         control_loop.NewDirectControlLoop(nil),
+		controlLoop:         control_loop.NewDirectControlLoop(),
 		clock:               clock,
 		startupSensorWarmup: defaultStartupSensorWarmup,
 		startupUpdateDelay:  defaultStartupUpdateDelay,

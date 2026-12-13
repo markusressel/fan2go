@@ -38,11 +38,11 @@ func TestRestApi_FanConfigShowsSanityChecksDisabledAtRuntime(t *testing.T) {
 	})
 	require.NoError(t, err)
 	reg.RegisterFan(fan)
-	fanController := controller.NewFanController(nil, fan, constantCurve{}, control_loop.NewDirectControlLoop(nil), time.Second, false)
+	fanController := controller.NewFanController(nil, fan, constantCurve{}, control_loop.NewDirectControlLoop(), time.Second, false)
 
 	// WHEN
 	_ = fanController.UpdateFanSpeed()
-	code, body := get(t, CreateRestService(reg), "/fan/sanity_fan/")
+	code, body := get(t, CreateRestService(reg, nil), "/fan/sanity_fan/")
 
 	// THEN
 	golden := filepath.Join("testdata", "fan_sanity_fan_after_update.json")

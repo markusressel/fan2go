@@ -1,5 +1,6 @@
 {
   "cmd_fan": {
+    "label": "CMD Fan cmd_fan",
     "config": {
       "id": "cmd_fan",
       "neverStop": false,
@@ -35,13 +36,19 @@
         }
       }
     },
-    "movingAvg": 3,
-    "rpm": 500,
+    "minPwm": 0,
+    "startPwm": 1,
+    "maxPwm": 255,
+    "fanCurveData": null,
     "pwm": 50,
-    "rpmMovingAvg": 0,
+    "targetPwm": null,
+    "rpm": 500,
+    "rpmMovingAvg": null,
+    "quirks": null,
     "warnings": []
   },
   "file_fan": {
+    "label": "File Fan file_fan",
     "config": {
       "id": "file_fan",
       "neverStop": false,
@@ -63,16 +70,19 @@
         "rpmPath": "/tmp/file_fan_rpm"
       }
     },
-    "movingAvg": 12.5,
+    "minPwm": 0,
+    "startPwm": 1,
+    "maxPwm": 255,
+    "fanCurveData": null,
     "pwm": 100,
+    "targetPwm": null,
     "rpm": 1000,
-    "rpmMovingAvg": 0,
+    "rpmMovingAvg": null,
+    "quirks": null,
     "warnings": []
   },
   "hwmon_fan": {
     "label": "hwmon_fan",
-    "index": 1,
-    "rpmMovingAvg": 1234.5,
     "config": {
       "id": "hwmon_fan",
       "neverStop": true,
@@ -119,8 +129,11 @@
       "128": 900.5,
       "255": 1800
     },
-    "rpm": 1200,
     "pwm": 128,
+    "targetPwm": 120,
+    "rpm": 1200,
+    "rpmMovingAvg": 1234.5,
+    "quirks": null,
     "warnings": [
       {
         "code": "flatRpmCurve",

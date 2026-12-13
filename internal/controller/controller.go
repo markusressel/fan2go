@@ -85,13 +85,9 @@ type FanController interface {
 
 	GetStatistics() FanControllerStatistics
 
-	// GetLastSetPwm returns the raw pwm value (after applying the pwmMap) that the controller
-	// last set to the fan, and false if it hasn't set one yet. Safe to call while the controller is running.
-	GetLastSetPwm() (int, bool)
-
-	// GetRpmAvg returns the RPM moving average of the fan, and false until the controller's RPM monitor
-	// has seeded it. Safe to call while the controller is running.
-	GetRpmAvg() (float64, bool)
+	// GetTargetPwm returns the PWM value the controller last chose for the fan, before the pwmMap, and false while
+	// it doesn't control the fan. Safe to call while the controller is running.
+	GetTargetPwm() (int, bool)
 
 	// GetStatus returns the current state of the controller. Safe to call while the controller is running.
 	GetStatus() status.Status
@@ -134,9 +130,10 @@ type DefaultFanController struct {
 	statsMutex sync.Mutex
 	// controller statistics
 	stats FanControllerStatistics
-	// the raw pwm value (after applying the pwmMap) that setTargetPwm last applied successfully,
-	// nil until then. Protected by statsMutex, read by the statistics collector.
-	lastSetPwm *int
+	// the target value (before the pwmMap) that setTargetPwm last applied successfully while the controller
+	// controls the fan, nil otherwise (before the first write, during the initialization, after a handback and after
+	// Run). Protected by statsMutex, read by the push API, the REST API and the statistics collector.
+	targetPwm *int
 	// state of the controller ("" means StateStopped), the time it was entered and the error that caused it
 	// (see setState and GetStatus). Protected by statsMutex, read by the statistics collector and the REST API.
 	state      status.State
@@ -573,31 +570,31 @@ func (f *DefaultFanController) GetStatistics() FanControllerStatistics {
 	return f.stats
 }
 
-// GetLastSetPwm returns the raw pwm value (after applying the pwmMap) that the controller
-// last set to the fan, and false if it hasn't set one yet.
-// Safe to call while the controller is running.
-func (f *DefaultFanController) GetLastSetPwm() (int, bool) {
+// GetTargetPwm returns the PWM value the controller last chose for the fan, as a target value before the pwmMap
+// (the domain of minPwm, maxPwm and the RPM curve), and false while it doesn't control the fan: before its first
+// write, during the fan initialization, after it handed the fan back (onSensorFailure: restore) and after Run
+// returned. Safe to call while the controller is running.
+func (f *DefaultFanController) GetTargetPwm() (int, bool) {
 	f.statsMutex.Lock()
 	defer f.statsMutex.Unlock()
-	if f.lastSetPwm == nil {
+	if f.targetPwm == nil {
 		return 0, false
 	}
-	return *f.lastSetPwm, true
+	return *f.targetPwm, true
 }
 
-// GetRpmAvg returns the RPM moving average of the fan, and false until the RPM monitor has seeded it
-// (it starts after the fan initialization). Safe to call while the controller is running.
-func (f *DefaultFanController) GetRpmAvg() (float64, bool) {
-	if !f.rpmAvgSeeded.Load() {
-		return 0, false
-	}
-	return f.fan.GetRpmAvg(), true
-}
-
-func (f *DefaultFanController) recordLastSetPwm(pwm int) {
+// clearTargetPwm forgets the target value (see GetTargetPwm): the controller doesn't control the fan anymore.
+func (f *DefaultFanController) clearTargetPwm() {
 	f.statsMutex.Lock()
 	defer f.statsMutex.Unlock()
-	f.lastSetPwm = &pwm
+	f.targetPwm = nil
+}
+
+// recordTargetPwm records the target value the controller set (see GetTargetPwm).
+func (f *DefaultFanController) recordTargetPwm(target int) {
+	f.statsMutex.Lock()
+	defer f.statsMutex.Unlock()
+	f.targetPwm = &target
 }
 
 func (f *DefaultFanController) prepareController() (err error) {
@@ -689,6 +686,8 @@ func (f *DefaultFanController) Run(ctx context.Context) (err error) {
 			// A no-op if the fan settings have been restored already.
 			f.restoreControlModeOnce()
 		}
+		// fan2go doesn't control the fan anymore
+		f.clearTargetPwm()
 		f.setStoppedState(err)
 	}()
 
@@ -711,6 +710,11 @@ func (f *DefaultFanController) Run(ctx context.Context) (err error) {
 	ui.Info("Gathering sensor data for %s...", fan.GetId())
 	// wait a bit to gather monitoring data
 	err = sleepWithContext(ctx, f.getClock(), f.startupSensorWarmup+configuration.CurrentConfig.TempSensorPollingRate)
+	if err != nil {
+		// cancelled before the fan was touched
+		return err
+	}
+	err = f.waitForCurve(ctx, configuration.CurrentConfig.FanController.SensorWaitTimeout.Duration())
 	if err != nil {
 		// cancelled before the fan was touched
 		return err
@@ -924,7 +928,7 @@ func (f *DefaultFanController) resetRuntimeState() {
 
 	f.statsMutex.Lock()
 	defer f.statsMutex.Unlock()
-	f.lastSetPwm = nil
+	f.targetPwm = nil
 	f.minPwmOffset = 0
 	f.stats.MinPwmOffset = 0
 	f.stats.KickStartPwm = 0
@@ -1587,7 +1591,7 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	}
 	// only now, after the first update that could evaluate the curve: a controller whose curve fails when
 	// Run starts (e.g. again after a failed reload) goes from initializing straight to (or back to) its
-	// sensor_failure_* state on its first update, and never reports running in between
+	// sensorFailure* state on its first update, and never reports running in between
 	f.setState(status.StateRunning, nil)
 
 	f.ensureNoThirdPartyIsMessingWithUs()
@@ -1612,8 +1616,8 @@ func (f *DefaultFanController) UpdateFanSpeed() error {
 	if fan.GetConfig().UseUnscaledCurveValues {
 		speedTarget = int(math.Round(target))
 		if speedTarget > 0 && speedTarget < minPwm {
-			// only 0 stops the fan, like in scaled mode: a value below minPwm is raised to minPwm, the lowest value
-			// the fan keeps spinning at
+			// only a target that rounds to 0 stops the fan: a value below minPwm is raised to minPwm, the lowest
+			// value the fan keeps spinning at
 			speedTarget = minPwm
 		}
 	} else {
@@ -2045,6 +2049,7 @@ func (f *DefaultFanController) handleCurveFailure(err error) {
 			f.curveEvaluableSince = time.Time{}
 			// fan2go didn't set the current PWM value, so don't compare it with the last target after the recovery
 			f.lastTarget = nil
+			f.clearTargetPwm()
 			f.thirdPartyPwmChanges.succeed()
 			f.clearPendingThirdPartyChecks()
 			description = "handed the fan back (onSensorFailure: restore)"
@@ -2603,7 +2608,7 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 		if alreadySet {
 			// nothing to do
 			f.lastTarget = &target
-			f.recordLastSetPwm(pwmMappedValue)
+			f.recordTargetPwm(target)
 			return nil
 		}
 	}
@@ -2611,7 +2616,7 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 	if err == nil {
 		// only after a successful write: lastTarget is compared with the PWM value of the fan
 		f.lastTarget = &target
-		f.recordLastSetPwm(pwmMappedValue)
+		f.recordTargetPwm(target)
 		if restoring {
 			f.pendingPwmMismatch.noteWrite(true)
 			f.countPwmRestoredBeforeConfirmation()
@@ -2631,7 +2636,7 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 // written (e.g. an outdated setPwmToGetPwmMap, or firmware that caps the value) must not cause a write on every update.
 func (f *DefaultFanController) restoreLowerPwmInStaleWindow(target int, raw int) error {
 	f.lastTarget = &target
-	f.recordLastSetPwm(raw)
+	f.recordTargetPwm(target)
 	current, err := f.fan.GetPwm()
 	if err != nil {
 		return nil
@@ -3557,5 +3562,63 @@ func (f *DefaultFanController) computeFanSpecificMappings(ctx context.Context) (
 
 	f.updateDistinctPwmValues()
 
+	return nil
+}
+
+// waitForCurve waits until the curve of the fan gives a valid result (e.g. a sensor whose device appears late during
+// boot has a reading), at most timeout, before Run touches the fan. Until then the fan is left as it is, instead of
+// applying onSensorFailure right away. After the timeout, Run goes on: the update loop applies onSensorFailure while
+// the curve fails. Returns an error only if ctx is done.
+func (f *DefaultFanController) waitForCurve(ctx context.Context, timeout time.Duration) error {
+	if timeout <= 0 || f.getCurve() == nil {
+		return nil
+	}
+	curveErr := f.curveError()
+	if curveErr == nil {
+		return nil
+	}
+	fanId := f.fan.GetId()
+	ui.Info("Fan %s: Waiting up to %s for its curve before taking control of the fan: %v", fanId, timeout, curveErr)
+	f.setState(status.StateWaitingForSensors, curveErr)
+	defer f.setState(status.StateInitializing, nil)
+
+	// the curve evaluator stores a new result once per cycle (without an evaluator, check on a ticker)
+	cycles := f.curveCycles
+	var tickC <-chan time.Time
+	if cycles == nil {
+		tick := f.getClock().NewTicker(f.updateRate)
+		defer tick.Stop()
+		tickC = tick.C()
+	}
+	deadline := f.getClock().After(timeout)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline:
+			ui.Warning("Fan %s: Its curve still can't be evaluated after %s (fanController.sensorWaitTimeout), "+
+				"taking control of the fan anyway (onSensorFailure applies): %v", fanId, timeout, f.curveError())
+			return nil
+		case <-cycles:
+		case <-tickC:
+		}
+		if curveErr = f.curveError(); curveErr == nil {
+			ui.Info("Fan %s: Its curve can be evaluated now", fanId)
+			return nil
+		}
+		f.setState(status.StateWaitingForSensors, curveErr)
+	}
+}
+
+// curveError returns why the last result of the curve of the fan can't be used, or nil if it can
+func (f *DefaultFanController) curveError() error {
+	curve := f.getCurve()
+	result := curve.CurrentResult()
+	if result.Err != nil {
+		return result.Err
+	}
+	if !util.IsFinite(result.Value) {
+		return fmt.Errorf("curve %s: %w: %v", curve.GetId(), util.ErrNotFinite, result.Value)
+	}
 	return nil
 }

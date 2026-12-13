@@ -329,27 +329,3 @@ func TestDirect_Reset_StartsAtTheTarget(t *testing.T) {
 	// THEN
 	assert.Equal(t, 30.0, loop.Cycle(directTestStart.Add(time.Second), 30))
 }
-
-func TestDirect_MaxPwmChangePerCycle_WithTimeConstant(t *testing.T) {
-	// GIVEN: the deprecated per-cycle limit, together with a low-pass
-	maxChange := 5
-	loop := newSmoothingLoop(DirectControlLoopOptions{MaxPwmChangePerCycle: &maxChange, TimeConstant: time.Second})
-	loop.Cycle(directTestStart, 0)
-
-	// WHEN
-	output := loop.Cycle(directTestStart.Add(directTestTick), 255)
-
-	// THEN: the low-pass would move by 255 x (1 - e^-0.2) = 46, the limit allows 5 per cycle
-	assert.Equal(t, 5.0, output)
-}
-
-func TestDirect_MaxPwmChangePerCycle_CountsCycles(t *testing.T) {
-	// GIVEN
-	maxChange := 10
-	loop := newSmoothingLoop(DirectControlLoopOptions{MaxPwmChangePerCycle: &maxChange})
-	loop.Cycle(directTestStart, 0)
-
-	// THEN: independent of the time between two cycles
-	assert.Equal(t, 10.0, loop.Cycle(directTestStart.Add(time.Millisecond), 255))
-	assert.Equal(t, 20.0, loop.Cycle(directTestStart.Add(time.Minute), 255))
-}

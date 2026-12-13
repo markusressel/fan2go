@@ -373,3 +373,22 @@ func TestCurveEvaluator_ConcurrentCyclesAndReads(t *testing.T) {
 		assert.NoError(t, curve.CurrentResult().Err, curve.GetId())
 	}
 }
+
+// An unsubscribed channel gets no notifications anymore, the other subscribers still do.
+func TestCurveEvaluator_Unsubscribe(t *testing.T) {
+	var log []string
+	evaluator, err := NewCurveEvaluator([]SpeedCurve{&recordingCurve{id: "a", log: &log}}, time.Second)
+	require.NoError(t, err)
+	gone := evaluator.Subscribe()
+	kept := evaluator.Subscribe()
+
+	evaluator.Unsubscribe(gone)
+	evaluator.Unsubscribe(make(chan struct{}))
+	evaluator.RunCycle()
+
+	awaitCycle(t, kept)
+	assert.Empty(t, gone, "no notification after Unsubscribe")
+	evaluator.mu.Lock()
+	defer evaluator.mu.Unlock()
+	assert.Len(t, evaluator.subscribers, 1, "the subscription is removed, not just muted")
+}

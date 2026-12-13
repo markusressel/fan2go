@@ -1,4 +1,5 @@
 {
+  "label": "File Fan sanity_fan",
   "config": {
     "id": "sanity_fan",
     "neverStop": false,
@@ -20,9 +21,14 @@
       "rpmPath": "/nonexistent/fan2go-test/rpm"
     }
   },
-  "movingAvg": 0,
-  "pwm": 0,
-  "rpm": 0,
-  "rpmMovingAvg": 0,
+  "minPwm": 0,
+  "startPwm": 1,
+  "maxPwm": 255,
+  "fanCurveData": null,
+  "pwm": null,
+  "targetPwm": null,
+  "rpm": null,
+  "rpmMovingAvg": null,
+  "quirks": null,
   "warnings": []
 }

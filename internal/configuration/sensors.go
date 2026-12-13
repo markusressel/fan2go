@@ -17,7 +17,9 @@ type SensorConfig struct {
 type HwMonSensorConfig struct {
 	// Platform is the platform of the sensor as printed by 'fan2go detect'
 	Platform string `json:"platform"`
-	// Index is the enumeration index of the sensor as printed by 'fan2go detect' (deprecated: prefer Channel)
+	// Index is the 1-based position of the sensor among the temperature inputs of its chip, set by fan2go when the
+	// sensor is resolved. The config key was removed in 1.0.0 (use Channel); it is still decoded, so that the config
+	// validation can reject it.
 	Index int `json:"index"`
 	// Channel is the hardware channel number of the sensor (e.g. temp3_input → channel 3)
 	Channel int `json:"channel"`
@@ -43,6 +45,29 @@ type CmdSensorConfig struct {
 	Args []string `json:"args"`
 	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
 	Timeout UnitDuration `json:"timeout,omitempty"`
+	// RunAsRoot runs the command as root instead of the CmdUser
+	RunAsRoot bool `json:"runAsRoot,omitempty"`
+}
+
+// RunAs returns the user the command runs as, see CmdRunAs.
+func (c *CmdSensorConfig) RunAs() string {
+	return CmdRunAs(c.RunAsRoot)
+}
+
+// DefaultCmdUser is the user that commands of cmd fans and sensors run as by default. The fan2go packages create it.
+const DefaultCmdUser = "fan2go"
+
+// CmdRunAs returns the user that a command runs as, for util.SafeCmdExecution: "" (the user fan2go runs as, root
+// under the systemd unit) with runAsRoot, else the CmdUser of the current config. An empty CmdUser, e.g. when no
+// config could be loaded and fan2go hands back fans with saved commands, means DefaultCmdUser, never root.
+func CmdRunAs(runAsRoot bool) string {
+	if runAsRoot {
+		return ""
+	}
+	if CurrentConfig.CmdUser == "" {
+		return DefaultCmdUser
+	}
+	return CurrentConfig.CmdUser
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.

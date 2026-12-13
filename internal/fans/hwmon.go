@@ -1,7 +1,6 @@
 package fans
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,14 +19,14 @@ var writeSysfsInt = util.WriteIntToFile
 type HwMonFan struct {
 	Label        string                  `json:"label"`
 	Index        int                     `json:"index"`
-	RpmMovingAvg float64                 `json:"rpmMovingAvg"`
+	RpmMovingAvg *float64                `json:"rpmMovingAvg"`
 	Config       configuration.FanConfig `json:"config"`
 	MinPwm       *int                    `json:"minPwm"`
 	StartPwm     *int                    `json:"startPwm"`
 	MaxPwm       *int                    `json:"maxPwm"`
 	FanCurveData *map[int]float64        `json:"fanCurveData"`
-	Rpm          int                     `json:"rpm"`
-	Pwm          int                     `json:"pwm"`
+	Rpm          *int                    `json:"rpm"`
+	Pwm          *int                    `json:"pwm"`
 
 	// lastKnownAutomaticControlMode stores the last known automatic control mode value (pwm_enable) for this fan.
 	// This value is used when fan2go requests to set the control mode to automatic.
@@ -37,9 +36,6 @@ type HwMonFan struct {
 	// (e.g. from an integer controlMode.active), so that reading it back doesn't overwrite
 	// lastKnownAutomaticControlMode. nil if fan2go didn't write such a value.
 	driverSpecificControlMode *int
-
-	// pwmEnableReadable caches whether pwm_enable can be read (probed once on first Supports call).
-	pwmEnableReadable *bool
 
 	// manualModeUnconfirmed is true if fan2go took pwm_enable 0 with pwm 255 as manual mode, because the known
 	// hardware quirks of the fan say that the driver reports it like that (see fullDutyReadsAsFullSpeed). The next
@@ -51,53 +47,29 @@ type HwMonFan struct {
 	// It is a leaf lock: no I/O and no calls to other fan methods while holding it.
 	mu sync.RWMutex
 
+	// pwmEnableReadable and pwmReadable remember that pwm_enable and pwm could be read (probed in Supports, with
+	// retries; a failure isn't cached, see util.ProbeCache). They have their own lock, since probing does I/O.
+	pwmEnableReadable util.ProbeCache
+	pwmReadable       util.ProbeCache
+
 	// knownQuirks is the entry of the known hardware quirks registry that applies to this fan (nil if none).
 	// It is set on creation (from the config passed to NewFan) and never changed, so it is read without mu.
 	// SetConfig doesn't change it.
 	knownQuirks *quirks.Entry
 }
 
-// hwMonFanJson has the same fields and json tags as HwMonFan, without the mutex.
-type hwMonFanJson struct {
-	Label        string                  `json:"label"`
-	Index        int                     `json:"index"`
-	RpmMovingAvg float64                 `json:"rpmMovingAvg"`
-	Config       configuration.FanConfig `json:"config"`
-	MinPwm       *int                    `json:"minPwm"`
-	StartPwm     *int                    `json:"startPwm"`
-	MaxPwm       *int                    `json:"maxPwm"`
-	FanCurveData *map[int]float64        `json:"fanCurveData"`
-	Rpm          int                     `json:"rpm"`
-	Pwm          int                     `json:"pwm"`
-	Quirks       *knownQuirksJson        `json:"quirks,omitempty"`
-}
-
-// knownQuirksJson identifies the known hardware quirks entry applied to a fan in its JSON representation.
-type knownQuirksJson struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
-}
-
-// MarshalJSON serializes a snapshot of the fan that is taken under its lock.
-func (fan *HwMonFan) MarshalJSON() ([]byte, error) {
+// LastReadings returns the PWM and RPM values the fan read last and the RPM moving average, without reading the fan.
+func (fan *HwMonFan) LastReadings() LastReadings {
 	fan.mu.RLock()
-	snapshot := hwMonFanJson{
-		Label:        fan.Label,
-		Index:        fan.Index,
-		RpmMovingAvg: fan.RpmMovingAvg,
-		Config:       fan.Config,
-		MinPwm:       copyIntPtr(fan.MinPwm),
-		StartPwm:     copyIntPtr(fan.StartPwm),
-		MaxPwm:       copyIntPtr(fan.MaxPwm),
-		FanCurveData: copyCurveData(fan.FanCurveData),
-		Rpm:          fan.Rpm,
-		Pwm:          fan.Pwm,
-	}
-	if fan.knownQuirks != nil {
-		snapshot.Quirks = &knownQuirksJson{ID: fan.knownQuirks.ID, Version: fan.knownQuirks.Version}
-	}
-	fan.mu.RUnlock()
-	return json.Marshal(snapshot)
+	defer fan.mu.RUnlock()
+	return LastReadings{Pwm: copyIntPtr(fan.Pwm), Rpm: copyIntPtr(fan.Rpm), RpmMovingAvg: copyFloatPtr(fan.RpmMovingAvg)}
+}
+
+// PwmLimits returns the PWM limits of the fan, nil while it has none of its own (see PwmLimits).
+func (fan *HwMonFan) PwmLimits() PwmLimits {
+	fan.mu.RLock()
+	defer fan.mu.RUnlock()
+	return PwmLimits{Min: copyIntPtr(fan.MinPwm), Start: copyIntPtr(fan.StartPwm), Max: copyIntPtr(fan.MaxPwm)}
 }
 
 // hwMonConfig returns the hwmon specific part of the fan config (sysfs paths).
@@ -196,7 +168,7 @@ func (fan *HwMonFan) GetRpm() (int, error) {
 		return 0, err
 	} else {
 		fan.mu.Lock()
-		fan.Rpm = value
+		fan.Rpm = &value
 		fan.mu.Unlock()
 		return value, nil
 	}
@@ -205,13 +177,13 @@ func (fan *HwMonFan) GetRpm() (int, error) {
 func (fan *HwMonFan) GetRpmAvg() float64 {
 	fan.mu.RLock()
 	defer fan.mu.RUnlock()
-	return fan.RpmMovingAvg
+	return valueOrZero(fan.RpmMovingAvg)
 }
 
 func (fan *HwMonFan) SetRpmAvg(rpm float64) {
 	fan.mu.Lock()
 	defer fan.mu.Unlock()
-	fan.RpmMovingAvg = rpm
+	fan.RpmMovingAvg = &rpm
 }
 
 func (fan *HwMonFan) GetPwm() (int, error) {
@@ -220,7 +192,7 @@ func (fan *HwMonFan) GetPwm() (int, error) {
 		return MinPwmValue, err
 	}
 	fan.mu.Lock()
-	fan.Pwm = value
+	fan.Pwm = &value
 	fan.mu.Unlock()
 	return value, nil
 }
@@ -520,21 +492,15 @@ func (fan *HwMonFan) Supports(feature FeatureFlag) bool {
 		_, err := os.Stat(config.PwmEnablePath)
 		return err == nil
 	case FeatureControlModeRead:
-		fan.mu.RLock()
-		cached := copyBoolPtr(fan.pwmEnableReadable)
-		fan.mu.RUnlock()
-		if cached != nil {
-			return *cached
-		}
-		_, err := util.ReadIntFromFile(config.PwmEnablePath)
-		readable := err == nil
-		fan.mu.Lock()
-		fan.pwmEnableReadable = &readable
-		fan.mu.Unlock()
-		return readable
+		return fan.pwmEnableReadable.Get(func() bool {
+			_, err := util.ReadIntFromFile(config.PwmEnablePath)
+			return err == nil
+		})
 	case FeaturePwmSensor:
-		_, err := util.ReadIntFromFile(config.PwmPath)
-		return err == nil
+		return fan.pwmReadable.Get(func() bool {
+			_, err := util.ReadIntFromFile(config.PwmPath)
+			return err == nil
+		})
 	case FeatureRpmSensor:
 		_, err := os.Stat(config.RpmInputPath)
 		return err == nil

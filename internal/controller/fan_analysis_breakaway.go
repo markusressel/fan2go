@@ -272,6 +272,11 @@ func (m *breakawayMeasurement) stopAndWaitForStandstill(ctx context.Context, sto
 // tryStart sets the fan to pwm (pre-pwmMap), waits until the fan reports it (up to fanResponseDelay), and returns
 // true and the time from then to the first spinning RPM reading, if breakawayStartReadings readings in a row show the
 // fan spinning, the first one within max(minBreakawayTryWindow, 3 tach intervals).
+//
+// A spinning reading that repeats the value of the last counted one within spinningRepeatWindowFor(tach interval) is
+// the same reading and doesn't count again: drivers like it87 update the RPM value only every tach interval (about
+// 1.5 s) and report the cached value in between, also a wrong one, which would otherwise count as about 15 readings
+// at the poll interval of 100 ms. The value of a spinning fan changes from one tach update to the next.
 func (m *breakawayMeasurement) tryStart(ctx context.Context, pwm int) (bool, time.Duration, error) {
 	controller := m.analyzer.fanController
 	if err := controller.setTargetPwm(pwm); err != nil {
@@ -292,10 +297,15 @@ func (m *breakawayMeasurement) tryStart(ctx context.Context, pwm int) (bool, tim
 	start := clock.Now()
 	window := max(minBreakawayTryWindow, breakawayTryWindowTachIntervals*m.tachIntervalOrDefault())
 	deadline := start.Add(window)
-	// a spinning reading just before the deadline gets the readings of up to 2 tach intervals to be confirmed
-	hardDeadline := deadline.Add(2 * m.tachIntervalOrDefault())
+	// a spinning reading just before the deadline gets the readings of up to 2 tach intervals to be confirmed, and at
+	// least those of a spinningRepeatWindow, after which a repeated value counts again
+	tachInterval := m.tachIntervalOrDefault()
+	hardDeadline := deadline.Add(max(2*tachInterval, spinningRepeatWindowFor(tachInterval)+breakawayPollInterval))
 	spinning := 0
 	var spinUp time.Duration
+	// the value and the time of the last counted spinning reading
+	var lastCountedRpm int
+	var lastCountedAt time.Time
 	for now := clock.Now(); now.Before(hardDeadline) && (now.Before(deadline) || spinning > 0); now = clock.Now() {
 		if err := sleepWithContext(ctx, clock, breakawayPollInterval); err != nil {
 			return false, 0, err
@@ -313,10 +323,17 @@ func (m *breakawayMeasurement) tryStart(ctx context.Context, pwm int) (bool, tim
 			}
 			continue
 		}
+		readAt := clock.Now()
+		if spinning > 0 && rpm == lastCountedRpm && readAt.Sub(lastCountedAt) < spinningRepeatWindowFor(m.tachIntervalOrDefault()) {
+			// the cached value of the last counted reading
+			continue
+		}
 		if spinning == 0 {
-			spinUp = clock.Now().Sub(start)
+			spinUp = readAt.Sub(start)
 		}
 		spinning++
+		lastCountedRpm = rpm
+		lastCountedAt = readAt
 		// a single reading can be wrong: the fan started if breakawayStartReadings readings in a row show it spinning
 		if spinning >= breakawayStartReadings {
 			ui.Debug("Fan %s: started from standstill at PWM %d (%d RPM) after %s", m.fan.GetId(), pwm, rpm, spinUp)

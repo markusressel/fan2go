@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// The commands of these tests set RunAsRoot, so that they run as the user running the tests, also as root, where the
+// user fan2go may not exist.
 func getEchoPath() string {
 	// unlikely to fail
 	p, _ := exec.LookPath("echo")
@@ -142,8 +144,9 @@ func TestCmdFan_GetRpm(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetRpm: &configuration.ExecConfig{
-				Exec: getEchoPath(),
-				Args: []string{"1000"},
+				Exec:      getEchoPath(),
+				RunAsRoot: true,
+				Args:      []string{"1000"},
 			},
 		},
 	}
@@ -162,7 +165,8 @@ func TestCmdFan_GetRpm_CommandError(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetRpm: &configuration.ExecConfig{
-				Exec: "/usr/bin/does_not_exist",
+				Exec:      "/usr/bin/does_not_exist",
+				RunAsRoot: true,
 			},
 		},
 	}
@@ -181,8 +185,9 @@ func TestCmdFan_GetRpm_ParseError(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetRpm: &configuration.ExecConfig{
-				Exec: getEchoPath(),
-				Args: []string{"not_a_number"},
+				Exec:      getEchoPath(),
+				RunAsRoot: true,
+				Args:      []string{"not_a_number"},
 			},
 		},
 	}
@@ -206,9 +211,10 @@ func TestCmdFan_GetRpm_NoSupport(t *testing.T) {
 	// WHEN
 	result, err := fan.GetRpm()
 
-	// THEN
-	assert.NoError(t, err)
+	// THEN: an error, not 0 (a stopped fan)
+	assert.Error(t, err)
 	assert.Equal(t, 0, result)
+	assert.Nil(t, LastReadingsOf(fan).Rpm, "unknown")
 }
 
 func TestCmdFan_GetRpm_Timeout(t *testing.T) {
@@ -216,9 +222,10 @@ func TestCmdFan_GetRpm_Timeout(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetRpm: &configuration.ExecConfig{
-				Exec:    "/usr/bin/sleep",
-				Args:    []string{"5"},
-				Timeout: configuration.UnitDuration(50 * time.Millisecond),
+				Exec:      "/usr/bin/sleep",
+				RunAsRoot: true,
+				Args:      []string{"5"},
+				Timeout:   configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
@@ -239,9 +246,10 @@ func TestCmdFan_GetPwm_Timeout(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetPwm: &configuration.ExecConfig{
-				Exec:    "/usr/bin/sleep",
-				Args:    []string{"5"},
-				Timeout: configuration.UnitDuration(50 * time.Millisecond),
+				Exec:      "/usr/bin/sleep",
+				RunAsRoot: true,
+				Args:      []string{"5"},
+				Timeout:   configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
@@ -262,8 +270,9 @@ func TestCmdFan_GetRpmAvg(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetRpm: &configuration.ExecConfig{
-				Exec: getEchoPath(),
-				Args: []string{"1000"},
+				Exec:      getEchoPath(),
+				RunAsRoot: true,
+				Args:      []string{"1000"},
 			},
 		},
 	}
@@ -301,8 +310,9 @@ func TestCmdFan_GetPwm(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetPwm: &configuration.ExecConfig{
-				Exec: getEchoPath(),
-				Args: []string{"255"},
+				Exec:      getEchoPath(),
+				RunAsRoot: true,
+				Args:      []string{"255"},
 			},
 		},
 	}
@@ -321,8 +331,9 @@ func TestCmdFan_SetPwm(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			SetPwm: &configuration.ExecConfig{
-				Exec: getEchoPath(),
-				Args: []string{"%pwm%"},
+				Exec:      getEchoPath(),
+				RunAsRoot: true,
+				Args:      []string{"%pwm%"},
 			},
 		},
 	}
@@ -340,8 +351,9 @@ func TestCmdFan_SetPwm_Error(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			SetPwm: &configuration.ExecConfig{
-				Exec: "/usr/bin/does_not_exist",
-				Args: []string{"%pwm%"},
+				Exec:      "/usr/bin/does_not_exist",
+				RunAsRoot: true,
+				Args:      []string{"%pwm%"},
 			},
 		},
 	}
@@ -359,9 +371,10 @@ func TestCmdFan_SetPwm_Timeout(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			SetPwm: &configuration.ExecConfig{
-				Exec:    "/usr/bin/sleep",
-				Args:    []string{"5"},
-				Timeout: configuration.UnitDuration(50 * time.Millisecond),
+				Exec:      "/usr/bin/sleep",
+				RunAsRoot: true,
+				Args:      []string{"5"},
+				Timeout:   configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
@@ -504,8 +517,9 @@ func TestCmdFan_Supports_RpmSensor_True(t *testing.T) {
 	config := configuration.FanConfig{
 		Cmd: &configuration.CmdFanConfig{
 			GetRpm: &configuration.ExecConfig{
-				Exec: getEchoPath(),
-				Args: []string{"1000"},
+				Exec:      getEchoPath(),
+				RunAsRoot: true,
+				Args:      []string{"1000"},
 			},
 		},
 	}
@@ -523,7 +537,7 @@ func TestCmdFan_Supports_RpmSensor_True(t *testing.T) {
 func TestCmdFan_GetRpmAndGetPwm_NonFiniteOutputIsAnError(t *testing.T) {
 	for _, output := range []string{"NaN", "nan", "Inf", "+Inf", "-Inf", "infinity"} {
 		// GIVEN
-		exec := &configuration.ExecConfig{Exec: getEchoPath(), Args: []string{output}}
+		exec := &configuration.ExecConfig{RunAsRoot: true, Exec: getEchoPath(), Args: []string{output}}
 		config := configuration.FanConfig{
 			Cmd: &configuration.CmdFanConfig{GetRpm: exec, GetPwm: exec},
 		}
@@ -546,8 +560,8 @@ func TestCmdFan_GetRpmAndGetPwm_OutOfRangeOutputIsAnError(t *testing.T) {
 	newFan := func(rpmOutput, pwmOutput string) Fan {
 		config := configuration.FanConfig{
 			Cmd: &configuration.CmdFanConfig{
-				GetRpm: &configuration.ExecConfig{Exec: getEchoPath(), Args: []string{rpmOutput}},
-				GetPwm: &configuration.ExecConfig{Exec: getEchoPath(), Args: []string{pwmOutput}},
+				GetRpm: &configuration.ExecConfig{RunAsRoot: true, Exec: getEchoPath(), Args: []string{rpmOutput}},
+				GetPwm: &configuration.ExecConfig{RunAsRoot: true, Exec: getEchoPath(), Args: []string{pwmOutput}},
 			},
 		}
 		fan, _ := NewFan(config)
@@ -576,4 +590,17 @@ func TestCmdFan_GetRpmAndGetPwm_OutOfRangeOutputIsAnError(t *testing.T) {
 		assert.NoError(t, err, output)
 		assert.Equal(t, expected, pwm, output)
 	}
+}
+
+func TestCmdFan_GetPwm_WithoutGetPwm(t *testing.T) {
+	// GIVEN: a fan without a getPwm command
+	fan, err := NewFan(configuration.FanConfig{ID: "cmd", Cmd: &configuration.CmdFanConfig{}})
+	assert.NoError(t, err)
+
+	// WHEN
+	_, err = fan.GetPwm()
+
+	// THEN: an error, not a nil pointer dereference
+	assert.False(t, fan.Supports(FeaturePwmSensor))
+	assert.Error(t, err)
 }

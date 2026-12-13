@@ -2,11 +2,13 @@ package fans
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHwMonFan_GetId(t *testing.T) {
@@ -226,7 +228,7 @@ func TestHwMonFan_GetRpm(t *testing.T) {
 
 	// THEN
 	assert.NoError(t, err)
-	assert.Equal(t, expected, fan.Rpm)
+	assert.Equal(t, &expected, fan.Rpm)
 	assert.Equal(t, expected, rpm)
 }
 
@@ -252,7 +254,7 @@ func TestHwMonFan_GetRpmAvg(t *testing.T) {
 	// GIVEN
 	expected := 2150.0
 	fan := HwMonFan{
-		RpmMovingAvg: expected,
+		RpmMovingAvg: &expected,
 	}
 
 	// WHEN
@@ -515,4 +517,23 @@ func TestHwMonFan_Supports_RpmSensor_False(t *testing.T) {
 
 	// THEN
 	assert.False(t, result)
+}
+
+func TestHwMonFan_PwmSensorReadableIsCached(t *testing.T) {
+	pwmPath := filepath.Join(t.TempDir(), "pwm")
+	require.NoError(t, os.WriteFile(pwmPath, []byte("128"), 0o644))
+	fan := &HwMonFan{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{PwmPath: pwmPath}}}
+
+	assert.True(t, fan.Supports(FeaturePwmSensor))
+	require.NoError(t, os.Remove(pwmPath))
+	assert.True(t, fan.Supports(FeaturePwmSensor), "a successful probe is cached")
+}
+
+func TestHwMonFan_PwmSensorUnreadableIsProbedAgain(t *testing.T) {
+	pwmPath := filepath.Join(t.TempDir(), "pwm")
+	fan := &HwMonFan{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{PwmPath: pwmPath}}}
+
+	assert.False(t, fan.Supports(FeaturePwmSensor))
+	require.NoError(t, os.WriteFile(pwmPath, []byte("128"), 0o644))
+	assert.True(t, fan.Supports(FeaturePwmSensor), "a failed probe isn't cached")
 }

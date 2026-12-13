@@ -19,7 +19,7 @@ type NvidiaSensor struct {
 	Index     int                        `json:"index"`
 	Max       int                        `json:"max"`
 	Min       int                        `json:"min"`
-	Config    configuration.SensorConfig `json:"configuration"`
+	Config    configuration.SensorConfig `json:"config"`
 	MovingAvg float64                    `json:"movingAvg"`
 
 	ReadingTracker
@@ -100,27 +100,25 @@ func (sensor *NvidiaSensor) SetMovingAvg(avg float64) {
 // nvidiaSensorJson has the same fields and json tags as NvidiaSensor, without the mutex and device handles,
 // plus the reading status of the sensor.
 type nvidiaSensorJson struct {
-	Label     string                     `json:"label"`
-	Index     int                        `json:"index"`
-	Max       int                        `json:"max"`
-	Min       int                        `json:"min"`
-	Config    configuration.SensorConfig `json:"configuration"`
-	MovingAvg float64                    `json:"movingAvg"`
+	Label  string                     `json:"label"`
+	Index  int                        `json:"index"`
+	Max    int                        `json:"max"`
+	Min    int                        `json:"min"`
+	Config configuration.SensorConfig `json:"config"`
 
 	readingStatusJson
 }
 
 // MarshalJSON serializes a snapshot of the sensor that is taken under its lock.
 func (sensor *NvidiaSensor) MarshalJSON() ([]byte, error) {
-	status := newReadingStatusJson(sensor.GetReadingStatus())
+	status := newReadingStatusJson(sensor.GetReadingStatus(), sensor.GetMovingAvg())
 	sensor.mu.Lock()
 	snapshot := nvidiaSensorJson{
-		Label:     sensor.Label,
-		Index:     sensor.Index,
-		Max:       sensor.Max,
-		Min:       sensor.Min,
-		Config:    sensor.Config,
-		MovingAvg: sensor.MovingAvg,
+		Label:  sensor.Label,
+		Index:  sensor.Index,
+		Max:    sensor.Max,
+		Min:    sensor.Min,
+		Config: sensor.Config,
 
 		readingStatusJson: status,
 	}

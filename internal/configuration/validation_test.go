@@ -3,6 +3,8 @@ package configuration
 import (
 	"bytes"
 	"fmt"
+	"github.com/markusressel/fan2go/internal/util"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -636,6 +638,7 @@ func setValidGlobals(config *Configuration) {
 	config.RpmRollingWindowSize = 10
 	config.FanController.AdjustmentTickRate = 200 * time.Millisecond
 	config.Analysis.SampleCount = 3
+	config.Api.MaxStreamClients = 10
 }
 
 // helper: minimal valid config with a file fan for PwmMap validation tests
@@ -1164,7 +1167,8 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "valid base config"},
 		{name: "adjustmentTickRate zero", globals: "fanController:\n  adjustmentTickRate: 0s", wantErr: "fanController.adjustmentTickRate must be > 0, got 0s"},
 		{name: "adjustmentTickRate negative", globals: "fanController:\n  adjustmentTickRate: -1s", wantErr: "fanController.adjustmentTickRate must be > 0, got -1s"},
-		{name: "deprecated controllerAdjustmentTickRate is applied before validation", globals: "controllerAdjustmentTickRate: 500ms\nfanController:\n  adjustmentTickRate: 0s"},
+		{name: "removed controllerAdjustmentTickRate", globals: "controllerAdjustmentTickRate: 500ms", wantErr: "controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n    fanController:\n      adjustmentTickRate: 500ms\n"},
+		{name: "removed controllerAdjustmentTickRate as a plain number", globals: "controllerAdjustmentTickRate: 300\nfanController:\n  adjustmentTickRate: 0s", wantErr: "controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n    fanController:\n      adjustmentTickRate: 300ms\n"},
 		{name: "rpmPollingRate zero", globals: "rpmPollingRate: 0s", wantErr: "rpmPollingRate must be > 0, got 0s"},
 		{name: "tempSensorPollingRate zero", globals: "tempSensorPollingRate: 0s", wantErr: "tempSensorPollingRate must be > 0, got 0s"},
 		{name: "tempRollingWindowSize zero", globals: "tempRollingWindowSize: 0", wantErr: "tempRollingWindowSize must be >= 1, got 0"},
@@ -1182,8 +1186,9 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "onSensorFailure max is allowed", fanExtra: "    onSensorFailure: max"},
 		{name: "onSensorFailure restore is allowed", fanExtra: "    onSensorFailure: restore"},
 		{name: "onSensorFailure invalid", fanExtra: "    onSensorFailure: stop", wantErr: "fan fan: invalid onSensorFailure \"stop\", must be one of: max | restore"},
-		{name: "fanResponseDelay negative", globals: "fanResponseDelay: -1", wantErr: "fanResponseDelay must be >= 0, got -1s"},
 		{name: "fanResponseDelay negative duration", globals: "fanResponseDelay: -500ms", wantErr: "fanResponseDelay must be >= 0, got -500ms"},
+		{name: "api.maxStreamClients zero", globals: "api:\n  maxStreamClients: 0", wantErr: "api.maxStreamClients must be >= 1, got 0"},
+		{name: "api.maxStreamClients 1 is allowed", globals: "api:\n  maxStreamClients: 1"},
 		{name: "analysis.sampleCount zero", globals: "analysis:\n  sampleCount: 0", wantErr: "analysis.sampleCount must be >= 1, got 0"},
 		{name: "analysis.sampleDelay negative", globals: "analysis:\n  sampleDelay: -1ms", wantErr: "analysis.sampleDelay must be >= 0, got -1ms"},
 		{name: "analysis.settleTimeout negative", globals: "analysis:\n  settleTimeout: -1s", wantErr: "analysis.settleTimeout must be >= 0, got -1s"},
@@ -1208,7 +1213,7 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "kickStart pwm above maxPwm", fanExtra: "    maxPwm: 100\n    kickStart:\n      mode: fixed\n      pwm: 120", wantErr: "fan fan: kickStart.pwm (120) must be <= maxPwm (100)"},
 		{name: "kickStart pwm with mode auto is allowed", fanExtra: "    kickStart:\n      pwm: 120"},
 		{name: "kickStart pwm with mode off is only a warning", fanExtra: "    kickStart:\n      mode: off\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm has no effect with kickStart.mode: off"},
-		{name: "kickStart pwm not above minPwm is only a warning", fanExtra: "    minPwm: 130\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above minPwm (130), so the fan is never kicked"},
+		{name: "kickStart pwm not above minPwm is only a warning", fanExtra: "    minPwm: 130\n    kickStart:\n      mode: fixed\n      pwm: 120", wantWarning: "fan fan: kickStart.pwm (120) is not above minPwm (130): with kickStart.mode: fixed or without a working RPM sensor, the fan is never kicked"},
 		{name: "kickStart duration below the minimum is only a warning", fanExtra: "    kickStart:\n      duration: 200ms", wantWarning: "fan fan: kickStart.duration (200ms) is shorter than 1s, a kick is held for 1s"},
 		{name: "kickStart duration negative", fanExtra: "    kickStart:\n      duration: -1s", wantErr: "fan fan: kickStart.duration must be >= 0, got -1s"},
 		{name: "kickStart duration too long", fanExtra: "    kickStart:\n      duration: 2m", wantErr: "fan fan: kickStart.duration must be <= 1m0s, got 2m0s"},
@@ -1282,7 +1287,8 @@ func TestValidateKickStart_PwmNotAboveStartPwm(t *testing.T) {
 			assert.NoError(t, validateKickStart(tt.fanConfig))
 			if tt.wantWarning {
 				assert.Contains(t, warnings.String(),
-					"fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm, so the fan is never kicked")
+					"fan fan: kickStart.pwm (120) is not above startPwm (120), which is also minPwm: with kickStart.mode: fixed "+
+						"or without a working RPM sensor, the fan is never kicked")
 			} else {
 				assert.NotContains(t, warnings.String(), "never kicked")
 			}
@@ -1544,7 +1550,7 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "pid control algorithm with Inf d", fanExtra: pidAlgorithm("        i: 0.4\n        d: .inf"), wantErr: "fan fan: controlAlgorithm.pid.d must be a finite number, got +Inf"},
 		{name: "pid control algorithm with all gains 0", fanExtra: pidAlgorithm("        p: 0\n        i: 0\n        d: 0"), wantErr: "fan fan: all PID constants are zero"},
 		{name: "direct control algorithm", fanExtra: "    controlAlgorithm: direct"},
-		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        maxPwmChangePerCycle: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
+		{name: "direct and pid control algorithm", fanExtra: "    controlAlgorithm:\n      direct:\n        rampUp: 10\n      pid:\n        p: 0.05\n        i: 0.4", wantErr: "fan fan: controlAlgorithm can only be one of: direct | pid"},
 
 		// removed controlLoop: an error with the replacement (omitted gains were 0)
 		{name: "controlLoop", fanExtra: "    controlLoop:\n      p: 0.05\n      i: 0.4\n      d: 0.01", wantErr: "fan fan: controlLoop was removed in 1.0.0, replace it with controlAlgorithm.pid. e.g.:\n    controlAlgorithm:\n      pid:\n        p: 0.05\n        i: 0.4\n        d: 0.01\nor remove it"},
@@ -1563,7 +1569,6 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 		{name: "explicit pid control algorithm is unstable", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "fan fan: controlAlgorithm.pid (p: 0.05, i: 0.4, d: 0.01) is unstable"},
 		{name: "pid control algorithm with lower i is stable at 3s", globals: "fanController:\n  adjustmentTickRate: 3s", fanExtra: pidAlgorithm("        p: 0.05\n        i: 0.05\n        d: 0.01")},
 		{name: "pid control algorithm with a large i overshoots", fanExtra: pidAlgorithm("        p: 0.05\n        i: 4\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 4, d: 0) overshoots"},
-		{name: "deprecated controllerAdjustmentTickRate is used for the stability check", globals: "controllerAdjustmentTickRate: 3s", fanExtra: "    controlAlgorithm: pid", wantErr: "is unstable with fanController.adjustmentTickRate 3s"},
 		// a slow fan runs the loop at a step of max(1s, adjustmentTickRate)
 		{name: "pid control algorithm unstable at the gap time step", fanExtra: pidAlgorithm("        p: 0.05\n        i: 1.25\n        d: 0"), wantWarning: "fan fan: controlAlgorithm.pid (p: 0.05, i: 1.25, d: 0) is unstable at a time step of 1s"},
 		{name: "pid control algorithm with the default gains is stable at the gap time step", globals: "fanController:\n  adjustmentTickRate: 200ms", fanExtra: "    controlAlgorithm: pid"},
@@ -1571,7 +1576,7 @@ func TestValidateConfig_CurveAndControlAlgorithmGaps(t *testing.T) {
 	}
 
 	// warnings that the configs above may log, unrelated to the tested checks
-	unrelatedWarnings := []string{"Unused", "controllerAdjustmentTickRate is deprecated"}
+	unrelatedWarnings := []string{"Unused"}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1859,4 +1864,180 @@ func TestValidateConfig_NeverStopFileFanWithoutFloor(t *testing.T) {
 	// a pwmMap that maps 0 to a spinning value keeps the fan spinning without minPwm
 	raisedMap := "\n    pwmMap:\n      linear:\n        0: 40\n        255: 255"
 	assert.NoError(t, loadAndValidateYaml(t, validationGapsYaml("", "    neverStop: true"+raisedMap, "")))
+}
+
+func TestValidateSensors_HwmonChannel(t *testing.T) {
+	tests := []struct {
+		name    string
+		hwmon   HwMonSensorConfig
+		wantErr string
+	}{
+		{name: "channel", hwmon: HwMonSensorConfig{Platform: "coretemp", Channel: 2}},
+		{name: "no channel", hwmon: HwMonSensorConfig{Platform: "coretemp"},
+			wantErr: "sensor cpu: hwMon.channel must be >= 1, got 0 (the N of tempN_input, shown by `fan2go detect`)"},
+		{name: "negative channel", hwmon: HwMonSensorConfig{Platform: "coretemp", Channel: -1},
+			wantErr: "sensor cpu: hwMon.channel must be >= 1, got -1"},
+		// removed index: an error that points to fan2go detect
+		{name: "removed index", hwmon: HwMonSensorConfig{Platform: "coretemp", Index: 1},
+			wantErr: "sensor cpu: hwMon.index was removed in 1.0.0, replace it with hwMon.channel. The channel is the N of " +
+				"tempN_input and can differ from the index: run `fan2go detect` and use the number in the Channel column " +
+				"of the sensor in the table of platform coretemp (the index counted the rows of that table, from 1)"},
+		{name: "removed index with channel", hwmon: HwMonSensorConfig{Platform: "coretemp", Index: 1, Channel: 2},
+			wantErr: "sensor cpu: hwMon.index was removed in 1.0.0, remove it (hwMon.channel replaces it)."},
+		{name: "removed negative index", hwmon: HwMonSensorConfig{Platform: "coretemp", Index: -1},
+			wantErr: "sensor cpu: hwMon.index was removed in 1.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hwmon := tt.hwmon
+			config := Configuration{Sensors: []SensorConfig{{ID: "cpu", HwMon: &hwmon}}}
+
+			err := validateSensors(&config)
+
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoadConfig_RemovedHwmonSensorIndex_IsDecoded(t *testing.T) {
+	// WHEN
+	cfg, err := loadConfigFromYamlWithError(t, "sensors:\n  - id: cpu\n    hwMon:\n      platform: coretemp\n      index: 3\n")
+
+	// THEN: decoded, so that the validation can reject it
+	require.NoError(t, err)
+	require.Len(t, cfg.Sensors, 1)
+	require.NotNil(t, cfg.Sensors[0].HwMon)
+	assert.Equal(t, 3, cfg.Sensors[0].HwMon.Index)
+}
+
+// The hwmon keys that fan2go sets when it resolves a fan or sensor can't be configured.
+func TestValidateConfig_RuntimeOnlyKeys(t *testing.T) {
+	configYaml := func(fanHwMon, sensorHwMon string) string {
+		return `
+sensors:
+  - id: sensor
+    hwMon:
+      platform: coretemp
+      channel: 1
+` + sensorHwMon + `
+curves:
+  - id: curve
+    linear:
+      sensor: sensor
+      steps:
+        - 40: 0
+        - 80: 255
+fans:
+  - id: fan
+    curve: curve
+    hwMon:
+      platform: nct6798
+      rpmChannel: 1
+` + fanHwMon
+	}
+	tests := []struct {
+		name        string
+		fanHwMon    string
+		sensorHwMon string
+		// wantErr is the expected error, empty means no error
+		wantErr string
+	}{
+		{name: "none"},
+		{name: "fan pwmPath", fanHwMon: "      pwmPath: /etc/shadow", wantErr: "fan fan: hwMon.pwmPath is set by fan2go and can't be configured, remove it from the config file"},
+		{name: "fan sysfsPath", fanHwMon: "      sysfsPath: /sys/class/hwmon/hwmon4", wantErr: "fan fan: hwMon.sysfsPath is set by fan2go"},
+		{name: "fan rpmInputPath", fanHwMon: "      rpmInputPath: /tmp/x", wantErr: "fan fan: hwMon.rpmInputPath is set by fan2go"},
+		{name: "fan pwmEnablePath", fanHwMon: "      pwmEnablePath: /tmp/x", wantErr: "fan fan: hwMon.pwmEnablePath is set by fan2go"},
+		{name: "fan hwmonName", fanHwMon: "      hwmonName: corsaircpro", wantErr: "fan fan: hwMon.hwmonName is set by fan2go"},
+		{name: "fan modalias", fanHwMon: "      modalias: platform:it87", wantErr: "fan fan: hwMon.modalias is set by fan2go"},
+		{name: "fan several keys", fanHwMon: "      pwmPath: /tmp/x\n      hwmonName: nct6798", wantErr: "fan fan: hwMon.pwmPath, hwMon.hwmonName are set by fan2go and can't be configured, remove them from the config file"},
+		{name: "sensor tempInput", sensorHwMon: "      tempInput: /etc/shadow", wantErr: "sensor sensor: hwMon.tempInput is set by fan2go and can't be configured, remove it from the config file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := loadAndValidateYaml(t, configYaml(tt.fanHwMon, tt.sensorHwMon))
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
+			assert.True(t, IsConfigError(err))
+		})
+	}
+}
+
+func cmdUserTestConfig(cmdUser string, runAsRoot bool) *Configuration {
+	return &Configuration{
+		CmdUser: cmdUser,
+		Sensors: []SensorConfig{{ID: "sensor", Cmd: &CmdSensorConfig{Exec: "/usr/bin/true", RunAsRoot: runAsRoot}}},
+	}
+}
+
+// fakeCmdUserEnvironment makes validateCmdUser see the given effective uid and a user database without users.
+func fakeCmdUserEnvironment(t *testing.T, euid int) {
+	t.Helper()
+	geteuid = func() int { return euid }
+	lookupCmdUser = func(name string) (*util.CmdUser, error) { return nil, fmt.Errorf("user %s doesn't exist", name) }
+	t.Cleanup(func() {
+		geteuid = os.Geteuid
+		lookupCmdUser = util.LookupCmdUser
+	})
+}
+
+func TestValidateCmdUser(t *testing.T) {
+	tests := []struct {
+		name        string
+		config      *Configuration
+		euid        int
+		expectedErr string
+	}{
+		{name: "empty cmdUser means the default", config: cmdUserTestConfig("", false), euid: 0,
+			expectedErr: "cmdUser: user fan2go doesn't exist"},
+		{name: "missing user, fan2go runs as root", config: cmdUserTestConfig("fan2go", false), euid: 0,
+			expectedErr: "cmdUser: user fan2go doesn't exist. The commands of cmd fans and sensors run as this user"},
+		{name: "missing user, fan2go doesn't run as root", config: cmdUserTestConfig("fan2go", false), euid: 1000},
+		{name: "missing user, every command runs as root", config: cmdUserTestConfig("fan2go", true), euid: 0},
+		{name: "missing user, no commands", config: &Configuration{CmdUser: "fan2go"}, euid: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fakeCmdUserEnvironment(t, tt.euid)
+
+			err := validateCmdUser(tt.config)
+
+			if tt.expectedErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.expectedErr)
+			}
+		})
+	}
+}
+
+func TestValidateCmdUser_FanCommandWithoutRunAsRoot_NeedsTheUser(t *testing.T) {
+	fakeCmdUserEnvironment(t, 0)
+	config := &Configuration{CmdUser: "fan2go", Fans: []FanConfig{{ID: "fan", Cmd: &CmdFanConfig{
+		SetPwm: &ExecConfig{Exec: "/usr/bin/true", RunAsRoot: true},
+		GetRpm: &ExecConfig{Exec: "/usr/bin/true"},
+	}}}}
+
+	err := validateCmdUser(config)
+
+	assert.ErrorContains(t, err, "user fan2go doesn't exist")
+}
+
+func TestCmdRunAs(t *testing.T) {
+	saved := CurrentConfig
+	t.Cleanup(func() { CurrentConfig = saved })
+
+	CurrentConfig = Configuration{CmdUser: "fan-commands"}
+	assert.Equal(t, "", CmdRunAs(true))
+	assert.Equal(t, "fan-commands", CmdRunAs(false))
+
+	// e.g. no config could be loaded: never root
+	CurrentConfig = Configuration{}
+	assert.Equal(t, DefaultCmdUser, CmdRunAs(false))
 }

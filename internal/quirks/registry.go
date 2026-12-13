@@ -6,7 +6,7 @@ import "sort"
 const linuxSource = "https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/"
 
 // registry holds all known entries. Every behaviour of an entry must be backed by a primary source
-// (kernel docs or driver source), linked in Sources. See docs/hardware-quirks.md.
+// (kernel docs or driver source), linked in Sources. See docs/reference/hardware-quirks.md.
 var registry = []*Entry{
 	{
 		ID:          "corsaircpro",
@@ -52,8 +52,10 @@ var registry = []*Entry{
 		Description: "ThinkPad embedded controller (thinkpad_acpi)",
 		Sources: []string{
 			"https://docs.kernel.org/admin-guide/laptops/thinkpad-acpi.html",
-			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8700",
-			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8366",
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8718", // fan_pwm1_show: readback
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8736", // fan_pwm1_store: write
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8366", // fan_set_level: FANW write
+			linuxSource + "drivers/platform/x86/lenovo/thinkpad_acpi.c#L8148", // fan_get_status: FANG readback
 			"https://github.com/markusressel/fan2go/issues/47",
 		},
 		Match: Match{Names: []string{"thinkpad"}},

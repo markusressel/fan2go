@@ -1,5 +1,6 @@
 {
-  "fanId": "hwmon_fan",
+  "id": "hwmon_fan",
   "state": "running",
-  "since": "2024-01-02T03:04:05Z"
+  "since": "2024-01-02T03:04:05Z",
+  "error": ""
 }

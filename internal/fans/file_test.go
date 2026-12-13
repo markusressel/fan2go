@@ -623,3 +623,16 @@ func TestFileFan_Supports_PwmSensor_MissingHomeDirFile(t *testing.T) {
 	// THEN
 	assert.False(t, fan.Supports(FeaturePwmSensor))
 }
+
+func TestFileFan_GetFanRpmCurveData_ReturnsACopy(t *testing.T) {
+	// GIVEN
+	fan := &FileFan{}
+	data := fan.GetFanRpmCurveData()
+
+	// WHEN
+	(*data)[0] = 1234
+
+	// THEN: the shared curve data of file and cmd fans is unchanged
+	assert.NotEqual(t, 1234.0, (*fan.GetFanRpmCurveData())[0])
+	assert.NotEqual(t, 1234.0, (*(&CmdFan{}).GetFanRpmCurveData())[0])
+}

@@ -9,7 +9,7 @@ import (
 
 type CmdSensor struct {
 	Name      string                     `json:"name"`
-	Config    configuration.SensorConfig `json:"configuration"`
+	Config    configuration.SensorConfig `json:"config"`
 	MovingAvg float64                    `json:"movingAvg"`
 
 	ReadingTracker
@@ -32,7 +32,7 @@ func (sensor *CmdSensor) GetConfig() configuration.SensorConfig {
 func (sensor *CmdSensor) GetValue() (float64, error) {
 	exec := sensor.Config.Cmd.Exec
 	args := sensor.Config.Cmd.Args
-	result, err := util.SafeCmdExecution(exec, args, sensor.Config.Cmd.GetTimeout())
+	result, err := util.SafeCmdExecution(exec, args, sensor.Config.Cmd.GetTimeout(), sensor.Config.Cmd.RunAs())
 	if err != nil {
 		return 0, fmt.Errorf("sensor %s: %s", sensor.GetId(), err.Error())
 	}

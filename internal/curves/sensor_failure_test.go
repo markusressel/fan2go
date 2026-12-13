@@ -259,7 +259,7 @@ func TestPidCurve_NoDerivativeKickAfterStaleSensor(t *testing.T) {
 func TestPidCurve_HotSystem_OutputDoesNotCollapseAfterStaleSensor(t *testing.T) {
 	setUpStaleTimeout(t, 10*time.Second)
 	configuration.CurrentConfig.TempSensorPollingRate = time.Second
-	// the example gains of the README
+	// the example gains of docs/configuration/curves.md
 	curve, sensor, _ := setupTest(t, -0.05, -0.005, -0.005, setPoint+10)
 	clock := util.NewFakeClock(time.Unix(1000, 0))
 	readingTime := clock.Now()

@@ -101,7 +101,7 @@ func TestFanController_Run_CancelledDuringSensorWarmup_IsStoppedNotFailed(t *tes
 	// GIVEN
 	fan := &mockFanRecordingWrites{MockFan: MockFan{ID: "fan", PWM: 100, ControlMode: fans.ControlModeAutomatic}}
 	clock := util.NewFakeClock(time.Unix(1000, 0))
-	controller := NewFanController(mockPersistence{hasSavedPwmData: true}, fan, nil, control_loop.NewDirectControlLoop(nil), time.Second, false)
+	controller := NewFanController(mockPersistence{hasSavedPwmData: true}, fan, nil, control_loop.NewDirectControlLoop(), time.Second, false)
 	controller.SetClock(clock)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -174,7 +174,7 @@ type failingInitPersistence struct {
 func (p failingInitPersistence) Init() error { return errors.New("database is locked") }
 
 func TestFanController_Run_InitError_IsStoppedError(t *testing.T) {
-	controller := NewFanController(failingInitPersistence{}, &MockFan{ID: "fan"}, nil, control_loop.NewDirectControlLoop(nil), time.Second, false)
+	controller := NewFanController(failingInitPersistence{}, &MockFan{ID: "fan"}, nil, control_loop.NewDirectControlLoop(), time.Second, false)
 	controller.SetClock(util.NewFakeClock(time.Unix(1000, 0)))
 
 	err := controller.Run(context.Background())

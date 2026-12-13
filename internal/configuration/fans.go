@@ -109,9 +109,9 @@ type FanConfig struct {
 	ControlMode *ControlModeConfig `json:"controlMode,omitempty"`
 	// Curve is the id of the speed curve associated with this fan.
 	Curve string `json:"curve"`
-	// By default speed values from the curve are scaled from 1..255 (or 1%..100%) to MinPwm..MaxPwm
+	// By default speed values from the curve are scaled from 1..255 to MinPwm..MaxPwm
 	// before they're mapped with PwmMap (the value looked up in PwmMap is then used to actually
-	// set the speed in the fan's controlling device) - 0(%) is mapped to 0 (unless NeverStop is set).
+	// set the speed in the fan's controlling device) - 0 is mapped to 0 (unless NeverStop is set).
 	// If UseUnscaledCurveValues is set to true, the values from the curve for a specific temperature
 	// are directly mapped with PwmMap, **without** scaling them first.
 	// Note: Values between 1 and MinPwm are replaced with MinPwm, 0 stops the fan (if NeverStop is also set to true,
@@ -158,11 +158,11 @@ const (
 type MaxPwmRule string
 
 const (
-	// MaxPwmFullRange uses the highest value of the fan (255; 100 for nvidia fans) as maxPwm, so curve value
-	// 255 (100%) is full speed. The default.
+	// MaxPwmFullRange uses the highest value of the fan (255) as maxPwm, so curve value 255 is full
+	// speed. The default.
 	MaxPwmFullRange MaxPwmRule = "fullRange"
 	// MaxPwmSaturation uses the saturation point of the fan as maxPwm: the lowest PWM value at which the fan reaches
-	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/fan-analysis.md). The
+	// 98% of its peak RPM, derived from the RPM curve measured by the fan analysis (see docs/development/max-pwm.md). The
 	// fan uses the full range if the analysis found no saturation point it could rely on.
 	MaxPwmSaturation MaxPwmRule = "saturation"
 )
@@ -190,7 +190,7 @@ const (
 
 // KickStartConfig configures the kick that starts a fan from standstill: when fan2go sets a PWM value that
 // should make a stopped fan spin, it first sets a higher PWM value (the kick), because a fan needs more power
-// to start than to keep spinning (see docs/fan-controller.md).
+// to start than to keep spinning (see docs/development/fan-controller.md).
 type KickStartConfig struct {
 	// Mode is auto (default), fixed or off.
 	Mode KickStartMode `json:"mode,omitempty"`
@@ -262,10 +262,10 @@ type ControlAlgorithmConfig struct {
 }
 
 type DirectControlAlgorithmConfig struct {
-	// MaxPwmChangePerCycle defines the maximum change of the curve value per cycle.
-	//
-	// Deprecated: depends on fanController.adjustmentTickRate, use RampUp and RampDown instead.
-	MaxPwmChangePerCycle *int `json:"maxPwmChangePerCycle,omitempty"`
+	// RemovedMaxPwmChangePerCycle holds the value of the removed maxPwmChangePerCycle key (replaced by RampUp and
+	// RampDown in 1.0.0), so that the config validation can reject it with the per-second equivalent. Its JSON name
+	// is kept, so the REST API output doesn't change; it is always nil in a valid config.
+	RemovedMaxPwmChangePerCycle *int `mapstructure:"maxPwmChangePerCycle" json:"-"`
 	// TimeConstant is the time constant of a first-order low-pass filter on the output (0 = off).
 	// Requires a unit.
 	TimeConstant UnitDuration `json:"timeConstant,omitempty"`
@@ -356,7 +356,7 @@ type FanModeChangedByThirdPartyConfig struct {
 	ThrottleDuration time.Duration `json:"throttleDuration,omitempty" default:"10s"`
 }
 
-// QuirksConfig configures the built-in known hardware quirks of a fan (see docs/hardware-quirks.md).
+// QuirksConfig configures the built-in known hardware quirks of a fan (see docs/reference/hardware-quirks.md).
 type QuirksConfig struct {
 	// Enabled defines whether the built-in known quirks of the device are applied to the fan (default true).
 	Enabled DefaultTrueBool `json:"enabled,omitempty"`
@@ -412,9 +412,16 @@ type ExecConfig struct {
 	Args []string `json:"args"`
 	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
 	Timeout UnitDuration `json:"timeout,omitempty"`
+	// RunAsRoot runs the command as root instead of the CmdUser
+	RunAsRoot bool `json:"runAsRoot,omitempty"`
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.
 func (c *ExecConfig) GetTimeout() time.Duration {
 	return cmdTimeoutOrDefault(c.Timeout)
+}
+
+// RunAs returns the user the command runs as, see CmdRunAs.
+func (c *ExecConfig) RunAs() string {
+	return CmdRunAs(c.RunAsRoot)
 }

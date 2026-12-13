@@ -47,9 +47,9 @@ func TestFanController_SetTargetPwm_FailedWrite_KeepsLastTarget(t *testing.T) {
 	assert.Error(t, err)
 	require.NotNil(t, controller.lastTarget)
 	assert.Equal(t, 100, *controller.lastTarget)
-	lastSetPwm, ok := controller.GetLastSetPwm()
+	targetPwm, ok := controller.GetTargetPwm()
 	assert.True(t, ok)
-	assert.Equal(t, 100, lastSetPwm)
+	assert.Equal(t, 100, targetPwm)
 }
 
 func TestFanController_UpdateFanSpeed_FailedWrite_IsNotCountedAsThirdPartyChange(t *testing.T) {

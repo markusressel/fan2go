@@ -20,7 +20,10 @@ import (
 
 var curveCmd = &cobra.Command{
 	Use:   "curve",
-	Short: "Print the measured fan curve(s) to console",
+	Short: "Print the PWM limits and the measured RPM curve of a fan",
+	Long: `Prints the minPwm, startPwm and maxPwm of the fan (target values, before the pwmMap), the maxPwmRule that gives
+its maxPwm, the values measured by the fan analysis, and a graph of the RPM curve saved in the database. With
+--verbose, it also prints the saved RPM curve as JSON (target PWM value: RPM). Works while the daemon runs.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		_, err := configuration.LoadAndValidateConfigFile()
 		if err != nil {

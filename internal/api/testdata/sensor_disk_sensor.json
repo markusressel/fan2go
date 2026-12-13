@@ -1,11 +1,12 @@
 {
-  "configuration": {
+  "config": {
     "id": "disk_sensor",
     "disk": {
       "device": "/dev/sda"
     }
   },
-  "movingAvg": 35000,
+  "value": null,
+  "lastReadingTime": null,
   "consecutiveFailures": 0,
   "readFailures": 0,
   "stale": true,

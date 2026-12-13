@@ -273,10 +273,11 @@ func GetFans(chip lmsensors.Chip) []*fans.HwMonFan {
 			ui.Debug("Found fan mode %d for feature '%s'", int(mode), feature.Name)
 		}
 
-		rpmAverage := 0.0
+		var rpmAverage *float64
 		inputSubFeature := getSubFeature(subfeatures, lmsensors.SubFeatureTypeFanInput)
 		if inputSubFeature != nil {
-			rpmAverage = inputSubFeature.GetValue()
+			rpm := inputSubFeature.GetValue()
+			rpmAverage = &rpm
 		} else {
 			rpmChannel = -1
 		}
@@ -533,10 +534,7 @@ func FindSensorForConfig(controllers []*HwMonController, config *configuration.S
 func updateSensorConfigFromMatchingControllers(controllers []*HwMonController, config *configuration.SensorConfig) *sensors.HwmonSensor {
 	for _, controller := range controllers {
 		for _, sensor := range controller.Sensors {
-			if config.HwMon.Index > 0 && sensor.Index != config.HwMon.Index {
-				continue
-			}
-			if config.HwMon.Channel > 0 && sensor.Channel != config.HwMon.Channel {
+			if sensor.Channel != config.HwMon.Channel {
 				continue
 			}
 			config.HwMon.Index = sensor.Index

@@ -20,11 +20,11 @@ func registerCurveEndpoints(rest *echo.Echo, reg *registry.Registry) {
 }
 
 func getCurves(c *echo.Context, reg *registry.Registry) error {
-	data, err := allWithWarnings(reg.SnapshotCurves(), reg.Warnings(), warnings.KindCurve)
+	data, err := allItemsJson(reg.Curves(), reg.Warnings(), warnings.KindCurve)
 	if err != nil {
 		return err
 	}
-	return c.JSONPretty(http.StatusOK, data, indentationChar)
+	return c.JSONBlob(http.StatusOK, data)
 }
 
 func getCurve(c *echo.Context, reg *registry.Registry) error {
@@ -33,9 +33,9 @@ func getCurve(c *echo.Context, reg *registry.Registry) error {
 	if !exists {
 		return returnNotFound(c, id)
 	}
-	data, err := withWarnings(curve, reg.Warnings(), warnings.KindCurve, id)
+	data, err := itemJson(curve, reg.Warnings(), warnings.KindCurve, id)
 	if err != nil {
 		return err
 	}
-	return c.JSONPretty(http.StatusOK, data, indentationChar)
+	return c.JSONBlob(http.StatusOK, data)
 }

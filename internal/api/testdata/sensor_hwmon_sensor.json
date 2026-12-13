@@ -5,7 +5,7 @@
   "input": "/sys/class/hwmon/hwmon2/temp1_input",
   "max": 100000,
   "min": 0,
-  "configuration": {
+  "config": {
     "id": "hwmon_sensor",
     "hwMon": {
       "platform": "coretemp",
@@ -14,7 +14,8 @@
       "tempInput": "/sys/class/hwmon/hwmon2/temp1_input"
     }
   },
-  "movingAvg": 45250.5,
+  "value": null,
+  "lastReadingTime": null,
   "consecutiveFailures": 0,
   "readFailures": 0,
   "stale": true,

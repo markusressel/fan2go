@@ -1,7 +1,5 @@
 {
   "label": "hwmon_fan",
-  "index": 1,
-  "rpmMovingAvg": 1234.5,
   "config": {
     "id": "hwmon_fan",
     "neverStop": true,
@@ -48,8 +46,11 @@
     "128": 900.5,
     "255": 1800
   },
-  "rpm": 1200,
   "pwm": 128,
+  "targetPwm": 120,
+  "rpm": 1200,
+  "rpmMovingAvg": 1234.5,
+  "quirks": null,
   "warnings": [
     {
       "code": "flatRpmCurve",

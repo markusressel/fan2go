@@ -11,7 +11,7 @@ import (
 	"github.com/markusressel/fan2go/internal/util"
 )
 
-// Kick start from standstill (see docs/fan-controller.md, "Kick start from standstill"):
+// Kick start from standstill (see docs/development/fan-controller.md, "Kick start from standstill"):
 // a fan needs more power to start than to keep spinning (static friction). Every time the update loop sets a target
 // that should make a stopped fan spin (after a stopping target, or at the first update of a run), it supervises the
 // start until the RPM readings show the fan spinning. If the fan stands still, it first sets a higher PWM value (the
@@ -164,7 +164,13 @@ func (f *DefaultFanController) recordRpmSample(rpm int, now time.Time) {
 // same sample: 3/4 of the measured tach interval, within [minSpinningRepeatWindow, maxSpinningRepeatWindow] (a
 // driver may cache a value longer than its tach interval, e.g. data without a measured interval).
 func (f *DefaultFanController) spinningRepeatWindow() time.Duration {
-	return util.Coerce(f.tachInterval*3/4, minSpinningRepeatWindow, maxSpinningRepeatWindow)
+	return spinningRepeatWindowFor(f.tachInterval)
+}
+
+// spinningRepeatWindowFor returns the spinningRepeatWindow for a tach interval, see
+// DefaultFanController.spinningRepeatWindow.
+func spinningRepeatWindowFor(tachInterval time.Duration) time.Duration {
+	return util.Coerce(tachInterval*3/4, minSpinningRepeatWindow, maxSpinningRepeatWindow)
 }
 
 // kickStartReadings returns whether the last kickStartJudgeReadings (2) samples of the RPM monitor, all taken at or

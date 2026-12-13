@@ -19,7 +19,7 @@ func TestRestApi_ItemsHaveWarnings(t *testing.T) {
 	reg := createTestRegistry(t)
 	reg.Warnings().Set(warnings.KindSensor, "file_sensor", "testCode", "sensor warning")
 	reg.Warnings().Set(warnings.KindCurve, "pid_curve", "testCode", "curve warning")
-	rest := CreateRestService(reg)
+	rest := CreateRestService(reg, nil)
 
 	flatRpmCurve := []warnings.Warning{{Code: warnings.CodeFlatRpmCurve, Message: "RPM stays at ~1800 across the whole PWM range."}}
 	for path, expected := range map[string][]warnings.Warning{
@@ -77,7 +77,7 @@ func TestRestApi_NoWarnings(t *testing.T) {
 	reg := createTestRegistry(t)
 	reg.Warnings().Clear(warnings.KindFan, "hwmon_fan", warnings.CodeFlatRpmCurve)
 
-	code, body := get(t, CreateRestService(reg), "/warnings/")
+	code, body := get(t, CreateRestService(reg, nil), "/warnings/")
 
 	require.Equal(t, http.StatusOK, code)
 	assert.JSONEq(t, `[]`, body)

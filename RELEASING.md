@@ -17,22 +17,24 @@ Every pull request has a **"Breaking changes / upgrade notes"** section (see
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
 - exit codes, signals (e.g. `SIGHUP` reloads the config),
-- CLI commands, subcommands and flags, and the output of the commands that print a single value (`fan2go fan --id
-  <id> speed` prints the PWM value, `fan2go fan --id <id> rpm` prints `RPM: <value>`, `fan2go sensor --id <id>`
-  prints the value as an integer),
+- CLI commands, subcommands and flags (not their output, see below),
 - metric names, labels, types and their documented meaning,
-- the REST API endpoints and the fields documented in the README,
-- the database format: a new version reads the database of an older one.
+- the push API, the contract for applications: the Go package `pkg/api/v1` (its types and the client) and the event
+  stream `GET /stream` (its event types, their fields and parameters),
+- the REST API endpoints, their status codes and the few fields documented in [docs/reference/api.md](docs/reference/api.md) (everything else in the
+  REST bodies is best effort and can change in any release),
+- the database format: a new version reads the database of an older one (see "Database format and downgrades" below).
 
 A change is breaking if it changes any of these incompatibly, so that an existing user may notice it after upgrading
 without changing anything. A change of the control behaviour that can make a fan run slower or stop where it didn't
 before is breaking as well, even as a bug fix, and even if it is only a change of timing or tuning.
 
-Not covered: other human-readable output (CLI tables and messages, log lines, warning texts), and the exact timing
+Not covered: the output of the CLI (it is written for humans; machine-readable output is planned as an explicit
+option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
 feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
-the release notes. See [docs/daemon.md](docs/daemon.md#versioning-and-upgrade-notes) for the reasons.
+the release notes. See [docs/development/daemon.md](docs/development/conventions.md#versioning-and-upgrade-notes) for the reasons.
 
 For a breaking change:
 
@@ -43,6 +45,22 @@ For a breaking change:
 [Release Drafter](.github/release-drafter.yml) collects merged PRs into a draft release, lists PRs labeled
 `breaking-change` in a "⚠️ Breaking changes" section and proposes the next version from the labels (see
 [the version resolver](.github/release-drafter.yml)).
+
+## Database format and downgrades
+
+The database stores its format version (`persistence.FormatVersion`, in the `meta` bucket; a database without it has
+version 1). Increment it in a change that makes an older fan2go misread the stored data, delete it as corrupt or use it
+with a different meaning, e.g. a new encoding of an existing entry. New fields and new buckets that an older version
+ignores don't need a new version. A new version must read databases of all older format versions (migrating them if
+needed), so an upgrade never makes the fans be analyzed again.
+
+Downgrades are supported between releases with the same format version. An older release that finds a database with
+a newer format version neither reads nor changes it: the daemon exits with code 78 before it touches a fan (systemd
+doesn't restart it), other commands with code 1. The user can install the newer release again, or move the database
+away to start with an empty one, which analyzes all fans again (this stops them for a moment). An increment of the
+format version is therefore not a breaking change, but describe it in the PR's upgrade notes: it ends downgrades to
+earlier releases. The check exists since 1.0.0; releases up to `0.16.0` ignore the version and may delete entries
+they can't parse.
 
 ## Cutting a release
 
@@ -66,9 +84,10 @@ For a breaking change:
    pacman shows these lines when a user upgrades across that version (both `fan2go` and `fan2go-git`). Keep each
    entry short and actionable; link to the release notes for details. Merge this change before publishing the release.
 
-3. **Sync the design docs with the code.** Check that the documents in [`docs/`](docs/README.md) still describe the
-   code that is being released: decisions, defaults, config keys and known limitations. Fix any drift in a PR and
-   merge it before publishing the release.
+3. **Sync the docs with the code.** Check that the pages in [`docs/`](docs/index.md) still describe the code that is
+   being released: options and defaults on the user pages, decisions and known limitations in the design documents.
+   Fix any drift in a PR and merge it before publishing the release: the site keeps the docs of each release as they
+   were at its tag.
 
 4. **Update the Makefile default version** (`VERSION ?=` in the [`Makefile`](Makefile)) to the new version, so local
    builds from the tag report it. CI and the Arch packages pass the version explicitly, so release artifacts are
@@ -86,7 +105,7 @@ For a breaking change:
      version from the tag) and attaches the assets to the published release (a few minutes later), keeping its title
      and notes. The assets are the binaries (`fan2go-linux-<arch>[-no-nvml]`), the `.deb` and `.rpm` packages, a source
      archive with vendored Go modules, `SHA256SUMS` and the attestation bundle `fan2go-<version>.sigstore.json`.
-     Every asset gets a signed build provenance attestation (see "Verify a download" in the [README](README.md)).
+     Every asset gets a signed build provenance attestation (see "Verify a download" in [docs/getting-started/install.md](docs/getting-started/install.md#verify-a-download)).
      The workflow sets the release title to the tag and marks the release as a pre-release exactly if the tag has a
      pre-release suffix (e.g. `1.0.0-rc.1`), so edit neither in the draft. If no published release exists for the
      tag (e.g. the tag was pushed by hand), the workflow fails without uploading anything: publish the draft for the
@@ -98,6 +117,9 @@ For a breaking change:
      are attached after publishing, which an immutable release doesn't allow.
    - the [AUR Packages workflow](.github/workflows/aur-packages.yml): test-builds the `fan2go` (from the tag's source
      tarball) and `fan2go-git` packages from [`packaging/aur`](packaging/aur). It doesn't publish anything.
+   - the [Documentation workflow](.github/workflows/docs.yml): publishes the docs of the tag as their own version on
+     https://markusressel.github.io/fan2go/. A release also becomes `latest`, which the root of the site shows; a
+     pre-release (e.g. `1.0.0-rc.1`) gets its version without `latest`.
 
 6. **Publish the AUR packages** once the AUR Packages workflow for the tag has passed. On an Arch Linux machine with
    your AUR SSH key:
@@ -109,9 +131,12 @@ For a breaking change:
    The script updates your AUR clones (`$AUR_DIR/fan2go` and `$AUR_DIR/fan2go-git`, default `AUR_DIR=~/programming/AUR`;
    missing clones are created), sets `pkgver` and the checksum of the stable package, test-builds both packages in a
    temporary directory, shows the diff and pushes after you confirm. Answering "no" restores the clones; so does an
-   error, for the packages that were not pushed. If your checkout is not on `master` or is behind `origin/master`, the
-   script warns and asks before it continues (the stable package is built from the PKGBUILD of the checkout). See
-   `packaging/aur/publish.sh --help` for options (e.g. `--pkgrel 2` for a packaging-only fix of the same version).
+   error, for the packages that were not pushed. The packaging files come from git, not from your checkout: those of
+   the stable package from the release tag (so its dependencies match the code it builds), those of `fan2go-git` from
+   `origin/master`. If `fan2go-git` is built from the same commit as the published package but a packaging file
+   changed, its `pkgrel` is raised. The script warns and asks if it differs from the `publish.sh` on `origin/master`.
+   See `packaging/aur/publish.sh --help` for options (e.g. `--pkgrel 2 --packaging-ref origin/master` for a
+   packaging-only fix of the same version).
 
 ## AUR packages
 
@@ -120,7 +145,8 @@ directly, the next release overwrites them.
 
 - `fan2go`: built from the release tarball. Its `pkgver` and checksum are set by `publish.sh`.
 - `fan2go-git`: built from `master`. It contains unreleased changes, including breaking ones; its upgrade warnings
-  only fire once the corresponding version has been tagged.
+  only fire once the corresponding version has been tagged. Every install and upgrade of it prints a note that says so
+  and points to `fan2go`.
 
 Publishing is deliberately manual (`packaging/aur/publish.sh`): an AUR SSH key grants push access to every package of
 the account, and a PKGBUILD runs code on users' machines, so the key is not stored in GitHub.

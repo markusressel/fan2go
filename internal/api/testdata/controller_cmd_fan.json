@@ -1,4 +1,6 @@
 {
-  "fanId": "cmd_fan",
-  "state": "stopped"
+  "id": "cmd_fan",
+  "state": "stopped",
+  "since": null,
+  "error": ""
 }

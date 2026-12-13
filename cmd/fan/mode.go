@@ -11,10 +11,11 @@ import (
 )
 
 var modeCmd = &cobra.Command{
-	Use:   "mode",
-	Short: "Get/Set the current pwm mode setting of a fan",
-	Long: `Without a value, prints the current control mode of the fan. With a value, writes it to the fan; this is
-refused while the fan2go daemon runs, because it controls the fan and would overwrite the value.`,
+	Use:   "mode [auto|pwm|disabled|0|1|2]",
+	Short: "Get or set the control mode of a fan",
+	Long: `Without a value, prints the current control mode of the fan. With a value (auto, pwm, disabled, or the
+pwm_enable value 0 for disabled, 1 for pwm, 2 for auto), writes it to the fan; this is refused while the fan2go
+daemon runs, because it controls the fan and would overwrite the value.`,
 	Args: cobra.RangeArgs(0, 1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pterm.DisableOutput()
@@ -64,17 +65,17 @@ refused while the fan2go daemon runs, because it controls the fan and would over
 			return err
 		}
 
+		out := cmd.OutOrStdout()
 		switch controlMode {
 		case fans.ControlModeDisabled:
-			fmt.Printf("No control, 100%% all the time (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "No control, 100%% all the time (%d)\n", controlMode)
 		case fans.ControlModePWM:
-			fmt.Printf("Manual PWM control, gives fan2go control (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "Manual PWM control, gives fan2go control (%d)\n", controlMode)
 		case fans.ControlModeAutomatic:
-			fmt.Printf("Automatic control by integrated hardware (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "Automatic control by integrated hardware (%d)\n", controlMode)
 		default:
-			fmt.Printf("Unknown (%d)", controlMode)
+			_, err = fmt.Fprintf(out, "Unknown (%d)\n", controlMode)
 		}
-
 		return err
 	},
 }

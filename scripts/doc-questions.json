@@ -1,0 +1,126 @@
+[
+  {
+    "id": "q01",
+    "topic": "getting started",
+    "question": "I am on Arch Linux. How do I install fan2go, where does the configuration go, and how do I make it start at boot?",
+    "answer": "Install the AUR package fan2go (fan2go-git for master). Copy /usr/share/fan2go/fan2go.yaml to /etc/fan2go/fan2go.yaml and adapt it. Check it with `sudo fan2go config validate`, then `sudo systemctl enable --now fan2go`; log: `journalctl -u fan2go -f`.",
+    "facts": [
+      "AUR packages are fan2go (releases) and fan2go-git (master)",
+      "the example is installed as /usr/share/fan2go/fan2go.yaml",
+      "the systemd unit passes -c /etc/fan2go/fan2go.yaml",
+      "config validate exits with 78 on an invalid config"
+    ]
+  },
+  {
+    "id": "q02",
+    "topic": "first start",
+    "question": "Will fan2go stop my fans when I start it for the first time? I have a water pump on a fan header.",
+    "answer": "Yes: the first time it sees a hwmon or nvidia fan with an RPM sensor, it analyzes the fan for a few minutes and stops it, also with neverStop: true. To keep a pump spinning during the analysis, configure a setPwmToGetPwmMap (e.g. identity) and a pwmMap whose lowest value keeps it spinning (e.g. `linear: {0: 80, 255: 255}`), or stop the daemon and run `fan2go fan --id <id> init` while watching the temperatures. Use kickStart.mode: off for the pump.",
+    "facts": [
+      "the analysis stops hwmon and nvidia fans with an RPM sensor, also with neverStop",
+      "results are saved in dbPath; `fan2go fan --id <id> init` analyzes again",
+      "kickStart.mode: off is for pumps"
+    ]
+  },
+  {
+    "id": "q03",
+    "topic": "configuration",
+    "question": "I upgraded to fan2go 1.0 and it refuses to start with 'tempSensorPollingRate: plain number 200 has no unit'. What do I change?",
+    "answer": "Write a unit: `tempSensorPollingRate: 200ms`. Since 1.0.0 every duration needs a unit (Go syntax: ms, s, m, ...); only 0 works without one. Before 1.0.0 a plain number meant milliseconds (seconds for fanResponseDelay).",
+    "facts": [
+      "every duration needs a unit since 1.0.0; 0 is the only exception",
+      "fanResponseDelay read plain numbers as seconds, the others as milliseconds"
+    ]
+  },
+  {
+    "id": "q04",
+    "topic": "fans",
+    "question": "My fan reaches its top speed at about 60% already, so the upper part of my curve does nothing. How do I fix that?",
+    "answer": "Set `maxPwmRule: saturation` on the fan (and run `fan2go fan --id <id> init` if fan2go asks for it), or set `maxPwm` to the PWM value where the fan reaches its top speed. `fan2go fan --id <id> curve` shows the measured saturation point (Measured Max PWM).",
+    "facts": [
+      "the default maxPwmRule is fullRange",
+      "saturation: the lowest PWM with 98% of the peak RPM"
+    ]
+  },
+  {
+    "id": "q05",
+    "topic": "sensors",
+    "question": "My SATA hard drives don't show up in `fan2go detect`. How can I use their temperature?",
+    "answer": "Load the drivetemp kernel module (`modprobe drivetemp`), or use a `disk` sensor with a stable path, e.g. `disk: {device: /dev/disk/by-id/ata-...}`; it falls back to an ATA SMART ioctl without drivetemp.",
+    "facts": [
+      "the disk sensor accepts a full /dev/disk/by-id path, the id alone, or e.g. sda",
+      "NVMe needs nvme-hwmon"
+    ]
+  },
+  {
+    "id": "q06",
+    "topic": "curves",
+    "question": "My fan keeps speeding up and slowing down while the CPU temperature hovers around 60 °C. What can I configure?",
+    "answer": "Add `hysteresis: {down: 3}` to the linear curve (the value only falls after the temperature dropped by more than 3 °C), or use a staircase curve with hysteresis.down. The control algorithm of the fan (direct, the default) also smooths the value.",
+    "facts": [
+      "linear and staircase curves have hysteresis.down, in °C for temperature sensors",
+      "the default control algorithm is direct, with a time constant"
+    ]
+  },
+  {
+    "id": "q07",
+    "topic": "failures",
+    "question": "What does fan2go do with my fans when a temperature sensor stops working?",
+    "answer": "By default (onSensorFailure: restore) the fan is handed back like on exit, usually to the BIOS; if that would leave it at a fixed PWM value, it goes to max. With `onSensorFailure: max` it runs at its maxPwm (or full speed). A sensor value counts as stale after sensorStaleTimeout (default 10 x tempSensorPollingRate, at least 10s).",
+    "facts": [
+      "onSensorFailure: restore is the default",
+      "sensorStaleTimeout default: 10 x tempSensorPollingRate, at least 10s"
+    ]
+  },
+  {
+    "id": "q08",
+    "topic": "service",
+    "question": "I set statistics.host to 0.0.0.0 but my Prometheus server on another machine still can't scrape fan2go. Why?",
+    "answer": "The systemd unit only allows localhost (IPAddressDeny=any, IPAddressAllow=localhost) and drops other packets silently. Add a drop-in with `sudo systemctl edit fan2go`, e.g. `IPAddressAllow=192.168.1.0/24` under [Service], then restart fan2go.",
+    "facts": [
+      "the default statistics host is 127.0.0.1 since 1.0.0",
+      "the unit has IPAddressDeny=any and IPAddressAllow=localhost"
+    ]
+  },
+  {
+    "id": "q09",
+    "topic": "external commands",
+    "question": "I want to control a fan with a script that calls liquidctl. It works in my shell but fails under fan2go. What is wrong?",
+    "answer": "The script must be owned by root and writable only by root. Under the systemd unit, device access is limited: add a drop-in with `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw` (and ProtectHome=false if the script is in /home or /root). Each command is killed after its timeout (default 2s).",
+    "facts": [
+      "fan2go only runs executables that only root can modify",
+      "the unit has ProtectHome=true, PrivateTmp=true and a DeviceAllow list",
+      "the default command timeout is 2s"
+    ]
+  },
+  {
+    "id": "q10",
+    "topic": "troubleshooting",
+    "question": "The log says 'PWM of cpu was changed by third party'. What does it mean and how do I get rid of it?",
+    "answer": "Another program or the BIOS also sets the PWM value of that fan; fan2go writes its own value again. Find and stop the other controller (e.g. set the BIOS fan control accordingly). If the warning isn't justified (e.g. a driver with a virtual PWM), disable it per fan: `sanityCheck: {pwmValueChangedByThirdParty: {enabled: false}}`.",
+    "facts": [
+      "fan2go restores its value whether the check is enabled or not",
+      "the warning needs a confirmation: still wrong about 2 seconds later, or 3 restores within 60 seconds"
+    ]
+  },
+  {
+    "id": "q11",
+    "topic": "reload",
+    "question": "Do I need to restart fan2go after I change the configuration file?",
+    "answer": "No: fan2go reloads when the file changes or on SIGHUP (`sudo systemctl kill -s HUP fan2go`). An invalid config is logged and the old one keeps running. dbPath and profiling need a restart.",
+    "facts": [
+      "a valid reload hands each fan back for a few seconds",
+      "a reload during the first analysis of a fan waits for it"
+    ]
+  },
+  {
+    "id": "q12",
+    "topic": "nvidia",
+    "question": "My NVIDIA fan had `maxPwm: 100` in fan2go 0.16. Is that still right in 1.0?",
+    "answer": "No: since 1.0.0 nvidia fans use 0..255 like every other fan type. Multiply by 2.55: `maxPwm: 255`, or remove it. fan2go converts the saved analysis data on the first start.",
+    "facts": [
+      "nvidia PWM values are 0..255 since 1.0.0, converted to percent rounded up",
+      "fan control needs a Maxwell (GeForce 9xx) or newer GPU, RPM readings driver 565 or newer"
+    ]
+  }
+]

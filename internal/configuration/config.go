@@ -26,7 +26,8 @@ type Configuration struct {
 
 	RunFanInitializationInParallel bool    `json:"runFanInitializationInParallel"`
 	MaxRpmDiffForSettledFan        float64 `json:"maxRpmDiffForSettledFan"`
-	// FanResponseDelay is a plain number of seconds (e.g. 2) or a duration string (e.g. "500ms")
+	// FanResponseDelay is a duration string (e.g. "2s" or "500ms"); plain numbers other than 0 are rejected (before
+	// 1.0.0 they meant seconds, see SecondsOrDuration)
 	FanResponseDelay SecondsOrDuration `json:"fanResponseDelay"`
 
 	TempSensorPollingRate time.Duration `json:"tempSensorPollingRate"`
@@ -39,8 +40,10 @@ type Configuration struct {
 	RpmPollingRate       time.Duration `json:"rpmPollingRate"`
 	RpmRollingWindowSize int           `json:"rpmRollingWindowSize"`
 
-	// Deprecated: use FanControllerConfig.AdjustmentTickRate instead
-	ControllerAdjustmentTickRate time.Duration `json:"controllerAdjustmentTickRate"`
+	// RemovedControllerAdjustmentTickRate holds the value of the removed controllerAdjustmentTickRate key (replaced
+	// by FanController.AdjustmentTickRate in 1.0.0), so that the config validation can reject it with the replacement.
+	// Its JSON name is kept, so the REST API output doesn't change; the value is always 0 in a valid config.
+	RemovedControllerAdjustmentTickRate RemovedMillisecondsDuration `mapstructure:"controllerAdjustmentTickRate" json:"controllerAdjustmentTickRate"`
 
 	Analysis      AnalysisConfig      `json:"analysis"`
 	FanController FanControllerConfig `json:"fanController"`
@@ -48,6 +51,10 @@ type Configuration struct {
 	Fans    []FanConfig    `json:"fans"`
 	Sensors []SensorConfig `json:"sensors"`
 	Curves  []CurveConfig  `json:"curves"`
+
+	// CmdUser is the user that the commands of cmd fans and sensors run as, unless a command sets RunAsRoot.
+	// Empty means DefaultCmdUser, see CmdRunAs.
+	CmdUser string `json:"cmdUser"`
 
 	Api        ApiConfig        `json:"api"`
 	Statistics StatisticsConfig `json:"statistics"`
@@ -161,7 +168,8 @@ func isEnvLeafType(t reflect.Type) bool {
 	return envLeafStructTypes[t] || t.Implements(textUnmarshalerType) || reflect.PointerTo(t).Implements(textUnmarshalerType)
 }
 
-// envKeys returns the viper keys of the fields of t that have a single value, recursing into nested structs.
+// envKeys returns the viper keys (the mapstructure name, or else the field name) of the fields of t that have a single
+// value, recursing into nested structs.
 // Lists and maps are skipped.
 func envKeys(t reflect.Type, prefix string) []string {
 	var keys []string
@@ -169,7 +177,11 @@ func envKeys(t reflect.Type, prefix string) []string {
 		if !field.IsExported() {
 			continue
 		}
-		key := prefix + strings.ToLower(field.Name)
+		name := field.Name
+		if tag := strings.Split(field.Tag.Get("mapstructure"), ",")[0]; tag != "" {
+			name = tag
+		}
+		key := prefix + strings.ToLower(name)
 		fieldType := field.Type
 		if fieldType.Kind() == reflect.Pointer {
 			fieldType = fieldType.Elem()
@@ -197,7 +209,7 @@ func setDefaultValues() {
 	viper.SetDefault("dbpath", defaultDbPath)
 	viper.SetDefault("RunFanInitializationInParallel", true)
 	viper.SetDefault("MaxRpmDiffForSettledFan", 20.0)
-	viper.SetDefault("FanResponseDelay", 2)
+	viper.SetDefault("FanResponseDelay", 2*time.Second)
 	viper.SetDefault("TempSensorPollingRate", 200*time.Millisecond)
 	viper.SetDefault("TempRollingWindowSize", 10)
 	viper.SetDefault("RpmPollingRate", 1*time.Second)
@@ -223,12 +235,14 @@ func setDefaultValues() {
 	viper.SetDefault("Statistics.Port", 9000)
 
 	viper.SetDefault("Api", ApiConfig{
-		Enabled: false,
-		Host:    "127.0.0.1",
-		Port:    9001,
+		Enabled:          false,
+		Host:             "127.0.0.1",
+		Port:             9001,
+		MaxStreamClients: 10,
 	})
 	viper.SetDefault("Api.Host", "127.0.0.1")
 	viper.SetDefault("Api.Port", 9001)
+	viper.SetDefault("Api.MaxStreamClients", 10)
 
 	viper.SetDefault("Profiling", ProfilingConfig{
 		Enabled: false,
@@ -238,10 +252,13 @@ func setDefaultValues() {
 	viper.SetDefault("Profiling.Host", "127.0.0.1")
 	viper.SetDefault("Profiling.Port", 6060)
 
-	// set default of deprecated value to 0 to detect unset value
+	// set default of the removed value to 0 to detect unset value
 	viper.SetDefault("ControllerAdjustmentTickRate", 0*time.Millisecond)
 	viper.SetDefault("FanController.AdjustmentTickRate", 200*time.Millisecond)
 	viper.SetDefault("FanController.PwmSetDelay", 5*time.Millisecond)
+	viper.SetDefault("FanController.SensorWaitTimeout", 60*time.Second)
+
+	viper.SetDefault("CmdUser", DefaultCmdUser)
 
 	viper.SetDefault("sensors", []SensorConfig{})
 	viper.SetDefault("fans", []FanConfig{})
@@ -271,7 +288,7 @@ func missingConfigFileHint(err error) string {
 	return "Create the config file " + path + " for your hardware (`fan2go detect` lists fans and sensors). " +
 		"The packages contain an example at /usr/share/doc/fan2go/fan2go.yaml.example (.deb, .rpm) or " +
 		"/usr/share/fan2go/fan2go.yaml (AUR), " +
-		"see also https://github.com/markusressel/fan2go#configuration"
+		"see also https://markusressel.github.io/fan2go/getting-started/first-steps/"
 }
 
 // isConfigFileMissing reports whether err means that no config file was found (searched paths) or that the given
@@ -348,6 +365,7 @@ func loadConfig() (Configuration, error) {
 				pidControlAlgorithmDefaultsHookFunc(),
 				DefaultTrueBoolHookFunc(),
 				unitDurationHookFunc(),
+				removedMillisecondsDurationHookFunc(),
 				secondsOrDurationHookFunc(),
 				durationMillisecondsHookFunc(),
 				mapstructure.StringToTimeDurationHookFunc(),
@@ -360,7 +378,7 @@ func loadConfig() (Configuration, error) {
 		},
 	)
 	if err != nil {
-		return cfg, err
+		return cfg, translateDecodeError(err, reflect.TypeOf(cfg))
 	}
 
 	WarnUnknownKeys(&cfg, md.Unused, viper.Get)
@@ -372,10 +390,6 @@ func loadConfig() (Configuration, error) {
 	}
 
 	if err = applyTransformations(&cfg); err != nil {
-		return cfg, err
-	}
-
-	if err = applyDeprecations(&cfg); err != nil {
 		return cfg, err
 	}
 
@@ -446,15 +460,6 @@ func transformCurveSteps(ID *string, Steps *map[int]float64, InSteps *map[int]st
 		(*Steps)[temp] = speed
 	}
 
-	return nil
-}
-
-// apply deprecations and migrate values
-func applyDeprecations(cfg *Configuration) error {
-	if cfg.ControllerAdjustmentTickRate > 0 {
-		ui.Warning("controllerAdjustmentTickRate is deprecated, use fanController.adjustmentTickRate instead")
-		cfg.FanController.AdjustmentTickRate = cfg.ControllerAdjustmentTickRate
-	}
 	return nil
 }
 

@@ -5,3 +5,7 @@ fan2go*.db
 fan2go*.yaml
 test.db
 /vendor/
+
+# documentation site (make docs)
+/site/
+__pycache__/

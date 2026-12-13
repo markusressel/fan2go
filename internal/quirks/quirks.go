@@ -2,7 +2,7 @@
 // reliably, but that is documented in the kernel docs or the driver source of a specific device.
 //
 // Entries are identified exactly, by the hwmon name of the device (and optionally its modalias), never by
-// heuristics. See docs/hardware-quirks.md for the rules for adding an entry.
+// heuristics. See docs/reference/hardware-quirks.md for the rules for adding an entry.
 package quirks
 
 import (

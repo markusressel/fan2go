@@ -404,7 +404,7 @@ func setUpInitTestConfig(runInParallel bool) func() {
 
 func newInitTestController(p persistence.Persistence, fan fans.Fan) *DefaultFanController {
 	curveValue := 100.0
-	return NewFanController(p, fan, MockCurve{ID: "curve", Value: &curveValue}, control_loop.NewDirectControlLoop(nil), time.Millisecond, false)
+	return NewFanController(p, fan, MockCurve{ID: "curve", Value: &curveValue}, control_loop.NewDirectControlLoop(), time.Millisecond, false)
 }
 
 func startInitialization(controller *DefaultFanController, ctx context.Context) <-chan error {

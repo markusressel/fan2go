@@ -21,12 +21,17 @@ import (
 	"github.com/markusressel/fan2go/internal/controller"
 	"github.com/markusressel/fan2go/internal/curves"
 	"github.com/markusressel/fan2go/internal/fans"
+	"github.com/markusressel/fan2go/internal/live"
 	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/ui"
 	"github.com/markusressel/fan2go/internal/util"
 	"github.com/oklog/run"
 )
+
+// processStart is the time the daemon process started, part of the generation of the push API's streams
+// (see live.Generation).
+var processStart = time.Now()
 
 // RunDaemon runs the daemon until it is stopped by SIGINT/SIGTERM (nil) or fails (an error).
 // Errors caused by the config are configuration.ConfigErrors.
@@ -53,6 +58,14 @@ func runDaemon(parentCtx context.Context, subscribe func() <-chan os.Signal) (er
 		return databaseAccessError(fmt.Errorf("unable to start: %w", err))
 	}
 	defer releaseLock()
+	// a database of a newer fan2go is neither read nor changed: refuse to start before any fan is touched, see
+	// persistence.FormatVersion. Other errors are reported by the accesses that need the database.
+	if err := persistence.CheckFormatVersion(configuration.CurrentConfig.DbPath); err != nil {
+		if errors.Is(err, persistence.ErrUnsupportedFormat) {
+			return configuration.NewConfigError(fmt.Errorf("unable to start: %w", err))
+		}
+		ui.Warning("Unable to check the format version of the database: %v", err)
+	}
 	warnAboutUntrustedDatabase(configuration.CurrentConfig.DbPath)
 
 	// subscribe to the signals before any fan is touched (the startup hands back fans of an earlier run), so a
@@ -390,8 +403,8 @@ func recoverActorPanic(name string, run func() error) func() error {
 // databaseAccessError returns the error for a database directory or lock file that can't be created or opened.
 // The daemon doesn't start without them: the lock keeps other fan2go processes away from the fans, and the database
 // holds the original state of the fans, which is needed to hand them back after a crash. If the directory isn't
-// writable (permission denied, or a read-only file system, e.g. a dbPath outside /var/lib/fan2go under the systemd
-// unit), it is a ConfigError: a restart can't fix it, the dbPath or the permissions have to be changed.
+// writable (permission denied, or a read-only file system, e.g. a dbPath outside the directories of the
+// systemd unit), it is a ConfigError: a restart can't fix it, the dbPath or the permissions have to be changed.
 // EPERM (os.ErrPermission) may also come from the system call filter of the systemd unit
 // (SystemCallErrorNumber=EPERM) instead of the file permissions; a restart can't fix that either.
 func databaseAccessError(err error) error {
@@ -402,8 +415,9 @@ func databaseAccessError(err error) error {
 	// systemd can't set up ReadWritePaths= for a directory that doesn't exist: the unit then fails before fan2go
 	// runs (226/NAMESPACE), so the directory has to be created first
 	return configuration.NewConfigError(fmt.Errorf("%w. The directory of dbPath (%s) must exist and be writable for "+
-		"fan2go. Run fan2go as root. With the systemd unit, only /var/lib/fan2go is writable: create the directory "+
-		"(sudo mkdir -p %s), then add a drop-in with 'ReadWritePaths=%s' (see \"As a Service\" in the README)",
+		"fan2go. Run fan2go as root. With the systemd unit, only /var/lib/fan2go (the default), /etc/fan2go, "+
+		"/var/log/fan2go and /run/fan2go are writable: create the directory "+
+		"(sudo mkdir -p %s), then add a drop-in with 'ReadWritePaths=%s' (see https://markusressel.github.io/fan2go/guides/service/#systemd)",
 		err, dir, dir, dir))
 }
 
@@ -419,7 +433,7 @@ func checkProcessOwner() {
 // runOrchestrator runs the cycles of the fan controllers, sensor monitors and webservers until ctx is done, and
 // applies config reloads. A panic in it (e.g. while a reload creates the new objects) is returned as an error, after
 // the fan controllers of the current cycle have stopped and handed back their fans (see runOrchestratorCycle).
-func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persistence.Persistence, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (err error) {
+func runOrchestrator(ctx context.Context, reloadChan chan struct{}, pers persistence.Persistence, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			ui.Error("Panic in orchestrator, exiting: %v\n%s", r, debug.Stack())
@@ -433,6 +447,15 @@ func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persi
 
 	// the config the persistence and the profiling webserver were created with (they are not recreated on reload)
 	startupConfig := configuration.CurrentConfig
+	// the number of cycles before the current one, the generation of the push API's streams. Every cycle has
+	// its own hub, which counts seq from 0, so a cycle after a failed reload needs a new generation too.
+	cycles := 0
+	// false after a reload that failed to create the objects of a valid config, until a reload succeeds. The next
+	// cycle runs with the old registry, which still lists the missing fans: if the device of one has appeared, the
+	// watcher would request the same reload again after 2 s, and every reload releases all fans. Such a failure
+	// doesn't depend on the hwmon devices (a fan that can't be created is skipped), so a retry fails the same way;
+	// the next change of the config file (or SIGHUP) requests a reload anyway.
+	reloadForMissingFans := true
 
 	for {
 		if ctx.Err() != nil {
@@ -441,18 +464,21 @@ func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persi
 			return nil
 		}
 		// Run the active cycle. Blocks until app exit or until a reload request yields a valid config.
-		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator)
+		newConfig, appExiting := runOrchestratorCycle(ctx, reloadChan, reg, fanControllers, evaluator, live.Generation(processStart, cycles), reloadForMissingFans)
+		cycles++
 		if appExiting {
 			return nil
 		}
 
 		// Handle Configuration Reload
 		previousConfig := configuration.CurrentConfig
-		newReg, newControllers, newEvaluator, err := applyConfiguration(pers, *newConfig)
+		newReg, newControllers, newEvaluator, err := applyConfigurationFunc(pers, *newConfig)
 		if err != nil {
 			notifyError("Config Reload Failed", "Reload failed: %v. Keeping current configuration.", err)
+			reloadForMissingFans = false
 			continue
 		}
+		reloadForMissingFans = true
 		warnAboutSettingsThatNeedARestart(startupConfig, previousConfig, *newConfig)
 
 		// Safely swap the active state to the new objects!
@@ -466,7 +492,9 @@ func runOrchestrator(ctx context.Context, reloadChan <-chan struct{}, pers persi
 // runOrchestratorCycle manages the localized context for sensors, the curve evaluator, fan controllers and webservers.
 // It returns true if the application is shutting down. Otherwise, it returns the new, valid config once a reload
 // was requested (see waitForReload). All workers of the cycle have stopped when it returns.
-func runOrchestratorCycle(ctx context.Context, reloadChan <-chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator) (newConfig *configuration.Configuration, appExiting bool) {
+// generation identifies the cycle in the push API (see live.Generation). If reloadForMissingFans is false, the
+// watcher for missing hwmon devices only resolves sensors: it doesn't request a reload for a fan whose device appeared.
+func runOrchestratorCycle(ctx context.Context, reloadChan chan struct{}, reg *registry.Registry, fanControllers map[fans.Fan]controller.FanController, evaluator *curves.CurveEvaluator, generation string, reloadForMissingFans bool) (newConfig *configuration.Configuration, appExiting bool) {
 	orchestratorCtx, cancelOrchestrator := context.WithCancel(ctx)
 	var orchestratorWg sync.WaitGroup
 	// the curve evaluator is stopped only after the fan controllers, which are driven by its cycles
@@ -485,7 +513,12 @@ func runOrchestratorCycle(ctx context.Context, reloadChan <-chan struct{}, reg *
 	startSensorMonitors(orchestratorCtx, reg, &orchestratorWg)
 	startCurveEvaluator(evaluatorCtx, evaluator, &evaluatorWg)
 	startFanControllers(orchestratorCtx, fanControllers, &orchestratorWg)
-	startWebservers(orchestratorCtx, reg, &orchestratorWg)
+	startWebservers(orchestratorCtx, reg, evaluator, generation, &orchestratorWg)
+	var watcherReloadChan chan<- struct{}
+	if reloadForMissingFans {
+		watcherReloadChan = reloadChan
+	}
+	startMissingHwmonWatcher(orchestratorCtx, reg, watcherReloadChan, &orchestratorWg)
 
 	newConfig, appExiting = waitForReload(ctx, reloadChan, fanControllers, util.RealClock)
 	if !appExiting {
@@ -595,6 +628,9 @@ func loadNewConfiguration() (configuration.Configuration, error) {
 	}
 	return newConfig, nil
 }
+
+// applyConfigurationFunc is applyConfiguration, replaceable in tests (which then must not run in parallel)
+var applyConfigurationFunc = applyConfiguration
 
 // applyConfiguration makes newConfig the current config, and creates the registry, the fan controllers
 // and the curve evaluator for it (new curves are evaluated by the new evaluator only).
@@ -729,6 +765,25 @@ func startSensorMonitors(ctx context.Context, reg *registry.Registry, wg *sync.W
 			}
 		}()
 	}
+}
+
+// missingHwmonWatcherClock is the clock of the watcher for missing hwmon devices, replaceable in tests (which then
+// must not run in parallel)
+var missingHwmonWatcherClock util.Clock = util.RealClock
+
+// startMissingHwmonWatcher runs watchMissingHwmonDevices until ctx is done
+func startMissingHwmonWatcher(ctx context.Context, reg *registry.Registry, reloadChan chan<- struct{}, wg *sync.WaitGroup) {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			// the watcher is optional: a panic must not stop the daemon, the device is then found on the next reload
+			if r := recover(); r != nil {
+				ui.Error("Panic in the watcher for missing hwmon devices: %v\n%s", r, debug.Stack())
+			}
+		}()
+		watchMissingHwmonDevices(ctx, reg, reloadChan, missingHwmonWatcherClock)
+	}()
 }
 
 // curveEvaluatorRestartDelay is the time to wait before restarting the curve evaluator after a panic

@@ -23,7 +23,7 @@ var (
 
 // ConfigFile is the only libsensors configuration file fan2go uses. Unlike the sensors command, fan2go doesn't read
 // /etc/sensors.conf or /etc/sensors.d/*: ignore statements there would change the detected features and therefore
-// the index of hwmon sensors and fans in existing fan2go configs.
+// the index of hwmon fans in existing fan2go configs.
 const ConfigFile = "/etc/sensors3.conf"
 
 // Bus types (SENSORS_BUS_TYPE_*)

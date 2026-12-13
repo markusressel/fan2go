@@ -329,7 +329,7 @@ func TestRun_NeverStop_ConfiguredPwmMapFloor_AnalysisKeepsTheFanRunning(t *testi
 	clock := util.NewAutoAdvancingFakeClock(time.Unix(1000, 0))
 
 	// GIVEN: a hwmon fan with neverStop and an RPM sensor, with a configured set->get map and a pwmMap whose lowest
-	// value keeps it spinning (the way to avoid the stop that the README describes)
+	// value keeps it spinning (the way to avoid the stop that docs/how-it-works.md describes)
 	fan := &pwmMapFloorTestFan{newTypedTestFan(clock, "hwmon", true, true)}
 	p := newFakePersistence()
 	controller := newAnalysisTestController(p, fan, clock)

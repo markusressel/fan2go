@@ -154,7 +154,7 @@ func TestStartWebservers_ServeAndShutdown(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// WHEN
-	startWebservers(ctx, reg, &wg)
+	startWebservers(ctx, reg, nil, "test", &wg)
 
 	// THEN
 	apiUrl := fmt.Sprintf("http://127.0.0.1:%d", apiPort)
@@ -176,7 +176,7 @@ func TestStartWebservers_ServeAndShutdown(t *testing.T) {
 
 	status, body = httpGet(t, apiUrl+"/fan/unknown/")
 	require.Equal(t, http.StatusNotFound, status)
-	require.JSONEq(t, `{"name": "Not found", "message": "No item with id 'unknown' found"}`, body)
+	require.JSONEq(t, `{"type": "about:blank", "title": "Not Found", "status": 404, "detail": "No item with id 'unknown' found"}`, body)
 
 	status, body = httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/metrics", statisticsPort))
 	require.Equal(t, http.StatusOK, status)

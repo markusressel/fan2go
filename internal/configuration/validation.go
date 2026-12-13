@@ -3,6 +3,7 @@ package configuration
 import (
 	"fmt"
 	"math"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,7 +24,12 @@ func ValidateConfig(config *Configuration, path string) error {
 }
 
 func validateConfig(config *Configuration, path string) error {
-	err := validateSensors(config)
+	// first, so that the other checks don't report a consequence of a removed key
+	err := validateRemovedGlobalKeys(config)
+	if err != nil {
+		return err
+	}
+	err = validateSensors(config)
 	if err != nil {
 		return err
 	}
@@ -35,8 +41,6 @@ func validateConfig(config *Configuration, path string) error {
 	if err != nil {
 		return err
 	}
-	// runs on the loaded config, so the deprecated controllerAdjustmentTickRate
-	// (applied by applyDeprecations in LoadConfig) is covered too
 	err = validateGlobals(config)
 	if err != nil {
 		return err
@@ -54,7 +58,23 @@ func validateConfig(config *Configuration, path string) error {
 			return fmt.Errorf("config file '%s' has invalid permissions: %s", path, err)
 		}
 	}
+	err = validateCmdUser(config)
+	if err != nil {
+		return err
+	}
 
+	return nil
+}
+
+// validateRemovedGlobalKeys returns an error for a top-level key that was removed, with its replacement.
+func validateRemovedGlobalKeys(config *Configuration) error {
+	if config.RemovedControllerAdjustmentTickRate != 0 {
+		return fmt.Errorf("controllerAdjustmentTickRate was removed in 1.0.0, replace it with:\n"+
+			"    fanController:\n"+
+			"      adjustmentTickRate: %s\n"+
+			"(it took precedence over fanController.adjustmentTickRate, so remove an existing adjustmentTickRate)",
+			config.RemovedControllerAdjustmentTickRate)
+	}
 	return nil
 }
 
@@ -80,6 +100,7 @@ func validateGlobals(config *Configuration) error {
 		value time.Duration
 	}{
 		{"fanController.pwmSetDelay", config.FanController.PwmSetDelay},
+		{"fanController.sensorWaitTimeout", config.FanController.SensorWaitTimeout.Duration()},
 		{"analysis.sampleDelay", config.Analysis.SampleDelay},
 		{"analysis.settleTimeout", config.Analysis.SettleTimeout},
 	}
@@ -104,6 +125,7 @@ func validateGlobals(config *Configuration) error {
 		{"tempRollingWindowSize", config.TempRollingWindowSize},
 		{"rpmRollingWindowSize", config.RpmRollingWindowSize},
 		{"analysis.sampleCount", config.Analysis.SampleCount},
+		{"api.maxStreamClients", config.Api.MaxStreamClients},
 	}
 	for _, v := range minOne {
 		if v.value < 1 {
@@ -356,6 +378,52 @@ func warnAboutCmdSensorTimeouts(config *Configuration) {
 	}
 }
 
+// geteuid is os.Geteuid, replaced in tests.
+var geteuid = os.Geteuid
+
+// lookupCmdUser is util.LookupCmdUser, replaced in tests.
+var lookupCmdUser = util.LookupCmdUser
+
+// validateCmdUser checks that the cmdUser (empty means DefaultCmdUser) exists and isn't root, if a command runs as it:
+// only if fan2go runs as root, otherwise commands run as the user fan2go runs as.
+func validateCmdUser(config *Configuration) error {
+	cmdUser := config.CmdUser
+	if cmdUser == "" {
+		// like CmdRunAs
+		cmdUser = DefaultCmdUser
+	}
+	if !containsCmdRunningAsCmdUser(config) || geteuid() != 0 {
+		return nil
+	}
+	if _, err := lookupCmdUser(cmdUser); err != nil {
+		return fmt.Errorf("cmdUser: %w. The commands of cmd fans and sensors run as this user, unless they set "+
+			"runAsRoot: true. Create the user (the fan2go packages do, for other installs: "+
+			"'sudo useradd --system --no-create-home --shell /usr/sbin/nologin %s'), set cmdUser to another user "+
+			"without root rights, or set runAsRoot: true on the commands that need root", err, DefaultCmdUser)
+	}
+	return nil
+}
+
+// containsCmdRunningAsCmdUser returns true if a command of a cmd fan or sensor doesn't set runAsRoot.
+func containsCmdRunningAsCmdUser(config *Configuration) bool {
+	for _, fanConfig := range config.Fans {
+		if fanConfig.Cmd == nil {
+			continue
+		}
+		for _, exec := range []*ExecConfig{fanConfig.Cmd.SetPwm, fanConfig.Cmd.GetPwm, fanConfig.Cmd.GetRpm} {
+			if exec != nil && !exec.RunAsRoot {
+				return true
+			}
+		}
+	}
+	for _, sensorConfig := range config.Sensors {
+		if sensorConfig.Cmd != nil && !sensorConfig.Cmd.RunAsRoot {
+			return true
+		}
+	}
+	return false
+}
+
 func containsCmdFan(config *Configuration) bool {
 	for _, fanConfig := range config.Fans {
 		if fanConfig.Cmd != nil {
@@ -398,6 +466,10 @@ func validateSensors(config *Configuration) error {
 		}
 		sensorIds = append(sensorIds, sensorConfig.ID)
 
+		if err := runtimeOnlyKeysError("sensor", sensorConfig.ID, runtimeOnlySensorKeys(sensorConfig.HwMon)); err != nil {
+			return err
+		}
+
 		subConfigs := 0
 		if sensorConfig.HwMon != nil {
 			subConfigs++
@@ -436,10 +508,12 @@ func validateSensors(config *Configuration) error {
 		}
 
 		if sensorConfig.HwMon != nil {
-			hasIndex := sensorConfig.HwMon.Index > 0
-			hasChannel := sensorConfig.HwMon.Channel > 0
-			if (hasIndex && hasChannel) || (!hasIndex && !hasChannel) {
-				return fmt.Errorf("sensor %s: must have exactly one of index or channel, must be >= 1", sensorConfig.ID)
+			if sensorConfig.HwMon.Index != 0 {
+				return removedHwmonSensorIndexError(sensorConfig)
+			}
+			if sensorConfig.HwMon.Channel <= 0 {
+				return fmt.Errorf("sensor %s: hwMon.channel must be >= 1, got %d (the N of tempN_input, shown by "+
+					"`fan2go detect`)", sensorConfig.ID, sensorConfig.HwMon.Channel)
 			}
 		}
 
@@ -451,6 +525,21 @@ func validateSensors(config *Configuration) error {
 	}
 
 	return nil
+}
+
+// removedHwmonSensorIndexError returns the error for an hwmon sensor that still uses index, which was removed in
+// 1.0.0. The index counted the temperature inputs of the chip (in libsensors order, without the ignored ones), so the
+// channel it resolves to depends on the hardware and /etc/sensors3.conf, which the validation doesn't read: the error
+// points to fan2go detect instead.
+func removedHwmonSensorIndexError(sensorConfig SensorConfig) error {
+	action := "replace it with hwMon.channel"
+	if sensorConfig.HwMon.Channel > 0 {
+		action = "remove it (hwMon.channel replaces it)"
+	}
+	return fmt.Errorf("sensor %s: hwMon.index was removed in 1.0.0, %s. The channel is the N of tempN_input "+
+		"and can differ from the index: run `fan2go detect` and use the number in the Channel column of the sensor "+
+		"in the table of platform %s (the index counted the rows of that table, from 1)",
+		sensorConfig.ID, action, sensorConfig.HwMon.Platform)
 }
 
 func isSensorConfigInUse(config SensorConfig, curves []CurveConfig) bool {
@@ -639,6 +728,56 @@ func isCurveConfigInUse(config CurveConfig, curves []CurveConfig, fans []FanConf
 	return false
 }
 
+// runtimeOnlyFanKeys returns the keys of the given hwmon fan config that fan2go sets when it resolves the fan
+// (see hwmon.UpdateFanConfigFromHwMonControllers) and that are set. A loaded config has them only if the config file
+// sets them.
+func runtimeOnlyFanKeys(c *HwMonFanConfig) []string {
+	if c == nil {
+		return nil
+	}
+	var keys []string
+	for _, field := range []struct{ key, value string }{
+		{"sysfsPath", c.SysfsPath},
+		{"rpmInputPath", c.RpmInputPath},
+		{"pwmPath", c.PwmPath},
+		{"pwmEnablePath", c.PwmEnablePath},
+		{"hwmonName", c.HwmonName},
+		{"modalias", c.Modalias},
+	} {
+		if field.value != "" {
+			keys = append(keys, "hwMon."+field.key)
+		}
+	}
+	return keys
+}
+
+// runtimeOnlySensorKeys is runtimeOnlyFanKeys for hwmon sensors (see hwmon.UpdateSensorConfigFromHwMonControllers).
+func runtimeOnlySensorKeys(c *HwMonSensorConfig) []string {
+	if c == nil || c.TempInput == "" {
+		return nil
+	}
+	return []string{"hwMon.tempInput"}
+}
+
+// runtimeOnlyKeysError returns an error if keys (of the fan or sensor with the given id) is not empty. These keys
+// are part of the config structs because fan2go fills them in at runtime (the REST API shows them), but they can't be
+// configured: fan2go overwrote them, so a value in the config file had no effect.
+func runtimeOnlyKeysError(kind, id string, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s %s: %s %s set by fan2go and can't be configured, remove %s from the config file",
+		kind, id, strings.Join(keys, ", "), pluralize(len(keys), "is", "are"), pluralize(len(keys), "it", "them"))
+}
+
+// pluralize returns singular if n is 1, else plural.
+func pluralize(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
+}
+
 func validateFans(config *Configuration) error {
 	fanIds := []string{}
 
@@ -647,6 +786,10 @@ func validateFans(config *Configuration) error {
 			return fmt.Errorf("duplicate fan id detected: %s", fanConfig.ID)
 		}
 		fanIds = append(fanIds, fanConfig.ID)
+
+		if err := runtimeOnlyKeysError("fan", fanConfig.ID, runtimeOnlyFanKeys(fanConfig.HwMon)); err != nil {
+			return err
+		}
 
 		subConfigs := 0
 		if fanConfig.HwMon != nil {
@@ -1205,10 +1348,12 @@ func validateKickStart(fanConfig FanConfig) error {
 		// the scaled target is at least minPwm (without a configured one: startPwm, for all fan types), and only a
 		// kick above the target is sent
 		if floor := fanConfig.MinPwm; floor != nil && pwm <= *floor {
-			ui.Warning("fan %s: kickStart.pwm (%d) is not above minPwm (%d), so the fan is never kicked", fanConfig.ID, pwm, *floor)
+			ui.Warning("fan %s: kickStart.pwm (%d) is not above minPwm (%d): with kickStart.mode: %s or without a working "+
+				"RPM sensor, the fan is never kicked", fanConfig.ID, pwm, *floor, KickStartFixed)
 		} else if floor := fanConfig.StartPwm; fanConfig.MinPwm == nil && floor != nil && pwm <= *floor {
-			ui.Warning("fan %s: kickStart.pwm (%d) is not above startPwm (%d), which is also minPwm, so the fan is "+
-				"never kicked", fanConfig.ID, pwm, *floor)
+			ui.Warning("fan %s: kickStart.pwm (%d) is not above startPwm (%d), which is also minPwm: with "+
+				"kickStart.mode: %s or without a working RPM sensor, the fan is never kicked", fanConfig.ID, pwm, *floor,
+				KickStartFixed)
 		}
 	} else if kick.Mode == KickStartFixed {
 		return fmt.Errorf("fan %s: kickStart.mode: %s requires kickStart.pwm", fanConfig.ID, KickStartFixed)
@@ -1280,8 +1425,8 @@ func validateDirectControlAlgorithm(fanID string, direct DirectControlAlgorithmC
 		return fmt.Errorf("fan %s: %s.timeConstant must be >= 0, got %s", fanID, key, timeConstant)
 	}
 	if timeConstant > 0 && timeConstant < minReasonableTimeConstant {
-		ui.Warning("fan %s: %s.timeConstant is %s, which smooths almost nothing (a plain number is seconds, "+
-			"e.g. 2 or \"2s\")", fanID, key, timeConstant)
+		ui.Warning("fan %s: %s.timeConstant is %s, which smooths almost nothing (did you mean e.g. "+
+			"\"2s\"?)", fanID, key, timeConstant)
 	}
 	if timeConstant > maxReasonableTimeConstant {
 		ui.Warning("fan %s: %s.timeConstant is %s, the fan will react very slowly to temperature changes",
@@ -1314,24 +1459,33 @@ func validateDirectControlAlgorithm(fanID string, direct DirectControlAlgorithmC
 			fanID, key, direct.Deadband.Value())
 	}
 
-	maxPwmChangePerCycle := direct.MaxPwmChangePerCycle //nolint:staticcheck // deprecated, but still supported
-	if maxPwmChangePerCycle != nil {
-		if *maxPwmChangePerCycle <= 0 {
-			return fmt.Errorf("fan %s: invalid maxPwmChangePerCycle, must be > 0", fanID)
-		}
+	if direct.RemovedMaxPwmChangePerCycle != nil {
 		if direct.RampUp > 0 || direct.RampDown > 0 {
-			return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle can't be combined with rampUp or rampDown, "+
-				"remove the deprecated maxPwmChangePerCycle", fanID, key)
+			// it couldn't be combined with them before either
+			return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, remove it (rampUp and rampDown "+
+				"replace it)", fanID, key)
 		}
-		if tickRate > 0 {
-			perSecond := float64(*maxPwmChangePerCycle) / tickRate.Seconds()
-			ui.Warning("fan %s: %s.maxPwmChangePerCycle is deprecated, because it depends on fanController.adjustmentTickRate. "+
-				"With the current adjustmentTickRate of %s, %d per cycle is %v per second: "+
-				"use rampUp: %v and rampDown: %v instead",
-				fanID, key, tickRate, *maxPwmChangePerCycle, perSecond, perSecond, perSecond)
-		}
+		return removedMaxPwmChangePerCycleError(fanID, key, *direct.RemovedMaxPwmChangePerCycle, tickRate)
 	}
 	return nil
+}
+
+// removedMaxPwmChangePerCycleError returns the error for a direct control algorithm that still uses
+// maxPwmChangePerCycle, which was removed in 1.0.0. It limited the change per cycle, so it depended on
+// fanController.adjustmentTickRate: the error shows rampUp and rampDown with the same limit per second at the
+// configured tickRate.
+func removedMaxPwmChangePerCycleError(fanID, key string, maxPwmChangePerCycle int, tickRate time.Duration) error {
+	if maxPwmChangePerCycle <= 0 || tickRate <= 0 {
+		return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, replace it with rampUp and rampDown "+
+			"(the maximum change per second, in curve units)", fanID, key)
+	}
+	perSecond := float64(maxPwmChangePerCycle) / tickRate.Seconds()
+	return fmt.Errorf("fan %s: %s.maxPwmChangePerCycle was removed in 1.0.0, because it depended on "+
+		"fanController.adjustmentTickRate. With the current adjustmentTickRate of %s, %d per cycle is %v per second, "+
+		"replace it with:\n"+
+		"        rampUp: %v\n"+
+		"        rampDown: %v",
+		fanID, key, tickRate, maxPwmChangePerCycle, perSecond, perSecond, perSecond)
 }
 
 // validateCurveUnits checks that a CurveUnits value (a rate or a deadband) is >= 0 and finite.

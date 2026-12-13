@@ -142,7 +142,7 @@ func TestReadDiskTempFromSysfsAt_SATA(t *testing.T) {
 	tmp := t.TempDir()
 	writeTempFile(t, tmp, "class/block/sda/device/hwmon/hwmon1/temp1_input", "38000\n")
 
-	temp, err := readDiskTempFromSysfsAt(tmp, "sda")
+	temp, _, err := readDiskTempFromSysfsAt(tmp, "sda")
 	require.NoError(t, err)
 	assert.Equal(t, float64(38000), temp)
 }
@@ -151,7 +151,7 @@ func TestReadDiskTempFromSysfsAt_NVMe(t *testing.T) {
 	tmp := t.TempDir()
 	writeTempFile(t, tmp, "class/nvme/nvme0/hwmon0/temp1_input", "45000\n")
 
-	temp, err := readDiskTempFromSysfsAt(tmp, "nvme0n1")
+	temp, _, err := readDiskTempFromSysfsAt(tmp, "nvme0n1")
 	require.NoError(t, err)
 	assert.Equal(t, float64(45000), temp)
 }
@@ -161,14 +161,14 @@ func TestReadDiskTempFromSysfsAt_PrefersTemp1(t *testing.T) {
 	writeTempFile(t, tmp, "class/block/sda/device/hwmon/hwmon1/temp2_input", "50000\n")
 	writeTempFile(t, tmp, "class/block/sda/device/hwmon/hwmon1/temp1_input", "38000\n")
 
-	temp, err := readDiskTempFromSysfsAt(tmp, "sda")
+	temp, _, err := readDiskTempFromSysfsAt(tmp, "sda")
 	require.NoError(t, err)
 	assert.Equal(t, float64(38000), temp)
 }
 
 func TestReadDiskTempFromSysfsAt_NotFound(t *testing.T) {
 	tmp := t.TempDir()
-	_, err := readDiskTempFromSysfsAt(tmp, "sda")
+	_, _, err := readDiskTempFromSysfsAt(tmp, "sda")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "no sysfs hwmon temperature")
 }
@@ -236,4 +236,70 @@ func TestDiskSensor_GetValue_DeviceNotFound(t *testing.T) {
 	_, err := s.GetValue()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to resolve")
+}
+
+// --- GetValue caching tests ---
+
+func TestDiskSensor_GetValue_ReadsCachedPathWithoutGlobbing(t *testing.T) {
+	tmp := t.TempDir()
+	sys := filepath.Join(tmp, "sys")
+	dev := filepath.Join(tmp, "dev")
+	writeTempFile(t, sys, "class/block/sda/device/hwmon/hwmon1/temp1_input", "38000\n")
+	writeTempFile(t, dev, "sda", "")
+	s := newDiskSensor(filepath.Join(dev, "sda"))
+
+	temp, err := s.getValueAt(sys, dev, filepath.Join(tmp, "by-id"))
+	require.NoError(t, err)
+	assert.Equal(t, float64(38000), temp)
+
+	// a temp1_input that a new glob would prefer is ignored: the cached file is read
+	writeTempFile(t, sys, "class/block/sda/device/hwmon/hwmon0/temp1_input", "50000\n")
+	writeTempFile(t, sys, "class/block/sda/device/hwmon/hwmon1/temp1_input", "39000\n")
+	temp, err = s.getValueAt(sys, dev, filepath.Join(tmp, "by-id"))
+	require.NoError(t, err)
+	assert.Equal(t, float64(39000), temp)
+}
+
+func TestDiskSensor_GetValue_RemovedDiskIsNotReadFromCache(t *testing.T) {
+	tmp := t.TempDir()
+	sys := filepath.Join(tmp, "sys")
+	dev := filepath.Join(tmp, "dev")
+	writeTempFile(t, sys, "class/block/sda/device/hwmon/hwmon1/temp1_input", "38000\n")
+	writeTempFile(t, dev, "sda", "")
+	makeSymlink(t, tmp, "by-id/ata-disk", filepath.Join(dev, "sda"))
+	s := newDiskSensor(filepath.Join(tmp, "by-id/ata-disk"))
+
+	_, err := s.getValueAt(sys, dev, filepath.Join(tmp, "by-id"))
+	require.NoError(t, err)
+
+	// the disk is removed, another disk takes over its sdX name and hwmon number
+	require.NoError(t, os.Remove(filepath.Join(tmp, "by-id/ata-disk")))
+	_, err = s.getValueAt(sys, dev, filepath.Join(tmp, "by-id"))
+	require.Error(t, err)
+}
+
+func TestDiskSensor_GetValue_LooksUpAgainAfterFailedRead(t *testing.T) {
+	tmp := t.TempDir()
+	sys := filepath.Join(tmp, "sys")
+	dev := filepath.Join(tmp, "dev")
+	writeTempFile(t, sys, "class/block/sda/device/hwmon/hwmon1/temp1_input", "38000\n")
+	writeTempFile(t, dev, "sda", "")
+	makeSymlink(t, tmp, "by-id/ata-disk", filepath.Join(dev, "sda"))
+	s := newDiskSensor(filepath.Join(tmp, "by-id/ata-disk"))
+
+	_, err := s.getValueAt(sys, dev, filepath.Join(tmp, "by-id"))
+	require.NoError(t, err)
+
+	// the disk comes back as sdb with another hwmon: the same read follows it
+	require.NoError(t, os.RemoveAll(filepath.Join(sys, "class/block/sda")))
+	writeTempFile(t, sys, "class/block/sdb/device/hwmon/hwmon7/temp1_input", "41000\n")
+	writeTempFile(t, dev, "sdb", "")
+	require.NoError(t, os.Remove(filepath.Join(tmp, "by-id/ata-disk")))
+	makeSymlink(t, tmp, "by-id/ata-disk", filepath.Join(dev, "sdb"))
+
+	temp, err := s.getValueAt(sys, dev, filepath.Join(tmp, "by-id"))
+	require.NoError(t, err)
+	assert.Equal(t, float64(41000), temp)
+	assert.Equal(t, "sdb", s.tempDevice)
+	assert.Equal(t, filepath.Join(sys, "class/block/sdb/device/hwmon/hwmon7/temp1_input"), s.tempPath)
 }
