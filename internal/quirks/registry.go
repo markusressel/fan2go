@@ -111,14 +111,21 @@ var registry = []*Entry{
 		Sources: []string{
 			"https://docs.kernel.org/hwmon/nct6683.html",
 			linuxSource + "drivers/hwmon/nct6683.c#L962",
+			nct6687Fred78290Source + "nct6687.c#L46",
+			nct6687Fred78290Source + "nct6687.c#L102",
 		},
-		// the out-of-tree nct6687 driver registers the same hwmon names with another modalias
+		// the out-of-tree nct6687 driver registers the same hwmon names as the platform device "nct6687"
+		// (modalias platform:nct6687)
 		Match: Match{Names: []string{"nct6683", "nct6686", "nct6687"}, Modalias: "platform:nct6683"},
 		// pwm_enable doesn't exist: only pwm, writable on MiTAC boards alone
 		Hint: "the nct6683 driver only writes pwm on MiTAC boards (customer ID 0xa0e); " +
 			"on other boards pwm is read-only",
 	},
 }
+
+// nct6687Fred78290Source is the out-of-tree nct6687 driver (github.com/Fred78290/nct6687d). It registers the same
+// hwmon names as the mainline nct6683 driver, as another platform device.
+const nct6687Fred78290Source = "https://github.com/Fred78290/nct6687d/blob/834ff3a184ee29c505976fd783ce4cd01ec85a51/"
 
 // it87FrankCrawfordSource is the out-of-tree it87 driver (github.com/frankcrawford/it87) the chip list below was
 // checked against. It supports more chips than the mainline driver, with the same hwmon names and modalias.
