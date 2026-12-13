@@ -1947,13 +1947,18 @@ func takeManualControl(fan fans.Fan) error {
 	return nil
 }
 
-// withKnownQuirksHint adds the hint of the known hardware quirks entry of the fan (if any) to err.
+// withKnownQuirksHint adds the hint of the known hardware quirks entry of the fan (if any) to err, unless err
+// contains it already.
 func withKnownQuirksHint(fan fans.Fan, err error) error {
 	entry := fans.KnownQuirksOf(fan)
 	if entry == nil || entry.Hint == "" {
 		return err
 	}
-	return fmt.Errorf("%w (known hardware quirk '%s': %s)", err, entry.ID, entry.Hint)
+	hint := fmt.Sprintf("known hardware quirk '%s': %s", entry.ID, entry.Hint)
+	if strings.Contains(err.Error(), hint) {
+		return err
+	}
+	return fmt.Errorf("%w (%s)", err, hint)
 }
 
 // activeControlMode returns the control mode fan2go uses while it controls the fan: controlMode.active, default pwm.
@@ -2576,6 +2581,11 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 		if err != nil {
 			// a driver may reject PWM writes in another control mode (it87: EBUSY in automatic mode)
 			f.checkFanModeAfterWriteFailure()
+			if !f.fan.Supports(fans.FeatureControlModeWrite) {
+				// a fan without pwm_enable (e.g. the mainline nct6683 driver) never fails in takeManualControl,
+				// which adds the hint for the other fans: the failed write is the first error it reports
+				err = withKnownQuirksHint(f.fan, err)
+			}
 		}
 	}()
 

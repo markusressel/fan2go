@@ -27,7 +27,8 @@ with state `stoppedError` and that error (status, `fan2go_controller_state`, `/c
   measuring a fan that fan2go doesn't control.
 - Fans that cannot write a control mode (file, cmd, hwmon without `pwm_enable`) skip this step.
 - If the fan has a [known hardware quirks](../reference/hardware-quirks.md) entry with a hint (e.g.
-  `thinkpad_acpi fan_control=1`), the hint is added to the error.
+  `thinkpad_acpi fan_control=1`), the hint is added to the error. A fan that skips this step gets the hint on its
+  first failed PWM write instead (e.g. the mainline `nct6683` driver, whose `pwm` is read-only on most boards).
 
 On hwmon, `SetControlMode` reads `pwm_enable` back to verify it:
 
