@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -696,4 +697,63 @@ func (p *failingRpmSavePersistence) SaveFanRpmData(fans.Fan) error {
 
 func (p *failingRpmSavePersistence) ReplaceFanAnalysisData(string, persistence.FanAnalysisData) error {
 	return errors.New("disk full")
+}
+
+// quirkMockFan is a MockFan with the testQuirk entry.
+type quirkMockFan struct {
+	*MockFan
+	// controlModeWrite makes the fan support writing its control mode (hwmon: pwm_enable)
+	controlModeWrite bool
+}
+
+func (fan *quirkMockFan) Supports(feature fans.FeatureFlag) bool {
+	if feature == fans.FeatureControlModeWrite {
+		return fan.controlModeWrite
+	}
+	return fan.MockFan.Supports(feature)
+}
+
+func (fan *quirkMockFan) KnownQuirks() *quirks.Entry {
+	return testQuirk
+}
+
+func TestSetTargetPwm_FailedWrite_KnownQuirksHintIsAddedToTheError(t *testing.T) {
+	tests := []struct {
+		name     string
+		fan      func(*MockFan) fans.Fan
+		wantHint bool
+	}{
+		// a fan without pwm_enable (e.g. the mainline nct6683 driver) reports no error before the write
+		{"known hardware quirk, no pwm_enable", func(fan *MockFan) fans.Fan { return &quirkMockFan{MockFan: fan} }, true},
+		// takeManualControl shows the hint of a fan with pwm_enable; it may not be about the write (it87, nzxtsmart2)
+		{"known hardware quirk, pwm_enable", func(fan *MockFan) fans.Fan {
+			return &quirkMockFan{MockFan: fan, controlModeWrite: true}
+		}, false},
+		{"no known hardware quirk", func(fan *MockFan) fans.Fan { return fan }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN: a fan whose PWM writes fail
+			mockFan := &MockFan{ID: "fan", setPwmAlwaysFails: true}
+			controller := newIdentityMappedController(tt.fan(mockFan), 0)
+
+			// WHEN
+			err := controller.setTargetPwm(100)
+
+			// THEN
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "write rejected by hardware")
+			assert.Equal(t, tt.wantHint,
+				strings.Contains(err.Error(), "known hardware quirk 'testdevice': load the test driver with control=1"))
+		})
+	}
+}
+
+func TestWithKnownQuirksHint_HintIsAddedOnce(t *testing.T) {
+	fan := &hintTestFan{restoreTestFan: newManualModeRejectingFan(fans.ControlModeAutomatic)}
+
+	err := withKnownQuirksHint(fan, withKnownQuirksHint(fan, errors.New("write failed")))
+
+	assert.Equal(t, 1, strings.Count(err.Error(), "known hardware quirk"))
+	assert.True(t, strings.HasPrefix(err.Error(), "write failed"))
 }

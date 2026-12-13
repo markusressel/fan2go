@@ -43,8 +43,8 @@ when the warning appears, and the exceptions for fans whose entry no longer appl
   [Tips and warnings](#tips-and-warnings-in-config-validate)).
 - The REST API shows `"quirks": {"id": ..., "version": ...}` in the JSON of a hwmon fan with an entry, `null` for
   other fans (see [API](api.md#fans)).
-- If fan2go can't switch a fan to manual control, the error ends with the hint of the entry, e.g.
-  `... (known hardware quirk 'thinkpad': ...)`.
+- If fan2go can't switch a fan to manual control, or can't write the PWM of a fan without `pwm_enable`, the error
+  ends with the hint of the entry, e.g. `... (known hardware quirk 'thinkpad': ...)`.
 
 ## Entries
 
@@ -193,7 +193,7 @@ An entry (`quirks.Entry`) only has the fields that its devices need:
 | `Match.Names`, `Match.Modalias` | `quirks.Lookup` | Exact, case-sensitive hwmon `name`. Optionally, a `device/modalias` glob (`path.Match` syntax) to tell drivers with the same name apart. The most specific entry wins: name and modalias beat name only. |
 | `Readback` | `computeSetPwmToGetPwmMap`, `computePwmMapAutomatically` | The set→get PWM map comes from the formula. fan2go doesn't write 0..255 to measure it, and doesn't store it in the database (like a configured `setPwmToGetPwmMap`). `Entry.OutputLevels()` returns the distinct values, i.e. the real output levels of the device. The autodetected `pwmMap` uses one written value per output level (the one that reads back as itself), so the analysis measures each level once (Corsair: 101 target ranges). |
 | `Levels` | advice | The number of output levels, if it is known but the readback formula isn't (ThinkPad: 8). `Entry.LevelCount()` returns it, or the number of `OutputLevels()`. `Entry.WriteStep()` is the smallest change of the written value that can change the output: the shortest inner run of written values with the same readback (Corsair: 2), or `256 / Levels` (ThinkPad: 32). |
-| `Hint` | `takeManualControl` | Appended to the error when fan2go can't switch the fan to manual control: `... (known hardware quirk 'thinkpad': ...)`. |
+| `Hint` | `takeManualControl`, `setTargetPwm` | Appended to the error when fan2go can't switch the fan to manual control, or a PWM write of a fan without `pwm_enable` fails (such a fan, like the mainline `nct6683` driver, never fails in `takeManualControl`): `... (known hardware quirk 'thinkpad': ...)`. |
 | `FullDutyReadsAsFullSpeedFromChannel` | `HwMonFan.GetControlMode`, `HwMonFan.SetControlMode`, `HwMonFan.SetPwm` | Per hwmon name, the first `pwm` channel whose `pwm_enable` reads 0 instead of 1 in manual mode at `pwm` 255. `Entry.FullDutyReadsAsFullSpeed(name, channel)` checks a channel. See [it87: pwm_enable 0 at full duty](#it87-pwm_enable-0-at-full-duty). |
 | `Advice` | `fan2go config validate` | Functions (`quirks.AdviceFunc`, in `internal/quirks/advice.go`) that check a fan config for settings that don't work well with the device, see [Tips and warnings](#tips-and-warnings-in-config-validate). |
 | `ID`, `Version` | logs, `detect`, REST, database | `Version` is incremented on every change of `Readback`. The daemon then recommends `fan init` for the affected fans (see [Persistence](#persistence)). |

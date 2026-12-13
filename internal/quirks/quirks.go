@@ -71,7 +71,8 @@ type Entry struct {
 	// Levels is the number of distinct output levels of the device, if it is known but Readback isn't
 	// (0 = unknown, or derived from Readback). Only used for advice.
 	Levels int
-	// Hint is added to the error when fan2go can't take control of the fan.
+	// Hint is added to the error when fan2go can't take control of the fan, or can't write the PWM of a fan without
+	// pwm_enable (which never fails to take control).
 	Hint string
 	// FullDutyReadsAsFullSpeedFromChannel maps hwmon names of the entry to the first pwm channel (1-based) whose
 	// pwm_enable reads 0 ("full speed") instead of 1 while the channel is in manual mode at pwm 255. Lower channels,
@@ -207,7 +208,7 @@ func (e *Entry) AppliedMessage(config configuration.FanConfig) string {
 		effects = append(effects, "pwm_enable 0 at pwm 255 counts as manual mode")
 	}
 	if e.Hint != "" {
-		effects = append(effects, "a hint if fan2go can't take control of the fan")
+		effects = append(effects, "a hint if fan2go can't take control of the fan or write its PWM")
 	}
 	if len(effects) == 0 {
 		effects = append(effects, "only advice in 'fan2go config validate'")
