@@ -232,3 +232,30 @@ func TestCmdTimeoutDefault(t *testing.T) {
 	assert.Equal(t, DefaultCmdTimeout, (&CmdSensorConfig{}).GetTimeout())
 	assert.Equal(t, time.Second, (&ExecConfig{Timeout: UnitDuration(time.Second)}).GetTimeout())
 }
+
+func TestLoadConfig_CmdUserAndRunAsRoot(t *testing.T) {
+	cfg := loadConfigFromYaml(t, `
+fans:
+  - id: fan
+    curve: curve
+    cmd:
+      setPwm:
+        exec: /usr/bin/true
+        runAsRoot: true
+      getPwm:
+        exec: /usr/bin/true
+sensors:
+  - id: sensor
+    cmd:
+      exec: /usr/bin/true
+      runAsRoot: true
+`)
+
+	assert.Equal(t, DefaultCmdUser, cfg.CmdUser)
+	assert.True(t, cfg.Fans[0].Cmd.SetPwm.RunAsRoot)
+	assert.False(t, cfg.Fans[0].Cmd.GetPwm.RunAsRoot)
+	assert.True(t, cfg.Sensors[0].Cmd.RunAsRoot)
+
+	cfg = loadConfigFromYaml(t, "cmdUser: fan-commands\n")
+	assert.Equal(t, "fan-commands", cfg.CmdUser)
+}

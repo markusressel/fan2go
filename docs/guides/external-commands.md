@@ -1,8 +1,8 @@
 # External commands
 
 A `cmd` fan or sensor runs a program of yours instead of reading sysfs: for example a script around `liquidctl`,
-`nvidia-settings` or `ipmitool`. This page covers what the program must print, which programs fan2go agrees to run,
-and why a script that works in your shell can fail under the systemd unit. The keys are described in
+`nvidia-settings` or `ipmitool`. This page covers what the program must print, which user it runs as, which programs
+fan2go agrees to run, and why a script that works in your shell can fail under the systemd unit. The keys are described in
 [Fans](../configuration/fans.md#cmd) and [Sensors](../configuration/sensors.md#cmd).
 
 ## What the command must print
@@ -33,7 +33,7 @@ model with a `fan` channel (Kraken X42, X52, X62, X72, Z53, Z63, Z73); the X53, 
 exec liquidctl --match kraken set fan speed $(( $1 * 100 / 255 ))
 ```
 
-Install it owned by root and not writable by anyone else (see [Security](#security)):
+Install it owned by root and not writable by anyone else (see [Which files fan2go runs](#which-files-fan2go-runs)):
 
 ```shell
 sudo install -m 755 -o root -g root kraken-fan.sh /usr/local/bin/kraken-fan
@@ -48,6 +48,9 @@ fans:
       setPwm:
         exec: /usr/local/bin/kraken-fan
         args: [ "%pwm%" ]
+        # liquidctl opens the USB device of the cooler, which only root may open: run it as root, or give the
+        # fan2go user access to the device instead (see "Which user a command runs as")
+        runAsRoot: true
     curve: liquid_curve
 ```
 
@@ -56,11 +59,68 @@ A sensor script works the same way: it prints the value in milli-units.
 `liquidctl` also needs access to the USB device under the systemd unit, see
 [Running under systemd](#running-under-systemd).
 
-## Security
+## Which user a command runs as
 
-The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. The commands fan2go runs are
-executed as root, too. So that no other user can change what root runs, fan2go runs `exec` only if the file (after
-resolving symlinks):
+The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. fan2go doesn't run your commands
+as root: it starts them as the user `fan2go`, which has no more rights than any other user. A bug in a script, or a
+script that someone else could change, then can't take over the system. A command that needs root asks for it with
+`runAsRoot: true`:
+
+```yaml
+sensors:
+  - id: ssd
+    cmd:
+      exec: /usr/local/bin/ssd-temp
+      # smartctl needs root for the SMART commands
+      runAsRoot: true
+```
+
+`runAsRoot` is a key of each command (`setPwm`, `getPwm`, `getRpm` of a fan, `cmd` of a sensor), so a fan can read its
+RPM as `fan2go` and set its speed as root.
+
+- The Arch Linux, deb and rpm packages create the user `fan2go` (with `systemd-sysusers`). For the binary or a build
+  of your own, create it yourself:
+  `sudo useradd --system --no-create-home --shell /usr/sbin/nologin fan2go`.
+- If a command runs as `fan2go` and the user doesn't exist, the config is invalid and fan2go exits with code 78:
+  `cmdUser: user fan2go doesn't exist. ...`
+- The command gets the groups of the user and its `HOME`, `USER` and `LOGNAME`. The rest of the environment is the one
+  of fan2go.
+- The global key `cmdUser` sets another user. It can't be root or in the group root: use `runAsRoot` instead. Groups
+  like `disk` or `docker` give a user rights close to root, don't add the user to them.
+- If fan2go itself doesn't run as root, e.g. `fan2go sensor` started by a regular user, it can't switch users, and
+  commands run as the user that started fan2go.
+
+What a command can do as `fan2go`:
+
+| Works as `fan2go` | Needs root (or access to the device, see below) |
+|---|---|
+| `nvidia-smi` (the `/dev/nvidia*` devices are usually readable by everyone) | writing to sysfs, e.g. a `pwm` file |
+| reading hwmon and other sysfs files, e.g. `fan1_input` | EC tools such as `nbfc` and `ectool` |
+| scripts that compute or combine values | `smartctl`, `hddtemp` (the `drivetemp` kernel module offers disk temperatures as hwmon sensors without root) |
+| tools that talk to a local service over a socket | `liquidctl` and `ipmitool` on the local BMC (`/dev/hidraw*`, `/dev/ipmi0`) |
+| | `nvidia-settings` (needs the X server, see [Running under systemd](#running-under-systemd)) |
+
+If a tool only needs one device, give the `fan2go` group access to that device instead of `runAsRoot`, with a udev
+rule, e.g. `/etc/udev/rules.d/70-fan2go.rules` for an NZXT cooler (USB vendor `1e71`) and the local BMC:
+
+```
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e71", MODE="0660", GROUP="fan2go"
+KERNEL=="ipmi[0-9]*", MODE="0660", GROUP="fan2go"
+```
+
+Then run `sudo udevadm control --reload && sudo udevadm trigger`.
+
+!!! note "Upgrading from 0.16"
+
+    Before 1.0.0, all commands ran as root. A command that needs root fails as `fan2go`: fan2go logs the error of the
+    command with `(it ran as user fan2go: set runAsRoot: true on the command if it needs root)`. Add
+    `runAsRoot: true` to that command, or give `fan2go` access to the device. Without the packages, create the user
+    first (see above), or fan2go exits with code 78. An own copy of the systemd unit needs the new
+    `CapabilityBoundingSet=` and `SystemCallFilter=@setuid` lines of the current unit.
+
+## Which files fan2go runs
+
+So that no other user can change what fan2go runs, fan2go runs `exec` only if the file (after resolving symlinks):
 
 - is owned by root (uid 0),
 - is not writable by its group, unless the group is root, and
@@ -80,12 +140,13 @@ applies to data files, e.g. `sensors -c /home/user/sensors.conf`: install them o
 !!! warning "fan2go can't see every file a command reads"
 
     fan2go doesn't check paths inside an argument (`bash -c "source /home/user/lib.sh"`), files that the program or
-    script opens on its own, or the directories above a file. If one of
-    those is writable by a user, that user can run anything as root. Make the script itself the `exec`: give it a
+    script opens on its own, or the directories above a file. If one of those is writable by a user, that user can run
+    anything as the user the command runs as: as root, if it sets `runAsRoot`. Make the script itself the `exec`: give it a
     shebang line (`#!/bin/sh`), install it owned by root with mode 755, as in the example above, and keep the files
     it reads just as protected.
 
-If the config has a `cmd` fan or sensor, the config file decides what runs as root, so it must pass the same check.
+If the config has a `cmd` fan or sensor, the config file decides what fan2go runs, and which commands run as root, so it
+must pass the same check.
 Otherwise fan2go exits with code 78. The daemon logs:
 
 ```
@@ -123,11 +184,11 @@ a script that works in a shell may fail under the unit. These restrictions may a
   e.g. `liquidctl`, need access to them (e.g. `DeviceAllow=char-hidraw rw` and `DeviceAllow=char-usb_device rw`).
   `ipmitool` on the local BMC (in-band, `/dev/ipmi0`) needs `DeviceAllow=char-ipmidev rw`.
 - For some Corsair devices, `liquidctl` stores state in `/run/liquidctl`, which the unit makes read-only. A drop-in
-  with `RuntimeDirectory=liquidctl` creates it as writable (untested; systemd adds it to the `fan2go` directory of
-  the unit).
+  with `RuntimeDirectory=liquidctl` creates it as writable for root, so for a command with `runAsRoot` (untested;
+  systemd adds it to the `fan2go` directory of the unit).
 - The network restriction of the unit (only localhost) applies to commands, too, e.g. to `ipmitool -I lanplus`.
 - `NoNewPrivileges=true` and the limited capabilities (`CapabilityBoundingSet=`) keep commands from gaining
-  privileges: `sudo`, `su` or `runuser` don't work in scripts.
+  privileges: `sudo`, `su` or `runuser` don't work in scripts. Use `runAsRoot` instead.
 - The system call filter (`SystemCallFilter=`) and `MemoryDenyWriteExecute=true` may break some tools, e.g. runtimes
   with a JIT compiler or code that uses libffi closures.
 - The file system is read-only except for the paths listed in [Systemd](service.md#systemd) and the private `/tmp`

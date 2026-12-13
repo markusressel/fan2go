@@ -108,7 +108,8 @@ writable.
 ## CMD
 
 A cmd sensor runs a program and reads the value it prints. Read
-[External commands](../guides/external-commands.md) first: the program runs as root. With a `cmd` sensor or fan, the
+[External commands](../guides/external-commands.md) first: the program runs as the user `fan2go`, which has to exist,
+unless it sets `runAsRoot: true`. With a `cmd` sensor or fan, the
 config file must be owned by root and not writable by others (or by a group other than root), else fan2go refuses to
 start (exit code 78).
 
@@ -124,6 +125,8 @@ sensors:
       args: [ "--celsius" ]
       # (optional) how long it may run before it is killed and counts as failed, default: 2s
       timeout: 2s
+      # (optional) run it as root instead of the user fan2go (cmdUser), default: false
+      runAsRoot: false
 ```
 
 fan2go checks the permissions of the file in `exec` and of the files `args` name, but not of files the program reads

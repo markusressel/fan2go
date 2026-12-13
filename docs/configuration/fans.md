@@ -156,7 +156,7 @@ fan2go doesn't analyze file fans: set their speed range yourself (see [Speed ran
 ### CMD
 
 A cmd fan runs programs to set and read its speed. Read [External commands](../guides/external-commands.md) first:
-the programs run as root. With a `cmd` fan or sensor, the config file must be owned by root and not writable by
+the programs run as the user `fan2go`, which has to exist, unless they set `runAsRoot: true`. With a `cmd` fan or sensor, the config file must be owned by root and not writable by
 others (or by a group other than root), else fan2go refuses to start (exit code 78).
 
 ```yaml
@@ -170,6 +170,9 @@ fans:
         # (optional) how long the command may run before it is killed and counts as failed, default: 2s.
         # setPwm, getPwm and getRpm each have one.
         timeout: 2s
+        # (optional) run the command as root instead of the user fan2go (cmdUser), default: false.
+        # setPwm, getPwm and getRpm each have one.
+        runAsRoot: false
       # (optional) prints the current PWM value (0..255)
       getPwm:
         exec: /usr/bin/some-program
@@ -534,8 +537,8 @@ All three are on by default.
 | `nvidia.device`, `nvidia.index` | required | [NVIDIA](#nvidia) |
 | `file.path` | required | [File](#file) |
 | `file.rpmPath` | none | [File](#file) |
-| `cmd.setPwm` (`exec`, `args`, `timeout`) | required, `timeout: 2s` | [CMD](#cmd) |
-| `cmd.getPwm`, `cmd.getRpm` (`exec`, `args`, `timeout`) | none, `timeout: 2s` | [CMD](#cmd) |
+| `cmd.setPwm` (`exec`, `args`, `timeout`, `runAsRoot`) | required, `timeout: 2s`, `runAsRoot: false` | [CMD](#cmd) |
+| `cmd.getPwm`, `cmd.getRpm` (`exec`, `args`, `timeout`, `runAsRoot`) | none, `timeout: 2s`, `runAsRoot: false` | [CMD](#cmd) |
 | `minPwm` | `startPwm` (see the table) | [Speed range](#speed-range) |
 | `startPwm` | measured | [Speed range](#speed-range) |
 | `maxPwm` | 255 | [Speed range](#speed-range) |

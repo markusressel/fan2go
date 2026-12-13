@@ -97,11 +97,15 @@ PrivateUsers=false
 ProtectHostname=true
 ProtectClock=true
 
-CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_RAWIO CAP_CHOWN
+# CAP_SETUID and CAP_SETGID: fan2go starts the commands of cmd fans and sensors as the cmdUser (see "External commands"
+# in the docs). The commands themselves have none of these capabilities, unless they set runAsRoot: true.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_RAWIO CAP_CHOWN CAP_SETUID CAP_SETGID
 AmbientCapabilities=CAP_SYS_RAWIO
 
 SystemCallFilter=@system-service
 SystemCallFilter=~@debug @mount @cpu-emulation @obsolete @privileged @reboot @swap @resources @raw-io
+# @privileged contains setuid, setresuid and setgroups, which starting a command as the cmdUser needs: allow them again
+SystemCallFilter=@setuid
 SystemCallErrorNumber=EPERM
 
 MemoryMax=256M

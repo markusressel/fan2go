@@ -3,6 +3,7 @@ package configuration
 import (
 	"fmt"
 	"math"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -56,6 +57,10 @@ func validateConfig(config *Configuration, path string) error {
 		if _, err := util.CheckFilePermissionsForExecution(path); err != nil {
 			return fmt.Errorf("config file '%s' has invalid permissions: %s", path, err)
 		}
+	}
+	err = validateCmdUser(config)
+	if err != nil {
+		return err
 	}
 
 	return nil
@@ -371,6 +376,52 @@ func warnAboutCmdSensorTimeouts(config *Configuration) {
 				"the sensor value may become stale before the command times out", sensorConfig.ID, timeout, staleTimeout)
 		}
 	}
+}
+
+// geteuid is os.Geteuid, replaced in tests.
+var geteuid = os.Geteuid
+
+// lookupCmdUser is util.LookupCmdUser, replaced in tests.
+var lookupCmdUser = util.LookupCmdUser
+
+// validateCmdUser checks that the cmdUser (empty means DefaultCmdUser) exists and isn't root, if a command runs as it:
+// only if fan2go runs as root, otherwise commands run as the user fan2go runs as.
+func validateCmdUser(config *Configuration) error {
+	cmdUser := config.CmdUser
+	if cmdUser == "" {
+		// like CmdRunAs
+		cmdUser = DefaultCmdUser
+	}
+	if !containsCmdRunningAsCmdUser(config) || geteuid() != 0 {
+		return nil
+	}
+	if _, err := lookupCmdUser(cmdUser); err != nil {
+		return fmt.Errorf("cmdUser: %w. The commands of cmd fans and sensors run as this user, unless they set "+
+			"runAsRoot: true. Create the user (the fan2go packages do, for other installs: "+
+			"'sudo useradd --system --no-create-home --shell /usr/sbin/nologin %s'), set cmdUser to another user "+
+			"without root rights, or set runAsRoot: true on the commands that need root", err, DefaultCmdUser)
+	}
+	return nil
+}
+
+// containsCmdRunningAsCmdUser returns true if a command of a cmd fan or sensor doesn't set runAsRoot.
+func containsCmdRunningAsCmdUser(config *Configuration) bool {
+	for _, fanConfig := range config.Fans {
+		if fanConfig.Cmd == nil {
+			continue
+		}
+		for _, exec := range []*ExecConfig{fanConfig.Cmd.SetPwm, fanConfig.Cmd.GetPwm, fanConfig.Cmd.GetRpm} {
+			if exec != nil && !exec.RunAsRoot {
+				return true
+			}
+		}
+	}
+	for _, sensorConfig := range config.Sensors {
+		if sensorConfig.Cmd != nil && !sensorConfig.Cmd.RunAsRoot {
+			return true
+		}
+	}
+	return false
 }
 
 func containsCmdFan(config *Configuration) bool {

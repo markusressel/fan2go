@@ -29,7 +29,7 @@ What a curve does with a stale sensor and how a fan reacts to it is described in
   [Staleness](#staleness-sensorstaletimeout-with-a-derived-default)).
 - **An hwmon sensor isn't found at startup, or reads the wrong input**: see
   [hwmon sensors](#hwmon-sensors-are-resolved-by-platform-regex-plus-channel).
-- **A cmd sensor always fails**: see [cmd sensors](#cmd-sensors-root-owned-executables-timeouts-and-process-groups).
+- **A cmd sensor always fails**: see [cmd sensors](#cmd-sensors-root-owned-executables-an-unprivileged-user-timeouts-and-process-groups).
 - **The value of a sensor lags behind the temperature**: see
   [the moving average](#exponential-moving-average-with-a-window-size-parameter).
 
@@ -363,7 +363,7 @@ The build tag lets packagers build fan2go without the NVML dependency.
 **Trade-offs**: NVML is initialized once per process (`nvidia_base`). If that fails, e.g. because the driver isn't
 loaded yet, it isn't retried on reload. Only a restart finds the GPU then.
 
-#### cmd sensors: root-owned executables, timeouts and process groups
+#### cmd sensors: root-owned executables, an unprivileged user, timeouts and process groups
 
 **Decision**: A cmd sensor runs `exec` with `args` through `util.SafeCmdExecution` on every poll.
 
@@ -376,11 +376,19 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.
   a root-owned device counts, so a FIFO in place of a script fails. Paths inside an argument, files the command opens
   on its own and the directories above a file are not checked (`util.checkFileArgs`). The config file itself must pass the same check
   if it contains a cmd sensor or fan.
+- If fan2go runs as root, the command runs as the `cmdUser` (default `fan2go`, created by the packages with
+  `systemd-sysusers`) with its groups and `HOME`, `USER` and `LOGNAME` (`SysProcAttr.Credential`), unless it sets
+  `runAsRoot`. `configuration.CmdRunAs` never returns root for an empty `cmdUser`, e.g. when fan2go hands back fans
+  with saved commands without a loaded config. The validation rejects a `cmdUser` that doesn't exist, is root or is in the group root. `util.LookupCmdUser` caches
+  the users it found, so a slow user database (LDAP) doesn't delay every command. The
+  unit allows `CAP_SETUID`, `CAP_SETGID` and the `@setuid` system calls for this.
 - Each run has a timeout (`cmd.timeout`, default 2 s, configurable since [#542](https://github.com/markusressel/fan2go/issues/542)).
 - The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms
   more for the output ([#548](https://github.com/markusressel/fan2go/issues/548)).
 
 **Why**: fan2go runs as root, so a command that a regular user can modify would be a privilege escalation. The check was added together with the cmd sensor in [#96](https://github.com/markusressel/fan2go/issues/96).
+The checks can't see everything a command reads (an interpreter's modules, files a script sources), so since 1.0.0
+commands run without root unless they ask for it: most of them (`nvidia-smi`, reading sysfs) don't need it.
 Before [#548](https://github.com/markusressel/fan2go/issues/548), a command that started a background process holding its stdout open blocked the call until that
 process exited, which also blocked the restore on shutdown. A failed start (e.g. a missing exec bit) panicked.
 

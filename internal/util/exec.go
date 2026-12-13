@@ -24,14 +24,26 @@ const cmdWaitDelay = 500 * time.Millisecond
 // The executable must pass CheckFilePermissionsForExecution, and so must every file an argument names, e.g. the
 // script in "bash /path/to/script.sh" (see checkFileArgs).
 //
+// If fan2go runs as root and runAs isn't empty, the command runs as the user runAs (see LookupCmdUser), with its
+// groups and its HOME. With an empty runAs, or if fan2go doesn't run as root (and so can't switch users), the command
+// runs as the user fan2go runs as.
+//
 // The command runs in its own process group. When the timeout is reached, the whole process
 // group is killed, including processes the command started in the background.
-func SafeCmdExecution(executable string, args []string, timeout time.Duration) (string, error) {
+func SafeCmdExecution(executable string, args []string, timeout time.Duration, runAs string) (string, error) {
 	if _, err := CheckFilePermissionsForExecution(executable); err != nil {
 		return "", fmt.Errorf("cannot execute %s: %s", executable, err)
 	}
 	if err := checkFileArgs(args); err != nil {
 		return "", fmt.Errorf("cannot execute %s: %w", executable, err)
+	}
+	var cmdUser *CmdUser
+	if runAs != "" && geteuid() == 0 {
+		var err error
+		cmdUser, err = LookupCmdUser(runAs)
+		if err != nil {
+			return "", fmt.Errorf("cannot execute %s: %w", executable, err)
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -39,6 +51,10 @@ func SafeCmdExecution(executable string, args []string, timeout time.Duration) (
 
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if cmdUser != nil {
+		cmd.SysProcAttr.Credential = cmdUser.credential()
+		cmd.Env = cmdUser.environment(os.Environ())
+	}
 	cmd.Cancel = func() error {
 		// the process group ID is the PID of the command (Setpgid)
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -54,7 +70,7 @@ func SafeCmdExecution(executable string, args []string, timeout time.Duration) (
 
 		var exitError *exec.ExitError
 		if errors.As(err, &exitError) {
-			ui.Warning("Command failed to execute: %s: %s", executable, string(exitError.Stderr))
+			ui.Warning("Command failed to execute: %s: %s%s", executable, string(exitError.Stderr), cmdUser.hint())
 			return "", err
 		}
 
@@ -64,7 +80,7 @@ func SafeCmdExecution(executable string, args []string, timeout time.Duration) (
 			ui.Debug("Command %s exited, but a process it started keeps its output open", executable)
 		} else {
 			// e.g. the file is not executable (anymore)
-			ui.Warning("Command failed to execute: %s: %v", executable, err)
+			ui.Warning("Command failed to execute: %s: %v%s", executable, err, cmdUser.hint())
 			return "", err
 		}
 	}

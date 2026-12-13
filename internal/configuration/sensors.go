@@ -45,6 +45,29 @@ type CmdSensorConfig struct {
 	Args []string `json:"args"`
 	// Timeout is the maximum time the command may run (0 means DefaultCmdTimeout). Requires a unit.
 	Timeout UnitDuration `json:"timeout,omitempty"`
+	// RunAsRoot runs the command as root instead of the CmdUser
+	RunAsRoot bool `json:"runAsRoot,omitempty"`
+}
+
+// RunAs returns the user the command runs as, see CmdRunAs.
+func (c *CmdSensorConfig) RunAs() string {
+	return CmdRunAs(c.RunAsRoot)
+}
+
+// DefaultCmdUser is the user that commands of cmd fans and sensors run as by default. The fan2go packages create it.
+const DefaultCmdUser = "fan2go"
+
+// CmdRunAs returns the user that a command runs as, for util.SafeCmdExecution: "" (the user fan2go runs as, root
+// under the systemd unit) with runAsRoot, else the CmdUser of the current config. An empty CmdUser, e.g. when no
+// config could be loaded and fan2go hands back fans with saved commands, means DefaultCmdUser, never root.
+func CmdRunAs(runAsRoot bool) string {
+	if runAsRoot {
+		return ""
+	}
+	if CurrentConfig.CmdUser == "" {
+		return DefaultCmdUser
+	}
+	return CurrentConfig.CmdUser
 }
 
 // GetTimeout returns the configured timeout, or DefaultCmdTimeout if none is set.

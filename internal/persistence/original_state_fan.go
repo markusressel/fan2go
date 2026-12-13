@@ -66,6 +66,8 @@ type FanOriginalStateExec struct {
 	Args []string `json:"args,omitempty"`
 	// TimeoutMs is the timeout in milliseconds, 0 for the default
 	TimeoutMs int64 `json:"timeoutMs,omitempty"`
+	// RunAsRoot is the runAsRoot of the command: without it, the command runs as the cmdUser
+	RunAsRoot bool `json:"runAsRoot,omitempty"`
 }
 
 // FanOriginalStateOnExit is a controlMode.onExit other than restore (see configuration.OnExitConfig).
@@ -140,14 +142,14 @@ func newExec(e *configuration.ExecConfig) *FanOriginalStateExec {
 	if e == nil {
 		return nil
 	}
-	return &FanOriginalStateExec{Exec: e.Exec, Args: e.Args, TimeoutMs: e.Timeout.Duration().Milliseconds()}
+	return &FanOriginalStateExec{Exec: e.Exec, Args: e.Args, TimeoutMs: e.Timeout.Duration().Milliseconds(), RunAsRoot: e.RunAsRoot}
 }
 
 func (e *FanOriginalStateExec) config() *configuration.ExecConfig {
 	if e == nil {
 		return nil
 	}
-	return &configuration.ExecConfig{Exec: e.Exec, Args: e.Args, Timeout: configuration.UnitDuration(time.Duration(e.TimeoutMs) * time.Millisecond)}
+	return &configuration.ExecConfig{Exec: e.Exec, Args: e.Args, Timeout: configuration.UnitDuration(time.Duration(e.TimeoutMs) * time.Millisecond), RunAsRoot: e.RunAsRoot}
 }
 
 // FanConfig returns a fan config with the given id and the saved parts. The hwmon config is not resolved yet.

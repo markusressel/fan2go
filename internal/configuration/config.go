@@ -52,6 +52,10 @@ type Configuration struct {
 	Sensors []SensorConfig `json:"sensors"`
 	Curves  []CurveConfig  `json:"curves"`
 
+	// CmdUser is the user that the commands of cmd fans and sensors run as, unless a command sets RunAsRoot.
+	// Empty means DefaultCmdUser, see CmdRunAs.
+	CmdUser string `json:"cmdUser"`
+
 	Api        ApiConfig        `json:"api"`
 	Statistics StatisticsConfig `json:"statistics"`
 	Profiling  ProfilingConfig  `json:"profiling"`
@@ -253,6 +257,8 @@ func setDefaultValues() {
 	viper.SetDefault("FanController.AdjustmentTickRate", 200*time.Millisecond)
 	viper.SetDefault("FanController.PwmSetDelay", 5*time.Millisecond)
 	viper.SetDefault("FanController.SensorWaitTimeout", 60*time.Second)
+
+	viper.SetDefault("CmdUser", DefaultCmdUser)
 
 	viper.SetDefault("sensors", []SensorConfig{})
 	viper.SetDefault("fans", []FanConfig{})

@@ -10,6 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// The commands of these tests set RunAsRoot, so that they run as the user running the tests, also as root, where the
+// user fan2go may not exist.
+
 func TestCmdSensor_GetValue(t *testing.T) {
 	// GIVEN
 	echo, err := exec.LookPath("echo")
@@ -20,8 +23,9 @@ func TestCmdSensor_GetValue(t *testing.T) {
 		Config: configuration.SensorConfig{
 			ID: "cmd",
 			Cmd: &configuration.CmdSensorConfig{
-				Exec: echo,
-				Args: []string{"42000"},
+				Exec:      echo,
+				RunAsRoot: true,
+				Args:      []string{"42000"},
 			},
 		},
 	}
@@ -40,9 +44,10 @@ func TestCmdSensor_GetValue_Timeout(t *testing.T) {
 		Config: configuration.SensorConfig{
 			ID: "cmd",
 			Cmd: &configuration.CmdSensorConfig{
-				Exec:    "/usr/bin/sleep",
-				Args:    []string{"5"},
-				Timeout: configuration.UnitDuration(50 * time.Millisecond),
+				Exec:      "/usr/bin/sleep",
+				RunAsRoot: true,
+				Args:      []string{"5"},
+				Timeout:   configuration.UnitDuration(50 * time.Millisecond),
 			},
 		},
 	}
@@ -68,8 +73,9 @@ func TestCmdSensor_GetValue_NonFiniteOutputIsAnError(t *testing.T) {
 			Config: configuration.SensorConfig{
 				ID: "cmd",
 				Cmd: &configuration.CmdSensorConfig{
-					Exec: echo,
-					Args: []string{output},
+					Exec:      echo,
+					RunAsRoot: true,
+					Args:      []string{output},
 				},
 			},
 		}

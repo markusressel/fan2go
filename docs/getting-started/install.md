@@ -139,6 +139,13 @@ In a clone, copy the unit from its root instead:
 sudo cp fan2go.service /etc/systemd/system/ && sudo systemctl daemon-reload
 ```
 
+If you plan to use [`cmd` fans or sensors](../guides/external-commands.md), also create the user their commands run as
+(the packages do that):
+
+```shell
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin fan2go
+```
+
 Don't enable the service yet: continue with [First steps](first-steps.md).
 
 ## Community maintained packages

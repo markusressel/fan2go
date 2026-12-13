@@ -24,6 +24,11 @@ esac
 exit 0
 `
 
+const sysusersStub = `#!/bin/sh
+echo "systemd-sysusers $*" >> "$STUB_LOG"
+exit 0
+`
+
 const fan2goStub = `#!/bin/sh
 echo "fan2go $* (cwd $(pwd))" >> "$STUB_LOG"
 echo "Validation failed: some error"
@@ -66,6 +71,7 @@ func runPostinstall(t *testing.T, shell string, activeStatus int, validateStatus
 	require.NoError(t, os.Mkdir(binDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "systemctl"), []byte(systemctlStub), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "fan2go"), []byte(fan2goStub), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "systemd-sysusers"), []byte(sysusersStub), 0o755))
 	logFile := filepath.Join(dir, "log")
 
 	cmd := exec.Command(shell, append([]string{scriptPath}, args...)...)
@@ -142,7 +148,7 @@ func TestPostinstall_NewInstall_DoesNothing(t *testing.T) {
 			run := runPostinstall(t, shell, 0, 0, defaultExecStart, args...)
 
 			// THEN
-			assert.Equal(t, "systemctl daemon-reload\n", run.log, shell)
+			assert.Equal(t, "systemd-sysusers /usr/lib/sysusers.d/fan2go.conf\nsystemctl daemon-reload\n", run.log, shell)
 			assert.Empty(t, run.stderr, shell)
 		}
 	}
@@ -199,4 +205,17 @@ func TestPostinstall_ConfigFileFromExecStart_IsNotGlobbed(t *testing.T) {
 func writeTestFile(t *testing.T, path string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(path, []byte("x"), 0o644))
+}
+
+func TestPostinstall_Upgrade_CreatesTheUserBeforeValidating(t *testing.T) {
+	for _, shell := range shells() {
+		// WHEN
+		run := runPostinstall(t, shell, 0, 0, defaultExecStart, "configure", "0.16.0")
+
+		// THEN: the validation checks that the cmdUser exists
+		sysusers := strings.Index(run.log, "systemd-sysusers /usr/lib/sysusers.d/fan2go.conf")
+		validate := strings.Index(run.log, "config validate")
+		require.GreaterOrEqual(t, sysusers, 0, shell)
+		assert.Less(t, sysusers, validate, shell)
+	}
 }
