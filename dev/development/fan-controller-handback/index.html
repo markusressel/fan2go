@@ -1777,7 +1777,8 @@ with state <code>stoppedError</code> and that error (status, <code>fan2go_contro
   measuring a fan that fan2go doesn't control.</li>
 <li>Fans that cannot write a control mode (file, cmd, hwmon without <code>pwm_enable</code>) skip this step.</li>
 <li>If the fan has a <a href="../../reference/hardware-quirks/">known hardware quirks</a> entry with a hint (e.g.
-  <code>thinkpad_acpi fan_control=1</code>), the hint is added to the error.</li>
+  <code>thinkpad_acpi fan_control=1</code>), the hint is added to the error. A fan that skips this step gets the hint on its
+  first failed PWM write instead (e.g. the mainline <code>nct6683</code> driver, whose <code>pwm</code> is read-only on most boards).</li>
 </ul>
 <p>On hwmon, <code>SetControlMode</code> reads <code>pwm_enable</code> back to verify it:</p>
 <ul>

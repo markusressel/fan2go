@@ -1934,8 +1934,8 @@ when the warning appears, and the exceptions for fans whose entry no longer appl
   <a href="#tips-and-warnings-in-config-validate">Tips and warnings</a>).</li>
 <li>The REST API shows <code>"quirks": {"id": ..., "version": ...}</code> in the JSON of a hwmon fan with an entry, <code>null</code> for
   other fans (see <a href="../api/#fans">API</a>).</li>
-<li>If fan2go can't switch a fan to manual control, the error ends with the hint of the entry, e.g.
-  <code>... (known hardware quirk 'thinkpad': ...)</code>.</li>
+<li>If fan2go can't switch a fan to manual control, or can't write the PWM of a fan without <code>pwm_enable</code>, the error
+  ends with the hint of the entry, e.g. <code>... (known hardware quirk 'thinkpad': ...)</code>.</li>
 </ul>
 <h2 id="entries">Entries<a class="headerlink" href="#entries" title="Permanent link">&para;</a></h2>
 <table>
@@ -1982,6 +1982,13 @@ when the warning appears, and the exceptions for fans whose entry no longer appl
 <td><code>it8603</code>, <code>it8606</code>, <code>it8613</code>, <code>it8622</code>, <code>it8625</code>, <code>it8655</code>, <code>it8665</code>, <code>it8686</code>, <code>it8688</code>, <code>it8689</code>, <code>it8696</code>, <code>it8698</code> (all channels); <code>it8620</code>, <code>it8628</code>, <code>it8732</code> (<code>pwm4</code> and above). Modalias <code>platform:it87*</code> only.</td>
 <td><code>pwm_enable</code> 0 together with <code>pwm</code> 255 counts as manual mode (see <a href="#it87-pwm_enable-0-at-full-duty">it87: pwm_enable 0 at full duty</a>). Hint: on channels with fan on/off control, <code>pwm_enable</code> 0 means full speed without PWM control.</td>
 <td><code>it87.c</code> <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1461"><code>pwm_mode</code></a>, <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L340"><code>it87_devices</code></a>, <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1765"><code>set_pwm</code></a>; out-of-tree <a href="https://github.com/frankcrawford/it87">frankcrawford/it87</a> <code>it87.c</code> <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L3890"><code>pwm_mode</code></a>, <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L569"><code>it87_devices</code></a></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>nct6683</code></td>
+<td><code>nct6683</code>, <code>nct6686</code>, <code>nct6687</code>, modalias <code>platform:nct6683</code> only</td>
+<td>Hint: <code>pwm</code> is only writable on MiTAC boards.</td>
+<td><a href="https://docs.kernel.org/hwmon/nct6683.html">docs</a>, <code>nct6683.c</code> <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/nct6683.c#L962"><code>nct6683_pwm_is_visible</code></a>; out-of-tree <a href="https://github.com/Fred78290/nct6687d">Fred78290/nct6687d</a> <code>nct6687.c</code> <a href="https://github.com/Fred78290/nct6687d/blob/834ff3a184ee29c505976fd783ce4cd01ec85a51/nct6687.c#L46"><code>DRVNAME</code></a>, <a href="https://github.com/Fred78290/nct6687d/blob/834ff3a184ee29c505976fd783ce4cd01ec85a51/nct6687.c#L102">hwmon names</a></td>
 <td>none</td>
 </tr>
 </tbody>
@@ -2089,8 +2096,12 @@ handled with the regular config:</p>
   The current driver reads the PWM register back right after a write, and the mainline <code>nct6683</code> driver uses the same
   hwmon name. fan2go measures the readback delay during the analysis and waits for it (see
   <a href="../../development/fan-analysis/">Fan analysis</a>). If you still see stale values, set <code>pwmSetDelay</code> and
-  <code>setPwmToGetPwmMap: identity</code>.</li>
-<li><strong>Mainline <code>nct6683</code></strong>: <code>pwm</code> is read-only, except on MiTAC boards. Use the out-of-tree driver for fan control.</li>
+  <code>setPwmToGetPwmMap: identity</code>.
+  The entry <code>nct6683</code> tells the mainline driver from this one by its modalias, <code>platform:nct6683</code>.</li>
+<li><strong>Mainline <code>nct6683</code></strong>: <code>pwm</code> is read-only, except on MiTAC boards. Use the out-of-tree driver for fan control.
+  Fan control for more boards (MSI boards with the NCT6687D-R, customer ID <code>0x20d</code>, and two ASRock boards) is in
+  <code>hwmon-next</code>, the tree of the maintainer of hwmon, queued for Linux 7.5; every other board needs its customer ID
+  added to the driver's list. Those boards get <code>pwmN_enable</code> (<code>1</code> manual, <code>2</code> automatic) besides <code>pwm</code>.</li>
 </ul>
 <h2 id="known-limitations">Known limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2155,8 +2166,8 @@ handled with the regular config:</p>
 </tr>
 <tr>
 <td><code>Hint</code></td>
-<td><code>takeManualControl</code></td>
-<td>Appended to the error when fan2go can't switch the fan to manual control: <code>... (known hardware quirk 'thinkpad': ...)</code>.</td>
+<td><code>takeManualControl</code>, <code>setTargetPwm</code></td>
+<td>Appended to the error when fan2go can't switch the fan to manual control, or a PWM write of a fan without <code>pwm_enable</code> fails (such a fan, like the mainline <code>nct6683</code> driver, never fails in <code>takeManualControl</code>): <code>... (known hardware quirk 'thinkpad': ...)</code>.</td>
 </tr>
 <tr>
 <td><code>FullDutyReadsAsFullSpeedFromChannel</code></td>
