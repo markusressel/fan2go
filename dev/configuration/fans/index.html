@@ -2164,7 +2164,7 @@ expanded). Under the <a href="../../guides/service/#systemd">systemd unit</a>, f
 <p>fan2go doesn't analyze file fans: set their speed range yourself (see <a href="#speed-range">Speed range</a>).</p>
 <h3 id="cmd">CMD<a class="headerlink" href="#cmd" title="Permanent link">&para;</a></h3>
 <p>A cmd fan runs programs to set and read its speed. Read <a href="../../guides/external-commands/">External commands</a> first:
-the programs run as root. With a <code>cmd</code> fan or sensor, the config file must be owned by root and not writable by
+the programs run as the user <code>fan2go</code>, which has to exist, unless they set <code>runAsRoot: true</code>. With a <code>cmd</code> fan or sensor, the config file must be owned by root and not writable by
 others (or by a group other than root), else fan2go refuses to start (exit code 78).</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">fans</span><span class="p">:</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cmd_fan</span>
@@ -2176,15 +2176,18 @@ others (or by a group other than root), else fan2go refuses to start (exit code 
 </span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">        </span><span class="c1"># (optional) how long the command may run before it is killed and counts as failed, default: 2s.</span>
 </span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">        </span><span class="c1"># setPwm, getPwm and getRpm each have one.</span>
 </span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">        </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2s</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">      </span><span class="c1"># (optional) prints the current PWM value (0..255)</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">      </span><span class="nt">getPwm</span><span class="p">:</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/bin/some-program</span>
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"--get"</span><span class="w"> </span><span class="p p-Indicator">]</span>
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">      </span><span class="c1"># (optional) prints the current RPM</span>
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">      </span><span class="nt">getRpm</span><span class="p">:</span>
-</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/bin/some-program</span>
-</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"--rpm"</span><span class="w"> </span><span class="p p-Indicator">]</span>
-</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">        </span><span class="c1"># (optional) run the command as root instead of the user fan2go (cmdUser), default: false.</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">        </span><span class="c1"># setPwm, getPwm and getRpm each have one.</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">        </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">      </span><span class="c1"># (optional) prints the current PWM value (0..255)</span>
+</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">      </span><span class="nt">getPwm</span><span class="p">:</span>
+</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/bin/some-program</span>
+</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"--get"</span><span class="w"> </span><span class="p p-Indicator">]</span>
+</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">      </span><span class="c1"># (optional) prints the current RPM</span>
+</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">      </span><span class="nt">getRpm</span><span class="p">:</span>
+</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/bin/some-program</span>
+</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"--rpm"</span><span class="w"> </span><span class="p p-Indicator">]</span>
+</span><span id="__span-8-22"><a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
 </span></code></pre></div>
 <p><code>exec</code> is an absolute path; it isn't looked up in <code>PATH</code>. fan2go checks the permissions of the file in <code>exec</code> and of
 the files <code>args</code> name, but not of files the program reads on its own. Run a script directly (owned by root,
@@ -2532,13 +2535,13 @@ controls it. Each check can be turned off per fan:</p>
 <td><a href="#file">File</a></td>
 </tr>
 <tr>
-<td><code>cmd.setPwm</code> (<code>exec</code>, <code>args</code>, <code>timeout</code>)</td>
-<td>required, <code>timeout: 2s</code></td>
+<td><code>cmd.setPwm</code> (<code>exec</code>, <code>args</code>, <code>timeout</code>, <code>runAsRoot</code>)</td>
+<td>required, <code>timeout: 2s</code>, <code>runAsRoot: false</code></td>
 <td><a href="#cmd">CMD</a></td>
 </tr>
 <tr>
-<td><code>cmd.getPwm</code>, <code>cmd.getRpm</code> (<code>exec</code>, <code>args</code>, <code>timeout</code>)</td>
-<td>none, <code>timeout: 2s</code></td>
+<td><code>cmd.getPwm</code>, <code>cmd.getRpm</code> (<code>exec</code>, <code>args</code>, <code>timeout</code>, <code>runAsRoot</code>)</td>
+<td>none, <code>timeout: 2s</code>, <code>runAsRoot: false</code></td>
 <td><a href="#cmd">CMD</a></td>
 </tr>
 <tr>

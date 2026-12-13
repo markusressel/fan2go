@@ -1938,6 +1938,10 @@ starts <code>/usr/bin/fan2go</code> with <code>/etc/fan2go/fan2go.yaml</code>:</
 <p>In a clone, copy the unit from its root instead:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>sudo<span class="w"> </span>cp<span class="w"> </span>fan2go.service<span class="w"> </span>/etc/systemd/system/<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>systemctl<span class="w"> </span>daemon-reload
 </span></code></pre></div>
+<p>If you plan to use <a href="../../guides/external-commands/"><code>cmd</code> fans or sensors</a>, also create the user their commands run as
+(the packages do that):</p>
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sudo<span class="w"> </span>useradd<span class="w"> </span>--system<span class="w"> </span>--no-create-home<span class="w"> </span>--shell<span class="w"> </span>/usr/sbin/nologin<span class="w"> </span>fan2go
+</span></code></pre></div>
 <p>Don't enable the service yet: continue with <a href="../first-steps/">First steps</a>.</p>
 <h2 id="community-maintained-packages">Community maintained packages<a class="headerlink" href="#community-maintained-packages" title="Permanent link">&para;</a></h2>
 <p>Others maintain these packages.</p>
@@ -1945,12 +1949,12 @@ starts <code>/usr/bin/fan2go</code> with <code>/etc/fan2go/fan2go.yaml</code>:</
 <ul>
 <li>Nix with <a href="https://nixos.wiki/wiki/Flakes">Flakes</a>:</li>
 </ul>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>nix<span class="w"> </span>profile<span class="w"> </span>install<span class="w"> </span>nixpkgs#fan2go
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>nix<span class="w"> </span>profile<span class="w"> </span>install<span class="w"> </span>nixpkgs#fan2go
 </span></code></pre></div>
 <ul>
 <li>Nix stable:</li>
 </ul>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>nix-env<span class="w"> </span>-f<span class="w"> </span><span class="s1">'&lt;nixpkgs&gt;'</span><span class="w"> </span>-iA<span class="w"> </span>fan2go
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>nix-env<span class="w"> </span>-f<span class="w"> </span><span class="s1">'&lt;nixpkgs&gt;'</span><span class="w"> </span>-iA<span class="w"> </span>fan2go
 </span></code></pre></div>
 <h3 id="debian-ubuntu-johnwbyrdfan2go-package">Debian / Ubuntu (johnwbyrd/fan2go-package)<a class="headerlink" href="#debian-ubuntu-johnwbyrdfan2go-package" title="Permanent link">&para;</a></h3>
 <p>See: <a href="https://github.com/johnwbyrd/fan2go-package/">https://github.com/johnwbyrd/fan2go-package/</a></p>
@@ -1969,22 +1973,22 @@ installed: <code>libnotify-bin</code> on Debian/Ubuntu, <code>libnotify</code> o
 <a href="https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations">build provenance attestation</a>:
 it proves that the file was built from this repository by its release workflow. Verify a file with the
 <a href="https://cli.github.com/">GitHub CLI</a>:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="c1"># optionally, also require the release workflow as the signer</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span>--signer-workflow<span class="w"> </span>markusressel/fan2go/.github/workflows/go.yml
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="c1"># optionally, also require the release workflow as the signer</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>fan2go-linux-amd64<span class="w"> </span>--repo<span class="w"> </span>markusressel/fan2go<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--signer-workflow<span class="w"> </span>markusressel/fan2go/.github/workflows/go.yml
 </span></code></pre></div>
 <p>Without the GitHub CLI, use <a href="https://docs.sigstore.dev/cosign/">cosign</a> (2.4 or newer) and the attestation bundle
 <code>fan2go-&lt;version&gt;.sigstore.json</code> of the release:</p>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">1</span>.0.0
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>cosign<span class="w"> </span>verify-blob-attestation<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--bundle<span class="w"> </span><span class="s2">"fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">  </span>--new-bundle-format<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span>--type<span class="w"> </span>slsaprovenance1<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">  </span>--certificate-identity<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/.github/workflows/go.yml@refs/tags/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">  </span>fan2go-linux-amd64
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">1</span>.0.0
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>curl<span class="w"> </span>-LO<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/releases/download/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>cosign<span class="w"> </span>verify-blob-attestation<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span>--bundle<span class="w"> </span><span class="s2">"fan2go-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.sigstore.json"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">  </span>--new-bundle-format<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">  </span>--type<span class="w"> </span>slsaprovenance1<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">  </span>--certificate-identity<span class="w"> </span><span class="s2">"https://github.com/markusressel/fan2go/.github/workflows/go.yml@refs/tags/</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">  </span>fan2go-linux-amd64
 </span></code></pre></div>
 <p><code>SHA256SUMS</code> lists the checksums of the other assets of a release, except the attestation bundle
 <code>fan2go-&lt;version&gt;.sigstore.json</code>: <code>sha256sum --ignore-missing -c SHA256SUMS</code>.</p>

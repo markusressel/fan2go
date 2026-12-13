@@ -1700,6 +1700,9 @@ their limits:</p>
 </span><span id="__span-2-33"><a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a><span class="w">  </span><span class="c1"># The longest wait for valid sensor data before a fan controller takes control, 0 turns the wait off</span>
 </span><span id="__span-2-34"><a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a><span class="w">  </span><span class="c1"># (see "Sensor failures" in "How it works").</span>
 </span><span id="__span-2-35"><a id="__codelineno-2-35" name="__codelineno-2-35" href="#__codelineno-2-35"></a><span class="w">  </span><span class="nt">sensorWaitTimeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60s</span>
+</span><span id="__span-2-36"><a id="__codelineno-2-36" name="__codelineno-2-36" href="#__codelineno-2-36"></a><span class="c1"># The user that the commands of cmd fans and sensors run as, unless they set runAsRoot: true (see "External commands").</span>
+</span><span id="__span-2-37"><a id="__codelineno-2-37" name="__codelineno-2-37" href="#__codelineno-2-37"></a><span class="c1"># It must exist (the packages create it) and can't be root.</span>
+</span><span id="__span-2-38"><a id="__codelineno-2-38" name="__codelineno-2-38" href="#__codelineno-2-38"></a><span class="nt">cmdUser</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fan2go</span>
 </span></code></pre></div>
 <p><code>statistics</code> and <code>api</code> are described in <a href="../reference/metrics/">Metrics</a> and <a href="../reference/api/">API</a>.
 <code>profiling</code> (<code>enabled</code>, <code>host</code>, <code>port</code>, default <code>false</code>, <code>127.0.0.1</code>, <code>6060</code>) serves Go's pprof endpoints.</p>

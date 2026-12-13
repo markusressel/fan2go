@@ -1803,7 +1803,8 @@ writable.</p>
 </span></code></pre></div>
 <h2 id="cmd">CMD<a class="headerlink" href="#cmd" title="Permanent link">&para;</a></h2>
 <p>A cmd sensor runs a program and reads the value it prints. Read
-<a href="../../guides/external-commands/">External commands</a> first: the program runs as root. With a <code>cmd</code> sensor or fan, the
+<a href="../../guides/external-commands/">External commands</a> first: the program runs as the user <code>fan2go</code>, which has to exist,
+unless it sets <code>runAsRoot: true</code>. With a <code>cmd</code> sensor or fan, the
 config file must be owned by root and not writable by others (or by a group other than root), else fan2go refuses to
 start (exit code 78).</p>
 <p>The program prints the value in milli-units, like the <code>file</code> sensor. It may be a decimal number.</p>
@@ -1816,6 +1817,8 @@ start (exit code 78).</p>
 </span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">      </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"--celsius"</span><span class="w"> </span><span class="p p-Indicator">]</span>
 </span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">      </span><span class="c1"># (optional) how long it may run before it is killed and counts as failed, default: 2s</span>
 </span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">      </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2s</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">      </span><span class="c1"># (optional) run it as root instead of the user fan2go (cmdUser), default: false</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">      </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </span></code></pre></div>
 <p>fan2go checks the permissions of the file in <code>exec</code> and of the files <code>args</code> name, but not of files the program reads
 on its own. Run a script directly (owned by root, with a <code>#!</code> line). Under the systemd unit, <code>/home</code> and <code>/root</code> are hidden: see

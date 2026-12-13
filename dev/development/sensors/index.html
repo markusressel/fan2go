@@ -1350,10 +1350,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups" class="md-nav__link">
+  <a href="#cmd-sensors-root-owned-executables-an-unprivileged-user-timeouts-and-process-groups" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        cmd sensors: root-owned executables, timeouts and process groups
+        cmd sensors: root-owned executables, an unprivileged user, timeouts and process groups
       </span>
     </span>
   </a>
@@ -1959,10 +1959,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups" class="md-nav__link">
+  <a href="#cmd-sensors-root-owned-executables-an-unprivileged-user-timeouts-and-process-groups" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        cmd sensors: root-owned executables, timeouts and process groups
+        cmd sensors: root-owned executables, an unprivileged user, timeouts and process groups
       </span>
     </span>
   </a>
@@ -2181,7 +2181,7 @@ is too old counts as stale.</p>
   <a href="#staleness-sensorstaletimeout-with-a-derived-default">Staleness</a>).</li>
 <li><strong>An hwmon sensor isn't found at startup, or reads the wrong input</strong>: see
   <a href="#hwmon-sensors-are-resolved-by-platform-regex-plus-channel">hwmon sensors</a>.</li>
-<li><strong>A cmd sensor always fails</strong>: see <a href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups">cmd sensors</a>.</li>
+<li><strong>A cmd sensor always fails</strong>: see <a href="#cmd-sensors-root-owned-executables-an-unprivileged-user-timeouts-and-process-groups">cmd sensors</a>.</li>
 <li><strong>The value of a sensor lags behind the temperature</strong>: see
   <a href="#exponential-moving-average-with-a-window-size-parameter">the moving average</a>.</li>
 </ul>
@@ -2483,7 +2483,7 @@ The build tag lets packagers build fan2go without the NVML dependency.</p>
 <p><strong>Who benefits</strong>: Users with NVIDIA GPUs on the proprietary driver. Packagers and users without NVIDIA hardware.</p>
 <p><strong>Trade-offs</strong>: NVML is initialized once per process (<code>nvidia_base</code>). If that fails, e.g. because the driver isn't
 loaded yet, it isn't retried on reload. Only a restart finds the GPU then.</p>
-<h4 id="cmd-sensors-root-owned-executables-timeouts-and-process-groups">cmd sensors: root-owned executables, timeouts and process groups<a class="headerlink" href="#cmd-sensors-root-owned-executables-timeouts-and-process-groups" title="Permanent link">&para;</a></h4>
+<h4 id="cmd-sensors-root-owned-executables-an-unprivileged-user-timeouts-and-process-groups">cmd sensors: root-owned executables, an unprivileged user, timeouts and process groups<a class="headerlink" href="#cmd-sensors-root-owned-executables-an-unprivileged-user-timeouts-and-process-groups" title="Permanent link">&para;</a></h4>
 <p><strong>Decision</strong>: A cmd sensor runs <code>exec</code> with <code>args</code> through <code>util.SafeCmdExecution</code> on every poll.</p>
 <ul>
 <li>It parses stdout as a finite float in milli-units (<code>NaN</code> and <code>Inf</code> make the read fail). Only newlines are stripped
@@ -2495,11 +2495,19 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.</p>
   a root-owned device counts, so a FIFO in place of a script fails. Paths inside an argument, files the command opens
   on its own and the directories above a file are not checked (<code>util.checkFileArgs</code>). The config file itself must pass the same check
   if it contains a cmd sensor or fan.</li>
+<li>If fan2go runs as root, the command runs as the <code>cmdUser</code> (default <code>fan2go</code>, created by the packages with
+  <code>systemd-sysusers</code>) with its groups and <code>HOME</code>, <code>USER</code> and <code>LOGNAME</code> (<code>SysProcAttr.Credential</code>), unless it sets
+  <code>runAsRoot</code>. <code>configuration.CmdRunAs</code> never returns root for an empty <code>cmdUser</code>, e.g. when fan2go hands back fans
+  with saved commands without a loaded config. The validation rejects a <code>cmdUser</code> that doesn't exist, is root or is in the group root. <code>util.LookupCmdUser</code> caches
+  the users it found, so a slow user database (LDAP) doesn't delay every command. The
+  unit allows <code>CAP_SETUID</code>, <code>CAP_SETGID</code> and the <code>@setuid</code> system calls for this.</li>
 <li>Each run has a timeout (<code>cmd.timeout</code>, default 2 s, configurable since <a href="https://github.com/markusressel/fan2go/issues/542">#542</a>).</li>
 <li>The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms
   more for the output (<a href="https://github.com/markusressel/fan2go/issues/548">#548</a>).</li>
 </ul>
 <p><strong>Why</strong>: fan2go runs as root, so a command that a regular user can modify would be a privilege escalation. The check was added together with the cmd sensor in <a href="https://github.com/markusressel/fan2go/issues/96">#96</a>.
+The checks can't see everything a command reads (an interpreter's modules, files a script sources), so since 1.0.0
+commands run without root unless they ask for it: most of them (<code>nvidia-smi</code>, reading sysfs) don't need it.
 Before <a href="https://github.com/markusressel/fan2go/issues/548">#548</a>, a command that started a background process holding its stdout open blocked the call until that
 process exited, which also blocked the restore on shutdown. A failed start (e.g. a missing exec bit) panicked.</p>
 <p><strong>Who benefits</strong>: Users who integrate sensors fan2go doesn't support natively (IPMI, network sensors, custom

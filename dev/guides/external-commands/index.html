@@ -748,10 +748,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#security" class="md-nav__link">
+  <a href="#which-user-a-command-runs-as" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Security
+        Which user a command runs as
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-files-fan2go-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Which files fan2go runs
       </span>
     </span>
   </a>
@@ -1530,10 +1541,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#security" class="md-nav__link">
+  <a href="#which-user-a-command-runs-as" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Security
+        Which user a command runs as
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-files-fan2go-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Which files fan2go runs
       </span>
     </span>
   </a>
@@ -1653,8 +1675,8 @@
 
 <h1 id="external-commands">External commands<a class="headerlink" href="#external-commands" title="Permanent link">&para;</a></h1>
 <p>A <code>cmd</code> fan or sensor runs a program of yours instead of reading sysfs: for example a script around <code>liquidctl</code>,
-<code>nvidia-settings</code> or <code>ipmitool</code>. This page covers what the program must print, which programs fan2go agrees to run,
-and why a script that works in your shell can fail under the systemd unit. The keys are described in
+<code>nvidia-settings</code> or <code>ipmitool</code>. This page covers what the program must print, which user it runs as, which programs
+fan2go agrees to run, and why a script that works in your shell can fail under the systemd unit. The keys are described in
 <a href="../../configuration/fans/#cmd">Fans</a> and <a href="../../configuration/sensors/#cmd">Sensors</a>.</p>
 <h2 id="what-the-command-must-print">What the command must print<a class="headerlink" href="#what-the-command-must-print" title="Permanent link">&para;</a></h2>
 <p>fan2go reads the standard output of the command. It removes leading and trailing newlines, and the rest must be a
@@ -1701,7 +1723,7 @@ model with a <code>fan</code> channel (Kraken X42, X52, X62, X72, Z53, Z63, Z73)
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="c1"># $1: the PWM value from fan2go (0..255)</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nb">exec</span><span class="w"> </span>liquidctl<span class="w"> </span>--match<span class="w"> </span>kraken<span class="w"> </span><span class="nb">set</span><span class="w"> </span>fan<span class="w"> </span>speed<span class="w"> </span><span class="k">$((</span><span class="w"> </span><span class="nv">$1</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">255</span><span class="w"> </span><span class="k">))</span>
 </span></code></pre></div>
-<p>Install it owned by root and not writable by anyone else (see <a href="#security">Security</a>):</p>
+<p>Install it owned by root and not writable by anyone else (see <a href="#which-files-fan2go-runs">Which files fan2go runs</a>):</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sudo<span class="w"> </span>install<span class="w"> </span>-m<span class="w"> </span><span class="m">755</span><span class="w"> </span>-o<span class="w"> </span>root<span class="w"> </span>-g<span class="w"> </span>root<span class="w"> </span>kraken-fan.sh<span class="w"> </span>/usr/local/bin/kraken-fan
 </span></code></pre></div>
 <p>and use it as <code>exec</code>, with <code>%pwm%</code> as its argument:</p>
@@ -1711,15 +1733,88 @@ model with a <code>fan</code> channel (Kraken X42, X52, X62, X72, Z53, Z63, Z73)
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="nt">setPwm</span><span class="p">:</span>
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin/kraken-fan</span>
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"%pwm%"</span><span class="w"> </span><span class="p p-Indicator">]</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">liquid_curve</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="c1"># liquidctl opens the USB device of the cooler, which only root may open: run it as root, or give the</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">        </span><span class="c1"># fan2go user access to the device instead (see "Which user a command runs as")</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">        </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">liquid_curve</span>
 </span></code></pre></div>
 <p>A sensor script works the same way: it prints the value in milli-units.</p>
 <p><code>liquidctl</code> also needs access to the USB device under the systemd unit, see
 <a href="#running-under-systemd">Running under systemd</a>.</p>
-<h2 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h2>
-<p>The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. The commands fan2go runs are
-executed as root, too. So that no other user can change what root runs, fan2go runs <code>exec</code> only if the file (after
-resolving symlinks):</p>
+<h2 id="which-user-a-command-runs-as">Which user a command runs as<a class="headerlink" href="#which-user-a-command-runs-as" title="Permanent link">&para;</a></h2>
+<p>The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. fan2go doesn't run your commands
+as root: it starts them as the user <code>fan2go</code>, which has no more rights than any other user. A bug in a script, or a
+script that someone else could change, then can't take over the system. A command that needs root asks for it with
+<code>runAsRoot: true</code>:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">sensors</span><span class="p">:</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ssd</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">cmd</span><span class="p">:</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin/ssd-temp</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="c1"># smartctl needs root for the SMART commands</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span></code></pre></div>
+<p><code>runAsRoot</code> is a key of each command (<code>setPwm</code>, <code>getPwm</code>, <code>getRpm</code> of a fan, <code>cmd</code> of a sensor), so a fan can read its
+RPM as <code>fan2go</code> and set its speed as root.</p>
+<ul>
+<li>The Arch Linux, deb and rpm packages create the user <code>fan2go</code> (with <code>systemd-sysusers</code>). For the binary or a build
+  of your own, create it yourself:
+  <code>sudo useradd --system --no-create-home --shell /usr/sbin/nologin fan2go</code>.</li>
+<li>If a command runs as <code>fan2go</code> and the user doesn't exist, the config is invalid and fan2go exits with code 78:
+  <code>cmdUser: user fan2go doesn't exist. ...</code></li>
+<li>The command gets the groups of the user and its <code>HOME</code>, <code>USER</code> and <code>LOGNAME</code>. The rest of the environment is the one
+  of fan2go.</li>
+<li>The global key <code>cmdUser</code> sets another user. It can't be root or in the group root: use <code>runAsRoot</code> instead. Groups
+  like <code>disk</code> or <code>docker</code> give a user rights close to root, don't add the user to them.</li>
+<li>If fan2go itself doesn't run as root, e.g. <code>fan2go sensor</code> started by a regular user, it can't switch users, and
+  commands run as the user that started fan2go.</li>
+</ul>
+<p>What a command can do as <code>fan2go</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Works as <code>fan2go</code></th>
+<th>Needs root (or access to the device, see below)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nvidia-smi</code> (the <code>/dev/nvidia*</code> devices are usually readable by everyone)</td>
+<td>writing to sysfs, e.g. a <code>pwm</code> file</td>
+</tr>
+<tr>
+<td>reading hwmon and other sysfs files, e.g. <code>fan1_input</code></td>
+<td>EC tools such as <code>nbfc</code> and <code>ectool</code></td>
+</tr>
+<tr>
+<td>scripts that compute or combine values</td>
+<td><code>smartctl</code>, <code>hddtemp</code> (the <code>drivetemp</code> kernel module offers disk temperatures as hwmon sensors without root)</td>
+</tr>
+<tr>
+<td>tools that talk to a local service over a socket</td>
+<td><code>liquidctl</code> and <code>ipmitool</code> on the local BMC (<code>/dev/hidraw*</code>, <code>/dev/ipmi0</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>nvidia-settings</code> (needs the X server, see <a href="#running-under-systemd">Running under systemd</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>If a tool only needs one device, give the <code>fan2go</code> group access to that device instead of <code>runAsRoot</code>, with a udev
+rule, e.g. <code>/etc/udev/rules.d/70-fan2go.rules</code> for an NZXT cooler (USB vendor <code>1e71</code>) and the local BMC:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e71", MODE="0660", GROUP="fan2go"
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>KERNEL=="ipmi[0-9]*", MODE="0660", GROUP="fan2go"
+</span></code></pre></div>
+<p>Then run <code>sudo udevadm control --reload &amp;&amp; sudo udevadm trigger</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Upgrading from 0.16</p>
+<p>Before 1.0.0, all commands ran as root. A command that needs root fails as <code>fan2go</code>: fan2go logs the error of the
+command with <code>(it ran as user fan2go: set runAsRoot: true on the command if it needs root)</code>. Add
+<code>runAsRoot: true</code> to that command, or give <code>fan2go</code> access to the device. Without the packages, create the user
+first (see above), or fan2go exits with code 78. An own copy of the systemd unit needs the new
+<code>CapabilityBoundingSet=</code> and <code>SystemCallFilter=@setuid</code> lines of the current unit.</p>
+</div>
+<h2 id="which-files-fan2go-runs">Which files fan2go runs<a class="headerlink" href="#which-files-fan2go-runs" title="Permanent link">&para;</a></h2>
+<p>So that no other user can change what fan2go runs, fan2go runs <code>exec</code> only if the file (after resolving symlinks):</p>
 <ul>
 <li>is owned by root (uid 0),</li>
 <li>is not writable by its group, unless the group is root, and</li>
@@ -1736,14 +1831,15 @@ applies to data files, e.g. <code>sensors -c /home/user/sensors.conf</code>: ins
 <div class="admonition warning">
 <p class="admonition-title">fan2go can't see every file a command reads</p>
 <p>fan2go doesn't check paths inside an argument (<code>bash -c "source /home/user/lib.sh"</code>), files that the program or
-script opens on its own, or the directories above a file. If one of
-those is writable by a user, that user can run anything as root. Make the script itself the <code>exec</code>: give it a
+script opens on its own, or the directories above a file. If one of those is writable by a user, that user can run
+anything as the user the command runs as: as root, if it sets <code>runAsRoot</code>. Make the script itself the <code>exec</code>: give it a
 shebang line (<code>#!/bin/sh</code>), install it owned by root with mode 755, as in the example above, and keep the files
 it reads just as protected.</p>
 </div>
-<p>If the config has a <code>cmd</code> fan or sensor, the config file decides what runs as root, so it must pass the same check.
+<p>If the config has a <code>cmd</code> fan or sensor, the config file decides what fan2go runs, and which commands run as root, so it
+must pass the same check.
 Otherwise fan2go exits with code 78. The daemon logs:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
 </span></code></pre></div>
 <p><code>fan2go config validate</code> prints the same message after <code>Error: configuration validation failed:</code>.</p>
 <h2 id="side-effects">Side effects<a class="headerlink" href="#side-effects" title="Permanent link">&para;</a></h2>
@@ -1773,11 +1869,11 @@ a script that works in a shell may fail under the unit. These restrictions may a
   e.g. <code>liquidctl</code>, need access to them (e.g. <code>DeviceAllow=char-hidraw rw</code> and <code>DeviceAllow=char-usb_device rw</code>).
   <code>ipmitool</code> on the local BMC (in-band, <code>/dev/ipmi0</code>) needs <code>DeviceAllow=char-ipmidev rw</code>.</li>
 <li>For some Corsair devices, <code>liquidctl</code> stores state in <code>/run/liquidctl</code>, which the unit makes read-only. A drop-in
-  with <code>RuntimeDirectory=liquidctl</code> creates it as writable (untested; systemd adds it to the <code>fan2go</code> directory of
-  the unit).</li>
+  with <code>RuntimeDirectory=liquidctl</code> creates it as writable for root, so for a command with <code>runAsRoot</code> (untested;
+  systemd adds it to the <code>fan2go</code> directory of the unit).</li>
 <li>The network restriction of the unit (only localhost) applies to commands, too, e.g. to <code>ipmitool -I lanplus</code>.</li>
 <li><code>NoNewPrivileges=true</code> and the limited capabilities (<code>CapabilityBoundingSet=</code>) keep commands from gaining
-  privileges: <code>sudo</code>, <code>su</code> or <code>runuser</code> don't work in scripts.</li>
+  privileges: <code>sudo</code>, <code>su</code> or <code>runuser</code> don't work in scripts. Use <code>runAsRoot</code> instead.</li>
 <li>The system call filter (<code>SystemCallFilter=</code>) and <code>MemoryDenyWriteExecute=true</code> may break some tools, e.g. runtimes
   with a JIT compiler or code that uses libffi closures.</li>
 <li>The file system is read-only except for the paths listed in <a href="../service/#systemd">Systemd</a> and the private <code>/tmp</code>
@@ -1786,16 +1882,16 @@ a script that works in a shell may fail under the unit. These restrictions may a
 </ul>
 <p>Lift what your commands need with a drop-in (<code>sudo systemctl edit fan2go</code>), not by editing the unit file, which is
 replaced on the next package upgrade. For example:</p>
-<div class="language-ini highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">[Service]</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="c1"># scripts in /root or /home</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="na">ProtectHome</span><span class="o">=</span><span class="s">false</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># liquidctl</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-hidraw rw</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-usb_device rw</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># liquidctl keeps state in /run/liquidctl for some Corsair devices (untested)</span>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="na">RuntimeDirectory</span><span class="o">=</span><span class="s">liquidctl</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="c1"># ipmitool on the local BMC</span>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-ipmidev rw</span>
+<div class="language-ini highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">[Service]</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="c1"># scripts in /root or /home</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="na">ProtectHome</span><span class="o">=</span><span class="s">false</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="c1"># liquidctl</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-hidraw rw</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-usb_device rw</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="c1"># liquidctl keeps state in /run/liquidctl for some Corsair devices (untested)</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="na">RuntimeDirectory</span><span class="o">=</span><span class="s">liquidctl</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="c1"># ipmitool on the local BMC</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-ipmidev rw</span>
 </span></code></pre></div>
 <p>Then restart fan2go with <code>sudo systemctl restart fan2go</code>.</p>
 
