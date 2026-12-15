@@ -122,5 +122,16 @@
       "nvidia PWM values are 0..255 since 1.0.0, converted to percent rounded up",
       "fan control needs a Maxwell (GeForce 9xx) or newer GPU, RPM readings driver 565 or newer"
     ]
+  },
+  {
+    "id": "q13",
+    "topic": "broken RPM signal",
+    "question": "On my Gigabyte board, fan3 spins and follows pwm3, but `fan2go detect` always shows 0 RPM for it. fan2go treats it as a fan that never spins. What do I do?",
+    "answer": "Set `rpmSensor: false` under `hwmon` of the fan (rpmChannel stays 3). fan2go then doesn't read fan3_input and handles the fan like a hwmon fan without an RPM sensor: no RPM curve, no stall check, `fan rpm` exits with 69. Set minPwm (and startPwm) yourself, e.g. with neverStop. If the fan was analyzed before, stop the daemon and run `fan2go fan --id <id> reset` to remove the saved RPM curve.",
+    "facts": [
+      "HwMonFan.Supports(FeatureRpmSensor) is false with hwmon.rpmSensor: false, default true",
+      "without an RPM sensor, minPwm is configured, else the configured startPwm, else 0",
+      "saved data with an RPM curve is used also without an RPM sensor (runInitializationIfNeeded)"
+    ]
   }
 ]

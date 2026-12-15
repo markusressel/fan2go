@@ -98,6 +98,7 @@ $ curl -s localhost:9001/fan/cpu
       "platform": "nct6798-isa-0290",
       "rpmChannel": 1,
       "pwmChannel": 1,
+      "rpmSensor": true,
       "pwmPath": "/sys/class/hwmon/hwmon4/pwm1",
       ...
     },

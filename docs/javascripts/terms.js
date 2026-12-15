@@ -55,6 +55,8 @@
       "staircase": "configuration/curves/#staircase",
       "function": "configuration/curves/#function",
       "platform": "configuration/fans/#platform-names",
+      "rpmSensor": "configuration/fans/#broken-rpm-signal",
+      "rpmSensor: false": "configuration/fans/#broken-rpm-signal",
       "neverStop": "how-it-works/#fans-that-must-never-stop",
       "neverStop: true": "how-it-works/#fans-that-must-never-stop",
       "minPwm": "configuration/fans/#speed-range",

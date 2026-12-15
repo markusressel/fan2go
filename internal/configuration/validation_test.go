@@ -1914,6 +1914,14 @@ func TestLoadConfig_RemovedHwmonSensorIndex_IsDecoded(t *testing.T) {
 	assert.Equal(t, 3, cfg.Sensors[0].HwMon.Index)
 }
 
+func TestLoadConfig_HwMonFanRpmSensorFalse_IsDecoded(t *testing.T) {
+	cfg, err := loadConfigFromYamlWithError(t, "fans:\n  - id: fan\n    hwMon:\n      platform: it8688\n      rpmChannel: 3\n      rpmSensor: false\n")
+
+	require.NoError(t, err)
+	require.Len(t, cfg.Fans, 1)
+	assert.False(t, cfg.Fans[0].HwMon.RpmSensor.Get())
+}
+
 // The hwmon keys that fan2go sets when it resolves a fan or sensor can't be configured.
 func TestValidateConfig_RuntimeOnlyKeys(t *testing.T) {
 	configYaml := func(fanHwMon, sensorHwMon string) string {

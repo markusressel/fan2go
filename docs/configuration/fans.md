@@ -89,6 +89,37 @@ prints `nvme-pci-5a00`. In that case `fan2go detect` shows both:
 Since `platform` only has to match a part of the name, `nvme-pci-5a00` doesn't match `nvme-pci-05a00`, but it does
 match the `sensors` name, so both work.
 
+#### Broken RPM signal
+
+On some headers, the fan spins and follows its PWM value, but its `fanN_input` file always reads 0. fan2go then
+thinks that the fan doesn't spin. Set `rpmSensor: false` to tell fan2go not to read the RPM of the fan:
+
+```yaml
+fans:
+  - id: sys_fan2
+    hwmon:
+      platform: it8688
+      rpmChannel: 3
+      rpmSensor: false
+    neverStop: true
+    minPwm: 77
+    curve: case_curve
+```
+
+`rpmChannel: 3` still selects the header. fan2go just doesn't read `fan3_input`. The default is `true`.
+
+With `rpmSensor: false`, fan2go handles the fan like a hwmon fan without an RPM sensor:
+
+- The fan analysis doesn't measure an RPM curve. Set `minPwm` and `startPwm` yourself (see
+  [Speed range](#speed-range)).
+- fan2go doesn't check whether the fan stalls. A kick start works like for a fan without a working RPM sensor (see
+  [Never stop and kick start](#never-stop-and-kick-start)).
+- The fan has no RPM value. The [exit codes](../reference/cli.md#exit-codes) and the [metrics](../reference/metrics.md)
+  show what this changes.
+
+If fan2go analyzed the fan before, it keeps the saved RPM curve and the values it measured. To remove them, stop the
+daemon and run `fan2go fan --id <id> reset`.
+
 ### NVIDIA
 
 NVIDIA GPUs use the `nvidia` type. `fan2go detect` lists them in a section of their own:
@@ -534,6 +565,7 @@ All three are on by default.
 | `hwmon.platform` | required | [HwMon](#hwmon) |
 | `hwmon.rpmChannel`, `hwmon.index` | one of them required | [HwMon](#hwmon) |
 | `hwmon.pwmChannel` | `rpmChannel` | [HwMon](#hwmon) |
+| `hwmon.rpmSensor` | `true` | [Broken RPM signal](#broken-rpm-signal) |
 | `nvidia.device`, `nvidia.index` | required | [NVIDIA](#nvidia) |
 | `file.path` | required | [File](#file) |
 | `file.rpmPath` | none | [File](#file) |

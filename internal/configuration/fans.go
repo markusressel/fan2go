@@ -372,6 +372,9 @@ type HwMonFanConfig struct {
 	Index      int    `json:"index"`
 	RpmChannel int    `json:"rpmChannel"`
 	PwmChannel int    `json:"pwmChannel"`
+	// RpmSensor defines whether fan2go reads the RPM of the fan from its fanN_input file (default true). Set it to
+	// false for a fan whose fanN_input exists but doesn't show its real speed.
+	RpmSensor DefaultTrueBool `json:"rpmSensor,omitempty"`
 	// SysfsPath, RpmInputPath, PwmPath and PwmEnablePath are the sysfs paths of the hwmon device and the fan's files
 	// (set by fan2go, not configurable)
 	SysfsPath     string `json:"sysfsPath"`

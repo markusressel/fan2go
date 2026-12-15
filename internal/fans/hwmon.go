@@ -502,6 +502,9 @@ func (fan *HwMonFan) Supports(feature FeatureFlag) bool {
 			return err == nil
 		})
 	case FeatureRpmSensor:
+		if !config.RpmSensor.Get() {
+			return false
+		}
 		_, err := os.Stat(config.RpmInputPath)
 		return err == nil
 	}
