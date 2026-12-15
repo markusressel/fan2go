@@ -190,6 +190,20 @@ func KnownQuirksOf(fan Fan) *quirks.Entry {
 	return nil
 }
 
+// ReadOnlyReporter is implemented by fans whose driver can make them read-only (hwmon, e.g. corsair-psu).
+type ReadOnlyReporter interface {
+	// ReadOnly returns true if fan2go can write neither the PWM nor the control mode of the fan.
+	ReadOnly() bool
+}
+
+// IsReadOnly returns true if fan2go can't write the given fan (see ReadOnlyReporter), so it can't have changed it.
+func IsReadOnly(fan Fan) bool {
+	if reporter, ok := fan.(ReadOnlyReporter); ok {
+		return reporter.ReadOnly()
+	}
+	return false
+}
+
 // AutomaticControlModeKeeper is implemented by fans whose driver has several automatic control modes
 // (hwmon: every pwmX_enable value >= 2). SetControlMode(ControlModeAutomatic) writes the last known one.
 type AutomaticControlModeKeeper interface {

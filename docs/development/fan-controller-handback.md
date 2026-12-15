@@ -85,6 +85,10 @@ Special cases:
   write no PWM, because on some drivers a PWM write switches back to manual. Only if that fails, set manual mode at
   the original PWM, if known (`restoreUnknownControlMode`).
 - Writing the control mode fails: write the mapped value of 255 instead (full speed).
+- The fan is read-only (`fans.IsReadOnly`; hwmon: `pwm` has no write permission bit, and `pwm_enable` has none or
+  doesn't exist, e.g. `corsair-psu`): nothing is written, and the restore counts as complete. sysfs refuses to open
+  such a file for writing, also for root, so fan2go can't have changed the fan, and the full-speed fallback would
+  fail the same way. The check uses the file mode, not the error of a write.
 - The original PWM is unknown (no readback, read failed), but needed (the fan isn't handed back to automatic, and
   `onExit` sets no `speed`): write the mapped value of 255 (full speed). Nobody controls the fan after fan2go, and
   the last speed fan2go set may be low or 0. This counts as a complete restore: the original PWM can't be known
@@ -178,7 +182,7 @@ When it is saved, used and deleted:
   writes e.g. 5 and not 2. Because the fan is not in its original state, the controller also restores it on errors
   or a stop before it touched the fan (`handbackPending`).
 - A `controlMode.onExit.mode` that can't be parsed counts as an incomplete restore. A fan that can't write
-  its control mode counts as complete (nothing more can be done).
+  its control mode counts as complete (nothing more can be done), and so does a read-only fan.
 
 How an entry is matched to its fan:
 
