@@ -133,5 +133,16 @@
       "without an RPM sensor, minPwm is configured, else the configured startPwm, else 0",
       "saved data with an RPM curve is used also without an RPM sensor (runInitializationIfNeeded)"
     ]
+  },
+  {
+    "id": "q14",
+    "topic": "rpm",
+    "question": "My fan has no working RPM sensor, so the API shows `rpm: null`. Can fan2go-tui show an estimated speed instead?",
+    "answer": "Yes: set `simulatedMaxRpm` of the fan to its RPM at PWM value 255 (e.g. `simulatedMaxRpm: 1500`). fan2go doesn't use it; it passes it to clients in the `config` of the fan, and a client shows PWM value / 255 × simulatedMaxRpm (fan2go-tui marks it with \" S\"). The default 0 is off; on a fan with an RPM sensor fan2go logs a warning at start.",
+    "facts": [
+      "the API sends it as config.simulatedMaxRpm, left out if 0",
+      "a negative value is a config error",
+      "fan2go doesn't compute or use the estimated RPM"
+    ]
   }
 ]

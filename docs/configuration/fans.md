@@ -556,6 +556,20 @@ controls it. Each check can be turned off per fan:
 
 All three are on by default.
 
+### Simulated RPM
+
+A fan without an RPM sensor has no RPM value in the [API](../reference/api.md#fans). `simulatedMaxRpm` is the RPM of
+such a fan at PWM value 255, e.g. from its data sheet:
+
+```yaml
+  - id: sys_fan2
+    simulatedMaxRpm: 1500
+```
+
+fan2go doesn't use this value. It only passes it to clients in the `config` of the fan, and a client can show an
+estimated RPM from it (see the [API](../reference/api.md#fans)). The default is 0 (off). If the fan has an RPM sensor, fan2go logs a warning at start, and clients
+show the measured RPM.
+
 ## All options
 
 | Key | Default | Section |
@@ -592,6 +606,7 @@ All three are on by default.
 | `sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | [Sanity checks](#sanity-checks) |
 | `sanityCheck.fanModeChangedByThirdParty.enabled`, `.throttleDuration` | `true`, `10s` | [Sanity checks](#sanity-checks) |
 | `sanityCheck.fanStalled.enabled` | `true` | [Sanity checks](#sanity-checks) |
+| `simulatedMaxRpm` | 0 (off) | [Simulated RPM](#simulated-rpm) |
 
 Durations need a unit (see [Durations](index.md#durations)).
 

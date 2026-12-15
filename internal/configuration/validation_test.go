@@ -1103,6 +1103,20 @@ func TestFanConfig_PwmSetDelay_Absent(t *testing.T) {
 	assert.Nil(t, fanConfig.PwmSetDelay)
 }
 
+func TestLoadConfig_SimulatedMaxRpm(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	setDefaultValues()
+	viper.SetConfigType("yaml")
+	require.NoError(t, viper.ReadConfig(strings.NewReader(validationGapsYaml("", "    simulatedMaxRpm: 1500", ""))))
+
+	cfg, err := LoadConfig()
+
+	require.NoError(t, err)
+	require.Len(t, cfg.Fans, 1)
+	assert.Equal(t, 1500, cfg.Fans[0].SimulatedMaxRpm)
+}
+
 // loadAndValidateYaml loads the given YAML like the daemon does on startup and on reload
 // (defaults, LoadConfig, ValidateConfig) and returns the first error.
 func loadAndValidateYaml(t *testing.T, yaml string) error {
@@ -1176,6 +1190,8 @@ func TestValidateConfig_ValidationGaps(t *testing.T) {
 		{name: "fanController.pwmSetDelay negative", globals: "fanController:\n  pwmSetDelay: -1ms", wantErr: "fanController.pwmSetDelay must be >= 0, got -1ms"},
 		{name: "fanController.pwmSetDelay zero is allowed", globals: "fanController:\n  pwmSetDelay: 0s"},
 		{name: "fan pwmSetDelay negative", fanExtra: "    pwmSetDelay: -1ms", wantErr: "fan fan: pwmSetDelay must be >= 0, got -1ms"},
+		{name: "simulatedMaxRpm negative", fanExtra: "    simulatedMaxRpm: -1", wantErr: "fan fan: simulatedMaxRpm must be >= 0, got -1"},
+		{name: "simulatedMaxRpm is allowed", fanExtra: "    simulatedMaxRpm: 1500"},
 		{name: "sensorStaleTimeout zero", globals: "sensorStaleTimeout: 0s", wantErr: "sensorStaleTimeout must be > 0, got 0s"},
 		{name: "sensorStaleTimeout negative", globals: "sensorStaleTimeout: -1s", wantErr: "sensorStaleTimeout must be > 0, got -1s"},
 		{name: "sensorStaleTimeout positive is allowed", globals: "sensorStaleTimeout: 30s"},

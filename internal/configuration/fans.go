@@ -131,6 +131,9 @@ type FanConfig struct {
 	// KickStart configures the kick that starts the fan from standstill (see KickStartConfig).
 	// nil means the defaults (mode auto).
 	KickStart *KickStartConfig `json:"kickStart,omitempty"`
+	// SimulatedMaxRpm is the RPM of the fan at PWM 255, 0 if not set. fan2go doesn't use it: clients estimate the RPM
+	// of a fan without an RPM sensor from it.
+	SimulatedMaxRpm int `json:"simulatedMaxRpm,omitempty"`
 	// HwMon, File and Cmd are the different ways to configure the respective fan types.
 	HwMon  *HwMonFanConfig  `json:"hwMon,omitempty"`
 	Nvidia *NvidiaFanConfig `json:"nvidia,omitempty"`

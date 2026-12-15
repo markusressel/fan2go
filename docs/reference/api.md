@@ -138,6 +138,9 @@ an RPM sensor. The [glossary](../development/interfaces.md#glossary) explains th
 | `quirks` | The applied [known hardware quirks](hardware-quirks.md) entry, e.g. `{"id": "corsaircpro", "version": 1}`, `null` if none. REST only. | |
 | `warnings` | See [Warnings](#warnings) | |
 
+For a fan without an RPM sensor, a client can show an estimated RPM: `pwm` / 255 × `config.simulatedMaxRpm`. The key is
+missing from `config` if [`simulatedMaxRpm`](../configuration/fans.md#simulated-rpm) isn't set.
+
 ### Sensors
 
 ```shell

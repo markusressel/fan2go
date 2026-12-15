@@ -75,6 +75,7 @@
       "useUnscaledCurveValues: true": "configuration/fans/#unscaled-curve-values",
       "controlAlgorithm": "configuration/fans/#smoothing",
       "sanityCheck": "configuration/fans/#sanity-checks",
+      "simulatedMaxRpm": "configuration/fans/#simulated-rpm",
       "dbPath": "configuration/#global-options",
       "tempSensorPollingRate": "how-it-works/#monitoring",
       "rpmPollingRate": "how-it-works/#monitoring",
