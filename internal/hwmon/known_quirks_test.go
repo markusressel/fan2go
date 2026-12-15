@@ -40,6 +40,7 @@ func TestKnownQuirks_FakeSysfsDevices(t *testing.T) {
 		{"thinkpad", "thinkpad", "thinkpad", true},
 		{"nzxtsmart2", "nzxtsmart2", "nzxtsmart2", true},
 		{"it8665", "it8665", "it87", true},
+		{"it8688_4008090b", "it8688_4008090b", "it87", true},
 		{"nct6798", "nct6798", "", true},
 	}
 	for _, tt := range tests {
@@ -88,17 +89,22 @@ func TestKnownQuirks_FakeSysfsDevice_DisabledInConfig(t *testing.T) {
 }
 
 func TestKnownQuirks_FakeSysfsDevice_It87ManualModeAtFullDuty(t *testing.T) {
-	// GIVEN: pwm1_enable reads 0 and pwm1 255, which is manual mode at full duty on this chip
-	controller := newFakeSysfsController(t, "it8665")
-	config := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "it8665", RpmChannel: 1}}
-	require.NoError(t, UpdateFanConfigFromHwMonControllers([]*HwMonController{controller}, &config))
-	fan, err := fans.NewFan(config)
-	require.NoError(t, err)
+	// it8688_4008090b: frankcrawford/it87 on a Gigabyte board appends the SIV to the name
+	for _, device := range []string{"it8665", "it8688_4008090b"} {
+		t.Run(device, func(t *testing.T) {
+			// GIVEN: pwm1_enable reads 0 and pwm1 255, which is manual mode at full duty on this chip
+			controller := newFakeSysfsController(t, device)
+			config := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: device, RpmChannel: 1}}
+			require.NoError(t, UpdateFanConfigFromHwMonControllers([]*HwMonController{controller}, &config))
+			fan, err := fans.NewFan(config)
+			require.NoError(t, err)
 
-	// WHEN
-	mode, err := fan.GetControlMode()
+			// WHEN
+			mode, err := fan.GetControlMode()
 
-	// THEN
-	require.NoError(t, err)
-	assert.Equal(t, fans.ControlModePWM, mode)
+			// THEN
+			require.NoError(t, err)
+			assert.Equal(t, fans.ControlModePWM, mode)
+		})
+	}
 }

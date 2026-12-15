@@ -18,9 +18,30 @@ import (
 type Match struct {
 	// Names are the exact contents of /sys/class/hwmon/hwmonN/name the entry applies to.
 	Names []string
+	// NameSuffix optionally is a glob (path.Match syntax) for a suffix the driver appends to the names on some
+	// devices. A name matches with or without it. Empty = names match exactly.
+	// Example: on Gigabyte boards, the out-of-tree it87 driver appends the board id it reads from the firmware
+	// (SIV): "%s_%08x" in it87_probe, e.g. "it8688_4008090b".
+	NameSuffix string
 	// Modalias optionally restricts the entry to devices whose device/modalias matches this glob
 	// (path.Match syntax, e.g. "platform:nct6687"). Empty = any modalias.
 	Modalias string
+}
+
+// name returns the entry of Names that hwmonName equals, alone or followed by NameSuffix, and whether there is one.
+func (m Match) name(hwmonName string) (string, bool) {
+	for _, n := range m.Names {
+		if n == hwmonName {
+			return n, true
+		}
+		if m.NameSuffix == "" || !strings.HasPrefix(hwmonName, n) {
+			continue
+		}
+		if ok, err := path.Match(m.NameSuffix, hwmonName[len(n):]); err == nil && ok {
+			return n, true
+		}
+	}
+	return "", false
 }
 
 // specificity is the number of match fields an entry sets. The most specific matching entry wins.
@@ -33,14 +54,7 @@ func (m Match) specificity() int {
 }
 
 func (m Match) matches(name string, modalias string) bool {
-	found := false
-	for _, n := range m.Names {
-		if n == name {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if _, ok := m.name(name); !ok {
 		return false
 	}
 	if m.Modalias == "" {
@@ -73,7 +87,7 @@ type Entry struct {
 	Levels int
 	// Hint is added to the error when fan2go can't take control of the fan.
 	Hint string
-	// FullDutyReadsAsFullSpeedFromChannel maps hwmon names of the entry to the first pwm channel (1-based) whose
+	// FullDutyReadsAsFullSpeedFromChannel maps Match.Names of the entry to the first pwm channel (1-based) whose
 	// pwm_enable reads 0 ("full speed") instead of 1 while the channel is in manual mode at pwm 255. Lower channels,
 	// and names that are not in the map, don't do this. nil if the driver never does this.
 	// See FullDutyReadsAsFullSpeed.
@@ -175,7 +189,11 @@ func (e *Entry) FullDutyReadsAsFullSpeed(hwmonName string, pwmChannel int) bool 
 	if e == nil || pwmChannel <= 0 {
 		return false
 	}
-	first, ok := e.FullDutyReadsAsFullSpeedFromChannel[hwmonName]
+	name, ok := e.Match.name(hwmonName)
+	if !ok {
+		return false
+	}
+	first, ok := e.FullDutyReadsAsFullSpeedFromChannel[name]
 	return ok && pwmChannel >= first
 }
 

@@ -113,6 +113,10 @@ func TestRegistry_It87FullDutyReadsAsFullSpeed(t *testing.T) {
 		{"it8628", 6, true},
 		{"it8732", 3, false},
 		{"it8732", 4, true},
+		// with NameSuffix
+		{"it8688_4008090b", 1, true},
+		{"it8628_4008090b", 3, false},
+		{"it8628_4008090b", 4, true},
 		// unknown channel
 		{"it8665", 0, false},
 	}
@@ -136,6 +140,13 @@ func TestRegistry_It87FullDutyReadsAsFullSpeed(t *testing.T) {
 	assert.Nil(t, Lookup("it8665", ""))
 	assert.Nil(t, Lookup("nct6798", "platform:it87"))
 	assert.NotNil(t, Lookup("it8665", "platform:it87.656"))
+	// NameSuffix is exactly 8 lower-case hex digits, only on listed chips and the it87 driver
+	for _, name := range []string{"it8688_4008090", "it8688_4008090b0", "it8688_4008090B", "it8688_400809xb",
+		"it8688-4008090b", "it8712_4008090b"} {
+		assert.Nil(t, Lookup(name, "platform:it87"), name)
+	}
+	assert.Nil(t, Lookup("it8688_4008090b", "platform:nct6775"))
+	assert.Nil(t, Lookup("corsaircpro_4008090b", ""))
 	// other entries don't have this behaviour
 	assert.False(t, entryById(t, "nzxtsmart2").FullDutyReadsAsFullSpeed("nzxtsmart2", 1))
 	var none *Entry
