@@ -437,6 +437,44 @@ func TestHwMonFan_Supports_ControlModeWrite_False(t *testing.T) {
 	assert.False(t, result)
 }
 
+func TestHwMonFan_ReadOnly(t *testing.T) {
+	const missing os.FileMode = 0 // the file doesn't exist
+	tests := []struct {
+		name       string
+		pwmMode    os.FileMode
+		enableMode os.FileMode
+		expected   bool
+	}{
+		{"pwm and pwm_enable read-only", 0o444, 0o444, true},
+		{"pwm read-only, no pwm_enable", 0o444, missing, true},
+		{"pwm writable", 0o644, 0o444, false},
+		{"pwm_enable writable", 0o444, 0o644, false},
+		{"no pwm", missing, 0o444, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN
+			dir := t.TempDir()
+			cfg := &configuration.HwMonFanConfig{
+				PwmPath:       filepath.Join(dir, "pwm1"),
+				PwmEnablePath: filepath.Join(dir, "pwm1_enable"),
+			}
+			for path, mode := range map[string]os.FileMode{cfg.PwmPath: tt.pwmMode, cfg.PwmEnablePath: tt.enableMode} {
+				if mode != missing {
+					require.NoError(t, os.WriteFile(path, []byte("1"), mode))
+				}
+			}
+			fan := HwMonFan{Config: configuration.FanConfig{HwMon: cfg}}
+
+			// WHEN
+			result := fan.ReadOnly()
+
+			// THEN
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
 func TestHwMonFan_Supports_ControlModeRead(t *testing.T) {
 	// GIVEN
 	pwmEnabledPath := "./file_fan_pwm_enabled_read"

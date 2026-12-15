@@ -485,6 +485,25 @@ func (fan *HwMonFan) DisableSanityCheck(check SanityCheck) {
 	disableSanityCheck(&fan.Config, check)
 }
 
+var _ ReadOnlyReporter = (*HwMonFan)(nil)
+
+// ReadOnly returns true if pwm has no write permission bit, and pwm_enable has none or doesn't exist. sysfs refuses
+// to open such a file for writing, also for root (kernfs_fop_open returns EACCES), so fan2go can't write the fan.
+// A file that can't be checked (e.g. pwm is gone) doesn't count as read-only.
+func (fan *HwMonFan) ReadOnly() bool {
+	const writeBits = 0o222 // owner, group and others
+	config := fan.hwMonConfig()
+	pwm, err := os.Stat(config.PwmPath)
+	if err != nil || pwm.Mode().Perm()&writeBits != 0 {
+		return false
+	}
+	enable, err := os.Stat(config.PwmEnablePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	return err == nil && enable.Mode().Perm()&writeBits == 0
+}
+
 func (fan *HwMonFan) Supports(feature FeatureFlag) bool {
 	config := fan.hwMonConfig()
 	switch feature {

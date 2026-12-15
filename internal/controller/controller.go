@@ -2236,6 +2236,10 @@ func (f *DefaultFanController) panicToError(where string, r any) error {
 // complete is true if the restore did what controlMode.onExit asks for, as far as the original state is
 // known: no write failed, and it didn't fall back to max speed.
 func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete bool) {
+	if fans.IsReadOnly(f.fan) {
+		ui.Info("Fan %s: Its PWM can't be written (read-only), so fan2go can't have changed it, nothing to restore", f.fan.GetId())
+		return false, true
+	}
 	if f.originalFanState == nil {
 		ui.Warning("Skipping fan settings restore for %s, original state was never captured", f.fan.GetId())
 		return false, false
