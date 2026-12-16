@@ -1947,13 +1947,18 @@ func takeManualControl(fan fans.Fan) error {
 	return nil
 }
 
-// withKnownQuirksHint adds the hint of the known hardware quirks entry of the fan (if any) to err.
+// withKnownQuirksHint adds the hint of the known hardware quirks entry of the fan (if any) to err, unless err
+// contains it already.
 func withKnownQuirksHint(fan fans.Fan, err error) error {
 	entry := fans.KnownQuirksOf(fan)
 	if entry == nil || entry.Hint == "" {
 		return err
 	}
-	return fmt.Errorf("%w (known hardware quirk '%s': %s)", err, entry.ID, entry.Hint)
+	hint := fmt.Sprintf("known hardware quirk '%s': %s", entry.ID, entry.Hint)
+	if strings.Contains(err.Error(), hint) {
+		return err
+	}
+	return fmt.Errorf("%w (%s)", err, hint)
 }
 
 // activeControlMode returns the control mode fan2go uses while it controls the fan: controlMode.active, default pwm.
@@ -2231,6 +2236,10 @@ func (f *DefaultFanController) panicToError(where string, r any) error {
 // complete is true if the restore did what controlMode.onExit asks for, as far as the original state is
 // known: no write failed, and it didn't fall back to max speed.
 func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete bool) {
+	if fans.IsReadOnly(f.fan) {
+		ui.Info("Fan %s: Its PWM can't be written (read-only), so fan2go can't have changed it, nothing to restore", f.fan.GetId())
+		return false, true
+	}
 	if f.originalFanState == nil {
 		ui.Warning("Skipping fan settings restore for %s, original state was never captured", f.fan.GetId())
 		return false, false
@@ -2576,6 +2585,11 @@ func (f *DefaultFanController) setTargetPwm(target int) (err error) {
 		if err != nil {
 			// a driver may reject PWM writes in another control mode (it87: EBUSY in automatic mode)
 			f.checkFanModeAfterWriteFailure()
+			if !f.fan.Supports(fans.FeatureControlModeWrite) {
+				// a fan without pwm_enable (e.g. the mainline nct6683 driver) never fails in takeManualControl,
+				// which adds the hint for the other fans: the failed write is the first error it reports
+				err = withKnownQuirksHint(f.fan, err)
+			}
 		}
 	}()
 

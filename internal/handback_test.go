@@ -386,6 +386,27 @@ func TestHandBackSavedFanStates_OtherDevice_IsNotTouched(t *testing.T) {
 	assert.Contains(t, savedStates(t, pers), "fan")
 }
 
+// A fan whose pwm and pwm_enable are read-only (e.g. corsair-psu): fan2go can't have changed it, so the hand back
+// writes nothing and deletes the saved state. The test checks the file modes, not a failed write, so it also holds
+// as root, who can write a 0444 regular file (sysfs refuses it also to root).
+func TestHandBackSavedFanStates_ReadOnlyFan_DeletesTheStateWithoutWriting(t *testing.T) {
+	// GIVEN
+	chip := newFakeHwmonChip(t, "corsairpsu-hid-3-1", "corsairpsu", "hid/0003:1B1C:1C05.0001")
+	pwm := filepath.Join(chip.controller.Path, "pwm1")
+	require.NoError(t, os.Chmod(pwm, 0o444))
+	require.NoError(t, os.Chmod(chip.pwmEnable, 0o444))
+	_, pers := newHandBackTestDb(t, map[string]persistence.FanOriginalState{"psu": savedHwmonState(chip, "corsairpsu-hid-3-1")})
+	useHwmonChips(t, chip)
+
+	// WHEN
+	handBackSavedFanStates(pers, map[string]bool{}, nil)
+
+	// THEN
+	assert.Equal(t, "1", readFile(t, chip.pwmEnable))
+	assert.Equal(t, "30", readFile(t, pwm))
+	assert.Empty(t, savedStates(t, pers))
+}
+
 // States saved by older versions don't contain the fan config: they are left to the controller of a configured
 // fan, the ones of other fans are deleted (with a warning) like before. A state whose saved fan config can't be
 // read is kept.

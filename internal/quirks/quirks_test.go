@@ -159,7 +159,7 @@ func TestAppliedMessage_FullDutyReadsAsFullSpeed(t *testing.T) {
 		HwmonName: "it8628", Modalias: "platform:it87", PwmChannel: 4,
 	}}
 	assert.Contains(t, e.AppliedMessage(config), "pwm_enable 0 at pwm 255 counts as manual mode")
-	assert.Contains(t, e.AppliedMessage(config), "a hint if fan2go can't take control of the fan")
+	assert.Contains(t, e.AppliedMessage(config), "a hint if fan2go can't take control of the fan or write its PWM")
 
 	config.HwMon.PwmChannel = 1
 	assert.NotContains(t, e.AppliedMessage(config), "pwm_enable 0 at pwm 255")
@@ -193,6 +193,15 @@ func TestLookup(t *testing.T) {
 				assert.Equal(t, tt.expected, e.ID)
 			}
 		})
+	}
+}
+
+func TestRegistry_Nct6683MatchesTheMainlineDriverOnly(t *testing.T) {
+	// the out-of-tree nct6687 driver registers the same hwmon names with another modalias
+	for _, name := range []string{"nct6683", "nct6686", "nct6687"} {
+		assert.Equal(t, "nct6683", Lookup(name, "platform:nct6683").ID, name)
+		assert.Nil(t, Lookup(name, "platform:nct6687"), name)
+		assert.Nil(t, Lookup(name, ""), name+" without a modalias")
 	}
 }
 

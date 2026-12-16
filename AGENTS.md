@@ -83,3 +83,6 @@ Device-specific behaviour goes into the registry in `internal/quirks/registry.go
 
 Fill in every section of the [pull request template](.github/pull_request_template.md). The "Breaking changes /
 upgrade notes" section is required; see [RELEASING.md](RELEASING.md) for how it is used.
+
+Set every label that applies to the pull request, often more than one: `bug` for a fix, `enhancement` for a feature,
+`documentation` for changes to the docs, and `breaking-change` if the upgrade notes aren't "None".
