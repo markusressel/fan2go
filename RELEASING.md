@@ -91,7 +91,15 @@ they can't parse.
 
 4. **Update the Makefile default version** (`VERSION ?=` in the [`Makefile`](Makefile)) to the new version, so local
    builds from the tag report it. CI and the Arch packages pass the version explicitly, so release artifacts are
-   correct either way.
+   correct either way. On an up-to-date `master` without local changes:
+
+   ```shell
+   releasekit release prepare 1.0.0
+   ```
+
+   It sets the version, shows the diff and commits and pushes it to `master` after you confirm (see
+   [`releasekit.toml`](releasekit.toml)). `releasekit release publish` is turned off for fan2go: the tag comes from the
+   next step.
 
 5. **Publish the GitHub release; this creates the tag.** Open the draft release that Release Drafter keeps up to date
    (Releases page, or `gh release list`). Then:
@@ -122,33 +130,32 @@ they can't parse.
      pre-release (e.g. `1.0.0-rc.1`) gets its version without `latest`.
 
 6. **Publish the AUR packages** once the AUR Packages workflow for the tag has passed. On an Arch Linux machine with
-   your AUR SSH key:
+   your AUR SSH key and releasekit, the maintainer's release tool:
 
    ```shell
-   packaging/aur/publish.sh 1.0.0
+   releasekit aur publish 1.0.0
    ```
 
-   The script updates your AUR clones (`$AUR_DIR/fan2go` and `$AUR_DIR/fan2go-git`, default `AUR_DIR=~/programming/AUR`;
-   missing clones are created), sets `pkgver` and the checksum of the stable package, test-builds both packages in a
-   temporary directory, shows the diff and pushes after you confirm. Answering "no" restores the clones; so does an
-   error, for the packages that were not pushed. The packaging files come from git, not from your checkout: those of
-   the stable package from the release tag (so its dependencies match the code it builds), those of `fan2go-git` from
-   `origin/master`. If `fan2go-git` is built from the same commit as the published package but a packaging file
-   changed, its `pkgrel` is raised. The script warns and asks if it differs from the `publish.sh` on `origin/master`.
-   See `packaging/aur/publish.sh --help` for options (e.g. `--pkgrel 2 --packaging-ref origin/master` for a
-   packaging-only fix of the same version).
+   It reads the packages from [`releasekit.toml`](releasekit.toml), updates your AUR clones (`fan2go` and `fan2go-git`
+   in releasekit's AUR directory; missing clones are created), sets `pkgver` and the checksum of the stable package,
+   test-builds both packages in a temporary directory, shows the diff and pushes after you confirm. Answering "no"
+   restores the clones; so does an error, for the packages that were not pushed. The packaging files come from git, not
+   from your checkout: those of the stable package from the release tag (so its dependencies match the code it builds),
+   those of `fan2go-git` from `origin/master`. If `fan2go-git` is built from the same commit as the published package
+   but a packaging file changed, its `pkgrel` is raised. A packaging-only fix of the same version is published with
+   `releasekit aur publish 1.0.0 --ref origin/master --pkgrel 2`.
 
 ## AUR packages
 
 The PKGBUILDs live in [`packaging/aur`](packaging/aur) and are the source of truth; don't edit them on the AUR
 directly, the next release overwrites them.
 
-- `fan2go`: built from the release tarball. Its `pkgver` and checksum are set by `publish.sh`.
+- `fan2go`: built from the release tarball. Its `pkgver` and checksum are set by releasekit.
 - `fan2go-git`: built from `master`. It contains unreleased changes, including breaking ones; its upgrade warnings
   only fire once the corresponding version has been tagged. Every install and upgrade of it prints a note that says so
   and points to `fan2go`.
 
-Publishing is deliberately manual (`packaging/aur/publish.sh`): an AUR SSH key grants push access to every package of
+Publishing is deliberately manual (`releasekit aur publish`): an AUR SSH key grants push access to every package of
 the account, and a PKGBUILD runs code on users' machines, so the key is not stored in GitHub.
 
 Pull requests that change `packaging/aur` and release tags build both packages in CI.

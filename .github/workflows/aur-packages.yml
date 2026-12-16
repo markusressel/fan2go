@@ -3,8 +3,8 @@ name: AUR Packages
 # Test-builds the Arch packages from packaging/aur:
 # - fan2go:     stable package, built from the release tag's source tarball
 # - fan2go-git: development package, built from master
-# This workflow never publishes: the maintainer publishes with packaging/aur/publish.sh, so the AUR SSH key never has
-# to be stored in GitHub (see RELEASING.md).
+# This workflow never publishes: the maintainer publishes with releasekit (releasekit.toml), so the AUR SSH key never
+# has to be stored in GitHub (see RELEASING.md).
 
 on:
   push:
@@ -48,8 +48,8 @@ jobs:
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
-      - name: Check the publish script
-        run: bash -n packaging/aur/publish.sh
+      - name: Check the releasekit config
+        run: python3 -c 'import tomllib; tomllib.load(open("releasekit.toml", "rb"))'
 
       - name: Prepare build user
         run: |

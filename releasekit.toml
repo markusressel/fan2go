@@ -1,0 +1,22 @@
+# Release and AUR publishing with releasekit (see RELEASING.md).
+
+[project]
+default_branch = "master"
+
+[release]
+# local builds from the tag report the version (CI and the Arch packages pass it explicitly)
+version_files = [{ path = "Makefile", pattern = '^VERSION\s+\?= (.*)$' }]
+commit_message = "chore: set the Makefile version to {version}"
+# the tag comes from publishing the GitHub release draft: a tag pushed by hand makes the Go workflow fail
+publish = false
+publish_hint = "publish the GitHub release draft, which creates the tag, then run 'releasekit aur publish <version>' (see RELEASING.md)"
+
+[[aur.packages]]
+name = "fan2go"
+dir = "packaging/aur/fan2go"
+files = ["packaging/aur/fan2go.install"]
+
+[[aur.packages]]
+name = "fan2go-git"
+dir = "packaging/aur/fan2go-git"
+files = ["packaging/aur/fan2go.install"]
