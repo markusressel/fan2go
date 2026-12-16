@@ -1080,6 +1080,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#it87-names-with-a-board-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        it87: names with a board id
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persistence" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1780,6 +1791,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#it87-names-with-a-board-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        it87: names with a board id
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persistence" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1979,9 +2001,9 @@ when the warning appears, and the exceptions for fans whose entry no longer appl
 </tr>
 <tr>
 <td><code>it87</code></td>
-<td><code>it8603</code>, <code>it8606</code>, <code>it8613</code>, <code>it8622</code>, <code>it8625</code>, <code>it8655</code>, <code>it8665</code>, <code>it8686</code>, <code>it8688</code>, <code>it8689</code>, <code>it8696</code>, <code>it8698</code> (all channels); <code>it8620</code>, <code>it8628</code>, <code>it8732</code> (<code>pwm4</code> and above). Modalias <code>platform:it87*</code> only.</td>
+<td><code>it8603</code>, <code>it8606</code>, <code>it8613</code>, <code>it8622</code>, <code>it8625</code>, <code>it8655</code>, <code>it8665</code>, <code>it8686</code>, <code>it8688</code>, <code>it8689</code>, <code>it8696</code>, <code>it8698</code> (all channels); <code>it8620</code>, <code>it8628</code>, <code>it8732</code> (<code>pwm4</code> and above). Each name also with the suffix <code>_</code> and 8 lower-case hex digits (e.g. <code>it8688_4008090b</code>, see <a href="#it87-names-with-a-board-id">it87: names with a board id</a>). Modalias <code>platform:it87*</code> only.</td>
 <td><code>pwm_enable</code> 0 together with <code>pwm</code> 255 counts as manual mode (see <a href="#it87-pwm_enable-0-at-full-duty">it87: pwm_enable 0 at full duty</a>). Hint: on channels with fan on/off control, <code>pwm_enable</code> 0 means full speed without PWM control.</td>
-<td><code>it87.c</code> <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1461"><code>pwm_mode</code></a>, <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L340"><code>it87_devices</code></a>, <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1765"><code>set_pwm</code></a>; out-of-tree <a href="https://github.com/frankcrawford/it87">frankcrawford/it87</a> <code>it87.c</code> <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L3890"><code>pwm_mode</code></a>, <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L569"><code>it87_devices</code></a></td>
+<td><code>it87.c</code> <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1461"><code>pwm_mode</code></a>, <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L340"><code>it87_devices</code></a>, <a href="https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/hwmon/it87.c#L1765"><code>set_pwm</code></a>; out-of-tree <a href="https://github.com/frankcrawford/it87">frankcrawford/it87</a> <code>it87.c</code> <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L3890"><code>pwm_mode</code></a>, <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L569"><code>it87_devices</code></a>, <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L6880-L6886"><code>it87_probe</code></a> (name suffix)</td>
 <td>none</td>
 </tr>
 <tr>
@@ -2150,9 +2172,9 @@ handled with the regular config:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>Match.Names</code>, <code>Match.Modalias</code></td>
+<td><code>Match.Names</code>, <code>Match.NameSuffix</code>, <code>Match.Modalias</code></td>
 <td><code>quirks.Lookup</code></td>
-<td>Exact, case-sensitive hwmon <code>name</code>. Optionally, a <code>device/modalias</code> glob (<code>path.Match</code> syntax) to tell drivers with the same name apart. The most specific entry wins: name and modalias beat name only.</td>
+<td>Exact, case-sensitive hwmon <code>name</code>. Optionally, a glob (<code>path.Match</code> syntax) for a suffix that the driver appends to the name on some devices: the name matches with or without it, and <code>FullDutyReadsAsFullSpeedFromChannel</code> is keyed by the name without it. Optionally, a <code>device/modalias</code> glob (<code>path.Match</code> syntax) to tell drivers with the same name apart. The most specific entry wins: name and modalias beat name only.</td>
 </tr>
 <tr>
 <td><code>Readback</code></td>
@@ -2226,6 +2248,13 @@ with fan on/off control, <code>pwm_enable</code> 0 can mean "full speed, no PWM 
 <code>PWM mode stuck to 0</code> there. The chip list is the union of both drivers. Chips that only one of them supports are
 included, and <code>it8689</code> (fan on/off control in mainline, none in frankcrawford/it87, same hwmon name) is matched on all
 channels: the confirmation in step 3 catches a channel that is really in on/off mode.</p>
+<h3 id="it87-names-with-a-board-id">it87: names with a board id<a class="headerlink" href="#it87-names-with-a-board-id" title="Permanent link">&para;</a></h3>
+<p>On Gigabyte boards, frankcrawford/it87 appends the board id it reads from the firmware (the SIV) to the hwmon
+<code>name</code>, as <code>"%s_%08x"</code> in <a href="https://github.com/frankcrawford/it87/blob/bd7a566c8a60fe0308d67e26761e16260368191a/it87.c#L6880-L6886"><code>it87_probe</code></a>: an IT8688E on a Gigabyte X570 AORUS PRO is
+<code>it8688_4008090b</code>. The mainline driver always uses the plain chip name. The <code>it87</code> entry matches a listed name with
+or without this suffix (<code>Match.NameSuffix</code>: <code>_</code> and exactly 8 lower-case hex digits), and looks up the channel in
+<code>FullDutyReadsAsFullSpeedFromChannel</code> by the name without it. Without this, the entry didn't apply on such boards, and
+fan2go failed with <code>PWM mode stuck to 0</code> whenever the duty was 255. The fan config keeps the full name.</p>
 <h3 id="persistence">Persistence<a class="headerlink" href="#persistence" title="Permanent link">&para;</a></h3>
 <p>The analysis data of a hwmon fan (RPM curve, <code>setPwmToGetPwmMap</code>, <code>pwmMap</code>) is stored with the id and version of
 the entry whose readback formula it was measured with. They are kept in the bucket <code>fanAnalysisInfo</code>, as
@@ -2303,7 +2332,8 @@ would hide that the RPM curve and the <code>pwmMap</code> were measured with ano
 </ul>
 <h3 id="adding-an-entry">Adding an entry<a class="headerlink" href="#adding-an-entry" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Identify the device exactly: the hwmon <code>name</code>, plus a modalias glob if another driver uses the same name.</li>
+<li>Identify the device exactly: the hwmon <code>name</code>, plus a modalias glob if another driver uses the same name. If the
+  driver appends a documented suffix to the name, add a <code>NameSuffix</code> glob that matches only that suffix.</li>
 <li>Every behaviour of the entry needs a primary source: a kernel doc or driver source link (pinned to a commit, with
   line numbers) as the first entry of <code>Sources</code>. Add related fan2go issues after it. A behaviour that is only known
   from a user report goes into <a href="#devices-without-an-entry">Devices without an entry</a>, not into the registry.</li>
