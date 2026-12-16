@@ -1,6 +1,9 @@
 package quirks
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // linuxSource is the kernel source tree the formulas below were checked against.
 const linuxSource = "https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/"
@@ -96,9 +99,14 @@ var registry = []*Entry{
 			linuxSource + "drivers/hwmon/it87.c#L1765",
 			it87FrankCrawfordSource + "it87.c#L3890",
 			it87FrankCrawfordSource + "it87.c#L569",
+			it87FrankCrawfordSource + "it87.c#L6880-L6886",
 		},
 		// both drivers register the platform device "it87" (modalias platform:it87)
-		Match:                               Match{Names: it87Names(), Modalias: "platform:it87*"},
+		Match: Match{
+			Names:      it87Names(),
+			NameSuffix: "_" + strings.Repeat("[0-9a-f]", 8),
+			Modalias:   "platform:it87*",
+		},
 		FullDutyReadsAsFullSpeedFromChannel: it87FullDutyReadsAsFullSpeedFromChannel,
 		// pwm_enable 0 also means "full speed, no pwm control" on the channels with fan on/off control
 		Hint: "the it87 driver reports pwm_enable 0 for a fan in manual mode at pwm 255, which fan2go accepts, " +
@@ -134,7 +142,7 @@ const it87FrankCrawfordSource = "https://github.com/frankcrawford/it87/blob/bd7a
 // it87FullDutyReadsAsFullSpeedFromChannel lists the it87 chips whose pwm_enable reads 0 instead of 1 in manual mode
 // while the pwm is 255, with the first pwm channel that does this. pwm_mode() in it87.c returns 0 ("full speed") for
 // a channel in manual mode whose duty is 0xff, if the chip has no FEAT_FANCTL_ONOFF or the channel is pwm4 or above
-// (nr >= 3). The key is the hwmon name of the chip (it87_devices[].name). Chips with FEAT_FANCTL_ONOFF and at most 3
+// (nr >= 3). The key is the name of the chip (it87_devices[].name). Chips with FEAT_FANCTL_ONOFF and at most 3
 // pwm channels are not listed: they always report 1 in manual mode.
 var it87FullDutyReadsAsFullSpeedFromChannel = map[string]int{
 	// no FEAT_FANCTL_ONOFF in the mainline and the out-of-tree driver: all channels
