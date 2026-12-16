@@ -9,7 +9,7 @@ version_files = [{ path = "Makefile", pattern = '^VERSION\s+\?= (.*)$' }]
 commit_message = "chore: set the Makefile version to {version}"
 # the tag comes from publishing the GitHub release draft: a tag pushed by hand makes the Go workflow fail
 publish = false
-publish_hint = "publish the GitHub release draft, which creates the tag, then run 'releasekit aur publish <version>' (see RELEASING.md)"
+publish_hint = "publish the GitHub release draft (it creates the tag), then run releasekit aur publish"
 
 [[aur.packages]]
 name = "fan2go"
