@@ -12,8 +12,42 @@ permissions:
   contents: read
 
 jobs:
+  # whether the change touches more than the documentation: the jobs below are skipped for a change of only the docs
+  # (a skipped job counts as passed for required checks). Only pull requests and pushes to a branch are filtered: a
+  # tag (a release) or a manual run builds everything.
+  changes:
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4.0.3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!pages/**'
+              - '!*.md'
+              - '!zensical.toml'
+              - '!scripts/check-terms.py'
+              - '!scripts/cold-read.sh'
+              - '!scripts/doc-research.py'
+              - '!scripts/doc-questions.json'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/codespell.yml'
+
   test:
     name: Lint and Test
+    needs: changes
+    # also when the check of the changes didn't run (a tag, a manual run) or failed
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -46,7 +80,8 @@ jobs:
     # newer than the Ubuntu archive, which the foreign-architecture (multiarch) packages have to match.
     container: ubuntu:26.04
     needs: test
-    if: github.ref_type != 'tag'
+    # not skipped along with the changes job (a tag): a skipped job before it would skip it
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.ref_type != 'tag' }}
 
     steps:
       # git for actions/checkout (otherwise it downloads the sources without history, which GoReleaser needs)
@@ -109,7 +144,7 @@ jobs:
     # a plain Ubuntu container, like the snapshot job
     container: ubuntu:26.04
     needs: test
-    if: github.ref_type == 'tag'
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.ref_type == 'tag' }}
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
