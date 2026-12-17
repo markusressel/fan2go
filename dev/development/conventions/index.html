@@ -1798,10 +1798,11 @@ before is breaking as well, even as a bug fix, and even if it is only a change o
 option, see <a href="https://github.com/markusressel/fan2go/issues/417">#417</a>), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
-feature, not labeled <code>breaking-change</code>; describe it in the PR's upgrade notes if users may notice it, so it reaches
-the release notes.</p>
-<p>Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the <code>breaking-change</code> label, which
-Release Drafter turns into a release notes section and a major version bump. For each release with breaking changes,
+feature, not labeled <code>breaking-change</code>; its changelog entry says so if users may notice it, so it reaches the release
+notes.</p>
+<p>Every PR with a change users can notice adds its entry to <code>CHANGELOG.md</code>, whose section of a version is the text of the
+release. A breaking PR gets the <code>breaking-change</code> label and an entry under <code>### Upgrade notes</code>, which makes releasekit
+propose the next major version. For each release with breaking changes,
 an entry is appended to <code>packaging/aur/fan2go.install</code>; pacman prints it when a user upgrades across that version, for
 both <code>fan2go</code> and <code>fan2go-git</code>. AUR packages are published manually with releasekit (see <code>RELEASING.md</code>).</p>
 <p><strong>Why:</strong> fan2go controls hardware; a silently changed default (e.g. <code>statistics.host</code>, exit codes, stricter
