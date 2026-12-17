@@ -450,6 +450,28 @@ func TestRestApi_AllFanTypesHaveTheSameFields(t *testing.T) {
 	assert.Equal(t, "120", string(all["hwmon_fan"]["targetPwm"]))
 }
 
+// simulatedMaxRpm reaches clients in the config of the fan, for them to estimate the RPM of a fan without RPM sensor.
+func TestRestApi_FanConfigHasSimulatedMaxRpm(t *testing.T) {
+	reg := registry.NewRegistry()
+	reg.RegisterFan(&fans.CmdFan{
+		Config: configuration.FanConfig{
+			ID: "cmd_fan", Curve: "c", SimulatedMaxRpm: 1500,
+			Cmd: &configuration.CmdFanConfig{SetPwm: &configuration.ExecConfig{Exec: "/usr/bin/setpwm"}},
+		},
+		Pwm: intPtr(128),
+	})
+	code, body := get(t, CreateRestService(reg, nil), "/fan/cmd_fan/")
+	require.Equal(t, http.StatusOK, code)
+
+	var fan struct {
+		Config map[string]json.RawMessage `json:"config"`
+		Rpm    *int                       `json:"rpm"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &fan))
+	assert.Equal(t, "1500", string(fan.Config["simulatedMaxRpm"]))
+	assert.Nil(t, fan.Rpm)
+}
+
 // A fan with a known hardware quirks entry shows its id and version.
 func TestRestApi_FanShowsItsKnownQuirks(t *testing.T) {
 	reg := registry.NewRegistry()
