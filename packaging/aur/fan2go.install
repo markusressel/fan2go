@@ -9,6 +9,12 @@
 
 _fan2go_upgrade_notes() {
 	cat <<'NOTES'
+== 1.0.0
+Run `sudo fan2go -c /etc/fan2go/fan2go.yaml config validate` before restarting: fan2go 1.0.0 refuses old config forms and names the fix.
+Every duration needs a unit (`tempSensorPollingRate: 200` becomes `200ms`). NVIDIA fans take PWM values 0..255 instead of percent.
+cmd fans and sensors run as the user fan2go: add `runAsRoot: true` to commands that need root.
+A failing sensor hands its fans back to the BIOS (onSensorFailure: restore); set `onSensorFailure: max` for full speed.
+statistics.host defaults to 127.0.0.1; environment overrides need the FAN2GO_ prefix; config errors exit with 78.
 NOTES
 }
 
