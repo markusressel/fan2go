@@ -101,7 +101,7 @@ jobs:
             dist/fan2go-no-nvml_linux_*/fan2go
           retention-days: 7
 
-  # Runs when a tag is pushed, i.e. when the maintainer publishes the Release Drafter draft (see RELEASING.md):
+  # Runs when a tag is pushed, i.e. when the maintainer creates the release with releasekit (see RELEASING.md):
   # builds the release, attaches the assets to the existing release (its notes are kept) and attests every asset.
   release:
     name: Release
@@ -144,8 +144,8 @@ jobs:
           # no build cache for releases: the cache could be written by another workflow run
           cache: false
 
-      # The assets belong to the release the maintainer published from the Release Drafter draft. A tag pushed
-      # without publishing would get a new release without notes, so stop here; publish the draft, then re-run.
+      # The assets belong to the release the maintainer created with its notes. A tag pushed by hand would get a new
+      # release without notes, so stop here; create the release, then re-run.
       - name: Check that the release is published
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -154,7 +154,7 @@ jobs:
             --json isDraft --jq .isDraft || true)"
           if [ "${is_draft}" != "false" ]; then
             echo "::error::No published release for tag ${GITHUB_REF_NAME}."
-            echo "Publish the Release Drafter draft for it, then re-run this job."
+            echo "Create it with 'releasekit release publish ${GITHUB_REF_NAME}' (see RELEASING.md), then re-run this job."
             exit 1
           fi
 

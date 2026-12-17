@@ -11,8 +11,9 @@ breaking changes after `0.16.0` is `1.0.0`; from then on, the rules above apply 
 
 ## During development: recording breaking changes
 
-Every pull request has a **"Breaking changes / upgrade notes"** section (see
-[the PR template](.github/pull_request_template.md)). The public interface is:
+Every pull request with a change users can notice adds its entry to [CHANGELOG.md](CHANGELOG.md) (see "Writing the
+changelog" in [AGENTS.md](AGENTS.md#writing-the-changelog)). Breaking changes go under `### Upgrade notes`. The public
+interface is:
 
 - config keys, their documented semantics and their defaults,
 - the config file search paths and the environment variables with the `FAN2GO_` prefix,
@@ -33,18 +34,18 @@ Not covered: the output of the CLI (it is written for humans; machine-readable o
 option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
-feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
-the release notes. See [docs/development/daemon.md](docs/development/conventions.md#versioning-and-upgrade-notes) for the reasons.
+feature, not labeled `breaking-change`; its changelog entry (under `### Changed` or `### Fixed`) says so if users may
+notice it, so it reaches the release notes. See [docs/development/daemon.md](docs/development/conventions.md#versioning-and-upgrade-notes) for the reasons.
 
 For a breaking change:
 
-1. describe it in the PR's "Breaking changes / upgrade notes" section, written for users: what changes, who is
+1. describe it in an entry under `### Upgrade notes` in `CHANGELOG.md`, written for users: what changes, who is
    affected, what they have to do, and
 2. add the `breaking-change` label to the PR.
 
-[Release Drafter](.github/release-drafter.yml) collects merged PRs into a draft release, lists PRs labeled
-`breaking-change` in a "⚠️ Breaking changes" section and proposes the next version from the labels (see
-[the version resolver](.github/release-drafter.yml)).
+releasekit proposes the next version from the section `[Unreleased]`: the major version if it has upgrade notes, the
+minor version if it adds something, else the patch version. The labels sort the list of all pull requests at the end
+of a release (see [`.github/release.yml`](.github/release.yml)).
 
 ## Database format and downgrades
 
@@ -58,19 +59,18 @@ Downgrades are supported between releases with the same format version. An older
 a newer format version neither reads nor changes it: the daemon exits with code 78 before it touches a fan (systemd
 doesn't restart it), other commands with code 1. The user can install the newer release again, or move the database
 away to start with an empty one, which analyzes all fans again (this stops them for a moment). An increment of the
-format version is therefore not a breaking change, but describe it in the PR's upgrade notes: it ends downgrades to
+format version is therefore not a breaking change, but say so in its changelog entry: it ends downgrades to
 earlier releases. The check exists since 1.0.0; releases up to `0.16.0` ignore the version and may delete entries
 they can't parse.
 
 ## Cutting a release
 
-1. **Collect the upgrade notes.** List the merged PRs labeled `breaking-change` since the last release:
-
-   ```shell
-   gh pr list --state merged --label breaking-change --search "merged:>$(git log -1 --format=%cI $(git describe --tags --abbrev=0))" --json number,title,url
-   ```
-
-   Read their "Breaking changes / upgrade notes" sections.
+1. **Check the changelog.** The section `[Unreleased]` of [`CHANGELOG.md`](CHANGELOG.md) becomes the text of the
+   release. Check it against the PRs merged since the last release (the labeled ones are listed with
+   `gh pr list --state merged --label breaking-change --search "merged:>$(git log -1 --format=%cI $(git describe --tags --abbrev=0))"`):
+   every change users can notice has an entry, every breaking change is under `### Upgrade notes`. Add one to three
+   sentences on the highlights before its first heading. `releasekit release notes` shows the text the release would
+   get.
 
 2. **Add an upgrade warning for the Arch packages** if there are breaking changes. Append an entry for the new version
    at the end of the notes in [`packaging/aur/fan2go.install`](packaging/aur/fan2go.install):
@@ -89,35 +89,40 @@ they can't parse.
    Fix any drift in a PR and merge it before publishing the release: the site keeps the docs of each release as they
    were at its tag.
 
-4. **Update the Makefile default version** (`VERSION ?=` in the [`Makefile`](Makefile)) to the new version, so local
-   builds from the tag report it. CI and the Arch packages pass the version explicitly, so release artifacts are
-   correct either way. On an up-to-date `master` without local changes:
+4. **Prepare the release.** On an up-to-date `master` without local changes:
 
    ```shell
-   releasekit release prepare 1.0.0
+   releasekit release prepare          # or: releasekit release prepare 1.0.0
    ```
 
-   It sets the version, shows the diff and commits and pushes it to `master` after you confirm (see
-   [`releasekit.toml`](releasekit.toml)). `releasekit release publish` is turned off for fan2go: the tag comes from the
-   next step.
+   Without a version, it proposes one from `[Unreleased]` (see above); check it against the rules at the top. It makes
+   `[Unreleased]` the dated section of the version, sets the Makefile default version (`VERSION ?=` in the
+   [`Makefile`](Makefile)) so local builds from the tag report it (CI and the Arch packages pass the version
+   explicitly), shows the diff and commits and pushes it to `master` after you confirm (see
+   [`releasekit.toml`](releasekit.toml)).
 
-5. **Publish the GitHub release; this creates the tag.** Open the draft release that Release Drafter keeps up to date
-   (Releases page, or `gh release list`). Then:
-   - fill the "Upgrade notes" section from step 1, or remove it if there are no breaking changes,
-   - check the proposed version against the rules above and correct it if needed (e.g. if a PR was labeled wrong),
-   - set the tag to the version (e.g. `1.0.0`), targeting `master`, with the same release title, and publish.
+5. **Publish the release.** On an Arch Linux machine with your AUR SSH key:
 
-   Publishing creates the tag. Don't push the tag yourself: the Go workflow then finds no published release for it and
-   fails. The tag push triggers:
+   ```shell
+   releasekit release publish 1.0.0
+   ```
+
+   It shows the text of the release (from the changelog; `--edit` opens it in your editor first) and, after you
+   confirm, creates the published GitHub release on the commit of step 4, which creates the tag. It refuses while a
+   draft release of the tag exists (the last Release Drafter draft, `1.0.0`): delete that first. Then it waits for the
+   Go workflow and publishes the AUR packages (step 6).
+
+   Creating the release creates the tag. Don't push the tag yourself: the Go workflow then finds no published release
+   for it and fails. The tag triggers:
    - the [Go workflow](.github/workflows/go.yml): builds the release with [GoReleaser](.goreleaser.yaml) (with the
      version from the tag) and attaches the assets to the published release (a few minutes later), keeping its title
      and notes. The assets are the binaries (`fan2go-linux-<arch>[-no-nvml]`), the `.deb` and `.rpm` packages, a source
      archive with vendored Go modules, `SHA256SUMS` and the attestation bundle `fan2go-<version>.sigstore.json`.
      Every asset gets a signed build provenance attestation (see "Verify a download" in [docs/getting-started/install.md](docs/getting-started/install.md#verify-a-download)).
-     The workflow sets the release title to the tag and marks the release as a pre-release exactly if the tag has a
-     pre-release suffix (e.g. `1.0.0-rc.1`), so edit neither in the draft. If no published release exists for the
-     tag (e.g. the tag was pushed by hand), the workflow fails without uploading anything: publish the draft for the
-     tag, then re-run the failed job. If the workflow fails later, re-run it soon: a re-run first deletes the
+     The release title is the tag, and the release is a pre-release exactly if the tag has a pre-release suffix (e.g.
+     `1.0.0-rc.1`). If no published release exists for the tag (e.g. the tag was pushed by hand), the workflow fails
+     without uploading anything: run `releasekit release publish` for the version (it creates the release for the
+     existing tag), then re-run the failed job. If the workflow fails later, re-run it soon: a re-run first deletes the
      release assets of the earlier run (binaries, packages, source archive, `SHA256SUMS`, attestation bundle; other
      assets stay), then uploads and attests rebuilt ones. Until it finishes, the release has no downloads, and a much
      later re-run may build with a newer Go version and give different checksums than files users already
@@ -129,14 +134,11 @@ they can't parse.
      https://markusressel.github.io/fan2go/. A release also becomes `latest`, which the root of the site shows; a
      pre-release (e.g. `1.0.0-rc.1`) gets its version without `latest`.
 
-6. **Publish the AUR packages** once the AUR Packages workflow for the tag has passed. On an Arch Linux machine with
-   your AUR SSH key and releasekit, the maintainer's release tool:
+6. **The AUR packages** are published by `releasekit release publish` once the Go workflow passed. If it stopped
+   before (e.g. you answered "no"), run it again: it goes on from the existing release. Check that the AUR Packages
+   workflow for the tag passed as well. `releasekit aur publish 1.0.0` publishes them alone.
 
-   ```shell
-   releasekit aur publish 1.0.0
-   ```
-
-   It reads the packages from [`releasekit.toml`](releasekit.toml), updates your AUR clones (`fan2go` and `fan2go-git`
+   releasekit reads the packages from [`releasekit.toml`](releasekit.toml), updates your AUR clones (`fan2go` and `fan2go-git`
    in releasekit's AUR directory; missing clones are created), sets `pkgver` and the checksum of the stable package,
    test-builds both packages in a temporary directory, shows the diff and pushes after you confirm. Answering "no"
    restores the clones; so does an error, for the packages that were not pushed. The packaging files come from git, not

@@ -75,14 +75,48 @@ Device-specific behaviour goes into the registry in `internal/quirks/registry.go
   first in `Sources`. Behaviour that is only known from a user report is documented as a config recipe instead.
 - Increment the entry's `Version` on every change of its readback formula. The daemon doesn't analyze the affected
   fans again on its own (the analysis stops them): it keeps their data and logs a warning on every start that
-  recommends `fan init` (see [Persistence](docs/reference/hardware-quirks.md#persistence)). Mention that in the PR's upgrade
-  notes.
+  recommends `fan init` (see [Persistence](docs/reference/hardware-quirks.md#persistence)). Say so in the changelog
+  entry (under `### Changed`: it isn't a breaking change).
 - Add a fake sysfs tree under `internal/hwmon/testdata/sysfs/`, tests for formulas and advice, and a row in the docs.
 
 ## Pull requests
 
-Fill in every section of the [pull request template](.github/pull_request_template.md). The "Breaking changes /
-upgrade notes" section is required; see [RELEASING.md](RELEASING.md) for how it is used.
+Fill in every section of the [pull request template](.github/pull_request_template.md). A pull request with a change
+users can notice adds its entry to [CHANGELOG.md](CHANGELOG.md) (see below); the text of a release is made from it.
 
 Set every label that applies to the pull request, often more than one: `bug` for a fix, `enhancement` for a feature,
-`documentation` for changes to the docs, and `breaking-change` if the upgrade notes aren't "None".
+`documentation` for changes to the docs, and `breaking-change` for a breaking change (an entry under
+`### Upgrade notes`, see [RELEASING.md](RELEASING.md#during-development-recording-breaking-changes)).
+
+## Writing the changelog
+
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); its section of a version is the text
+of the GitHub release (releasekit adds icons, absolute links and the list of pull requests). Write it for someone who
+runs fan2go and decides whether to update:
+
+- Add the entries of a pull request under `## [Unreleased]`, under the heading of their kind. The headings are
+  `### Upgrade notes`, `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`, in that
+  order, each at most once per version.
+- `### Upgrade notes` is for breaking changes only (see [RELEASING.md](RELEASING.md)): what changes, who is affected
+  and what they have to do, complete. The release then proposes the next major version. A change users should know
+  about that isn't breaking (a new database format version, a quirk that recommends `fan init`) is an entry under
+  `### Changed` or `### Fixed` that says so.
+- Each entry starts with a bold lead-in, a short noun phrase in sentence case with a period inside the bold, then one
+  to three sentences: what changes for the user, with the config key or command in backticks. At most about four
+  lines of 120 characters.
+- Details have their home in the docs: link the page (relative, `docs/configuration/fans.md#advanced-options`) instead
+  of repeating defaults or edge cases. The release links it to the docs of its version.
+- The pull request at the end, as a reference link: `([#647])`, several as `([#12], [#15])`. The number exists only
+  once the pull request does: add it in a commit right after `gh pr create`. The release adds the link.
+- The rules of "Writing docs" apply: full sentences, the same words ("a fan", "the curve of a fan", "PWM value").
+- An image is optional, for a change users see (e.g. the output of a new command): `![alt text](docs/assets/releases/1.1.0-fan-status.webp)`
+  on its own line, indented like the entry. Keep it small (WebP or PNG, under about 300 KB): it stays in the git history.
+
+Example:
+
+```markdown
+### Fixed
+
+- **it87 fans with a board id in their name.** The quirks of the it87 driver now also apply when its hwmon `name` has
+  the suffix of a Gigabyte board, e.g. `it8689_00000000`. See [Known hardware quirks](docs/reference/hardware-quirks.md). ([#647])
+```

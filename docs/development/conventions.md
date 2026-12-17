@@ -108,11 +108,12 @@ Not covered: the output of the CLI (it is written for humans; machine-readable o
 option, see [#417](https://github.com/markusressel/fan2go/issues/417)), log lines, warning texts, and the exact timing
 and tuning of the control behaviour within its documented semantics (e.g. detection delays, kick values, analysis
 heuristics), unless the change can make a fan run slower or stop (see above). Changing them is a bug fix or a
-feature, not labeled `breaking-change`; describe it in the PR's upgrade notes if users may notice it, so it reaches
-the release notes.
+feature, not labeled `breaking-change`; its changelog entry says so if users may notice it, so it reaches the release
+notes.
 
-Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the `breaking-change` label, which
-Release Drafter turns into a release notes section and a major version bump. For each release with breaking changes,
+Every PR with a change users can notice adds its entry to `CHANGELOG.md`, whose section of a version is the text of the
+release. A breaking PR gets the `breaking-change` label and an entry under `### Upgrade notes`, which makes releasekit
+propose the next major version. For each release with breaking changes,
 an entry is appended to `packaging/aur/fan2go.install`; pacman prints it when a user upgrades across that version, for
 both `fan2go` and `fan2go-git`. AUR packages are published manually with releasekit (see `RELEASING.md`).
 
