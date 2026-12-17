@@ -1803,7 +1803,7 @@ the release notes.</p>
 <p>Every PR has a "Breaking changes / upgrade notes" section; breaking PRs get the <code>breaking-change</code> label, which
 Release Drafter turns into a release notes section and a major version bump. For each release with breaking changes,
 an entry is appended to <code>packaging/aur/fan2go.install</code>; pacman prints it when a user upgrades across that version, for
-both <code>fan2go</code> and <code>fan2go-git</code>. AUR packages are published manually with <code>packaging/aur/publish.sh</code>.</p>
+both <code>fan2go</code> and <code>fan2go-git</code>. AUR packages are published manually with releasekit (see <code>RELEASING.md</code>).</p>
 <p><strong>Why:</strong> fan2go controls hardware; a silently changed default (e.g. <code>statistics.host</code>, exit codes, stricter
 validation) can break monitoring or stop the daemon after an unattended upgrade. A narrower contract would leave users
 without warning; a wider one, covering every line of output and every timing, would make nearly every control fix a
