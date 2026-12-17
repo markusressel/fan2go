@@ -7,9 +7,12 @@ default_branch = "master"
 # local builds from the tag report the version (CI and the Arch packages pass it explicitly)
 version_files = [{ path = "Makefile", pattern = '^VERSION\s+\?= (.*)$' }]
 commit_message = "chore: set the Makefile version to {version}"
-# the tag comes from publishing the GitHub release draft: a tag pushed by hand makes the Go workflow fail
-publish = false
-publish_hint = "publish the GitHub release draft (it creates the tag), then run releasekit aur publish"
+# the notes of the GitHub release come from the changelog; creating the release creates the tag
+changelog = "CHANGELOG.md"
+# builds the release assets; the AUR packages are published once it passed
+workflow = "go.yml"
+docs_url = "https://markusressel.github.io/fan2go/{version}/"
+install = "**Install or update:** `yay -S fan2go` from the AUR, or the `.deb` and `.rpm` packages or binaries below ([how](docs/getting-started/install.md))."
 
 [[aur.packages]]
 name = "fan2go"

@@ -205,13 +205,13 @@ git:
   prerelease_suffix: "-"
 
 changelog:
-  # the release notes come from Release Drafter
+  # the release notes come from CHANGELOG.md (see RELEASING.md)
   disable: true
 
 release:
   # the repository is taken from the git remote "origin" (in CI: the repository the workflow runs in, so a test
   # release in a fork stays in the fork)
-  # The release already exists when this runs: publishing the Release Drafter draft creates the tag (see RELEASING.md).
+  # The release already exists when this runs: creating it with releasekit creates the tag (see RELEASING.md).
   # Keep its notes and only attach the assets.
   mode: keep-existing
   name_template: "{{ .Tag }}"
