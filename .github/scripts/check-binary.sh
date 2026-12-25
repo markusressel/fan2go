@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks a fan2go binary built by GoReleaser (called as a post-build hook, see .goreleaser.yaml):
 # - it doesn't need a glibc newer than MAX_GLIBC, so it runs on all distributions we support,
+# - an amd64 binary runs on every x86-64 CPU: the C compiler of a build machine can target a newer level by default
+#   (e.g. x86-64-v3 on GitHub's ubuntu-26.04 runner), and the smoke test doesn't notice on a CPU that supports it,
 # - it doesn't link libsensors: fan2go loads it at runtime (libsensors.so.5 or libsensors.so.4), so one binary works
 #   on all distributions,
 # - the NVML build references the (lazily bound) NVML symbols, the no-nvml build doesn't reference any,
@@ -33,6 +35,15 @@ required_glibc="$(readelf -V -W "${bin}" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | 
 newest_glibc="$(printf '%s\n' "${required_glibc}" | tail -n 1)"
 if [ "$(printf '%s\n%s\n' "${newest_glibc}" "${MAX_GLIBC}" | sort -V | tail -n 1)" != "${MAX_GLIBC}" ]; then
   fail "requires GLIBC_${newest_glibc}, newer than the supported maximum GLIBC_${MAX_GLIBC}"
+fi
+
+# x86-64 levels the binary is marked to need (GNU property note); without the note, the loader doesn't refuse any CPU
+if [ "${goarch}" = "amd64" ]; then
+  isa_needed="$(readelf -n -W "${bin}" | sed -n 's/.*x86 ISA needed: //p')"
+  case "${isa_needed}" in
+    "" | x86-64-baseline) ;;
+    *) fail "needs a newer CPU than x86-64-baseline (ISA needed: ${isa_needed})" ;;
+  esac
 fi
 
 needed="$(readelf -d -W "${bin}" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')"
