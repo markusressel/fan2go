@@ -842,6 +842,10 @@ func validateFans(config *Configuration) error {
 			return fmt.Errorf("fan %s: pwmSetDelay must be >= 0, got %s", fanConfig.ID, *fanConfig.PwmSetDelay)
 		}
 
+		if fanConfig.SimulatedMaxRpm < 0 {
+			return fmt.Errorf("fan %s: simulatedMaxRpm must be >= 0, got %d", fanConfig.ID, fanConfig.SimulatedMaxRpm)
+		}
+
 		switch fanConfig.OnSensorFailure {
 		case "", OnSensorFailureMax, OnSensorFailureRestore:
 		default:

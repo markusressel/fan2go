@@ -89,6 +89,37 @@ prints `nvme-pci-5a00`. In that case `fan2go detect` shows both:
 Since `platform` only has to match a part of the name, `nvme-pci-5a00` doesn't match `nvme-pci-05a00`, but it does
 match the `sensors` name, so both work.
 
+#### Broken RPM signal
+
+On some headers, the fan spins and follows its PWM value, but its `fanN_input` file always reads 0. fan2go then
+thinks that the fan doesn't spin. Set `rpmSensor: false` to tell fan2go not to read the RPM of the fan:
+
+```yaml
+fans:
+  - id: sys_fan2
+    hwmon:
+      platform: it8688
+      rpmChannel: 3
+      rpmSensor: false
+    neverStop: true
+    minPwm: 77
+    curve: case_curve
+```
+
+`rpmChannel: 3` still selects the header. fan2go just doesn't read `fan3_input`. The default is `true`.
+
+With `rpmSensor: false`, fan2go handles the fan like a hwmon fan without an RPM sensor:
+
+- The fan analysis doesn't measure an RPM curve. Set `minPwm` and `startPwm` yourself (see
+  [Speed range](#speed-range)).
+- fan2go doesn't check whether the fan stalls. A kick start works like for a fan without a working RPM sensor (see
+  [Never stop and kick start](#never-stop-and-kick-start)).
+- The fan has no RPM value. The [exit codes](../reference/cli.md#exit-codes) and the [metrics](../reference/metrics.md)
+  show what this changes.
+
+If fan2go analyzed the fan before, it keeps the saved RPM curve and the values it measured. To remove them, stop the
+daemon and run `fan2go fan --id <id> reset`.
+
 ### NVIDIA
 
 NVIDIA GPUs use the `nvidia` type. `fan2go detect` lists them in a section of their own:
@@ -525,6 +556,20 @@ controls it. Each check can be turned off per fan:
 
 All three are on by default.
 
+### Simulated RPM
+
+A fan without an RPM sensor has no RPM value in the [API](../reference/api.md#fans). `simulatedMaxRpm` is the RPM of
+such a fan at PWM value 255, e.g. from its data sheet:
+
+```yaml
+  - id: sys_fan2
+    simulatedMaxRpm: 1500
+```
+
+fan2go doesn't use this value. It only passes it to clients in the `config` of the fan, and a client can show an
+estimated RPM from it (see the [API](../reference/api.md#fans)). The default is 0 (off). If the fan has an RPM sensor, fan2go logs a warning at start, and clients
+show the measured RPM.
+
 ## All options
 
 | Key | Default | Section |
@@ -534,6 +579,7 @@ All three are on by default.
 | `hwmon.platform` | required | [HwMon](#hwmon) |
 | `hwmon.rpmChannel`, `hwmon.index` | one of them required | [HwMon](#hwmon) |
 | `hwmon.pwmChannel` | `rpmChannel` | [HwMon](#hwmon) |
+| `hwmon.rpmSensor` | `true` | [Broken RPM signal](#broken-rpm-signal) |
 | `nvidia.device`, `nvidia.index` | required | [NVIDIA](#nvidia) |
 | `file.path` | required | [File](#file) |
 | `file.rpmPath` | none | [File](#file) |
@@ -560,6 +606,7 @@ All three are on by default.
 | `sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | [Sanity checks](#sanity-checks) |
 | `sanityCheck.fanModeChangedByThirdParty.enabled`, `.throttleDuration` | `true`, `10s` | [Sanity checks](#sanity-checks) |
 | `sanityCheck.fanStalled.enabled` | `true` | [Sanity checks](#sanity-checks) |
+| `simulatedMaxRpm` | 0 (off) | [Simulated RPM](#simulated-rpm) |
 
 Durations need a unit (see [Durations](index.md#durations)).
 

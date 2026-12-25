@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -296,6 +298,36 @@ func TestRunInitializationIfNeeded_NullCurve_FanWithoutRpmSensor_UsesIt(t *testi
 	require.NoError(t, err)
 	assert.Nil(t, curve)
 	assert.Empty(t, fan.writes)
+}
+
+func TestRunInitializationSequence_HwMonFan_RpmSensorFalse_IsNotSwept(t *testing.T) {
+	// GIVEN: a hwmon fan that follows pwm3, but whose fan3_input always reads 0, with rpmSensor: false
+	dir := t.TempDir()
+	pwmPath := filepath.Join(dir, "pwm3")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "fan3_input"), []byte("0"), 0o644))
+	require.NoError(t, os.WriteFile(pwmPath, []byte("128"), 0o644))
+	fan := &fans.HwMonFan{Config: configuration.FanConfig{
+		ID: "fan",
+		HwMon: &configuration.HwMonFanConfig{
+			RpmChannel:   3,
+			PwmChannel:   3,
+			SysfsPath:    dir,
+			RpmInputPath: filepath.Join(dir, "fan3_input"),
+			PwmPath:      pwmPath,
+			RpmSensor:    configuration.DefaultTrueBool{Optional: configuration.Optional[bool]{Value: false, Present: true}},
+		},
+	}}
+	controller := &DefaultFanController{fan: fan, clock: util.NewFakeClock(time.Unix(1000, 0))}
+
+	// WHEN
+	curve, err := NewFanCurveAnalyzer(controller).RunInitializationSequence(context.Background())
+
+	// THEN: no RPM curve is measured and the fan isn't touched
+	require.NoError(t, err)
+	assert.Nil(t, curve)
+	pwm, err := os.ReadFile(pwmPath)
+	require.NoError(t, err)
+	assert.Equal(t, "128", string(pwm))
 }
 
 // --- fan init: replace the saved data only on success ---

@@ -122,5 +122,27 @@
       "nvidia PWM values are 0..255 since 1.0.0, converted to percent rounded up",
       "fan control needs a Maxwell (GeForce 9xx) or newer GPU, RPM readings driver 565 or newer"
     ]
+  },
+  {
+    "id": "q13",
+    "topic": "broken RPM signal",
+    "question": "On my Gigabyte board, fan3 spins and follows pwm3, but `fan2go detect` always shows 0 RPM for it. fan2go treats it as a fan that never spins. What do I do?",
+    "answer": "Set `rpmSensor: false` under `hwmon` of the fan (rpmChannel stays 3). fan2go then doesn't read fan3_input and handles the fan like a hwmon fan without an RPM sensor: no RPM curve, no stall check, `fan rpm` exits with 69. Set minPwm (and startPwm) yourself, e.g. with neverStop. If the fan was analyzed before, stop the daemon and run `fan2go fan --id <id> reset` to remove the saved RPM curve.",
+    "facts": [
+      "HwMonFan.Supports(FeatureRpmSensor) is false with hwmon.rpmSensor: false, default true",
+      "without an RPM sensor, minPwm is configured, else the configured startPwm, else 0",
+      "saved data with an RPM curve is used also without an RPM sensor (runInitializationIfNeeded)"
+    ]
+  },
+  {
+    "id": "q14",
+    "topic": "rpm",
+    "question": "My fan has no working RPM sensor, so the API shows `rpm: null`. Can fan2go-tui show an estimated speed instead?",
+    "answer": "Yes: set `simulatedMaxRpm` of the fan to its RPM at PWM value 255 (e.g. `simulatedMaxRpm: 1500`). fan2go doesn't use it; it passes it to clients in the `config` of the fan, and a client shows PWM value / 255 × simulatedMaxRpm (fan2go-tui marks it with \" S\"). The default 0 is off; on a fan with an RPM sensor fan2go logs a warning at start.",
+    "facts": [
+      "the API sends it as config.simulatedMaxRpm, left out if 0",
+      "a negative value is a config error",
+      "fan2go doesn't compute or use the estimated RPM"
+    ]
   }
 ]

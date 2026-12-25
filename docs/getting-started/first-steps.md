@@ -34,7 +34,8 @@ the sensor to use is `Tctl`. In the tables:
   speed. `Unknown` is a mode fan2go doesn't know, and `N/A` means the mode can't be read.
 - The `Value` of a sensor is in thousandths of a degree: 41000 is 41 °C.
 
-A fan with 0 RPM at a PWM value above 0, like `fan1` here, usually means that no fan is connected to that header.
+A fan with 0 RPM at a PWM value above 0, like `fan1` here, usually means that no fan is connected to that header (if a
+fan spins there, see [Broken RPM signal](../configuration/fans.md#broken-rpm-signal)).
 
 The labels don't say which header a fan is on. Your mainboard manual names the headers (`CPU_FAN`, `SYS_FAN1`, ...),
 and their order usually matches the channels. To check, run `sudo watch -n 1 fan2go detect --no-color` and put load on the CPU: the
