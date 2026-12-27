@@ -2192,8 +2192,8 @@ switch it to <code>pwm</code> first and back to <code>auto</code> when you are d
 <li><code>--assume-pwm-map-identity</code> skips the measurement of the <code>setPwmToGetPwmMap</code> and assumes that every PWM value reads
   back as written. It only applies to this run (see
   <a href="../hardware-quirks/#precedence-and-config">Known hardware quirks</a>).</li>
-<li><code>-e</code>, <code>--fan-response-delay</code> (default <code>2s</code>) is how long to wait before checking that the fan responded to a
-  change. It needs a unit, e.g. <code>2s</code> or <code>500ms</code>.</li>
+<li><code>-e</code>, <code>--fan-response-delay</code> (default: <code>fanResponseDelay</code> of the config, which is <code>2s</code> if not set) is how long to wait
+  before checking that the fan responded to a change. It needs a unit, e.g. <code>2s</code> or <code>500ms</code>.</li>
 </ul>
 <p>See <a href="../../how-it-works/#re-running-the-analysis">Re-running the analysis</a> for when to use it.</p>
 <h3 id="reset-a-fan">Reset a fan<a class="headerlink" href="#reset-a-fan" title="Permanent link">&para;</a></h3>

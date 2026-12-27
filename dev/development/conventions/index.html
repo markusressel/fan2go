@@ -1816,7 +1816,7 @@ golden-file tests, but every refactoring touches them), while <code>pkg/api/v1</
 would freeze the internals.</p>
 <p><strong>Who benefits:</strong> Users of the Arch packages, packagers and anyone reading release notes.</p>
 <p><strong>Trade-offs:</strong> Upgrade notes are a manual step at release time. <code>fan2go-git</code> users get the warnings only once the
-version is tagged, after they already run the change. The Makefile's <code>VERSION</code> default must be bumped by hand.</p>
+version is tagged, after they already run the change. <code>releasekit release prepare</code> sets the Makefile's <code>VERSION</code> default.</p>
 
 
 

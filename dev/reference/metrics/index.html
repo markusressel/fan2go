@@ -2058,13 +2058,14 @@ values in the config and the API.</p>
 </tr>
 </tbody>
 </table>
-<p>Two metrics kept their names but changed meaning:</p>
+<p>Some metrics kept their names, but changed:</p>
 <ul>
-<li><code>fan2go_fan_pwm</code> was the raw value fan2go wrote; now it is the value read from the fan. Use
-  <code>fan2go_fan_target_pwm</code> for what fan2go chose.</li>
-<li><code>fan2go_fan_rpm</code> was the moving average; now it is the last reading. The average is <code>fan2go_fan_rpm_moving_avg</code>.</li>
+<li><code>fan2go_sensor_value</code> was a reading of its own at each scrape; now it is the moving average, the value curves use.</li>
+<li><code>fan2go_fan_pwm</code> and <code>fan2go_fan_rpm</code> are the values fan2go read last: a scrape doesn't read the hardware anymore.
+  NVIDIA fans have no <code>fan2go_fan_pwm</code> anymore (it was their speed in percent): use <code>fan2go_fan_target_pwm</code>.</li>
+<li>A value that isn't available is missing instead of <code>0</code>, e.g. the RPM of a fan that can't be read.</li>
+<li><code>fan2go_controller_unexpected_pwm_values_total</code> counts only confirmed changes by another program.</li>
 </ul>
-<p>Controller states are camelCase now (<code>sensorFailureMax</code> instead of <code>sensor_failure_max</code>).</p>
 
 
 

@@ -1769,7 +1769,7 @@ for how fan2go finds fans.</p>
 the daemon can't find a hwmon fan, it logs:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>couldn't update fan config from hwmon for &lt;id&gt;: no hwmon fan matched fan config: ... Skipping until it appears.
 </span></code></pre></div>
-<p>Compare <code>platform</code>, <code>index</code> or <code>channel</code> of the fan with the output of <code>fan2go detect</code>, see
+<p>Compare <code>platform</code>, <code>rpmChannel</code> or <code>index</code> of the fan with the output of <code>fan2go detect</code>, see
 <a href="../../configuration/fans/#hwmon">HwMon</a>. If the fan isn't in <code>fan2go detect</code> at all, see
 <a href="#why-doesnt-my-fan-appear-in-fan2go-detect">the entry above</a>. fan2go keeps checking for the skipped fan and takes
 control of it once its device appears (e.g. a driver that is loaded late during boot).</p>

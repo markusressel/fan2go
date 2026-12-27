@@ -1709,8 +1709,11 @@ RPM of the CPU fan rises first.</p>
 platform and <code>Channel</code> of the sensor it should follow. <code>platform</code> only needs a part of the name that <code>fan2go detect</code>
 shows, and upper and lower case don't matter: <code>nct6798</code> matches <code>nct6798-isa-0290</code>.</p>
 <p>A fan that is missing here usually needs a kernel module: set up lm-sensors as described in
-<a href="../install/">Installing fan2go</a>. If the <code>RPM Channel</code> of your fan is <code>N/A</code>, the fan has no speed sensor: in the next step,
-use the number in its <code>Index</code> column as <code>index</code> instead of <code>rpmChannel</code> (see <a href="../../configuration/fans/#hwmon">Fans</a>).</p>
+<a href="../install/">Installing fan2go</a>.</p>
+<p>A row whose <code>RPM Channel</code> is <code>N/A</code> is a PWM output without a speed sensor. If another row of the same platform has the
+same <code>PWM Channel</code>, both are the same fan: use the row with the <code>RPM Channel</code>, and don't add the fan twice. Otherwise, the
+fan has no speed sensor: in the next step, use the number in its <code>Index</code> column as <code>index</code> instead of <code>rpmChannel</code> (see
+<a href="../../configuration/fans/#hwmon">Fans</a>).</p>
 <h2 id="write-a-configuration">Write a configuration<a class="headerlink" href="#write-a-configuration" title="Permanent link">&para;</a></h2>
 <p>Create the configuration file:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/etc/fan2go

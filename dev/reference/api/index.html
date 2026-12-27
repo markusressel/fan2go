@@ -1043,6 +1043,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#changes-in-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Changes in 1.0.0
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#errors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1803,6 +1814,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#changes-in-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Changes in 1.0.0
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#errors" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2430,8 +2452,61 @@ are covered too. Anything else in the REST bodies (e.g. sensor fields besides <c
 reading status) mirrors internal structures and can change in any release.</p>
 <p><code>config</code> holds the item's configuration as in the config file, plus values fan2go fills in (e.g. <code>sysfsPath</code>,
 <code>pwmPath</code> and <code>tempInput</code> of hwmon devices), so it changes when config keys change. All keys are camelCase.
-Durations are integer nanoseconds (<code>2000000000</code> for <code>2s</code>), as in fan2go 0.16, whatever unit a plain number has in the
-config file. Points in time (<code>time</code>, <code>since</code>, <code>lastReadingTime</code>, <code>evaluatedAt</code>) are RFC 3339 strings.</p>
+Durations are integer nanoseconds (<code>2000000000</code> for <code>2s</code>), as in fan2go 0.16. Points in time (<code>time</code>, <code>since</code>, <code>lastReadingTime</code>, <code>evaluatedAt</code>) are RFC 3339 strings.</p>
+<h3 id="changes-in-100">Changes in 1.0.0<a class="headerlink" href="#changes-in-100" title="Permanent link">&para;</a></h3>
+<p>fan2go 1.0.0 renamed these fields of the REST endpoints of 0.16:</p>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>0.16</th>
+<th>1.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/sensor</code></td>
+<td><code>configuration</code></td>
+<td><code>config</code></td>
+</tr>
+<tr>
+<td><code>/sensor</code></td>
+<td><code>movingAvg</code></td>
+<td><code>value</code></td>
+</tr>
+<tr>
+<td><code>/sensor</code> (hwmon)</td>
+<td><code>string</code></td>
+<td><code>input</code></td>
+</tr>
+<tr>
+<td><code>/sensor</code>, <code>/fan</code> (hwmon)</td>
+<td><code>TempInput</code>, <code>SysfsPath</code>, <code>PwmPath</code>, <code>RpmInputPath</code>, <code>PwmEnablePath</code> in the config</td>
+<td><code>tempInput</code>, <code>sysfsPath</code>, <code>pwmPath</code>, <code>rpmInputPath</code>, <code>pwmEnablePath</code></td>
+</tr>
+<tr>
+<td><code>/fan</code> (file and cmd)</td>
+<td><code>movingAvg</code></td>
+<td><code>rpmMovingAvg</code></td>
+</tr>
+<tr>
+<td><code>/fan</code></td>
+<td><code>config.sanityCheck.*.enabled</code> (an object)</td>
+<td><code>true</code> or <code>false</code></td>
+</tr>
+<tr>
+<td><code>/curve</code> (staircase)</td>
+<td><code>LastTemp</code></td>
+<td><code>lastTemp</code></td>
+</tr>
+<tr>
+<td>errors</td>
+<td><code>name</code>, <code>message</code></td>
+<td><code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code></td>
+</tr>
+</tbody>
+</table>
+<p>Values that aren't known are <code>null</code> instead of <code>0</code>.</p>
 <h3 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h3>
 <p>Errors are <a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457</a> problem details (<code>application/problem+json</code>), e.g.
 <code>{"type":"about:blank","title":"Not Found","status":404,"detail":"No item with id 'cpu' found"}</code>. Match on the

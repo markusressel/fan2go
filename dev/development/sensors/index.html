@@ -2500,7 +2500,8 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.</p>
   <code>runAsRoot</code>. <code>configuration.CmdRunAs</code> never returns root for an empty <code>cmdUser</code>, e.g. when fan2go hands back fans
   with saved commands without a loaded config. The validation rejects a <code>cmdUser</code> that doesn't exist, is root or is in the group root. <code>util.LookupCmdUser</code> caches
   the users it found, so a slow user database (LDAP) doesn't delay every command. The
-  unit allows <code>CAP_SETUID</code>, <code>CAP_SETGID</code> and the <code>@setuid</code> system calls for this.</li>
+  unit allows <code>CAP_SETUID</code>, <code>CAP_SETGID</code> and the <code>@setuid</code> system calls for this, and <code>CAP_KILL</code> to kill a command of
+  another user at its timeout.</li>
 <li>Each run has a timeout (<code>cmd.timeout</code>, default 2 s, configurable since <a href="https://github.com/markusressel/fan2go/issues/542">#542</a>).</li>
 <li>The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms
   more for the output (<a href="https://github.com/markusressel/fan2go/issues/548">#548</a>).</li>
@@ -2514,8 +2515,8 @@ process exited, which also blocked the restore on shutdown. A failed start (e.g.
 scripts). Safety: a hanging script can't block fan2go beyond its timeout.</p>
 <p><strong>Trade-offs</strong>:</p>
 <ul>
-<li>Only <code>exec</code> is checked. A script passed as an argument to an interpreter (as in the example of <a href="../../configuration/sensors/#cmd">Sensors</a> with
-  <code>/usr/bin/bash</code> and a script path) isn't checked.</li>
+<li>Only <code>exec</code> and the files that the arguments name are checked. Paths inside an argument, files the command opens itself
+  and parent directories aren't.</li>
 <li>At the default polling rate, the command runs 5 times per second. Long-running commands cause skipped polls.
   If a command needs longer than <code>sensorStaleTimeout</code> between successful runs, its sensor becomes stale.
   Validation warns if <code>cmd.timeout</code> (incl. the default) is not shorter than the effective <code>sensorStaleTimeout</code>.</li>
@@ -2638,7 +2639,11 @@ go through the failure handling.</p>
 </tr>
 <tr>
 <td><code>cmd.exec</code>, <code>cmd.args</code></td>
-<td>Executable must be root-owned and not writable by others.</td>
+<td>The executable and every file an argument names must be root-owned and not writable by others.</td>
+</tr>
+<tr>
+<td><code>cmd.runAsRoot</code></td>
+<td>Default <code>false</code>: the command runs as <code>cmdUser</code>.</td>
 </tr>
 <tr>
 <td><code>cmd.timeout</code></td>
@@ -2662,7 +2667,8 @@ evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor op
 <li><strong>No re-resolution at runtime for NVIDIA GPUs.</strong> NVIDIA GPUs that appear after startup need a restart (NVML). hwmon
   sensors whose chip appears later are resolved in place. A sensor whose hwmon path disappears while fan2go runs is
   not resolved again.</li>
-<li><strong>cmd sensors:</strong> only the executable is permission-checked, not a script passed as an argument. Timeouts and
+<li><strong>cmd sensors:</strong> only the executable and the files its arguments name are permission-checked, not files the command
+  opens itself. Timeouts and
   failures are logged on every poll by <code>SafeCmdExecution</code>, despite the log-once policy of the monitor.</li>
 <li><strong>File and cmd parsing differ:</strong> a file sensor needs an integer, a cmd sensor accepts a float.</li>
 <li><strong>Disk sensors</strong> poll SMART at the full polling rate if <code>drivetemp</code> isn't loaded. Whether that wakes sleeping disks
