@@ -1,0 +1,2429 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/fan-controller-stalls/">
+      
+      
+      
+      
+        <link rel="prev" href="../fan-controller-third-party/">
+      
+      
+        <link rel="next" href="../fan-analysis/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Stall detection and kick start - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Stall detection and kick start
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rpm-monitoring-with-an-exponential-moving-average" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        RPM monitoring with an exponential moving average
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#neverstop-stall-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>neverStop</code> stall detection
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stall-check-for-fans-without-neverstop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stall check for fans without <code>neverStop</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kick-start-from-standstill" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Kick start from standstill
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Kick start from standstill">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fans-whose-rpm-cant-be-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fans whose RPM can't be checked
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interaction-with-the-other-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Interaction with the other checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#constants" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Constants
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rpm-monitoring-with-an-exponential-moving-average" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        RPM monitoring with an exponential moving average
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#neverstop-stall-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>neverStop</code> stall detection
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stall-check-for-fans-without-neverstop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stall check for fans without <code>neverStop</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kick-start-from-standstill" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Kick start from standstill
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Kick start from standstill">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fans-whose-rpm-cant-be-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fans whose RPM can't be checked
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interaction-with-the-other-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Interaction with the other checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#constants" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Constants
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/fan-controller-stalls.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="stall-detection-and-kick-start">Stall detection and kick start<a class="headerlink" href="#stall-detection-and-kick-start" title="Permanent link">&para;</a></h1>
+<p>A fan can stop although fan2go writes a PWM value that should keep it spinning: it is broken or blocked, its
+<code>minPwm</code> is too low, or it needs more to start from standstill than to keep turning. The
+<a href="../fan-controller/">fan controller</a> watches the RPM of fans with an RPM sensor and reacts in three ways:</p>
+<ul>
+<li><code>neverStop</code> fans get a higher floor until they spin (<a href="#neverstop-stall-detection"><code>neverStop</code> stall detection</a>).</li>
+<li>Other fans are reported once (<a href="#stall-check-for-fans-without-neverstop">Stall check for fans without <code>neverStop</code></a>).</li>
+<li>Every start from standstill is supervised, and a fan that doesn't start gets a kick
+  (<a href="#kick-start-from-standstill">Kick start from standstill</a>).</li>
+</ul>
+<p>All three use the RPM average of the <a href="#rpm-monitoring-with-an-exponential-moving-average">RPM monitor</a> and the 50 RPM
+threshold of <code>fans.IsRpmLikelySpinning</code> (<code>rpmNoiseThreshold</code> in <code>internal/fans/common.go</code>). The terms (target value,
+fail-safe speed, kick, credible tach) are explained in the <a href="../fan-controller/#glossary">glossary</a>.</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="rpm-monitoring-with-an-exponential-moving-average">RPM monitoring with an exponential moving average<a class="headerlink" href="#rpm-monitoring-with-an-exponential-moving-average" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The RPM monitor goroutine (only for fans with an RPM sensor) reads the RPM every <code>rpmPollingRate</code> and
+updates <code>fan.SetRpmAvg</code> with an exponential moving average, α = 1/<code>rpmRollingWindowSize</code>. The first successful
+reading seeds the average, a failed reading leaves it unchanged, and once the average is within 0.5 of the reading,
+it takes the reading's value exactly (<code>util.UpdateExponentialMovingAvg</code>). <code>rpmAvgSeeded</code> stays false until the
+first successful reading; the stall checks don't use the average before that.</p>
+<p>Like the sensor monitor (<a href="../sensors/">sensors.md</a>), it logs only the first failed reading of a series and the
+recovery (with the number of failed readings), not every poll (<code>rpmReadFailures</code>).</p>
+<p><strong>Why</strong>: Raw tach readings are noisy. Seeding avoids an average that starts at 0 and causes a spurious stall at
+startup. Snapping to the input fixes averages that stayed just below a constant input forever (#547).</p>
+<p><strong>Who benefits</strong>: <code>neverStop</code> users; users of the RPM values in the statistics and REST API.</p>
+<p><strong>Trade-offs</strong>: <code>rpmRollingWindowSize</code> is not a window, despite its name. A tach that fails for a long time is only
+visible in the first log line; there is no metric for failed RPM reads yet.</p>
+<h3 id="neverstop-stall-detection"><code>neverStop</code> stall detection<a class="headerlink" href="#neverstop-stall-detection" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: For a fan with <code>neverStop: true</code> and an RPM sensor, the update loop treats the fan as stalled when
+its RPM average is below 50 RPM (<code>fans.IsRpmLikelySpinning</code>) while the target is unchanged since the last update
+and the average has been seeded. It then raises <code>minPwmOffset</code> by 1 and the target by 1.</p>
+<ul>
+<li>After the first update and after each raise, the fan gets 3 <code>rpmPollingRate</code> periods to react
+  (<code>minPwmIncreaseRpmPollingPeriods</code>, <code>hadTimeToReactToPwmFloor</code>).</li>
+<li>The floor can rise above a saturation point used as <code>maxPwm</code>. If the fan is still stalled at the
+  <a href="../fan-controller/#glossary">fail-safe speed</a> (the configured <code>maxPwm</code>, else 255), <code>UpdateFanSpeed</code> returns
+  <code>ErrFanStalledAtMaxPwm</code>, and the controller restores the fan and stops.</li>
+<li>The offset is in the statistics (<code>MinPwmOffset</code>, <code>IncreasedMinPwmCount</code>), but it is not persisted.</li>
+<li>The first detection of a run, or the first since the fan was last seen spinning (RPM average at least 50 RPM),
+  counts one stall in <code>StallCount</code> (<code>neverStopStallCounted</code>, <code>countNeverStopStall</code>), whether it raises the offset or
+  stops the controller at the fail-safe speed. Further raises during the same stall don't count again. So
+  <code>StallCount</code> counts the stalls of every fan with an RPM sensor, with and without <code>neverStop</code>. Unlike <code>checkStall</code>,
+  this path counts regardless of <code>rpmReadFailing</code> and <code>sanityCheck.fanStalled.enabled</code>: it counts exactly when it
+  raises the offset or stops the controller.</li>
+<li>Without an RPM sensor, <code>neverStop</code> only sets the PWM floor, and fan2go logs a warning at startup.</li>
+<li>A fan that stands still when the controller starts is kicked first (see
+  <a href="#kick-start-from-standstill">Kick start from standstill</a>). The detection is paused during the kick and gives the
+  fan its reaction period after it, so the offset is only raised if the kicks didn't start the fan.</li>
+</ul>
+<p>Like <code>checkStall</code> and the kick start, the raise requires a <a href="../fan-controller/#glossary">credible tach</a>. A fan that
+reads 0 RPM at its floor while its tach hasn't been seen working may be stopped, or may have no tach signal. fan2go
+can't tell which, so it probes once per run (<code>startNeverStopTachProbe</code>, <code>continueNeverStopTachProbe</code>):</p>
+<ul>
+<li>It sets the fail-safe speed (<code>fans.FailSafeMaxPwm</code>) for <code>kickTimeout</code>, or until the RPM monitor reads the fan
+  spinning. The probe lasts at least 4 s, 5 s with the defaults, and longer with a slower <code>rpmPollingRate</code> (the tach
+  interval is at least <code>rpmPollingRate</code>; about 17 s at <code>5s</code>).</li>
+<li>If the RPM monitor reads the fan spinning, the tach is credible from then on, the fan gets its floor and its
+  reaction period, and the detection above applies.</li>
+<li>If it doesn't, fan2go warns once and doesn't raise the offset or count a stall for this fan (<code>neverStopNoTach</code>)
+  until the RPM monitor reads the fan spinning. The verdict is kept across an error restart of the controller like
+  <code>kick.disabled</code>, and reset by a reload.</li>
+<li>A curve failure (<code>handleCurveFailure</code>, which may hand the fan back and take it over again) or a kick start
+  supervision (<code>UpdateFanSpeed</code>) interrupts the probe without a verdict (<code>abortNeverStopTachProbe</code>). The fan gets its
+  reaction period, and the probe runs again if the fan still reads 0 RPM.</li>
+<li>A third-party PWM change doesn't interrupt it: fan2go writes the probe value again on the next update, and a
+  readback that lags behind the jump to the fail-safe speed would otherwise abort every probe.</li>
+<li>After 2 interrupted probes in a run (<code>maxNeverStopProbeAborts</code>), fan2go warns and gives the fan the step-by-step
+  raise instead (<code>neverStopProbeGaveUp</code>), so a repeated interruption can't leave it without a verdict and without a
+  raise.</li>
+<li>With <code>kickStart.mode: off</code> (e.g. a pump), there is no probe (no burst of a higher PWM value). The offset is raised
+  step by step as above, also without a credible tach, so a stopped fan isn't left at a floor that doesn't start it.
+  A fan without a tach signal then ends at the fail-safe speed and is handed back, as before.</li>
+</ul>
+<p><strong>Why</strong>: The old check was <code>avg &lt;= 0</code>. An exponential moving average never reaches 0 from a positive value, so
+the detection never fired for hwmon and nvidia fans, while file and cmd fans reacted to a single 0 reading (#547).
+The reaction period replaced a hack (<code>SetRpmAvg(1)</code>) that overwrote the measured value, and it keeps a fan that
+starts from standstill (zero-RPM mode) from being bumped at every start or reload.</p>
+<p><strong>Who benefits</strong>: Users who rely on <code>neverStop</code> to keep a CPU fan or pump spinning.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>A fan whose tach signal worked and then reports 0 RPM although the fan spins ends up at the fail-safe speed and
+  then uncontrolled; fan2go logs a hint to check the tach or disable <code>neverStop</code>.</li>
+<li>A fan with a tach that was never seen working gets <code>kickTimeout</code> at the fail-safe speed once per run (the probe)
+  instead of a ramp to full speed and a hand-back (about 10 minutes with a WARNING per step, then an uncontrolled
+  fan). With <code>kickStart.mode: off</code>, or after 2 interrupted probes, it still gets the ramp. If the probe reads 0 RPM,
+  fan2go can't keep that fan from stopping, like a fan without an RPM sensor.</li>
+<li>Detection is slow on purpose: from 1000 RPM with the defaults it takes 29 s until the average is below 50 RPM,
+  plus 3 s per step.</li>
+<li>The check only runs while the target is constant, so a target that alternates between two values (e.g. PID
+  jitter) mostly skips it (#547). The default control algorithm (low-pass plus deadband) keeps the target constant
+  while the curve value jitters by less than 1 %, so the check runs; a ramp or a low-pass pauses it while the target
+  changes.</li>
+<li>The floor <code>minPwm + minPwmOffset</code> is applied after the control algorithm, so smoothing can't push a fan below it.</li>
+<li>The step is 1 in the target domain (before the <code>pwmMap</code>), so with a coarse <code>pwmMap</code> many steps may not change the
+  raw value at all.</li>
+</ul>
+<h3 id="stall-check-for-fans-without-neverstop">Stall check for fans without <code>neverStop</code><a class="headerlink" href="#stall-check-for-fans-without-neverstop" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: For a fan without <code>neverStop</code> that has an RPM sensor, <code>checkStall</code> (called by <code>UpdateFanSpeed</code> after
+the write) warns and notifies once when the fan doesn't spin although it should. All of these must hold:</p>
+<ul>
+<li>the target of the update (before the <code>pwmMap</code>) is at least <code>max(minPwm, 1)</code>, it was written successfully, and
+  the <code>pwmMap</code> doesn't map it to 0;</li>
+<li>the fan had 3 <code>rpmPollingRate</code> periods to react to the target (<code>stallCheckSince</code>, the same reaction period as
+  for <code>neverStop</code>). The period starts when the target reaches that range, and again on every change of the target
+  to or from <code>max(minPwm, 1)</code>. A target that changes above it doesn't restart it: the fan was spinning before. It
+  also restarts after a curve failure (the fan may have been handed back), when the PWM value was changed by a
+  third party (<code>pwmValueChangedByThirdParty</code>), and when the control mode had to be set again
+  (<code>fanModeChangedByThirdParty</code>): something else may have stopped the fan;</li>
+<li>the RPM average is seeded and below 50 RPM (<code>fans.IsRpmLikelySpinning</code>), and so is the last RPM reading, and
+  the last RPM reading didn't fail (the average is frozen while it fails);</li>
+<li>the tach is <a href="../fan-controller/#glossary">credible</a> (<code>tachIsCredible</code>).</li>
+</ul>
+<p>The warning names the RPM, the target, <code>minPwm</code> and how long the fan had to react, and suggests what to check.</p>
+<ul>
+<li>It is reported once per stall (<code>stallReported</code>) and counted in <code>StallCount</code> (metric
+  <code>fan2go_controller_stalls_total</code>).</li>
+<li>When the RPM average is at least 50 RPM again, fan2go logs the recovery at INFO; the next stall is reported again.
+  A target of 0 (or below <code>minPwm</code>) in between doesn't end the stall, because fan2go can't see whether the fan
+  would spin.</li>
+<li>The check changes neither the PWM value nor the controller state.</li>
+<li>It is paused while the curve fails (<code>UpdateFanSpeed</code> returns before it) and starts over on every run (reload): a
+  stall that lasts is reported again, and the tach has to be seen working again.</li>
+</ul>
+<p>It is configured with <code>sanityCheck.fanStalled.enabled</code> per fan (default <code>true</code>). Fans with <code>neverStop</code> are never
+checked here, whatever the config says: their own stall detection (above) raises the PWM and notifies when the fan
+stalls at the fail-safe speed, so a fan is never reported by both. Both count their stalls in <code>StallCount</code>, once per
+stall. Fans without an RPM sensor (<code>cmd</code>/<code>file</code> fans without an RPM source, NVIDIA fans that can't read the RPM) are
+never checked.</p>
+<p><strong>Why</strong>: The only stall check used to be the <code>neverStop</code> one. A fan without it could read 0 RPM even at <code>maxPwm</code>
+while the controller reported <code>running</code>, without a log line or notification. Typical causes are a broken or blocked
+fan, or a configured <code>minPwm</code> below the PWM the fan needs to start (with <code>kickStart.mode: off</code>, or a kick that
+didn't start the fan).</p>
+<p><strong>Who benefits</strong>: Users without <code>neverStop</code> who want to know that a fan stopped working.</p>
+<p><strong>Alternatives considered</strong>:</p>
+<ul>
+<li>Raising the offset like <code>neverStop</code>: it would stop the controller at the fail-safe speed, which breaks setups with
+  an RPM input that has no tach connected.</li>
+<li>A start kick is a separate feature (see below).</li>
+<li>Only checking the RPM average would report a fan that spins up slowly (e.g. 100 RPM after a start, the average
+  needs about 7 polls to reach 50 RPM), so the last reading must show a stopped fan too.</li>
+</ul>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>A fan that a third party (e.g. the device firmware) stops on purpose while fan2go writes a positive PWM value is
+  reported; disable the check for it.</li>
+<li>A tach that worked once and then fails with 0 RPM is reported as a stall.</li>
+<li>Like for <code>neverStop</code>, the first report takes a while: from 1000 RPM with the defaults, the average needs 29 s to
+  drop below 50 RPM.</li>
+<li>A target that alternates at <code>minPwm</code> (e.g. PID jitter) keeps restarting the reaction period, and so does a fan
+  whose reported PWM never matches the expected value while <code>pwmValueChangedByThirdParty</code> is on.</li>
+</ul>
+<h3 id="kick-start-from-standstill">Kick start from standstill<a class="headerlink" href="#kick-start-from-standstill" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: Every start of a fan from standstill is supervised for a short while. A fan that stands still gets a
+kick: a higher PWM value until it spins, then its normal target (<code>kickStart</code> in <code>internal/controller/kick_start.go</code>,
+issue #30). <code>UpdateFanSpeed</code> calls it after the scaling and the <code>neverStop</code> floor, before the <code>neverStop</code> stall
+detection and the write.</p>
+<p>When the supervision starts (all must hold):</p>
+<ul>
+<li>the new target (before the <code>pwmMap</code>) should make the fan spin: it is above 0, and the <code>pwmMap</code> doesn't map it to 0;</li>
+<li>the last target didn't, or there is none yet in this run of the controller (first update after a start or reload).
+  A target that changes while the fan is supposed to spin never starts a supervision, even if the fan stopped: that
+  is a target below what the fan needs to keep spinning, and kicking it would make it start and stop over and over.
+  The stall checks handle that case. The supervision is armed again only by a target that stops the fan;</li>
+<li>the fan has a <a href="../fan-controller/#glossary">credible tach</a>. For fans without one, see
+  <a href="#fans-whose-rpm-cant-be-checked">below</a>.</li>
+</ul>
+<p>The phases of a supervised start:</p>
+<pre class="mermaid"><code>stateDiagram-v2
+    [*] --&gt; kicking: direct reading and last 2 samples&lt;br/&gt;show standstill, kick value known&lt;br/&gt;and above the target
+    [*] --&gt; watching: otherwise
+    watching --&gt; kicking: 2 samples in a row show standstill (after responseDelay),&lt;br/&gt;or stopped at the target after a kick (once, one step higher)
+    watching --&gt; started: 2 samples in a row spinning at the target&lt;br/&gt;(after coastDown + responseDelay)
+    watching --&gt; unjudged: no verdict after&lt;br/&gt;coastDown + 2 × watch window
+    watching --&gt; tooLowTarget: stopped at the target again
+    watching --&gt; startEnded: standstill, mode fixed with&lt;br/&gt;kickStart.pwm not above the target
+    watching --&gt; gaveUp: standstill, mode auto and&lt;br/&gt;no kick value above the target
+    kicking --&gt; watching: 2 samples in a row spinning&lt;br/&gt;(after the readback delay)
+    kicking --&gt; kicking: failed after kickTimeout,&lt;br/&gt;mode auto: one step higher
+    kicking --&gt; gaveUp: failed at the fail-safe speed (mode auto)
+    kicking --&gt; startEnded: failed with mode fixed
+    kicking --&gt; unjudged: samples can't judge it&lt;br/&gt;for 3 × kickTimeout
+    started --&gt; [*]
+    unjudged --&gt; [*]
+    startEnded --&gt; [*]
+    gaveUp --&gt; [*]
+    tooLowTarget --&gt; [*]</code></pre>
+<p><code>gaveUp</code> (mode <code>auto</code>) disables the kick start of the fan until a reload or restart (<code>kick.disabled</code>). <code>startEnded</code>
+(mode <code>fixed</code>) only ends this start (<code>finishKickStart</code>): the next start from standstill is supervised and kicked
+again. <code>tooLowTarget</code> stops the supervision of starts at that target or below for the run.
+A target that stops the fan, or a curve failure, ends the supervision from every phase.</p>
+<p>How a start is supervised:</p>
+<ul>
+<li><strong>Kick right away</strong> if a direct RPM reading and the last 2 samples of the RPM monitor all show standstill (below
+  50 RPM, <code>fans.IsRpmLikelySpinning</code>), and the kick value is above the target and configured or measured. A
+  fallback kick value (<code>kick.levelGuessed</code>) never kicks right away: the target is always watched first (see below).
+  At the first update of a run, the monitor usually has only one sample: the start is watched instead, and a fan
+  that stands still when fan2go starts is kicked about 3–6 s later.</li>
+<li><strong>Otherwise the target is set and watched</strong> (<code>kickPhaseWatching</code>). A single reading can be stale (a driver that
+  caches the tach value), show a coasting fan, or be garbage (e.g. another program reading the same chip at the same
+  time: one reading of all channels was wrong, 57 RPM for a fan at 800 RPM). If 2 samples in a row, taken after the
+  fan could react (<code>responseDelay</code> after the write), show standstill, the fan is kicked.<ul>
+<li>This also covers a kick value that isn't above the target (e.g. <code>kickStart.pwm</code> at <code>minPwm</code>): the target is
+  tried first, and if it doesn't start the fan, <code>mode: auto</code> kicks one step above it.</li>
+<li>It also covers a fan without a measured breakaway and without an explicit kick value: the fallback kick value
+  is a guess, so it is only used once the target didn't start the fan.</li>
+</ul>
+</li>
+<li><strong>During a kick</strong> (<code>kickPhaseKicking</code>), the kick value is held until 2 samples in a row, taken after the readback
+  delay, show the fan spinning. A single spinning reading doesn't end it. Then the target is written through the
+  normal path (the control algorithm kept running during the kick), and the start is watched again. There is no ramp
+  from the kick value down to the target: the fan slows down by its inertia. A kick that starts the fan takes 1–3 s,
+  depending on the fan and its tach.</li>
+<li><strong>A start succeeds</strong> once 2 samples in a row, taken after the coast-down allowance plus the response delay, show
+  the fan spinning at its target. A fan that slowly coasts to a stop is still seen spinning before that. Without such
+  samples, the supervision ends unjudged after <code>coastDown + 2 × watch window</code>.</li>
+<li><strong>A fan that stops at its target after a kick made it spin</strong> didn't fail to start: the target doesn't keep it
+  spinning. It wasn't up to speed yet, or the target is below the PWM value that keeps the fan spinning (e.g. a
+  configured <code>minPwm</code> that is too low).<ul>
+<li>It gets one more kick in this start, one step higher (<code>mode: fixed</code>: at the same value). If the fan then keeps
+  spinning, <code>mode: auto</code> uses that value for later starts.</li>
+<li>If it stops again, the start ends, and fan2go warns once per run that the target is below what keeps the fan
+  spinning (raise <code>minPwm</code>, or set <code>neverStop: true</code>). Starts at that target or below aren't supervised for the
+  rest of the run (<code>tooLowTarget</code>, kept across an error restart of the controller, reset by a reload). A higher
+  target, e.g. after <code>minPwm</code> was raised or the <code>neverStop</code> floor rose, is supervised again.</li>
+<li>Neither counts as a failed kick, raises the kick value by itself, or disables the kick start: a too-low target
+  costs at most 2 kicks per run, never an escalation to full speed.</li>
+</ul>
+</li>
+<li>A kick that didn't start the fan counts as failed after <code>kickTimeout</code>, and only if 2 samples in a row show the fan
+  standing still and reading the RPM doesn't fail. While the samples can't judge the kick (reading the RPM fails, or
+  they disagree), it is held, but at most <code>3 × kickTimeout</code>: then the fan gets its target unjudged, like a fan
+  without an RPM sensor.</li>
+<li>A target that stops the fan ends the supervision; it doesn't count as failed. A curve failure ends it too, the
+  <code>onSensorFailure</code> action decides the PWM value then.</li>
+<li>A kick is counted and its timer starts only after the write succeeded. A failed write changes nothing.</li>
+</ul>
+<p><strong>RPM samples</strong>: the RPM monitor stores each new reading as one immutable sample (<code>rpmSample</code>: value, time, the
+number of samples in a row with the same state, the time of the previous one), so the update loop never mixes the
+value of one reading with the time of another.</p>
+<ul>
+<li>A reading other than 0 that repeats the value of the last sample within &frac34; of the tach interval (at least 2.5 s,
+  at most 5 s) is not a new sample: a driver that caches the RPM value reports the same sample (also a wrong one)
+  again, while the value of a spinning fan changes from one tach update to the next.</li>
+<li>A reading of 0 is always a new sample, so a stopped fan is seen at once, also with a slow tach.</li>
+<li>Samples are judged by the time they were taken, not by their number: a sample taken before the fan could react
+  doesn't count. For a standstill verdict, the last sample must be taken after <code>responseDelay</code>, the one before after
+  <code>responseDelay - tachInterval</code>.</li>
+<li>Samples taken between two updates count too (an update loop slower than the RPM monitor).</li>
+</ul>
+<p><strong>Timing</strong> (derived from what the analysis measured, see
+<a href="../fan-analysis/#measure-the-breakaway-pwm-value">fan-analysis.md</a>; defaults for data without it):</p>
+<ul>
+<li><code>tachInterval</code> = the measured tach update interval (default 1 s), at least <code>rpmPollingRate</code>;</li>
+<li><code>responseDelay</code> = readback delay + spin-up delay (measured, default 2 s) + <code>tachInterval</code>;</li>
+<li>watch window = <code>responseDelay + 2 × tachInterval</code> (5 s with the defaults);</li>
+<li><code>kickTimeout</code> = max(watch window, 4 s). <code>kickStart.duration</code> doesn't change it: with a working RPM sensor a kick is
+  held until the fan spins, and the timeout only decides when to try a higher value. An RPM source that updates
+  more slowly than <code>rpmPollingRate</code> (e.g. a cmd or file fan whose RPM value is refreshed every few seconds) is covered
+  by setting <code>rpmPollingRate</code> to at least its update interval, or by <code>fan init</code> measuring the tach interval (hwmon,
+  nvidia); otherwise a kick may count as failed early, which only raises the next kick by one step;</li>
+<li><code>coastDown</code> = the longest coast-down time measured by the analysis (default 5 s, at most 30 s): the allowance
+  before spinning samples confirm a start.</li>
+</ul>
+<p>Measured values above their limits (10 s; coast-down 30 s) are capped, and logged at INFO.</p>
+<p><strong>The kick value</strong> (before the <code>pwmMap</code>):</p>
+<ul>
+<li><code>mode: fixed</code> uses <code>kickStart.pwm</code>.</li>
+<li><code>mode: auto</code> uses the first of these that exists:<ol>
+<li><code>kickStart.pwm</code>;</li>
+<li>a configured <code>startPwm</code> above <code>minPwm</code>. Its documented meaning is "the lowest PWM value at which the fan
+   starts from standstill". At or below <code>minPwm</code> it can't be a kick, since every spinning target is at least
+   <code>minPwm</code> (the same rule as for fans without a working RPM sensor);</li>
+<li>the breakaway PWM value measured by the analysis plus a margin of 1/32 of the full range (8);</li>
+<li>without a measured value (data from an older version, <code>fan init</code> not run yet), <code>startPwm + (max - startPwm) /
+   4</code>. That value is a guess: it is only used after the target didn't start the fan.</li>
+</ol>
+</li>
+<li>The first kick value of a run is logged at INFO once the fan is kicked.</li>
+<li>Every kick is at most the fail-safe speed (<code>fans.FailSafeMaxPwm</code>: the configured <code>maxPwm</code>, else full speed). The
+  target is written instead of the kick value if it rises above it. On it87 chips that report <code>pwm_enable</code> 0 at PWM
+  255 (see <a href="../../reference/hardware-quirks/">hardware-quirks.md</a>), a kick at full speed is not mistaken for a third
+  party.</li>
+</ul>
+<p><strong>When a start fails</strong>:</p>
+<ul>
+<li><code>mode: auto</code> raises the kick value by &#8539; of the full range (32; at least to the next value with
+  another raw value in the <code>pwmMap</code>) and kicks again right away, up to the fail-safe speed. The raised value is
+  kept for the rest of the run, so later starts use it at once. After 5 kicks in a row that started the fan at the
+  first attempt, a raised value is lowered by half a step again: never below the first value of the run, and never
+  to (or within half a step above) a value that failed in this run.</li>
+<li>If even the kick at the fail-safe speed fails, <code>mode: auto</code> gives up: it logs a warning and doesn't kick the fan
+  again until its config is reloaded or fan2go restarts (this survives the restart of the controller after an error).
+  A broken tach would otherwise get a full-speed burst at every start. The fan gets its target, and the stall checks
+  take over. The same happens when the target didn't start the fan and no kick value above the target is left
+  (the target is at the fail-safe speed already).</li>
+<li><code>mode: fixed</code> doesn't raise <code>kickStart.pwm</code>: it logs a warning, ends this start, and the fan gets its target. It
+  doesn't give up for the run: the next start from standstill is kicked again. The same happens when the target
+  didn't start the fan and <code>kickStart.pwm</code> isn't above it (warned once per run).</li>
+</ul>
+<h4 id="fans-whose-rpm-cant-be-checked">Fans whose RPM can't be checked<a class="headerlink" href="#fans-whose-rpm-cant-be-checked" title="Permanent link">&para;</a></h4>
+<p>A fan without an RPM sensor, or with one that hasn't been seen working, can't show standstill. fan2go assumes
+standstill at every start from a stopping target and at the first update of a run.</p>
+<ul>
+<li>With an explicit kick value, the fan is kicked at it for <code>kickStart.duration</code> (default 3 s, at least 1 s). Explicit
+  means <code>mode: fixed</code>, or <code>mode: auto</code> with <code>kickStart.pwm</code> or a configured <code>startPwm</code> above <code>minPwm</code>.</li>
+<li><code>startPwm</code> is compared with the <code>minPwm</code> that the target is scaled to. Without a configured <code>minPwm</code>, a configured
+  <code>startPwm</code> is also the <code>minPwm</code> for every fan type, so it doesn't kick the fan: the target is already at least
+  <code>startPwm</code>.</li>
+<li>Without an explicit kick value, <code>mode: auto</code> doesn't kick the fan and logs that once at INFO, pointing to
+  <code>kickStart.pwm</code> and <code>mode: fixed</code>. That log is skipped if a configured <code>startPwm</code> is at or below <code>minPwm</code>: such a
+  fan needs no kick.</li>
+</ul>
+<h4 id="interaction-with-the-other-checks">Interaction with the other checks<a class="headerlink" href="#interaction-with-the-other-checks" title="Permanent link">&para;</a></h4>
+<ul>
+<li>While a start is supervised, neither the <code>neverStop</code> stall detection (and its <code>minPwm</code> raise) nor <code>checkStall</code> run.
+  When the supervision ends, both give the fan their full reaction period again (<code>pwmFloorSetAt</code>,
+  <code>restartStallReactionPeriod</code>). So a fan with <code>neverStop</code> gets kicked first, and its <code>minPwm</code> offset is only raised
+  if the kicks failed.</li>
+<li>The kick is written through <code>setTargetPwm</code> like any target, so <code>lastTarget</code> is the kick value and the
+  <code>pwmValueChangedByThirdParty</code> check compares the readback with it: no false third-party warnings.</li>
+<li>Statistics: <code>KickStartCount</code> (every kick, also raised ones), <code>FailedKickStartCount</code>, <code>KickStartPwm</code> (value of the
+  last kick, 0 if none in this run); metrics <code>fan2go_controller_kick_starts_total</code>,
+  <code>fan2go_controller_failed_kick_starts_total</code>, <code>fan2go_controller_kick_start_pwm</code>. Kicks are logged at DEBUG, the
+  first kick value of a run and a raised or lowered value at INFO, giving up as a WARNING.</li>
+</ul>
+<p><strong>Why</strong>: Fans have static friction: the PWM value that starts a stopped fan (breakaway) is often much higher than the
+one that keeps it spinning. The analysis measures the start boundary while it moves the PWM value up and down, so
+it is closer to the latter. A large, slow case fan that spins down to PWM 32 needed PWM 116 to start. fan2go set it
+to its <code>startPwm</code> 45 from standstill, and it stayed at 0 RPM. Without <code>neverStop</code>, it stayed stopped (the stall check
+reported it). With <code>neverStop</code>, the stall detection raised <code>minPwm</code> by 1 every 3 s until PWM 116, logged every step,
+and kept the higher floor for the run.</p>
+<p>Tach readings are slow and sometimes wrong: some drivers update the RPM value only every second or two, a fan takes
+a while to spin up (BLDC fans with locked-rotor protection retry only every few seconds), and a chip read by two
+programs at once can return a garbage value. So no decision is made on a single reading, and the timing comes from
+the measured fan instead of fixed values.</p>
+<p><strong>Who benefits</strong>: Users of large or slow fans, fans with a zero-RPM mode (curves that stop the fan), and <code>neverStop</code>
+users whose fan stands still when fan2go takes over.</p>
+<p><strong>Alternatives considered</strong>:</p>
+<ul>
+<li>Always kick at full speed (like some BIOS fan controls): reliable, but an audible burst at every start.</li>
+<li>Use the derived <code>startPwm</code> as the kick value: that is the value that failed above.</li>
+<li>Decide on the first reading after the write: a stale reading of a spinning fan skips a needed kick, a garbage low
+  reading kicks a spinning fan, a garbage high reading ends a kick too early. Two readings in a row cost about one
+  tach interval more.</li>
+<li>A fixed kick duration with an RPM sensor: either too short for slow fans or longer than needed. Holding until the
+  RPM shows the fan spinning is the shortest kick that works.</li>
+<li>Kick whenever a fan with a spinning target reads 0 RPM: kicks a fan whose target is below its keep-spinning PWM
+  over and over (kick, start, slow down, stop, kick). Only starts from a stopping target or from the first update
+  are supervised.</li>
+<li>Persist the value raised at runtime: the analysis data only changes on an explicit analysis so far (see
+  <a href="../fan-analysis/#no-continuous-re-analysis-at-runtime">fan-analysis.md</a>); a raised value is learned again quickly.</li>
+<li>Kick fans without an RPM sensor by default (<code>mode: auto</code>): fan2go could see neither standstill nor whether the kick
+  worked, so every start would be a blind burst at a guessed value. An explicit value is required for them.</li>
+<li>Kick right away at the fallback value when the readings show standstill (the first version): fans analyzed by
+  0.16 have no measured breakaway, so every start of a quiet setup (a curve that stops the fan) got a burst at a
+  quarter of the range above <code>startPwm</code>, also for fans whose target starts them. Trying the target first costs a
+  fan that needs a kick 3–6 s per start, until <code>fan init</code>.</li>
+<li><code>kickStart.duration</code> as the failure timeout with a tach and the hold time without one (the first version): the
+  same line had different effects depending on whether the tach worked, which can change at runtime. A separate
+  timeout key was not added: the derived timeout covers the measured fan, and a timeout that is too short only
+  raises the kick value one step.</li>
+</ul>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>A kick ends after two RPM readings that show the fan spinning, so the fan is briefly faster than its target (1–3 s
+  at the kick value).</li>
+<li>A kick that fails costs <code>kickTimeout</code> (4–5 s with the defaults) per step: from a measured value that is too low,
+  the fan starts a few steps later.</li>
+<li>A start whose first reading isn't clearly standstill is watched first, so a fan that really stands still is kicked
+  one response delay later (about 3–6 s).</li>
+<li>Every start is supervised for about <code>coastDown + responseDelay + 2 × tachInterval</code> (about 10 s with the
+  defaults), at most <code>coastDown + 2 × watch window</code> (15 s with the defaults) if the readings don't confirm it; the
+  stall checks wait until then.</li>
+<li>Without a measured value, the first kick is a guess: it may be louder than needed, or fail and be raised. And
+  since the target is tried first, a fan that needs a kick starts one response delay later at every start (about
+  3–6 s), until <code>fan init</code> measured the breakaway.</li>
+<li>A fan whose target starts it gets no kick at all, as in 0.16.</li>
+<li>The RPM is read directly once per possible start (a command for cmd fans).</li>
+<li>With <code>mode: auto</code>, the analysis takes longer (see <a href="../fan-analysis/#measure-the-breakaway-pwm-value">fan-analysis.md</a>).</li>
+</ul>
+<h2 id="constants">Constants<a class="headerlink" href="#constants" title="Permanent link">&para;</a></h2>
+<p>Not configurable.</p>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rpmNoiseThreshold</code></td>
+<td>50 RPM, below it a fan counts as standing still (<code>IsRpmLikelySpinning</code>)</td>
+<td><code>internal/fans/common.go</code></td>
+</tr>
+<tr>
+<td><code>minPwmIncreaseRpmPollingPeriods</code></td>
+<td>3 RPM polling periods to react, for both stall checks</td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>maxNeverStopProbeAborts</code></td>
+<td>2 interrupted tach probes, then the step-by-step raise</td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>kickStartMarginDivisor</code></td>
+<td>margin of 1/32 of the full range above the measured breakaway</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>kickStartStepDivisor</code></td>
+<td>a failed kick raises the kick value by &#8539; of the full range</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>kickStartFallbackDivisor</code></td>
+<td>fallback kick value a quarter of the range above <code>startPwm</code></td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>kickStartStepDownAfter</code></td>
+<td>lower a raised kick value after 5 kicks in a row that worked at once</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>kickStartJudgeReadings</code></td>
+<td>2 samples in a row for every verdict</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>minKickStartTimeout</code></td>
+<td><code>kickTimeout</code> at least 4 s</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>defaultTachInterval</code>, <code>defaultSpinUpDelay</code></td>
+<td>1 s and 2 s without measured values</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>maxKickTimingValue</code></td>
+<td>measured tach interval and spin-up delay capped at 10 s</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>defaultCoastDown</code>, <code>maxCoastDown</code></td>
+<td>5 s without a measured value, capped at 30 s</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>minSpinningRepeatWindow</code>, <code>maxSpinningRepeatWindow</code></td>
+<td>a repeated reading is the same sample within 2.5–5 s</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>kickStartGiveUpTimeouts</code></td>
+<td>a kick that can't be judged ends after 3 kick timeouts</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+<tr>
+<td><code>defaultTimedKickDuration</code></td>
+<td>3 s, the kick of a fan whose RPM can't be checked</td>
+<td><code>internal/controller/kick_start.go</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="known-limitations">Known limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Without config values <code>minPwm</code> equals the measured <code>startPwm</code> (the start boundary of the analysis, closer to the
+  PWM that keeps the fan spinning than to the one that starts it); the PWM that starts the fan is only used for the
+  kick start. With <code>kickStart.mode: off</code>, a configured <code>minPwm</code> below <code>startPwm</code> without <code>neverStop</code> can leave a fan
+  stopped; config validation warns about it, and the stall check reports it at runtime.</li>
+<li>Kick start:<ul>
+<li>The kick PWM value raised at runtime is not persisted: a restart or reload starts from the measured value
+  again.</li>
+<li>A fan that something else stops while fan2go sets a spinning target (e.g. firmware, a third party) is not
+  kicked: only a start from a stopping target or the first update of a run is.</li>
+<li>A fan without a working RPM sensor is only kicked with an explicit value, blindly at every such start
+  (including every start or reload of fan2go).</li>
+<li>A broken tach that reads 0 RPM makes <code>mode: auto</code> kick once up to full speed per run, then it stops kicking.</li>
+<li>A fan without a measured breakaway and without an explicit kick value starts 3–6 s later when it needs a kick
+  (the target is tried first).</li>
+</ul>
+</li>
+<li><code>neverStop</code> with a tach that was never seen working: one probe at the fail-safe speed per run, for <code>kickTimeout</code>,
+  again if it was interrupted, at most 2 interrupted ones (with <code>kickStart.mode: off</code>, or after 2 interruptions: the
+  step-by-step raise instead, up to the hand-back). If the tach still reads 0, the floor is never raised: fan2go
+  can't keep the fan from stopping, like a fan without an RPM sensor, and warns once.</li>
+<li>A hwmon or nvidia fan with <code>neverStop</code>, without an RPM sensor and without a configured <code>minPwm</code> or <code>startPwm</code>
+  has a floor of 0: a curve value of 0 stops it, and nothing notices. Validation can't reject it, because whether
+  the fan has an RPM sensor is only known at runtime; fan2go only warns that it can't guarantee <code>neverStop</code>. The
+  same applies to a configured <code>minPwm: 0</code>.</li>
+<li>The <code>neverStop</code> stall detection only runs while the target doesn't change between two updates. A fan whose
+  target keeps changing (e.g. PID jitter, a ramp) can stand still without a <code>minPwm</code> raise, and without being counted
+  in <code>StallCount</code>.</li>
+<li><code>minPwmOffset</code> is not persisted, and its steps are in the target domain, before the <code>pwmMap</code> (see
+  <a href="#neverstop-stall-detection"><code>neverStop</code> stall detection</a>).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../fan-controller-third-party/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Third-party changes">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Third-party changes
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../fan-analysis/" class="md-footer__link md-footer__link--next" aria-label="Next: Fan analysis">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Fan analysis
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>

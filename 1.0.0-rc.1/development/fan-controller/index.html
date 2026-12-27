@@ -1,0 +1,3100 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/fan-controller/">
+      
+      
+      
+      
+        <link rel="prev" href="../control-algorithms/">
+      
+      
+        <link rel="next" href="../fan-controller-handback/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Fan controller - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Fan controller
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#whats-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What's where
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Glossary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-update-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The update loop
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The update loop">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-update-loop-is-driven-by-the-curve-evaluator-not-by-its-own-ticker" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The update loop is driven by the curve evaluator, not by its own ticker
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#injectable-clock-and-context-aware-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Injectable clock and context-aware waits
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pwm-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PWM values
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="PWM values">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#from-curve-value-to-pwm-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From curve value to PWM value
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-set-of-pwm-rules-for-every-fan-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One set of PWM rules for every fan type
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nvidia-fans-use-0255-like-every-other-fan-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        NVIDIA fans use 0..255 like every other fan type
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#skip-writes-that-would-not-change-anything-restore-any-other-value-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Skip writes that would not change anything, restore any other value at once
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Failures
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Failures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sensor-and-curve-failures-restore-by-default-max-on-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensor and curve failures: <code>restore</code> by default, <code>max</code> on request
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wait-for-the-curve-before-taking-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Wait for the curve before taking control
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persistent-pwm-write-failures-restore-and-stop-after-10-s-and-3-attempts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Persistent PWM write failures: restore and stop after 10 s and 3 attempts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#state-and-concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        State and concurrency
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="State and concurrency">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#controller-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Controller state
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#locking-leaf-locks-in-the-fans-snapshots-for-json" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Locking: leaf locks in the fans, snapshots for JSON
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reload-rebuilds-everything" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reload rebuilds everything
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#constants" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Constants
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#whats-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What's where
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Glossary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-update-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The update loop
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The update loop">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-update-loop-is-driven-by-the-curve-evaluator-not-by-its-own-ticker" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The update loop is driven by the curve evaluator, not by its own ticker
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#injectable-clock-and-context-aware-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Injectable clock and context-aware waits
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pwm-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PWM values
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="PWM values">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#from-curve-value-to-pwm-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From curve value to PWM value
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-set-of-pwm-rules-for-every-fan-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One set of PWM rules for every fan type
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nvidia-fans-use-0255-like-every-other-fan-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        NVIDIA fans use 0..255 like every other fan type
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#skip-writes-that-would-not-change-anything-restore-any-other-value-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Skip writes that would not change anything, restore any other value at once
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Failures
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Failures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sensor-and-curve-failures-restore-by-default-max-on-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensor and curve failures: <code>restore</code> by default, <code>max</code> on request
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wait-for-the-curve-before-taking-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Wait for the curve before taking control
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persistent-pwm-write-failures-restore-and-stop-after-10-s-and-3-attempts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Persistent PWM write failures: restore and stop after 10 s and 3 attempts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#state-and-concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        State and concurrency
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="State and concurrency">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#controller-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Controller state
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#locking-leaf-locks-in-the-fans-snapshots-for-json" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Locking: leaf locks in the fans, snapshots for JSON
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reload-rebuilds-everything" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reload rebuilds everything
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#constants" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Constants
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/fan-controller.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="fan-controller-runtime">Fan controller (runtime)<a class="headerlink" href="#fan-controller-runtime" title="Permanent link">&para;</a></h1>
+<p>fan2go runs one fan controller per configured fan. It takes the value of the fan's curve, runs it through the
+fan's control algorithm, maps the result to a PWM value the hardware accepts, writes it, and watches the fan for
+stalls, foreign changes and failures. When it stops, it hands the fan back. The code lives in
+<code>internal/controller/controller.go</code> (<code>DefaultFanController</code>) and the fan backends in <code>internal/fans</code>
+(<code>HwMonFan</code>, <code>NvidiaFan</code>, <code>FileFan</code>, <code>CmdFan</code>). The daemon wiring is in <code>internal/daemon.go</code> and <code>internal/factory.go</code>.</p>
+<p>This page covers the controller after the fan is set up. Other pages cover what comes before and next to it:</p>
+<ul>
+<li><a href="../fan-analysis/">Fan analysis</a>: the initial analysis, the detection of <code>pwmMap</code> and <code>setPwmToGetPwmMap</code>, and
+  their persistence.</li>
+<li><a href="../control-algorithms/">Control algorithms</a>: <code>direct</code> (the default, with a time constant and a deadband) and <code>pid</code>.</li>
+<li><a href="../sensors/">Sensors</a>: sensor polling and staleness.</li>
+<li><a href="../curves/">Curves</a>: the curves and the curve evaluator.</li>
+</ul>
+<h2 id="whats-where">What's where<a class="headerlink" href="#whats-where" title="Permanent link">&para;</a></h2>
+<p>The fan controller is described on four pages:</p>
+<ul>
+<li>This page, the core loop:<ul>
+<li><a href="#glossary">Glossary</a>: the terms all four pages use.</li>
+<li><a href="#how-it-works">How it works</a>: the update loop, its state and its startup timing.</li>
+<li><a href="#the-update-loop">The update loop</a>: driven by the curve evaluator, the injectable clock.</li>
+<li><a href="#pwm-values">PWM values</a>: from curve value to PWM value, the PWM rules per fan type, nvidia fans, skipped
+  writes.</li>
+<li><a href="#failures">Failures</a>: sensor and curve failures (<code>onSensorFailure</code>), waiting for the curve at startup, PWM
+  write failures.</li>
+<li><a href="#state-and-concurrency">State and concurrency</a>: controller state, locking, reload.</li>
+<li><a href="#configuration">Configuration</a>, <a href="#constants">Constants</a> and
+  <a href="#known-limitations-and-open-questions">Known limitations</a>.</li>
+</ul>
+</li>
+<li><a href="../fan-controller-handback/">Taking and handing back control</a>: control modes, the snapshot of the original state
+  and its restore, <code>onExit.speed</code>, the saved original state, panics and signals.</li>
+<li><a href="../fan-controller-third-party/">Third-party changes</a>: the readback window, confirming third-party changes, sanity
+  checks that switch themselves off.</li>
+<li><a href="../fan-controller-stalls/">Stall detection and kick start</a>: the RPM average, <code>neverStop</code> stall detection, the
+  stall check for other fans, kick start from standstill.</li>
+</ul>
+<h2 id="glossary">Glossary<a class="headerlink" href="#glossary" title="Permanent link">&para;</a></h2>
+<p>The terms of the fan controller. The general terms of fan2go (PWM value, curve value and others) are in the
+<a href="../interfaces/#glossary">glossary of the daemon</a>.</p>
+<p><strong>Curve value</strong>, <strong>target value</strong> and <strong>raw value</strong>: a PWM value passes through three value domains. A curve
+describes the cooling demand on a fixed <code>0..255</code> scale. The controller scales it to the fan's range, which gives the
+target. The <code>pwmMap</code> maps the target to the raw value that is written to the device. Mixing the domains up caused
+bugs (#541, #543), so the code comments mark the domain of each value.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Curve value (<code>0..255</code>, <code>0%..100%</code>)</td>
+<td>curve values, control loop output, <code>deadband</code>, <code>rampUp</code>/<code>rampDown</code></td>
+</tr>
+<tr>
+<td>Target (before the <code>pwmMap</code>)</td>
+<td><code>minPwm</code>, <code>startPwm</code>, <code>maxPwm</code>, <code>kickStart.pwm</code>, <code>controlMode.onExit.speed</code>, <code>pwmMap</code> keys, unscaled curve values, <code>lastTarget</code>, <code>targetPwm</code> (API), metrics <code>fan2go_fan_target_pwm</code> and <code>fan2go_controller_kick_start_pwm</code></td>
+</tr>
+<tr>
+<td>Raw (written to the device)</td>
+<td><code>pwmMap</code> values, <code>setPwmToGetPwmMap</code> keys and values, <code>FanStateSnapshot.PwmValue</code>, <code>pwm</code> (API, the value read back), metric <code>fan2go_fan_pwm</code>, <code>fan2go fan speed &lt;value&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Fail-safe speed</strong>: the configured <code>maxPwm</code>, else full speed (255) (<code>fans.FailSafeMaxPwm</code>), written through the
+<code>pwmMap</code>. <code>onSensorFailure: max</code>, the <code>neverStop</code> stall check and the kick cap use it, for every fan type and in
+both scaling modes. A saturation point (<code>maxPwmRule: saturation</code>) is never the fail-safe speed.</p>
+<p><strong>Kick</strong>: a PWM value above the target, held until a fan that stands still spins, then replaced by the target.
+Without a credible tach, it is held for <code>kickStart.duration</code> (see
+<a href="../fan-controller-stalls/#kick-start-from-standstill">Kick start from standstill</a>).</p>
+<p><strong>Handed back</strong>: the fan ends up in a control mode other than manual PWM after <code>restoreControlMode</code>
+(<code>handedOver</code>), so its firmware or driver controls it again. A fan that is left in manual PWM at some value is not
+handed back (see <a href="../fan-controller-handback/">Taking and handing back control</a>).</p>
+<p><strong>Readback delay</strong>: the time a fan takes to report a PWM value that fan2go wrote, measured by the fan analysis and
+capped at 2 s (<code>maxReadbackDelay</code>, see <a href="../fan-analysis/">fan-analysis.md</a>). Fans analyzed by an older version have
+none.</p>
+<p><strong>Credible tach</strong> (<code>tachIsCredible</code>): the RPM sensor of the fan has been seen working. The RPM curve of an analyzed
+fan (hwmon, nvidia) has a point with at least 50 RPM, or the RPM monitor read at least 50 RPM in this run of the
+controller (<code>rpmSpinSeen</code>). The curve data of file and cmd fans is a fixed linear curve, not a measurement, so it
+doesn't count.</p>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>                      every fanController.adjustmentTickRate (200ms)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  CurveEvaluator ── evaluates all curves once ── notify (buffered chan, size 1) ──┐
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>                                                                                  v
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a> Run(ctx)                                                         update loop goroutine
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>  prepareController, storeInitialFanState                           UpdateFanSpeed():
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>  wait startupSensorWarmup (2s) + tempSensorPollingRate               curve.CurrentResult()
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>  runInitializationIfNeeded / load curve data / pwmMap                  error -&gt; onSensorFailure (max | restore)
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>  takeManualControl (controlMode.active)                              controlLoop.Cycle(now, value)
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>  run.Group:                                                          clamp, scale to [minPwm..maxPwm]
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    RPM monitor goroutine (every rpmPollingRate)                      neverStop floor + stall detection
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>      measureRpm -&gt; exponential moving average                        setTargetPwm -&gt; pwmMap -&gt; fan.SetPwm
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    update loop goroutine (startupUpdateDelay 1s, then per cycle)     kick start from standstill (kickStart)
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>                                                                      checkStall (fans without neverStop)
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>                                                                      handlePwmWriteResult
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>  restoreControlModeOnce on every exit path
+</span></code></pre></div>
+<p>Main types and state:</p>
+<ul>
+<li><code>FanController</code> (interface, used by the daemon, statistics and CLI), implemented by <code>DefaultFanController</code>.</li>
+<li><code>FanStateSnapshot</code> holds the control mode and raw PWM value the fan had before fan2go touched it, and for hwmon
+  fans the driver value behind "automatic" (e.g. <code>pwm_enable=5</code>). All are pointers; <code>nil</code> means "unknown". While
+  fan2go controls the fan, the snapshot is also saved in the database (see
+  <a href="../fan-controller-handback/#persist-the-original-state-until-the-fan-is-handed-back">Persist the original state</a>).</li>
+<li><code>lastTarget</code> is the last target fan2go wrote, before the <code>pwmMap</code>. <code>targetPwm</code> is the same value while the
+  controller controls the fan (nil otherwise), exposed to the APIs and the statistics through <code>GetTargetPwm</code>.</li>
+<li>Stall detection of <code>neverStop</code> fans: <code>minPwmOffset</code>, <code>pwmFloorSetAt</code>, <code>rpmAvgSeeded</code>.</li>
+<li>Stall check of fans without <code>neverStop</code>: <code>stallCheckSince</code>, <code>stallCheckTarget</code>, <code>stallReported</code>,
+  <code>lastRpmReading</code>, <code>rpmSpinSeen</code>, <code>rpmReadFailing</code>.</li>
+<li>Kick start from standstill: <code>kick</code>, <code>rpmSample</code>, <code>breakawayPwm</code>, <code>tachInterval</code>, <code>spinUpDelay</code>, <code>coastDown</code>.</li>
+<li>Failure states of the update loop: <code>sensorFailureAction</code>, <code>pwmWriteFailures</code>, <code>thirdPartyPwmChanges</code>.</li>
+<li><code>clock</code> (<code>util.Clock</code>) is the time source for all waits, tickers and timestamps.</li>
+</ul>
+<p>Startup timing: <code>Run</code> waits <code>startupSensorWarmup</code> (2 s) plus one <code>tempSensorPollingRate</code>, so the sensor monitors
+have taken a few readings before the fan is touched (each sensor is already seeded once at startup, see
+<a href="../sensors/">sensors.md</a>). If the curve still can't be evaluated then, <code>Run</code> waits for it up to
+<code>fanController.sensorWaitTimeout</code> (see <a href="#wait-for-the-curve-before-taking-control">Wait for the curve before taking control</a>).
+After the setup, the update loop waits <code>startupUpdateDelay</code> (1 s), then updates the fan once per curve evaluator
+cycle. With the defaults, a fan whose analysis is saved is controlled about 3.2 s after start or reload.</p>
+<h2 id="the-update-loop">The update loop<a class="headerlink" href="#the-update-loop" title="Permanent link">&para;</a></h2>
+<h3 id="the-update-loop-is-driven-by-the-curve-evaluator-not-by-its-own-ticker">The update loop is driven by the curve evaluator, not by its own ticker<a class="headerlink" href="#the-update-loop-is-driven-by-the-curve-evaluator-not-by-its-own-ticker" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A central <code>curves.CurveEvaluator</code> evaluates every curve once per <code>fanController.adjustmentTickRate</code>
+and then notifies each controller through a buffered channel of size 1 (<code>SetCurveCycles</code>, <code>Subscribe</code>). The
+update loop reads the stored result with <code>CurrentResult()</code> and never evaluates a curve. Only a controller without a
+subscription (tests) falls back to its own ticker at <code>updateRate</code>. If the evaluator has not evaluated the curve
+yet (<code>curves.ErrCurveNotEvaluated</code>), the first update waits for the first cycle instead of treating it as a failure.</p>
+<p><strong>Why</strong>: Before #553, each controller evaluated its curve itself, so a curve shared by several fans was evaluated
+several times per cycle. The reasons, alternatives and trade-offs of the central evaluator and its notifications are
+in <a href="../curves/#one-central-evaluator-every-curve-once-per-cycle">One central evaluator</a> and
+<a href="../curves/#notification-instead-of-a-second-ticker">Notification instead of a second ticker</a>.</p>
+<p><strong>Trade-offs</strong>: For the controller, a slow fan (e.g. a <code>cmd</code> fan with slow commands) skips cycles instead of
+queueing them. The update loop still selects on its own context, so stopping and restoring a fan doesn't depend on
+the evaluator, which the daemon stops only after all controllers (<code>runOrchestratorCycle</code>).</p>
+<h3 id="injectable-clock-and-context-aware-waits">Injectable clock and context-aware waits<a class="headerlink" href="#injectable-clock-and-context-aware-waits" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: All time in the controller goes through <code>util.Clock</code> (<code>SetClock</code>, default <code>util.RealClock</code>). Waits
+use <code>sleepWithContext</code>, tickers use <code>clock.NewTicker</code>. <code>startupSensorWarmup</code> and <code>startupUpdateDelay</code> are fields
+with the defaults 2 s and 1 s. <code>internal/controller</code> has no <code>time.Sleep</code>.</p>
+<p><strong>Why</strong>: Tests used to sleep for seconds and raced with real tickers, and waits that ignored the context delayed
+shutdown (#542). The stall detection (#547) and the PWM write failure timeout (#552) build on the clock. If <code>Run</code> is
+cancelled during the warm-up, it returns without touching the fan.</p>
+<p><strong>Who benefits</strong>: Maintainers (fast, deterministic tests under <code>-race</code>); users (waits don't delay shutdown).</p>
+<p><strong>Trade-offs</strong>: The startup delays are not user-configurable. The controller still reads
+<code>configuration.CurrentConfig</code> directly instead of getting its config passed in (kept on purpose in #542).</p>
+<h2 id="pwm-values">PWM values<a class="headerlink" href="#pwm-values" title="Permanent link">&para;</a></h2>
+<h3 id="from-curve-value-to-pwm-value">From curve value to PWM value<a class="headerlink" href="#from-curve-value-to-pwm-value" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>UpdateFanSpeed</code> turns the control loop output into a raw PWM value in fixed steps:</p>
+<ol>
+<li>Clamp the output to <code>[0..255]</code> (logs a warning if it was out of range). NaN and ±Inf become 255. This is a safety
+   net: <code>calculateTargetSpeed</code> already treats a curve value or a control loop output that is NaN or infinite as a
+   curve failure (wrapping <code>util.ErrNotFinite</code>), so <code>onSensorFailure</code> applies, and resets the control loop in the
+   second case. The clamp also keeps the conversions to <code>int</code> below in range: <code>int(math.Round(NaN))</code> is
+   <code>math.MinInt64</code> on amd64, which the <code>pwmMap</code> mapped to PWM 0 with <code>useUnscaledCurveValues</code>.</li>
+<li>Scale it, unless <code>useUnscaledCurveValues</code> is set:</li>
+<li>output <code>&lt; 1</code> and no <code>neverStop</code>: PWM target 0 (the fan may stop).</li>
+<li>otherwise output <code>[1..255]</code> is mapped linearly to <code>[minPwm..maxPwm]</code>
+     (<code>minPwm + round((output-1)/254 * (maxPwm-minPwm))</code>). With <code>neverStop</code>, an output below 1 is treated like 1.</li>
+<li>With <code>useUnscaledCurveValues</code>, the output is used as is, but a value between 1 and <code>minPwm</code> is raised to
+   <code>minPwm</code>, for every fan type. Only a value that rounds to 0 (below 0.5) stops the fan; in scaled mode, every
+   output below 1 does. A configured <code>maxPwm</code> doesn't cap unscaled values (see below).</li>
+<li>With <code>neverStop</code>, the target is raised to at least <code>minPwm + minPwmOffset</code> (see
+   <a href="../fan-controller-stalls/#neverstop-stall-detection"><code>neverStop</code> stall detection</a>).</li>
+<li>If the fan has to start from standstill, the kick start replaces the target with a higher one for a while
+   (see <a href="../fan-controller-stalls/#kick-start-from-standstill">Kick start from standstill</a>).</li>
+<li><code>setTargetPwm</code> maps the target through the <code>pwmMap</code> (<code>applyPwmMapToTarget</code>) and writes the raw value.</li>
+</ol>
+<p>Where <code>minPwm</code>, <code>startPwm</code> and <code>maxPwm</code> come from:</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Configured</th>
+<th>Not configured, with RPM curve data (<code>AttachFanRpmCurveData</code>)</th>
+<th>Not configured, without RPM curve data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minPwm</code></td>
+<td>always wins</td>
+<td>the <code>startPwm</code> (configured or measured)</td>
+<td>the configured <code>startPwm</code>, else 0</td>
+</tr>
+<tr>
+<td><code>startPwm</code></td>
+<td>always wins</td>
+<td>measured by the fan analysis</td>
+<td>file and cmd fans: <code>minPwm</code>, at least 1; hwmon and nvidia fans: none (<code>GetStartPwm</code> returns 255; the <code>minPwm</code> rule and the kick start read a configured <code>startPwm</code> from the config)</td>
+</tr>
+<tr>
+<td><code>maxPwm</code></td>
+<td>always wins</td>
+<td>full range (255), so curve value 255 (100 %) is full speed; with <code>maxPwmRule: saturation</code> the saturation point of the fan</td>
+<td>full range (255)</td>
+</tr>
+</tbody>
+</table>
+<p>The saturation point is the lowest PWM value with 98 % of the peak RPM (see
+<a href="../max-pwm/#maxpwm-is-the-full-range-the-saturation-point-is-opt-in">maxPwm</a>). The rules per fan
+type are in the <a href="#one-set-of-pwm-rules-for-every-fan-type">next section</a>.</p>
+<ul>
+<li>The scaling doesn't use <code>startPwm</code> directly: it reaches the targets through <code>minPwm</code>, and it is a kick value (see
+  <a href="../fan-controller-stalls/#kick-start-from-standstill">Kick start from standstill</a>). <code>Run</code> logs it and warns if
+  <code>minPwm &gt; startPwm</code>.</li>
+<li>A derived <code>minPwm</code> or <code>startPwm</code> above <code>maxPwm</code> (e.g. <code>maxPwm: 100</code> and a measured start of 120) makes
+  <code>AttachFanRpmCurveData</code> log a warning and clamp (<code>clampDerivedPwmBoundaries</code>), so the scaling can't run backwards.
+  A configured value always wins. With a configured <code>maxPwm</code>, the derived <code>minPwm</code>/<code>startPwm</code> are lowered to it.
+  Otherwise the derived <code>maxPwm</code> is raised to the (configured or derived) <code>minPwm</code>/<code>startPwm</code> (a higher PWM is the
+  safe direction), as far as the fan allows (255); derived values still above it are lowered.</li>
+<li>For a fan with <code>maxPwmRule: saturation</code>, <code>Run</code> raises the saturation point to the first output level that reaches
+  98 % of the peak RPM once the PWM mappings are known (<code>alignDerivedMaxPwmWithOutputLevels</code>, see
+  <a href="../max-pwm/">maxPwm</a>). It then applies the saturation rule saved by the analysis
+  (<code>applyMaxPwmRule</code>): data analyzed by 0.16 or older keeps the <code>maxPwm</code> of 0.16 (full speed), and a fan saved with
+  <code>fullRange</code> (no saturation point the analysis could rely on) or <code>unverified</code> uses the full range.</li>
+<li>The derived <code>maxPwm</code> is only the top of the scaling. The fail-safe paths use the <a href="#glossary">fail-safe speed</a>,
+  and the kick is capped at it. With a configured <code>maxPwm</code>, the top of the scaling and the fail-safe speed are the
+  same value.</li>
+</ul>
+<p><strong>Why</strong>: Curves describe the cooling demand on a fixed <code>0..255</code> (or <code>0..100%</code>) scale, independent of the fan.
+The controller scales that to the range in which the fan spins, so 1 % means "slowest spinning speed" and 100 %
+means full speed (with <code>maxPwmRule: saturation</code>: "the fastest useful speed"). The <code>pwmMap</code> then handles drivers that
+accept only some values or a different range (<a href="../fan-analysis/">fan-analysis.md</a>). <code>useUnscaledCurveValues</code> exists
+for users who want to write exact PWM values from the curve.</p>
+<p><strong>Who benefits</strong>: Users who write curves in percent for fans with different or odd PWM ranges.</p>
+<p><strong>Trade-offs</strong>: Three value domains exist side by side (see the <a href="#glossary">glossary</a>). The <code>minPwm</code> the fan uses
+after an analysis is its start PWM, which is higher than needed to keep a spinning fan turning.</p>
+<h3 id="one-set-of-pwm-rules-for-every-fan-type">One set of PWM rules for every fan type<a class="headerlink" href="#one-set-of-pwm-rules-for-every-fan-type" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>minPwm</code>, <code>startPwm</code> and <code>maxPwm</code> follow the same rules for hwmon, nvidia, file and cmd fans. Only
+where the values come from differs: hwmon and nvidia fans with RPM curve data derive the values that aren't
+configured from it (see above). File and cmd fans aren't analyzed, and hwmon/nvidia fans without RPM curve data
+(e.g. without an RPM sensor) have nothing to derive them from (<code>unanalyzedMinPwm</code>, <code>unanalyzedMaxPwm</code>,
+<code>unanalyzedStartPwm</code>):</p>
+<ul>
+<li><code>minPwm</code>: the configured value, else the configured <code>startPwm</code>, else 0. The analysis uses the same rule: its
+  <code>minPwm</code> is the (configured, else measured) <code>startPwm</code>. A configured <code>minPwm</code> always wins.
+  With <code>neverStop</code>, this is the floor of the fan.<ul>
+<li>Validation (<code>validateNeverStopFloor</code>) rejects a file or cmd fan with <code>neverStop</code> whose floor is written as raw
+  PWM 0. With a configured <code>pwmMap</code> (<code>identity</code>, <code>linear</code>, <code>values</code>), that is the value it maps the floor to,
+  else the floor itself (no <code>minPwm</code> or <code>startPwm</code>, or a configured 0; the autodetected <code>pwmMap</code> is only known
+  at runtime). A curve value of 0 would write raw PWM 0 and stop the fan. A <code>pwmMap</code> that maps 0 to a spinning
+  value is accepted without <code>minPwm</code>. Most of these fans have no RPM sensor that would notice, and with one, the
+  stall detection only reacts after the fan stopped.</li>
+<li>hwmon and nvidia fans aren't checked: whether the analysis gives them a <code>minPwm</code> depends on their RPM sensor,
+  which is only known at runtime.</li>
+</ul>
+</li>
+<li><code>startPwm</code> (file and cmd fans): the configured value, else <code>minPwm</code>, at least 1.</li>
+<li><code>maxPwm</code>: the configured value, else full speed (255). A configured <code>maxPwm</code> is the top of the
+  scaling, the fail-safe speed and the kick cap. It is a target value, before the <code>pwmMap</code>: with a <code>pwmMap</code> from
+  <code>0..255</code> to a device range of <code>0..100</code>, <code>maxPwm: 100</code> limits the fan to <code>pwmMap[100]</code> (39). Validation warns
+  (<code>warnAboutMaxPwmWithPwmMap</code>) if:<ul>
+<li><code>maxPwm</code> is 0, or the configured <code>pwmMap</code> maps it to 0: the fan never spins while fan2go controls it (every
+  fan type);</li>
+<li>a file or cmd fan has a configured <code>pwmMap</code> that maps <code>maxPwm</code> to another value: up to 0.16, <code>maxPwm</code> didn't
+  limit the scaling of these fans, so it may be written in device units;</li>
+<li>on other fans, <code>maxPwm</code> is at least the highest value of the configured <code>pwmMap</code>, but the <code>pwmMap</code> maps it to a
+  lower value: it then looks like a raw value, and the fan never reaches its top speed.</li>
+</ul>
+</li>
+<li>With <code>useUnscaledCurveValues</code>, a value between 1 and <code>minPwm</code> is raised to <code>minPwm</code> (step 3 above). A configured
+  <code>maxPwm</code> doesn't cap unscaled values: this mode writes the curve values as they are.</li>
+</ul>
+<p><strong>Why</strong>: The differences between fan types were never intended. File and cmd fans started as test stubs that
+returned fixed values (<code>minPwm</code> 0, <code>maxPwm</code> 255), and the <code>minPwm</code>/<code>maxPwm</code> config keys were later wired only into
+hwmon fans, although the README documented <code>maxPwm</code> ("limit the max speed of a fan") for every fan type. Up to 0.16,
+file and cmd fans ignored a configured <code>minPwm</code>, <code>startPwm</code> and <code>maxPwm</code>, except that a configured <code>maxPwm</code> limited
+their fail-safe speed: <code>onSensorFailure: max</code> meant less than the curve maximum.</p>
+<ul>
+<li><code>minPwm</code> defaults to <code>startPwm</code> for every fan, not only through the analysis. Otherwise an hwmon fan without an
+  RPM sensor and with <code>startPwm: 30</code> got a kick at 30 and then a low target (e.g. PWM 4), where it may stall without
+  anything noticing, and <code>neverStop</code> gave it a floor of 0. Now it gets a steady target of at least 30 (34 for that
+  curve value), and no kick, because the target is already at <code>startPwm</code> (<code>explicitKickStartLevel</code>).</li>
+<li>An unscaled value between 1 and <code>minPwm</code> is raised to <code>minPwm</code>. Up to 0.16 it became 0 ("the fan wouldn't spin
+  anyway"), the only path where a curve value above 0 stopped a fan. The <code>minPwm</code> of an analysis is the start PWM,
+  which is higher than the value that keeps a spinning fan turning, so 0 stopped fans that would have kept
+  spinning. Raising it matches the scaled mode and <code>neverStop</code>: 0 means off, anything above means at least
+  the lowest spinning speed.</li>
+<li>These rules only raise targets, except a configured <code>maxPwm</code> on file and cmd fans, which now limits them as
+  configured. The scaled target grows with <code>minPwm</code>, unscaled values below it are raised, and the <code>neverStop</code> floor
+  and the stall check (<code>max(minPwm, 1)</code>) only move up. Target 0 still stops the fan without <code>neverStop</code>.</li>
+</ul>
+<p><strong>Alternatives considered</strong>: Keeping "unscaled values below <code>minPwm</code> become 0" for all fan types. File and cmd fans
+would then stop at values they ran at before, and most of them have no RPM sensor that would notice. Capping unscaled
+values at a configured <code>maxPwm</code>: this mode is meant for exact values, so a cap would be a new rule, not a fix.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>A fan that ran fine below its <code>startPwm</code> (without RPM curve data) now runs faster at low curve values. Setting
+  <code>minPwm</code> explicitly (e.g. <code>minPwm: 0</code>) restores the old range, and a <code>startPwm</code> above it still kicks the fan (not
+  for a file or cmd fan with <code>neverStop</code>, whose floor must not be written as raw PWM 0).</li>
+<li>An unscaled curve that used values between 1 and <code>minPwm</code> as "off" now runs the fan at <code>minPwm</code>; such a curve has
+  to use 0 for "off".</li>
+<li>A file or cmd fan with a configured <code>maxPwm</code> now runs slower at every curve value above 1, and at most at
+  <code>maxPwm</code>, which is what the setting asks for.</li>
+</ul>
+<h3 id="nvidia-fans-use-0255-like-every-other-fan-type">NVIDIA fans use 0..255 like every other fan type<a class="headerlink" href="#nvidia-fans-use-0255-like-every-other-fan-type" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: All PWM values of an nvidia fan (<code>minPwm</code>, <code>startPwm</code>, <code>maxPwm</code>, <code>kickStart.pwm</code>, <code>onExit.speed</code>, the
+<code>pwmMap</code>, <code>fan2go fan speed</code>, the saved RPM curve) are in the range 0..255, like for every other fan type. NVML takes
+and reports fan speeds in percent, so <code>NvidiaFan.SetPwm</code> converts the value with <code>fans.NvidiaPwmToPercent</code>
+(<code>ceil(pwm * 100 / 255)</code>: 0 is 0 %, every value above 0 is at least 1 %, 255 is 100 %), and <code>GetPwm</code> converts back
+with <code>fans.NvidiaPercentToPwm</code> (<code>floor(percent * 255 / 100)</code>, the highest PWM value that converts to that percent).
+Rounding up never sets the fan slower than the PWM value asks for, and every one of the 101 speeds is reachable.</p>
+<p>Up to 0.16, nvidia fans used percent directly: their default <code>maxPwm</code> was 100, and <code>SetPwm</code> silently clamped values
+above 100. Validation and the docs allowed 0..255, so a config copied from an hwmon fan (e.g. <code>maxPwm: 255</code>) or a
+curve with <code>useUnscaledCurveValues</code> saturated the fan at 100 % from ~39 % of the range on, and every new feature
+needed an nvidia exception (full range, kick step, output levels).</p>
+<p><strong>Migration of saved data</strong>: the analysis info records the range of the saved values (<code>pwmRange: 255</code>). When the fan
+controller of an nvidia fan starts and its saved data has no <code>pwmRange</code> (saved by 0.16 or older, or by a 1.0.0
+pre-release), <code>migrateSavedNvidiaPercentData</code> converts it once, in one transaction:</p>
+<ul>
+<li>The RPM curve keys and the <code>breakawayPwm</code> are converted with <code>NvidiaPercentToPwm</code>. Curve keys above 100 were
+  written as 100 %: the lowest of them becomes 255 if there is no key 100, the others are dropped.</li>
+<li>The saved <code>setPwmToGetPwmMap</code> and <code>pwmMap</code> are deleted. nvidia fans have no PWM sensor, so they are computed again
+  (the identity) without writing to the fan.</li>
+<li>A warning says that the config values are 0..255 now.</li>
+<li>A corrupt analysis info counts as missing (loading it deletes it, so every later start would see it missing too),
+  and the data is converted. If it was in the PWM range already, its curve moves to higher PWM values, so the fan
+  runs faster, not slower.</li>
+<li>The analysis saves its info before the curve (in two writes when the daemon analyzes a fan for the first time), so
+  a curve saved by 1.0.0 never lacks it: if saving the curve fails, the next start analyzes the fan again.</li>
+</ul>
+<p><strong>Why convert instead of analyzing again</strong>: the analysis stops the fan, and nobody watches it when the daemon starts
+(see <a href="../../reference/hardware-quirks/#persistence">Persistence</a> for the same reasoning). The conversion keeps every
+measured point at the same fan speed in percent, so the fan behaves as before, apart from config values that were
+meant as percent.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Configured PWM values of nvidia fans change their meaning: <code>maxPwm: 100</code> was full speed and is 40 % now.</li>
+<li>Unscaled curve values (<code>useUnscaledCurveValues</code>) change the same way: a plain <code>50</code> was 50 % and is 20 % now.
+  Unscaled percent values (<code>"50%"</code> is 127) were clamped to 100 % from <code>"40%"</code> on, and now give the speed they name
+  (<code>"50%"</code> is 51 %), so these fans run slower above 39 % too.</li>
+<li>A <code>pwmMap</code> whose values were percent now ends at 40 %.</li>
+<li>Validation warns about a configured <code>maxPwm</code> of 100 or less (<code>warnAboutNvidiaPercentMaxPwm</code>), a configured
+  <code>pwmMap</code> whose highest value is 100 or less (<code>warnAboutNvidiaPercentPwmMap</code>) and <code>useUnscaledCurveValues</code>
+  (<code>warnAboutNvidiaUnscaledCurveValues</code>) on an nvidia fan. The other keys can't be told apart from intended low
+  values, so only the upgrade notes cover them.</li>
+<li>Values that count in PWM steps have finer steps on nvidia fans now, like on hwmon fans: e.g. the <code>neverStop</code> stall
+  check raises <code>minPwmOffset</code> by about 0.4 % per step instead of 1 %.</li>
+<li>Every percent value is still reachable (e.g. 37 % is 92..94), but a percent value written as a plain number has to
+  be converted; percent curves do that.</li>
+</ul>
+<h3 id="skip-writes-that-would-not-change-anything-restore-any-other-value-at-once">Skip writes that would not change anything, restore any other value at once<a class="headerlink" href="#skip-writes-that-would-not-change-anything-restore-any-other-value-at-once" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: If the fan can report its PWM (<code>FeaturePwmSensor</code>), <code>setTargetPwm</code> compares the reported value with
+the value the write would produce (looked up in <code>setPwmToGetPwmMap</code>). It skips the write if they match, and writes
+otherwise, on the same update. For an unchanged target, that write restores fan2go's value after something else
+changed it (or after a read glitch), in both directions. <code>lastTarget</code> and <code>targetPwm</code> are only updated after a
+successful write or a skipped write.</p>
+<p>This doesn't depend on <code>sanityCheck.pwmValueChangedByThirdParty</code>. The check reads the PWM before each normal update
+and only decides what is reported (see
+<a href="../fan-controller-third-party/#confirm-third-party-changes-before-reporting-them">Confirm third-party changes</a>);
+<code>setTargetPwm</code> then uses that read instead of reading again, so the check changes neither which values fan2go writes
+nor when. Without the check, <code>setTargetPwm</code> reads the value itself.</p>
+<p>Right after a write, the readback may still show an older value. Then <code>setTargetPwm</code> compares with the value written
+last instead (see <a href="../fan-controller-third-party/#readback-window-compare-with-the-value-written-last">Readback window</a>).</p>
+<p>After a write of the control mode, <code>setTargetPwm</code> writes the target without comparing it with the readback first:
+a mode write may set another PWM value (nvidia sets its <code>startPwm</code>).</p>
+<p><strong>Why</strong>: Another program, the BIOS or a driver with a "virtual" PWM can change the value behind fan2go's back
+(#64). fan2go rewrites its value on the next update, as in 0.16: a fan that something else slows down or stops must
+not stay there, and writing the same value again after a read glitch is harmless. Updating <code>lastTarget</code> only after
+a successful write keeps a failed write from being reported as a third party change (#552).</p>
+<p><strong>Alternatives considered</strong>: Holding back the write until a second read confirms the change (#579 for both
+directions, #590 for higher values only). It saves one write per read glitch, but a third party that writes its
+value every second or two holds the fan there most of the time, and disabling the (reporting) check made fan2go
+react faster.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Every read glitch causes one write of the same value. On a racy Super I/O bus (firmware that accesses the chip
+  too), every write is a small risk of landing in the wrong register.</li>
+<li>A readback that never matches (outdated <code>setPwmToGetPwmMap</code>) outside a readback window causes a write on every
+  update, as in 0.16.</li>
+</ul>
+<h2 id="failures">Failures<a class="headerlink" href="#failures" title="Permanent link">&para;</a></h2>
+<h3 id="sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures: <code>restore</code> by default, <code>max</code> on request<a class="headerlink" href="#sensor-and-curve-failures-restore-by-default-max-on-request" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A curve that can't be evaluated does not stop the controller. Causes:</p>
+<ul>
+<li>a stale sensor (no successful reading for <code>sensorStaleTimeout</code>, or never read, e.g. an hwmon sensor whose device
+  hasn't appeared yet; see <a href="../sensors/">sensors.md</a>);</li>
+<li>a sensor that was skipped at startup or reload ("sensor not found", until the next reload);</li>
+<li>a failed sub-curve, or a panic in the curve;</li>
+<li>a curve value or control loop output that is NaN or infinite.</li>
+</ul>
+<p><code>handleCurveFailure</code> applies <code>onSensorFailure</code> and returns <code>ErrCurveEvaluation</code>, which the update loop ignores; the
+next cycle tries again. How a sensor problem becomes a curve error is in
+<a href="../curves/#failure-propagation-sensor-stale-curve-error-onsensorfailure">Failure propagation</a>.</p>
+<ul>
+<li><code>restore</code> (default, <code>FanConfig.GetOnSensorFailure</code>): hand the fan back once, with the same logic as on exit. It
+  only counts as success if the fan is <a href="#glossary">handed back</a> (<code>restoreControlMode</code> returns <code>handedOver</code>).
+  Otherwise the fan is set to the fail-safe speed like <code>max</code>, and the failure state is <code>max</code>. That happens with
+  <code>onExit: none</code>, with only <code>onExit.speed</code>, with an original mode of manual PWM, with a mode that is unknown or not
+  writable (e.g. <code>file</code> and <code>cmd</code> fans), and when the original state was never captured. The restore writes the
+  original mode and PWM value before that, in the same update.<ul>
+<li>If writing the original control mode fails, <code>restoreControlMode</code> sets full speed itself, but doesn't count
+  that as handed over: the mode didn't change, and nobody else keeps the fan at full speed (the EC, the driver
+  or another tool may lower it). So this is a fallback to <code>max</code> as well: fan2go writes the fail-safe speed on
+  every cycle, the state is <code>sensorFailureMax</code>, <code>restoreOnce</code> is armed again, and a stop restores the fan again.</li>
+</ul>
+</li>
+<li><code>max</code>: write the fail-safe speed (the configured <code>maxPwm</code>, else 255; through the <code>pwmMap</code>) on every cycle while
+  the failure lasts. The saturation point (<code>maxPwmRule: saturation</code>) is not used: it is below full speed. A failed
+  write is logged once per failure state, and it does not count towards the PWM write timeout.</li>
+<li>Entering the failure state is logged and notified once, after the fan is in a safe state. The stall detection is
+  paused while the curve fails, because <code>UpdateFanSpeed</code> returns before it.</li>
+</ul>
+<p>Recovery (<code>recoverFromCurveFailure</code>):</p>
+<pre class="mermaid"><code>stateDiagram-v2
+    direction LR
+    running --&gt; sensorFailureMax: curve fails, max&lt;br/&gt;(or restore can't hand back)
+    running --&gt; sensorFailureRestored: curve fails, restore&lt;br/&gt;and handed back
+    sensorFailureMax --&gt; running: first update that&lt;br/&gt;evaluates the curve
+    sensorFailureRestored --&gt; holding: curve evaluable
+    holding --&gt; sensorFailureRestored: curve fails again&lt;br/&gt;(hold starts over)
+    holding --&gt; takeOver: evaluable for&lt;br/&gt;sensorFailureRecoveryHold
+    takeOver --&gt; running: manual control taken
+    takeOver --&gt; takeOver: taking manual control fails&lt;br/&gt;(retried every cycle, no new hold)
+    takeOver --&gt; sensorFailureRestored: curve fails again</code></pre>
+<p><code>holding</code> and <code>takeOver</code> are steps inside <code>sensorFailureRestored</code>, not states of their own: the state stays
+<code>sensorFailureRestored</code> until manual control is taken again.</p>
+<ul>
+<li>After <code>max</code>, normal control resumes on the first update that can evaluate the curve.</li>
+<li>After <code>restore</code>, the curve must be evaluable in every update for <code>sensorFailureRecoveryHold</code> first: twice the
+  <code>sensorStaleTimeout</code>, so 20 s by default while <code>tempSensorPollingRate</code> is at most 1 s. The hold has no upper
+  limit: with a long <code>sensorStaleTimeout</code> (e.g. 5 min for a slow <code>cmd</code> sensor), the fan stays with the firmware for
+  twice that time after each failure. A failure in between starts the hold over (<code>curveEvaluableSince</code>). Meanwhile
+  the fan stays handed back, and the state stays <code>sensorFailureRestored</code> with an error that names the hold time.</li>
+<li>Then fan2go saves the original state again (<code>markMayWriteToFan</code>), arms a new <code>restoreOnce</code> and takes manual
+  control again (like at startup). After that, it resets <code>pwmFloorSetAt</code>, so a <code>neverStop</code> fan that the firmware
+  stopped meanwhile gets the full reaction period to spin up before its <code>minPwm</code> is raised, like at startup.</li>
+<li>If taking manual control fails, the fan stays handed back, the state stays <code>sensorFailureRestored</code> with the error,
+  and fan2go tries again on every cycle. The first failed attempt is warned about and notified once; the following
+  ones are only logged at debug level. Only after manual control was taken again (logged once) does a later failed
+  attempt notify again; a new curve failure in between doesn't (its error replaces the one in the state).</li>
+<li><code>restoreOnce</code> is armed before the attempt, because the failed write may have changed the fan anyway. A stop while
+  the fan stays handed back therefore runs the usual restore (see
+  <a href="../fan-controller-handback/#snapshot-the-original-state-restore-it-exactly-once">Snapshot the original state</a>):
+  it writes the original mode (or <code>controlMode.onExit</code>) again, falls back to max speed if that fails, and deletes the
+  saved original state if the restore is complete, instead of leaving it in the database.</li>
+<li>Before it cycles the control loop, <code>calculateTargetSpeed</code> makes the loop continue from the fan's speed: <code>Preset</code>
+  at the curve value 255 (with <code>useUnscaledCurveValues</code>: the fail-safe speed) after <code>max</code>, <code>Reset</code> (start at the
+  target) after <code>restore</code>. So the fan comes down from max with the smoothing of the control algorithm instead of
+  jumping (see <a href="../control-algorithms/#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure">control-algorithms.md</a>).</li>
+<li>Recovery is logged once, and so is a recovery that can't take manual control again.</li>
+</ul>
+<p><strong>Why <code>restore</code> is the default</strong>:</p>
+<ul>
+<li>It is what fan2go 0.16 did for curve errors: an error of <code>UpdateFanSpeed</code> (a PID curve, a curve whose sensor was
+  not found) handed the fan back to its original mode. The maintainer described this as the design in #415: "If a
+  failure occurs during runtime the fan is restored to its original state as configured". 0.16 had no stale
+  detection: a sensor that stopped delivering readings kept its last value, and the fan kept following the curve
+  with it. #551 had made <code>max</code> the default; 1.0 returns to the hand-back, but keeps the controller running, so
+  control resumes when the sensor recovers (0.16 stopped the controller until a restart).</li>
+<li>The firmware curve keeps controlling the fan: most boards hand a fan back to an automatic curve that reacts to
+  temperature. That is the state the fan was in before fan2go, and the state it returns to when fan2go exits.</li>
+<li>Several sensor losses are normal states, not faults: a GPU that isn't ready at boot (#510; a sensor skipped at
+  startup stays missing until the next reload), a GPU that powers down, a sleeping disk, a flaky <code>cmd</code> sensor. With
+  <code>max</code>, the fans that use such a sensor run at full speed meanwhile.</li>
+<li><code>restore</code> is never worse than a fixed speed: where the hand-back would leave the fan at a fixed PWM value, it
+  uses <code>max</code>. This includes a fan whose original mode was manual: 0.16 put such a fan back to its old fixed value
+  (e.g. 30% set by the BIOS), 1.0 sets it to its fail-safe speed.</li>
+</ul>
+<p><strong>Why the hold time before taking control again</strong>: a single successful reading keeps a sensor fresh for
+<code>sensorStaleTimeout</code>. A sensor that only succeeds now and then (a slow <code>cmd</code> sensor, a device that answers only
+sometimes) would otherwise hand the fan back and take it over again on every reading. Each switch writes the control
+mode (<code>pwm_enable</code> on hwmon), a read-modify-write that is risky on racy Super I/O buses (see
+<a href="../fan-controller-third-party/#confirm-third-party-changes-before-reporting-them">Confirm third-party changes</a>),
+and each hand-back notifies the user. Twice the timeout needs at least two readings in a row that are at most
+<code>sensorStaleTimeout</code> apart. The hold costs nothing in safety: the firmware controls the fan meanwhile. <code>max</code> has no
+hold time: its recovery doesn't switch the control mode, and keeping a fan at full speed longer than needed is
+only loud.</p>
+<p><strong>Who benefits</strong>: Users with GPUs that power down or appear late at boot, removed or sleeping disks, flaky <code>cmd</code>
+sensors, unloadable drivers: their fans follow the BIOS instead of running at full speed.</p>
+<p><strong>Alternatives considered</strong>: <code>max</code> as the default (#551): it can't overheat anything, but it is loud for the normal
+sensor losses above, and it departs from 0.16. Keeping the last speed (not safe if the temperature rises); handing
+back with a fixed PWM value (not fail-safe, so <code>restore</code> falls back to <code>max</code>). A hold time for <code>max</code> as well (not
+needed, see above). A hold time that grows with every flap (more state for little gain over a fixed hold).</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li><code>restore</code> relies on the firmware curve. Some boards' automatic mode is poor, and a BIOS curve usually follows the
+  CPU temperature only: a case fan that fan2go drives from a GPU sensor may stay slow while the GPU is under load
+  and its sensor is gone. Users who want full cooling whenever a sensor fails set <code>onSensorFailure: max</code>.</li>
+<li>After the sensor recovers, the fan stays with the firmware for the hold time (20 s by default).</li>
+<li>While handed back, a <code>neverStop</code> fan follows the firmware and may stop there (e.g. a zero RPM mode of the BIOS);
+  fan2go 0.16 did the same. Users who need the fan to keep spinning set <code>onSensorFailure: max</code>.</li>
+<li>A sensor that flaps with <code>max</code> notifies on every flap. A sensor that flaps with <code>restore</code> keeps the fan handed
+  back as long as it flaps.</li>
+</ul>
+<h3 id="wait-for-the-curve-before-taking-control">Wait for the curve before taking control<a class="headerlink" href="#wait-for-the-curve-before-taking-control" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: After the sensor warm-up, <code>Run</code> checks the result of the fan's curve (<code>waitForCurve</code>). If it can't be
+used (an error, or not finite), the controller waits on the curve evaluator's cycles until it can, at most
+<code>fanController.sensorWaitTimeout</code> (default 60 s), before it touches the fan: before the analysis, the <code>pwmMap</code>
+detection and taking manual control. The state is <code>waitingForSensors</code> with the curve error. When the curve
+recovers, <code>Run</code> goes on as usual. After the timeout, it logs a warning and goes on too: the first update then applies
+<code>onSensorFailure</code>. A stop while it waits returns without touching the fan. <code>0</code> disables the wait.</p>
+<p><strong>Why</strong>: A sensor whose driver is still initializing during boot (amdgpu registered its hwmon device 2 s after
+fan2go started) made <code>onSensorFailure: max</code> run the fan at full speed, although nothing was wrong: the fan was
+under the control of its firmware until then, and could stay there a few seconds longer. Together with the
+in-place resolution of missing hwmon sensors (see <a href="../daemon/">daemon.md</a>), the fan is taken over only once the
+sensor has a reading.</p>
+<p><strong>Alternatives considered</strong>: Applying <code>onSensorFailure</code> right away (the old behaviour: loud, and with <code>restore</code> it
+takes and hands back the fan for nothing). Waiting forever (a sensor that never appears would leave the fan
+uncontrolled by fan2go without a failure state).</p>
+<p><strong>Trade-offs</strong>: Only at the start of <code>Run</code> (startup and reload). A sensor that fails later applies <code>onSensorFailure</code>
+right away, as before. While it waits, the fan runs as its firmware (or the previous owner) left it; if that is a
+fixed low PWM, the fan stays there for up to the timeout.</p>
+<h3 id="persistent-pwm-write-failures-restore-and-stop-after-10-s-and-3-attempts">Persistent PWM write failures: restore and stop after 10 s and 3 attempts<a class="headerlink" href="#persistent-pwm-write-failures-restore-and-stop-after-10-s-and-3-attempts" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>handlePwmWriteResult</code> counts consecutive failed writes (<code>consecutiveFailures</code>). It logs the first
+failure, every 25<sup>th</sup> and the recovery. If writes keep failing for <code>pwmWriteFailureTimeout</code> (10 s, on the
+controller's clock) and for at least <code>pwmWriteFailureMinAttempts</code> (3) attempts, <code>UpdateFanSpeed</code> returns
+<code>ErrPwmWriteFailed</code>. The update loop then restores the fan once (like on exit), notifies the user and stops. A
+successful write resets the series. Leaving the sensor failure state also resets it. A failed write also reads the
+control mode at once (see
+<a href="../fan-controller-third-party/#sanity-checks-switch-themselves-off-when-they-cannot-work">Sanity checks switch themselves off</a>):
+a fan that a third party switched to automatic mode, where <code>it87</code> rejects PWM writes with <code>EBUSY</code>, gets its mode back
+within about 2 s.</p>
+<p><strong>Why</strong>: Before #552, a failed write was logged every cycle and ignored forever. The fan stayed at whatever speed
+it had, and <code>onSensorFailure: max</code> can't help when writes fail. Restoring hands the fan to a control path that may
+still work (e.g. the BIOS). The minimum of 3 attempts keeps a single write that blocks for a long time (a slow
+<code>cmd</code> fan) from stopping the controller.</p>
+<p><strong>Who benefits</strong>: Users whose driver gets unloaded, whose device disappears, or who have permission problems.</p>
+<p><strong>Trade-offs</strong>: The thresholds are constants, not config options. A short outage (&gt; 10 s) stops control of the
+fan until restart or reload; there is no automatic retry. The restore itself may fail for the same reason the
+writes failed.</p>
+<h2 id="state-and-concurrency">State and concurrency<a class="headerlink" href="#state-and-concurrency" title="Permanent link">&para;</a></h2>
+<h3 id="controller-state">Controller state<a class="headerlink" href="#controller-state" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: Each controller keeps its state (<code>controller/status.State</code>), the time it entered it and the error that
+caused it, under <code>statsMutex</code>. <code>GetStatus</code> returns a snapshot. The Prometheus metric <code>fan2go_controller_state{id,state}</code>
+and the REST API (<code>/controller</code>, <code>/controller/&lt;fan id&gt;</code>) show it.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stopped</code></td>
+<td>Not started yet, or stopped cleanly (shutdown, reload, cancelled during startup)</td>
+</tr>
+<tr>
+<td><code>initializing</code></td>
+<td><code>Run</code> started: sensor warm-up, fan initialization, <code>setPwm -&gt; getPwm</code> detection, until the first update</td>
+</tr>
+<tr>
+<td><code>waitingForSensors</code></td>
+<td><code>Run</code> waits for its curve before touching the fan (up to <code>fanController.sensorWaitTimeout</code>), with the curve error</td>
+</tr>
+<tr>
+<td><code>running</code></td>
+<td>Normal control (set by the first update that could evaluate the curve)</td>
+</tr>
+<tr>
+<td><code>sensorFailureMax</code></td>
+<td>The curve fails, the fan is held at <code>maxPwm</code> (<code>onSensorFailure: max</code>, or <code>restore</code> that couldn't hand the fan over)</td>
+</tr>
+<tr>
+<td><code>sensorFailureRestored</code></td>
+<td>The curve fails, the fan was handed back (<code>onSensorFailure: restore</code>)</td>
+</tr>
+<tr>
+<td><code>stoppedPwmWriteFailed</code></td>
+<td>Stopped after <code>ErrPwmWriteFailed</code></td>
+</tr>
+<tr>
+<td><code>stoppedStalled</code></td>
+<td>Stopped after <code>ErrFanStalledAtMaxPwm</code></td>
+</tr>
+<tr>
+<td><code>stoppedError</code></td>
+<td><code>Run</code> returned another error (e.g. initialization, manual control, panic)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The update loop records the reason when it stops the controller (<code>stopAfterUpdateError</code>); <code>Run</code> doesn't
+  overwrite it when it returns.</li>
+<li>A <code>Run</code> that starts again (after a failed reload) starts with <code>initializing</code>.</li>
+<li>While the curve fails, every update sets the <code>sensorFailure*</code> state again. <code>running</code> is only set by an update
+  that could evaluate the curve, so a controller whose curve still fails when <code>Run</code> starts again re-enters the
+  failure state on its first update, without reporting <code>running</code> in between: alerts on the failure state don't
+  resolve and fire again.</li>
+<li>If the curve recovers but manual control can't be taken again, the state stays <code>sensorFailureRestored</code> with that
+  error.</li>
+</ul>
+<p><strong>Why</strong>: Before, a fan in a failure state or a stopped controller was only visible in the log and a desktop
+notification. Headless users couldn't alert on it.</p>
+<p><strong>Who benefits</strong>: Users who monitor fan2go with Prometheus, and UI clients of the REST API.</p>
+<p><strong>Trade-offs</strong>: The state is per run of the controller; a reload creates new controllers that start at <code>stopped</code>.
+The metric has one series per state and controller (9 per fan).</p>
+<h3 id="locking-leaf-locks-in-the-fans-snapshots-for-json">Locking: leaf locks in the fans, snapshots for JSON<a class="headerlink" href="#locking-leaf-locks-in-the-fans-snapshots-for-json" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: Each fan has a <code>sync.RWMutex</code> that protects all mutable fields. It is a leaf lock: no sysfs, NVML or
+command I/O and no call to another fan method happens while it is held. Paths are copied under the lock, the I/O
+runs unlocked, results are stored under the lock. <code>GetFanRpmCurveData</code> returns a copy, and so do <code>LastReadings</code> and
+<code>PwmLimits</code> (for the APIs and the statistics). In the controller, <code>statsMutex</code> protects the statistics and <code>targetPwm</code>,
+<code>curveMutex</code> protects the curve reference, and <code>rpmAvgSeeded</code> is an <code>atomic.Bool</code>. Everything else (<code>lastTarget</code>,
+<code>minPwmOffset</code>, failure states) is only used by the update loop.</p>
+<p><strong>Why</strong>: The RPM monitor, the update loop, the statistics collector and the REST API access the same fan from
+different goroutines. Several of these accesses were unsynchronized, and copying a <code>FanConfig</code> while it changes can
+produce torn values (#544). A leaf lock can't deadlock, and slow I/O (a 2 s <code>cmd</code> command) never blocks readers.</p>
+<p><strong>Who benefits</strong>: REST API and Prometheus users; maintainers (<code>make test</code> runs with <code>-race</code>).</p>
+<p><strong>Trade-offs</strong>: A fan's fields can change between two getter calls, so callers must not assume a consistent view
+across calls. The "update loop only" rule for most controller fields is a convention documented in comments, not
+enforced.</p>
+<h3 id="reload-rebuilds-everything">Reload rebuilds everything<a class="headerlink" href="#reload-rebuilds-everything" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: On SIGHUP or a changed config file, the daemon first reads and validates the new config while the
+controllers keep running; an invalid config leaves them untouched. While a controller analyzes its fan
+(<code>IsInitializing</code>), the reload is deferred. Then the daemon stops all controllers (each restores its fan) and the
+curve evaluator, and starts new fans, a new evaluator and new controllers (<code>runOrchestrator</code>, <code>applyConfiguration</code>).
+If the new objects can't be created, the old controllers and evaluator are started again with the old config.</p>
+<p><code>Run</code> resets the runtime state of a controller at its start (<code>resetRuntimeState</code>: failure states, last PWM,
+<code>minPwmOffset</code>, stall timers, RPM average seed, the control algorithm via <code>ControlLoop.Reset</code>), so a restarted
+controller controls the fan like a new one. It keeps:</p>
+<ul>
+<li>the fan state from before fan2go first took over the fan;</li>
+<li>whether the fan still has to be handed back (<code>handbackPending</code>);</li>
+<li>what it knows about the saved original state in the database (<code>originalFanStateSaved</code>,
+  <code>originalFanStateUnusable</code>);</li>
+<li>the cumulative statistics counters and the log-once flags.</li>
+</ul>
+<p>If its last restore was incomplete, that counts as a write (<code>mayHaveWrittenToFan</code> starts as <code>handbackPending</code>), so
+<code>Run</code> restores the fan also on early errors. A failed save of the original state is tried again in the next <code>Run</code>.</p>
+<p><strong>Why</strong>: New objects don't carry stale state (offsets, overrides, failure states) into a changed config, and the
+reload reuses the tested shutdown path.</p>
+<p><strong>Who benefits</strong>: Users who tune their config while fan2go runs.</p>
+<p><strong>Trade-offs</strong>: During a reload, each fan is handed back for about 3.2 s (warm-up plus update delay) before the
+new controller takes over. The <code>minPwmOffset</code> and runtime sanity check overrides are lost. The new controller takes
+its snapshot after the old one restored the fan; if that restore was incomplete, the old controller kept the saved
+original state in the database, and the new controller uses it (without a working database, the new snapshot is
+fan2go's own state).</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fanController.adjustmentTickRate</code></td>
+<td><code>200ms</code></td>
+<td>Curve evaluator cycle, so the fan update rate. Must be &gt; 0.</td>
+</tr>
+<tr>
+<td><code>controllerAdjustmentTickRate</code></td>
+<td>-</td>
+<td>Removed in 1.0.0: validation rejects it and shows the <code>fanController.adjustmentTickRate</code> that replaces it.</td>
+</tr>
+<tr>
+<td><code>fanController.pwmSetDelay</code></td>
+<td><code>5ms</code></td>
+<td>Wait before the first read-back during PWM map detection and the analysis (<a href="../fan-analysis/">fan-analysis.md</a>); in the control loop, the readback window is <code>max(readbackDelay, pwmSetDelay)</code> once a readback delay was measured.</td>
+</tr>
+<tr>
+<td><code>fanController.sensorWaitTimeout</code></td>
+<td><code>60s</code></td>
+<td>Longest wait at the start of <code>Run</code> for a valid curve result before the fan is touched; <code>0</code> disables it. See <a href="#wait-for-the-curve-before-taking-control">Wait for the curve before taking control</a>.</td>
+</tr>
+<tr>
+<td><code>rpmPollingRate</code></td>
+<td><code>1s</code></td>
+<td>RPM monitor rate; also the unit of the stall reaction period (3 periods).</td>
+</tr>
+<tr>
+<td><code>rpmRollingWindowSize</code></td>
+<td><code>10</code></td>
+<td>n of the RPM moving average (α = 1/n).</td>
+</tr>
+<tr>
+<td><code>tempSensorPollingRate</code></td>
+<td><code>200ms</code></td>
+<td>Added to the 2 s startup warm-up; also sets the default <code>sensorStaleTimeout</code>.</td>
+</tr>
+<tr>
+<td><code>sensorStaleTimeout</code></td>
+<td>max(10s, 10 x <code>tempSensorPollingRate</code>)</td>
+<td>When a sensor counts as stale, so when <code>onSensorFailure</code> applies. See <a href="../sensors/">sensors.md</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].id</code></td>
+<td>-</td>
+<td>Required, unique. Used in logs, the CLI (<code>--id</code>), the API and as the key of the saved data in the database.</td>
+</tr>
+<tr>
+<td><code>fans[].curve</code></td>
+<td>-</td>
+<td>Required, the id of the curve that gives the fan's target.</td>
+</tr>
+<tr>
+<td><code>fans[].hwMon.platform</code>, <code>index</code>, <code>rpmChannel</code>, <code>pwmChannel</code></td>
+<td><code>pwmChannel</code>: the channel <code>fan2go detect</code> shows for the fan</td>
+<td>hwmon fan: platform regex, and the fan by its <code>index</code> or <code>rpmChannel</code> (as shown by <code>fan2go detect</code>). The resolved sysfs paths (<code>sysfsPath</code>, <code>rpmInputPath</code>, <code>pwmPath</code>, <code>pwmEnablePath</code>, <code>hwmonName</code>, <code>modalias</code>) are filled in by fan2go; setting one in the config is an error.</td>
+</tr>
+<tr>
+<td><code>fans[].nvidia.device</code>, <code>index</code></td>
+<td>-</td>
+<td>NVIDIA fan: device regex (not empty) and the 1-based fan index of the GPU. Only in builds with NVML.</td>
+</tr>
+<tr>
+<td><code>fans[].file.path</code>, <code>rpmPath</code></td>
+<td>-</td>
+<td>File fan: the file that gets the raw PWM value (0..255) and the optional file with the RPM. A leading <code>~/</code> is expanded.</td>
+</tr>
+<tr>
+<td><code>fans[].cmd.setPwm</code>, <code>getPwm</code>, <code>getRpm</code> (<code>exec</code>, <code>args</code>)</td>
+<td>-</td>
+<td>Cmd fan: <code>setPwm</code> is required, <code>%pwm%</code> in its <code>args</code> is the raw PWM value; without <code>getPwm</code> the original PWM value is unknown, without <code>getRpm</code> the fan has no RPM sensor.</td>
+</tr>
+<tr>
+<td><code>fans[].pwmSetDelay</code></td>
+<td><code>fanController.pwmSetDelay</code></td>
+<td>Per fan override, a duration.</td>
+</tr>
+<tr>
+<td><code>fans[].controlAlgorithm</code></td>
+<td><code>direct</code> with <code>timeConstant: 2s</code>, <code>deadband: 1%</code></td>
+<td>See <a href="../control-algorithms/#configuration">control-algorithms.md</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].neverStop</code></td>
+<td><code>false</code></td>
+<td>Floor at <code>minPwm</code>; with an RPM sensor, stall detection. Validation rejects it on a file or cmd fan whose <code>minPwm</code> (else <code>startPwm</code>, else 0) is written as raw PWM 0 (directly or through the configured <code>pwmMap</code>).</td>
+</tr>
+<tr>
+<td><code>fans[].minPwm</code>, <code>startPwm</code>, <code>maxPwm</code></td>
+<td>from analysis (<code>maxPwm</code>: full range); without RPM curve data <code>minPwm</code> = configured <code>startPwm</code>, else 0</td>
+<td>Range for scaling, for every fan type (target values, before the <code>pwmMap</code>); validation requires <code>minPwm</code>, <code>startPwm</code> &lt;= <code>maxPwm</code> if set and warns about a <code>maxPwm</code> that looks like a raw value of the <code>pwmMap</code>; derived values are clamped.</td>
+</tr>
+<tr>
+<td><code>fans[].maxPwmRule</code></td>
+<td><code>fullRange</code></td>
+<td><code>saturation</code>: an unconfigured <code>maxPwm</code> is the saturation point of the fan instead of the full range. A configured <code>maxPwm</code> wins.</td>
+</tr>
+<tr>
+<td><code>fans[].useUnscaledCurveValues</code></td>
+<td><code>false</code></td>
+<td>Skip the scaling to <code>[minPwm..maxPwm]</code>. Values between 1 and <code>minPwm</code> are raised to <code>minPwm</code>, a configured <code>maxPwm</code> doesn't cap them.</td>
+</tr>
+<tr>
+<td><code>fans[].pwmMap</code>, <code>setPwmToGetPwmMap</code></td>
+<td>autodetect</td>
+<td>See <a href="../fan-analysis/">fan-analysis.md</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].controlMode.active</code></td>
+<td><code>pwm</code></td>
+<td>Mode written when fan2go takes control: <code>pwm</code>/<code>manual</code>, <code>disabled</code>, <code>auto</code>, or an integer &gt;= 0 (0..2 on nvidia fans; validation rejects other integers, also in <code>onExit.mode</code>). See <a href="../fan-controller-handback/#control-modes-take-manual-control-no-fallback">Control modes</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].controlMode.onExit</code></td>
+<td><code>restore</code></td>
+<td><code>restore</code>, <code>none</code>, or <code>mode</code> and/or <code>speed</code> (0..255, through the <code>pwmMap</code>). See <a href="../fan-controller-handback/#snapshot-the-original-state-restore-it-exactly-once">Snapshot the original state</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].onSensorFailure</code></td>
+<td><code>restore</code></td>
+<td><code>restore</code> or <code>max</code>. See <a href="#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].sanityCheck.pwmValueChangedByThirdParty.enabled</code></td>
+<td><code>true</code></td>
+<td>Report PWM values that fan2go didn't set (it restores its value either way).</td>
+</tr>
+<tr>
+<td><code>fans[].sanityCheck.fanModeChangedByThirdParty.enabled</code></td>
+<td><code>true</code></td>
+<td>Re-apply <code>controlMode.active</code> if the mode changed.</td>
+</tr>
+<tr>
+<td><code>fans[].sanityCheck.fanModeChangedByThirdParty.throttleDuration</code></td>
+<td><code>10s</code></td>
+<td>Minimum time between two mode checks.</td>
+</tr>
+<tr>
+<td><code>fans[].sanityCheck.fanStalled.enabled</code></td>
+<td><code>true</code></td>
+<td>Warn and notify once when a fan without <code>neverStop</code> doesn't spin at a target of at least <code>max(minPwm, 1)</code>.</td>
+</tr>
+<tr>
+<td><code>fans[].kickStart.mode</code></td>
+<td><code>auto</code></td>
+<td><code>auto</code>, <code>fixed</code> or <code>off</code>, see <a href="../fan-controller-stalls/#kick-start-from-standstill">Kick start from standstill</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].kickStart.pwm</code></td>
+<td>none</td>
+<td>Kick PWM value (before the <code>pwmMap</code>), 1..255, at most a configured <code>maxPwm</code>. Required for <code>mode: fixed</code>; with <code>mode: auto</code> the first kick value (raised if it fails), and it lets <code>auto</code> kick a fan without a working RPM sensor.</td>
+</tr>
+<tr>
+<td><code>fans[].kickStart.duration</code></td>
+<td><code>0</code> (3 s)</td>
+<td>0..60 s, a unit is required (<code>3s</code>). The time a kick is held when fan2go can't read the RPM of the fan (default 3 s, at least 1 s). No effect with a working RPM sensor: the kick is held until the fan spins, <code>kickTimeout</code> is derived.</td>
+</tr>
+<tr>
+<td><code>fans[].cmd.setPwm/getPwm/getRpm.timeout</code></td>
+<td><code>2s</code></td>
+<td>Command timeout of <code>cmd</code> fans.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="constants">Constants<a class="headerlink" href="#constants" title="Permanent link">&para;</a></h2>
+<p>Not configurable. The constants of the third-party checks, the stall detection and the kick start are listed on
+their pages (<a href="../fan-controller-third-party/#constants">third-party changes</a>,
+<a href="../fan-controller-stalls/#constants">stall detection and kick start</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>defaultStartupSensorWarmup</code></td>
+<td>2 s</td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>defaultStartupUpdateDelay</code></td>
+<td>1 s</td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>pwmWriteFailureTimeout</code>, <code>pwmWriteFailureMinAttempts</code></td>
+<td>10 s and 3 attempts</td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>failureLogInterval</code></td>
+<td>every 25<sup>th</sup> of a series of failures is logged (also by the third-party checks)</td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>maxReadbackDelay</code></td>
+<td>2 s, the longest readback delay that is measured and stored, so the longest readback window with the default <code>pwmSetDelay</code></td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+<tr>
+<td><code>sensorFailureRecoveryHold()</code></td>
+<td>derived: 2 × <code>sensorStaleTimeout</code></td>
+<td><code>internal/controller/controller.go</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<p>Limitations of the topics on the other pages are listed there:
+<a href="../fan-controller-handback/#known-limitations">taking and handing back control</a>,
+<a href="../fan-controller-third-party/#known-limitations">third-party changes</a>,
+<a href="../fan-controller-stalls/#known-limitations">stall detection and kick start</a>.</p>
+<ul>
+<li>A stopped controller (<code>ErrPwmWriteFailed</code>, <code>ErrFanStalledAtMaxPwm</code>, panic) is not restarted, and the daemon keeps
+  running even if no fan is controlled anymore.</li>
+<li>Saved analysis data of an nvidia fan in percent (0.16 and older) is converted when its fan controller starts.
+  Until then, <code>fan2go fan curve</code> shows the RPM curve with percent keys.</li>
+<li>One global update rate for all fans (see <a href="#the-update-loop-is-driven-by-the-curve-evaluator-not-by-its-own-ticker">the update loop</a>).</li>
+<li>A reload hands every fan back for about 3.2 s and loses <code>minPwmOffset</code> (see
+  <a href="#reload-rebuilds-everything">Reload rebuilds everything</a>).</li>
+<li>Without config values, <code>minPwm</code> is the measured <code>startPwm</code> (see
+  <a href="../fan-controller-stalls/#known-limitations">Stall detection and kick start</a>).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../control-algorithms/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Control algorithms">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Control algorithms
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../fan-controller-handback/" class="md-footer__link md-footer__link--next" aria-label="Next: Taking and handing back control">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Taking and handing back control
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>

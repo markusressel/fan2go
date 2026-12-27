@@ -1,0 +1,2458 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/max-pwm/">
+      
+      
+      
+      
+        <link rel="prev" href="../fan-analysis/">
+      
+      
+        <link rel="next" href="../persistence/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>maxPwm - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              maxPwm
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Overview
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Terms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-config-key-and-the-saved-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The config key and the saved rule
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deriving-maxpwm-with-maxpwmrule-saturation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Deriving <code>maxPwm</code> with <code>maxPwmRule: saturation</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-the-analysis-saves-fullrange" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When the analysis saves <code>fullRange</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#messages-and-fan2go-fan-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Messages and <code>fan2go fan curve</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#maxpwm-is-the-full-range-the-saturation-point-is-opt-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>maxPwm</code> is the full range, the saturation point is opt-in
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-saved-saturation-rule-of-the-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The saved saturation rule of the curve
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Ignore samples that are faster than the fan at higher PWM values
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Overview
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Terms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-config-key-and-the-saved-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The config key and the saved rule
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deriving-maxpwm-with-maxpwmrule-saturation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Deriving <code>maxPwm</code> with <code>maxPwmRule: saturation</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-the-analysis-saves-fullrange" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When the analysis saves <code>fullRange</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#messages-and-fan2go-fan-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Messages and <code>fan2go fan curve</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#maxpwm-is-the-full-range-the-saturation-point-is-opt-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>maxPwm</code> is the full range, the saturation point is opt-in
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-saved-saturation-rule-of-the-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The saved saturation rule of the curve
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Ignore samples that are faster than the fan at higher PWM values
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/max-pwm.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="maxpwm-and-the-saturation-point"><code>maxPwm</code> and the saturation point<a class="headerlink" href="#maxpwm-and-the-saturation-point" title="Permanent link">&para;</a></h1>
+<p><code>maxPwm</code> is the target value a fan runs at for the highest curve value (255, 100%). By default it is 255, the full
+range, so 100% is full speed. With <code>maxPwmRule: saturation</code>, fan2go derives it from the RPM curve that the
+<a href="../fan-analysis/">fan analysis</a> measured: the saturation point, where the fan stops getting faster. This document
+describes how that point is derived, why the full range is the default, and how the analysis protects the saturation
+point against bad RPM readings.</p>
+<p>The code lives in <code>internal/fans/common.go</code> (<code>ComputePwmBoundariesFromCurveData</code>, <code>SaturationRule</code>,
+<code>EffectiveSaturationRule</code>, <code>ApplySaturationRule</code>, <code>FailSafeMaxPwm</code>), <code>internal/controller/controller.go</code>
+(<code>alignDerivedMaxPwmWithOutputLevels</code>, <code>applyMaxPwmRule</code>) and <code>internal/controller/fan_analysis.go</code>
+(<code>removeRpmOutliers</code>, <code>cleanUpAndVerifyCurveTop</code>, <code>saturationRuleOfCurve</code>).</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
+<h3 id="terms">Terms<a class="headerlink" href="#terms" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Full range</strong>: <code>maxPwm</code> 255 (<code>fans.FullRangeMaxPwm</code>).</li>
+<li><strong>Peak RPM</strong>: the highest RPM of the cleaned-up curve.</li>
+<li><strong>Saturation point</strong>: the lowest target value (at or above <code>startPwm</code>) with at least 98% of the peak RPM
+  (<code>fans.MaxPwmRpmRatio</code>), 255 if there is none.</li>
+<li><strong>Curve top</strong>: the measured samples at the highest target values, which decide the saturation point.</li>
+<li><strong>Fail-safe speed</strong> (<code>fans.FailSafeMaxPwm</code>): the configured <code>maxPwm</code>, or 255 without one. Never a derived value.</li>
+</ul>
+<h3 id="the-config-key-and-the-saved-rule">The config key and the saved rule<a class="headerlink" href="#the-config-key-and-the-saved-rule" title="Permanent link">&para;</a></h3>
+<p>Two things have similar names. The config key decides whether a fan uses its saturation point at all; the analysis
+saves, with the curve, how far the saturation point of that curve can be trusted:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Config key <code>maxPwmRule</code> (per fan)</th>
+<th>Saved saturation rule (<code>fanAnalysisInfo</code>, JSON field <code>maxPwmRule</code>, <code>fans.SaturationRule</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Set by</td>
+<td>the user</td>
+<td>the analysis</td>
+</tr>
+<tr>
+<td>Values</td>
+<td><code>fullRange</code> (default), <code>saturation</code></td>
+<td><code>peakRatio</code>, <code>fullRange</code>, <code>unverified</code>; missing for data of 0.16 and older (no record) and for a record without the field (development versions)</td>
+</tr>
+<tr>
+<td>Effect</td>
+<td><code>fullRange</code>: <code>maxPwm</code> is 255, whatever is saved. <code>saturation</code>: the saved rule decides</td>
+<td>only with <code>maxPwmRule: saturation</code>, see the <a href="#deriving-maxpwm-with-maxpwmrule-saturation">table below</a></td>
+</tr>
+</tbody>
+</table>
+<p>A configured <code>maxPwm</code> wins over both.</p>
+<h3 id="questions">Questions<a class="headerlink" href="#questions" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Why is my <code>maxPwm</code> 255?</strong> It is the default (<code>maxPwmRule: fullRange</code>), see
+  <a href="#maxpwm-is-the-full-range-the-saturation-point-is-opt-in">the decision</a>.</li>
+<li><strong>I set <code>maxPwmRule: saturation</code>, why is <code>maxPwm</code> still 255?</strong> The saved rule is <code>unverified</code> (the fan was
+  analyzed without the key), <code>fullRange</code> (the analysis found no saturation point it could rely on), or the fan doesn't
+  saturate. The start of the fan controller logs which one. <code>fan2go fan --id &lt;id&gt; init</code> analyzes the fan again.</li>
+<li><strong>Why does <code>onSensorFailure: max</code> run the fan faster than the curve does at 100%?</strong> Only with <code>maxPwmRule:
+  saturation</code> and no configured <code>maxPwm</code>: then 100% is the saturation point, but the fail-safe paths use the fail-safe
+  speed (255), never the saturation point.</li>
+</ul>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<h3 id="deriving-maxpwm-with-maxpwmrule-saturation">Deriving <code>maxPwm</code> with <code>maxPwmRule: saturation</code><a class="headerlink" href="#deriving-maxpwm-with-maxpwmrule-saturation" title="Permanent link">&para;</a></h3>
+<p><code>AttachFanRpmCurveData</code> derives the saturation point from the curve (see
+<a href="../fan-analysis/#how-the-result-is-used">How the result is used</a>). The saturation rule that the analysis saved can
+raise it once the PWM mappings are known.</p>
+<p>After the PWM mappings are known, <code>alignDerivedMaxPwmWithOutputLevels</code> checks the saturation point against the output
+levels of the fan: target values whose raw values read back the same are one level. The curve between two measured
+points is interpolated, so inside a level it can reach 98% although the level doesn't (8 levels: the curve reaches
+98% inside level 6, which runs at 89%). The curve value at the first target value of a level counts for the whole
+level, and <code>maxPwm</code> is raised to the first level that reaches 98% (255 if none).</p>
+<p>Then <code>applyMaxPwmRule</code> applies the config key <code>maxPwmRule</code> of the fan (<code>fans.EffectiveSaturationRule</code>,
+<code>fans.ApplySaturationRule</code>; it only raises <code>maxPwm</code>). Without <code>maxPwmRule: saturation</code> that is the full range,
+whatever saturation rule the analysis saved, and it only logs at debug level. With it, it applies the saved saturation
+rule and logs which one the fan uses, once per start of the fan controller. For data of an older version, it also
+suggests <code>fan2go fan --id &lt;id&gt; init</code> if the saved data would give a saturation point more than 8 values lower
+(<code>fans.LegacySaturationHintMinDifference</code>), so fans that don't saturate don't log the hint at every start.
+<code>fan2go fan curve</code> uses the same threshold:</p>
+<table>
+<thead>
+<tr>
+<th>Saved saturation rule</th>
+<th>Saved by</th>
+<th><code>maxPwm</code> with <code>maxPwmRule: saturation</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>peakRatio</code></td>
+<td>an analysis of 1.0.0 or newer</td>
+<td>the saturation point (see <a href="#terms">Terms</a>)</td>
+</tr>
+<tr>
+<td><code>unverified</code></td>
+<td>an analysis of 1.0.0 or newer of a fan without <code>maxPwmRule: saturation</code>, whose curve top would have to be measured again</td>
+<td>the full range (255); the start of the fan controller suggests <code>fan init</code></td>
+</tr>
+<tr>
+<td><code>fullRange</code></td>
+<td>an analysis of 1.0.0 or newer that found no saturation point it could rely on (<a href="#when-the-analysis-saves-fullrange">below</a>)</td>
+<td>the full range (255); the analysis logs the reason as a warning, the start of the fan controller logs it as info</td>
+</tr>
+<tr>
+<td>missing</td>
+<td>fan2go 0.16 and older (no <code>fanAnalysisInfo</code> record), or a record without the field</td>
+<td>the highest target value with 95% of the peak RPM (<code>fans.LegacyMaxPwmFromCurveData</code>), at least the <code>peakRatio</code> value: the rule of 0.16, which gives the full range for the curves 0.16 saved</td>
+</tr>
+<tr>
+<td>unknown (e.g. a newer version)</td>
+<td></td>
+<td>the full range, logged as a warning</td>
+</tr>
+</tbody>
+</table>
+<p>Development versions before 1.0.0 saved <code>peakRatio</code> without the config key: these fans use the full range too
+until <code>maxPwmRule: saturation</code> is set.</p>
+<h3 id="when-the-analysis-saves-fullrange">When the analysis saves <code>fullRange</code><a class="headerlink" href="#when-the-analysis-saves-fullrange" title="Permanent link">&para;</a></h3>
+<p>The analysis saves the saturation rule <code>fullRange</code> if:</p>
+<ul>
+<li>the RPM values with at least 98% of the peak are backed by a single sample below the highest measured target value
+  (a plateau of one sample, <code>saturationRuleOfCurve</code>). A plateau needs two samples, or the highest sample reaching 98% of
+  the peak (a fan that doesn't saturate);</li>
+<li>the verification of the curve top can't measure a value again (the fan doesn't report the PWM value), or still
+  needs to measure values after <code>maxCurveTopVerificationRounds</code> (4) rounds;</li>
+<li>the fan still doesn't spin at the highest measured target value after it was measured again, although it spins
+  below.</li>
+</ul>
+<p>A fan can get slower at high PWM values. The monotonic step lifts the top of the curve to the fastest sample, so
+the curve can rest on a single sample and get <code>fullRange</code>. If the median of the verified samples at the three highest
+verified target values is more than 5% slower than the median of the three fastest verified samples
+(<code>isSlowingDownAtTop</code>; the sample at the highest measured value has to be verified), the analysis says that the fan
+slows down at high PWM values and that <code>maxPwm</code> in the fan config limits it, instead of suggesting a new analysis,
+which would give the same result. The medians and the 5% keep tach noise from triggering the message: a fan that
+saturates early can get <code>fullRange</code> from a single fast sample of its noisy flat top. A fan that slows down by
+less than about 5% gets the general message, which also suggests <code>maxPwm</code>.</p>
+<details class="note">
+<summary>Evidence: the 5% threshold</summary>
+<p>In a simulation with 3% noise on every reading (1000 analyses of a fan saturating at PWM 150, 75 of them
+<code>fullRange</code>), 3 runs got the message (with a single top sample compared to the fastest one and 2%: 17 of 200).</p>
+</details>
+<h3 id="messages-and-fan2go-fan-curve">Messages and <code>fan2go fan curve</code><a class="headerlink" href="#messages-and-fan2go-fan-curve" title="Permanent link">&para;</a></h3>
+<p>Only the two messages about the full range (slows down, implausible top) depend on the rule: the analysis logs them
+as warnings only for fans with <code>maxPwmRule: saturation</code>, the others use the full range anyway. The warnings about
+dropped outliers and "Unable to verify the top of the RPM curve" are logged for every fan.</p>
+<p><code>fan2go fan curve</code> applies the rule of the fan too, and shows it in the row "Max PWM Rule". Its row "Measured Max
+PWM" is the saturation point of the saved data, also for fans that don't use it, marked "(unverified)" for the
+saved saturation rule <code>unverified</code>; <code>fan init</code> logs it the same way. If the analysis info can't be
+loaded (other than missing or corrupt), both the daemon and <code>fan2go fan curve</code> use the full range.</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="maxpwm-is-the-full-range-the-saturation-point-is-opt-in"><code>maxPwm</code> is the full range, the saturation point is opt-in<a class="headerlink" href="#maxpwm-is-the-full-range-the-saturation-point-is-opt-in" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: Without a configured <code>maxPwm</code>, a fan uses the full range: <code>maxPwm</code> is 255, so curve value
+255 (100%) is full speed, like in 0.14-0.16. The per-fan key <code>maxPwmRule: saturation</code> makes <code>maxPwm</code> the saturation
+point instead: the lowest target value whose RPM is at least 98% of the peak RPM of the curve, raised to the first
+output level that reaches it (see <a href="#deriving-maxpwm-with-maxpwmrule-saturation">Deriving <code>maxPwm</code></a>). <code>maxPwmRule: fullRange</code> is the default. A configured
+<code>maxPwm</code> always wins. The fail-safe paths (<code>onSensorFailure: max</code>, and the <code>neverStop</code> stall check that stops the
+controller "at max") never use the saturation point: they use the configured <code>maxPwm</code>, or full speed
+(255) without one (<code>fans.FailSafeMaxPwm</code>).</p>
+<p><strong>Why full range by default</strong>: Users expect curve value 100% to be full speed. Every report about a derived <code>maxPwm</code>
+before 0.14 was about one that was too low (#104, #184, #430: "My fan curve tells fan2go to go to 255 above 80
+degrees, but it only goes to 210"), and the answer was always to configure <code>maxPwm: 255</code>. From 0.14 to 0.16 the
+derived <code>maxPwm</code> was effectively always 255 (the highest value with 95% of the peak, on a curve the cleanup makes
+monotonic), and nobody reported the unused top of the curve range of a saturating fan. A wrong saturation point
+caps the fan silently and costs cooling; a full range that isn't needed only makes the top of the curve less fine.
+The outlier filter and the verification (below) make the saturation point reliable against bad readings, but not
+against a tach that clips at its highest measurable RPM, which looks like saturation. Finally, an opt-in can become
+the default in a later major version, while changing a default after 1.0 breaks configs in either direction.</p>
+<p><strong>Why <code>maxPwmRule</code> and not <code>maxPwm: auto</code></strong>: <code>maxPwm</code> stays a number in the config, the REST API and the code, and
+numeric values keep working unchanged. An unset <code>minPwm</code>/<code>startPwm</code>/<code>maxPwm</code> already means "fan2go decides", so a
+value <code>auto</code> would suggest that leaving <code>maxPwm</code> out is something else than automatic. The separate key names both
+behaviours (<code>fullRange</code> can be written explicitly), follows other enum keys like <code>kickStart.mode</code> and
+<code>onSensorFailure</code>, and leaves room for more rules. A configured <code>maxPwm</code> wins over it, like it wins over every
+derived value, and validation warns if both are set.</p>
+<p><strong>The 98% ratio</strong>: Before 1.0.0, the derived <code>maxPwm</code> was the <em>highest</em> value with 95% of the peak, which was always
+255 on the cleaned-up curve. The ratio of the saturation point was chosen with a simulation (see the evidence
+below).</p>
+<details class="note">
+<summary>Evidence: the simulation of the 98% ratio</summary>
+<p>The simulation ran the full analysis (<code>RunInitializationSequence</code> with median of 3 samples, interpolation,
+monotonic fill and Kalman smoothing), 30 runs per fan model and tach noise of 1% and 3%. The continuous models were simulated again with the outlier filter and the
+verification of the curve top (the test fan of the analysis tests, Gaussian noise on every reading, a fixed seed).
+The quantized models are from the first simulation, before both:</p>
+<table>
+<thead>
+<tr>
+<th>Fan model, noise</th>
+<th>95%: RPM at <code>maxPwm</code> (worst)</th>
+<th>98%: RPM at <code>maxPwm</code> (worst)</th>
+<th>98%: <code>maxPwm</code> (median)</th>
+<th>98%: <code>maxPwm</code> (median), first simulation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>linear, 1%</td>
+<td>95.3%</td>
+<td>98.3%</td>
+<td>255</td>
+<td>255</td>
+</tr>
+<tr>
+<td>linear, 3%</td>
+<td>94.0%</td>
+<td>97.9%</td>
+<td>255</td>
+<td>255</td>
+</tr>
+<tr>
+<td>concave (<code>pwm^0.6</code>), 3%</td>
+<td>95.2%</td>
+<td>97.6%</td>
+<td>255</td>
+<td>255</td>
+</tr>
+<tr>
+<td>saturates at PWM 150, 1%</td>
+<td>96.5%</td>
+<td>100%</td>
+<td>158</td>
+<td>168</td>
+</tr>
+<tr>
+<td>saturates at PWM 150, 3%</td>
+<td>96.0%</td>
+<td>98.5%</td>
+<td>213</td>
+<td>179</td>
+</tr>
+<tr>
+<td>soft saturation (<code>1-e^(-pwm/35)</code>), 3%</td>
+<td>95.6%</td>
+<td>98.4%</td>
+<td>237</td>
+<td>214</td>
+</tr>
+<tr>
+<td>101 levels (Corsair formula), 3% (first simulation)</td>
+<td>91.9%</td>
+<td>95.9%</td>
+<td>255</td>
+<td>255</td>
+</tr>
+<tr>
+<td>8 levels, with level alignment (first simulation)</td>
+<td>89.3% (without alignment)</td>
+<td>100%</td>
+<td>255 (top level from 224)</td>
+<td>255</td>
+</tr>
+</tbody>
+</table>
+<p>The 95% column is the lowest target value with 95% of the peak of the same curves. With 3% noise, the verification
+raises the median saturation point of a fan that saturates at PWM 150 from 179 to 213: it measures the samples that
+decide it again, and a sample that reached 98% of the noisy peak only by its noise usually doesn't the second time.
+That is the safe direction.</p>
+</details>
+<p>With 95%, fans that don't saturate lose up to 5-7% of their top speed at the highest curve value, about twice the
+tach noise. 98% keeps that loss within the noise (1-3%) and still cuts off most of the flat top of a saturating fan.
+The Kalman filter lags behind a rising curve, so smoothing can only move the saturation point up (towards full
+speed). Without the level alignment, the interpolated curve of a fan with 8 levels reaches 98% inside the second
+highest level, and the fan would never reach its top level.</p>
+<p>The fail-safe paths need full speed, not "98% of it": a derived value can be wrong (noise, a fan that was replaced),
+and the stall check shouldn't give up below full speed.</p>
+<p><strong>Who benefits</strong>: Everybody: curve value 100% means full speed, as before 1.0.0, and the fail-safe speed is the
+configured <code>maxPwm</code> or full speed, independent of the measurement. Fans that saturate early can use the whole curve range for speed changes with
+<code>maxPwmRule: saturation</code> (a fan saturating at PWM 150 otherwise uses the upper 40% of the curve range for no change
+in speed).</p>
+<p><strong>Alternatives considered</strong>: The saturation point as the default (the first design for 1.0.0): it changes what 100%
+means for every fan without a configured <code>maxPwm</code>, and existing curves would run saturating fans slower (curve value
+128 from PWM 143 to 89 for a fan saturating at 150). <code>maxPwm: auto</code> (above). For the ratio: 95% (the old constant)
+loses too much top speed on linear fans; 99% is within the noise, so the result varies much more (first simulation,
+fan saturating at 150, 3% noise: 169 to 255, median 199). Measuring the saturation point separately (a slow descent
+from 255): slower, and the boundary search already measures the top range.</p>
+<p><strong>Trade-offs</strong>: By default, a fan that saturates early changes its speed only in the lower part of the curve range;
+users who want the whole range for it set <code>maxPwmRule: saturation</code> (or <code>maxPwm</code>). With <code>maxPwmRule: saturation</code>, a
+fan that doesn't saturate runs up to about 2-3% slower at the highest curve value (the measured 98% plus noise), and
+a fan whose output is quantized but whose readback isn't (the levels are unknown) can get a saturation point inside
+its second highest level; set <code>maxPwm</code> for such a fan. <code>fan2go fan curve</code> shows the value derived from the curve,
+before the level alignment.</p>
+<h3 id="the-saved-saturation-rule-of-the-curve">The saved saturation rule of the curve<a class="headerlink" href="#the-saved-saturation-rule-of-the-curve" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The analysis saves the rule that derives the saturation point from its curve in the <code>fanAnalysisInfo</code>
+record (<code>fans.SaturationRule</code>, JSON field <code>maxPwmRule</code>: <code>peakRatio</code>, <code>fullRange</code> or <code>unverified</code>). Fans without <code>maxPwmRule: saturation</code> ignore it. For
+fans with it, data without a saved rule (analyzed by 0.16 or older, which wrote no record, or by a development
+version before the field existed) keeps the rule of 0.16: the highest target value with 95% of the peak RPM, which
+is the full range for the curves 0.16 saved. Data with <code>unverified</code> uses the full range. <code>fan2go fan --id &lt;id&gt; init</code>
+analyzes the fan again and saves a verified rule; every start of the fan controller says so (for data of older
+versions only if the saturation point would be more than 8 values lower).</p>
+<p><strong>Why</strong>: The saved curves of 0.16 were measured without the outlier filter and the verification (below), so one bad
+sample in them could cap the fan. The curve of an analysis without <code>maxPwmRule: saturation</code> isn't verified at the
+top either (see the trade-offs below). Using the full range for such data until a new analysis is the safe
+direction. Saving the rule with the curve, and not deciding it at every start, keeps a fan on the result its analysis
+verified.</p>
+<p><strong>Alternatives considered</strong>: Plain 255 for old data: the same result for every curve 0.16 saved (the old rule gives
+255 for a monotonic curve with the peak at 255), but the old rule also reproduces 0.16 for any other curve.
+Analyzing old data again on the first start: makes every upgrade measure all fans, which takes minutes per fan.</p>
+<p><strong>Trade-offs</strong>: A fan that saturates early and was analyzed by an older version, or without <code>maxPwmRule:
+saturation</code>, needs <code>fan init</code> after the key is set. A fan that doesn't saturate usually doesn't: its curve top needs
+no verification, so the analysis saves <code>peakRatio</code> for it anyway.</p>
+<h3 id="ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values">Ignore samples that are faster than the fan at higher PWM values<a class="headerlink" href="#ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The analysis keeps a single bad RPM reading from lowering the saturation point (the <code>maxPwm</code> of
+<code>maxPwmRule: saturation</code>, called <code>maxPwm</code> in this section) in three steps:</p>
+<ol>
+<li><strong>Outlier filter</strong> (<code>removeRpmOutliers</code>): before the cleanup makes the curve monotonic, it drops every spinning
+   sample whose RPM times <code>rpmOutlierRatio</code> (95%) is above a reference: the lower of the median RPM of all spinning
+   samples at higher target values and the median of the next three of them (<code>rpmOutlierReference</code>). Samples with
+   fewer than two spinning samples above them are kept (so the highest one always is). Slow samples are kept: the
+   monotonic step lifts them. The analysis logs the dropped samples as a warning.</li>
+<li><strong>Verification of the curve top</strong> (<code>cleanUpAndVerifyCurveTop</code>), only for fans with <code>maxPwmRule: saturation</code> and no
+   configured <code>maxPwm</code>: the analysis still controls the fan at this point.
+   If the derived <code>maxPwm</code> is more than 8 values below the highest measured target value
+   (<code>curveTopVerificationMinPwmDifference</code>, the same threshold as the hint for data of older versions), or below it
+   at all if the cleanup gave the full range, it measures again every measured value from
+   the highest one at or below <code>maxPwm</code> up to the highest one, starting lower if a lower sample (except the dropped
+   outliers) reaches 98% of the RPM at <code>maxPwm</code> (<code>curveTopValuesToVerify</code>). It also measures the highest value again
+   if its sample is suspect: not spinning, or more than 2% slower than the median of the three spinning samples
+   below it (<code>isTopSampleSuspect</code>). Each value is measured once more, with a settle wait and 3 readings at least 2 s
+   apart (longer than the measured readback delay, if that is longer). Their median replaces the sample; changes of
+   more than 2% are logged. Then the cleanup runs again, until <code>maxPwm</code> rests on verified samples only. For other
+   fans, the analysis saves the saturation rule <code>unverified</code> if it would measure a value again, and doesn't
+   measure it.</li>
+<li><strong>Fallback</strong>: the analysis saves the saturation rule <code>fullRange</code> (the fan uses the full range, see
+   <a href="#when-the-analysis-saves-fullrange">When the analysis saves <code>fullRange</code></a>) if the top of
+   the cleaned curve rests on a single sample (this includes a fan that gets slower at high PWM values), if a value
+   can't be measured again, if the verification needs more than 4 rounds, or if the fan still doesn't spin at the
+   highest measured value.</li>
+</ol>
+<p><strong>Why</strong>: A fan doesn't get slower when the PWM value rises, so such a sample is a bad reading. Each point is the
+median of <code>analysis.sampleCount</code> samples taken <code>analysis.sampleDelay</code> apart, but drivers that cache the RPM value
+(e.g. <code>it87</code>, about 1.5 s) report the same reading for all of them, so one garbage reading becomes the point. The
+monotonic step then lifts every higher value to it, and the derived <code>maxPwm</code> drops to it: a reading of 2100 RPM at
+PWM 64 on a fan that runs at 400-2000 RPM gave a <code>maxPwm</code> of 73, about 29% duty at the highest curve value.</p>
+<p>A filter alone can't tell a bad reading close to the top speed from noise. A reading of e.g. the speed of another
+fan at full speed (a channel mix-up of a Super I/O chip) passes it, and the monotonic step lifts the curve to it:
+1990 RPM at PWM 82 and 114 on a fan that saturates at PWM 150 with 2000 RPM gave a <code>maxPwm</code> of 89 instead of 154.
+Only measuring again tells them apart. The readings of the verification are further apart than a driver caches the
+value, so a bad reading can't repeat from the cache, and their median ignores one bad reading among them. A slow bad
+reading at the highest value hides a fan that only gets fast at full speed (2500 RPM at 255 and 1500 RPM at 254
+gave a <code>maxPwm</code> of 252), so it is measured again too.</p>
+<p>In a simulation, no run with both the filter and the verification got a <code>maxPwm</code> more than 8 values too low (see
+the evidence below).</p>
+<details class="note">
+<summary>Evidence: the simulation of bad readings</summary>
+<p>A simulation with the test fan of the analysis tests (one bad reading of 90-110% of the peak RPM at a random
+measured value, cached for 1.5 s, 5000 runs per fan model) gave a <code>maxPwm</code> more than 8 values below the one without
+the bad reading in 154 (linear), 325 (saturating at PWM 150) and 339 (soft saturation) runs without the filter and
+the verification, in 111/97/163 runs with the filter only, and in none with both. With two bad readings (1000 runs
+per model): 56/121/143 without, 36/44/71 with the filter only, none with both.</p>
+</details>
+<p><strong>Alternatives considered</strong>: A Hampel filter (median and MAD of the neighbours): it needs a tolerance for the
+legitimate jumps of quantized fans, and it can lower the top sample of a fan that jumps to full speed at 255. A
+filter tolerance of 98% instead of 95%: it drops the fast samples of the noisy flat top of a saturating fan, except
+the two highest ones, which raises the peak and so <code>maxPwm</code> of saturating fans (a test pins this,
+<code>TestRpmCurveMeasurementCleanup_NoisyFlatTop_KeepsTheFastSamples</code>). Measuring every value twice: doubles the analysis time; the verification only measures the values
+that decide <code>maxPwm</code>.</p>
+<p><strong>Trade-offs</strong>: The verification makes the analysis of fans with <code>maxPwmRule: saturation</code> longer: each value
+measured again takes a settle wait and about 4 s of readings. Fans that use the full range don't need it, so their
+analysis skips it; if <code>maxPwmRule: saturation</code> is set later, a fan whose curve top needs it has to be analyzed again
+(<code>fan init</code>). A fan that doesn't saturate usually isn't measured again, because its <code>maxPwm</code> is within 8
+values of the top. A fan that saturates early has every measured value of its flat top measured again (with a step of
+16, e.g. the 8 values 146-255 of a fan that saturates at PWM 150, so roughly 1 minute). A bad reading that lowers
+<code>maxPwm</code> by at most 8 values isn't measured again. With tach
+noise, <code>maxPwm</code> of saturating fans is higher than without the verification (see the evidence of the 98% ratio).</p>
+<p>The protection has limits. A bad reading below the verified range that stays below 98% of the RPM at <code>maxPwm</code> is
+not measured again; it can only move <code>maxPwm</code> as far as the Kalman smoothing does. The verification doesn't help if
+the bad readings repeat for longer than its readings are apart (2 s, or the measured readback delay), or if two of
+its three readings at a value are bad. The filter misses a bad point only if more than half of all samples above
+it are bad and two of the next three above it are bad too.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maxPwmRule</code></td>
+<td><code>fullRange</code></td>
+<td><code>saturation</code> uses the saturation point as <code>maxPwm</code> and verifies the curve top during the analysis</td>
+</tr>
+<tr>
+<td><code>maxPwm</code></td>
+<td>full range</td>
+<td>overrides the derived value and <code>maxPwmRule</code>; validation warns if both are set</td>
+</tr>
+</tbody>
+</table>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li>With <code>maxPwmRule: saturation</code>, the saturation point cuts off the top 2% of the speed of fans that don't saturate.
+  The 98% ratio is hard-coded.</li>
+<li>With <code>maxPwmRule: saturation</code>, data analyzed by an analysis without the key whose curve top needed verification
+  (<code>unverified</code>) uses the full range until <code>fan init</code>. Data analyzed by 0.16 or older keeps the rule of those
+  versions (the highest target value with 95% of the peak RPM), which gives the full range for the monotonic curves
+  they saved; if the saturation point would be more than 8 values lower, the start of the fan controller says so and
+  recommends <code>fan init</code>.</li>
+<li>The verification of the curve top makes the analysis of a fan with <code>maxPwmRule: saturation</code> that saturates early
+  longer (roughly 1 minute). Its constants (3 readings, 2 s apart, 4 rounds, the threshold of 8 values) are
+  hard-coded.</li>
+<li>With <code>maxPwmRule: saturation</code>, a fan that gets slower at high PWM values uses the full range until <code>maxPwm</code> is set
+  in the fan config. The analysis only says why if the fan slows down by more than 5%; with heavy tach noise, it
+  rarely says so for a fan that doesn't.</li>
+<li>A fan whose output is quantized but whose readback isn't gets an identity <code>pwmMap</code>, and with <code>maxPwmRule:
+  saturation</code> its saturation point can be inside its second highest level. Set <code>maxPwm</code> (and a <code>pwmMap</code>) for such a
+  fan.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../fan-analysis/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Fan analysis">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Fan analysis
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../persistence/" class="md-footer__link md-footer__link--next" aria-label="Next: Persistence">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Persistence
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>

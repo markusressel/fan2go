@@ -1,0 +1,2444 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/how-it-works/">
+      
+      
+      
+      
+        <link rel="prev" href="../getting-started/first-steps/">
+      
+      
+        <link rel="next" href="../configuration/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>How it works - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              How it works
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#from-sensor-to-pwm-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From sensor to PWM value
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-your-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Find your symptom
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#monitoring" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Monitoring
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Monitoring">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stalled-fans" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stalled fans
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fan-controllers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fan Controllers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fan Controllers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-control-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Direct Control Algorithm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid-control-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID Control Algorithm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fans-that-must-never-stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fans that must never stop
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kick-start-from-standstill" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Kick start from standstill
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sensor-failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensor failures
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#initialization" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Initialization
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Initialization">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#re-running-the-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Re-running the analysis
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maxpwm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        maxPwm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slow-drivers-and-fans" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Slow drivers and fans
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#device-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Device detection
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-hardware-quirks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known hardware quirks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../development/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#from-sensor-to-pwm-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From sensor to PWM value
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-your-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Find your symptom
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#monitoring" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Monitoring
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Monitoring">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stalled-fans" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stalled fans
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fan-controllers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fan Controllers
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fan Controllers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-control-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Direct Control Algorithm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid-control-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID Control Algorithm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fans-that-must-never-stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fans that must never stop
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kick-start-from-standstill" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Kick start from standstill
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sensor-failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sensor failures
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#initialization" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Initialization
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Initialization">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#re-running-the-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Re-running the analysis
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maxpwm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        maxPwm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slow-drivers-and-fans" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Slow drivers and fans
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#device-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Device detection
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-hardware-quirks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known hardware quirks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/how-it-works.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="how-fan2go-works">How fan2go works<a class="headerlink" href="#how-fan2go-works" title="Permanent link">&para;</a></h1>
+<p>This page explains what fan2go does with your fans, from reading a sensor to writing a PWM value, and which config
+key changes each step. For installation and configuration, see <a href="../getting-started/install/">Getting started</a>. The
+<a href="../development/">design documents</a> go into more detail; each section links to the matching one.</p>
+<h2 id="from-sensor-to-pwm-value">From sensor to PWM value<a class="headerlink" href="#from-sensor-to-pwm-value" title="Permanent link">&para;</a></h2>
+<p>Every fan goes through the same chain:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sensor reading                 every tempSensorPollingRate
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  -&gt; moving average            tempRollingWindowSize
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  -&gt; curve                     the fan's curve turns the average into a curve value 0..255
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>  -&gt; control algorithm         direct (default) or pid, every fanController.adjustmentTickRate
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>  -&gt; scaled to minPwm..maxPwm  curve value 0 stays PWM 0, unless neverStop
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>  -&gt; kick start, stall checks  only around standstill
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>  -&gt; pwmMap                    translates the PWM value into the value written
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>  -&gt; written to the fan
+</span></code></pre></div>
+<p>The scaling takes the value that the control algorithm passes on and spreads the curve values 1..255 over the fan's
+range:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>PWM value = minPwm + round((curve value - 1) / 254 * (maxPwm - minPwm))
+</span></code></pre></div>
+<p>Without a configured <code>minPwm</code>, the <a href="#initialization">fan analysis</a> measures it: the lowest PWM value that keeps the fan
+spinning. Without a configured <code>maxPwm</code>, it is 255, or the saturation point with <code>maxPwmRule: saturation</code> (see
+<a href="#maxpwm">maxPwm</a>). <code>fan2go fan --id &lt;id&gt; curve</code> shows the values in use ("Min PWM", "Max PWM").</p>
+<p>Curve value 0 gives PWM 0, so the fan stops. With <code>neverStop: true</code> it gives <code>minPwm</code> instead. For a fan with
+<code>minPwm: 30</code> and <code>maxPwm: 200</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Curve value</th>
+<th>PWM value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0 (30 with <code>neverStop: true</code>)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>30</td>
+</tr>
+<tr>
+<td>128</td>
+<td>30 + round(127 / 254 × 170) = 115</td>
+</tr>
+<tr>
+<td>255</td>
+<td>200</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>pwmMap</code> then translates 115 into the value fan2go writes; for most fans that is 115 as well. With
+<code>useUnscaledCurveValues: true</code>, the curve value is used as the PWM value without scaling and without <code>maxPwm</code>. Only
+0 stops the fan; values from 1 up to <code>minPwm</code> become <code>minPwm</code>.</p>
+<p>The polling rates, the window sizes and the cycle rate are global options; their defaults are in
+<a href="../configuration/#global-options">Global options</a>.</p>
+<h2 id="find-your-symptom">Find your symptom<a class="headerlink" href="#find-your-symptom" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Where to look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The fan pulses or spins up briefly when it should start</td>
+<td><a href="#kick-start-from-standstill">Kick start from standstill</a></td>
+</tr>
+<tr>
+<td>The fan gets faster on its own, or fan2go hands it back after a stall</td>
+<td><a href="#stalled-fans">Stalled fans</a></td>
+</tr>
+<tr>
+<td>A <code>neverStop</code> fan stops anyway</td>
+<td><a href="#fans-that-must-never-stop">Fans that must never stop</a>, <a href="#sensor-failures">Sensor failures</a></td>
+</tr>
+<tr>
+<td>The BIOS took over the fan</td>
+<td><a href="#sensor-failures">Sensor failures</a>, <a href="#stalled-fans">Stalled fans</a>, <a href="#cycle">Cycle</a> (failed writes)</td>
+</tr>
+<tr>
+<td>The fan runs at full speed</td>
+<td><a href="#sensor-failures">Sensor failures</a>, <a href="#stalled-fans">Stalled fans</a></td>
+</tr>
+<tr>
+<td>The fan reacts slowly or lags behind the temperature</td>
+<td><a href="#monitoring">Monitoring</a>, <a href="#direct-control-algorithm">Direct Control Algorithm</a></td>
+</tr>
+<tr>
+<td>The fan changes its speed too often</td>
+<td><a href="#direct-control-algorithm">Direct Control Algorithm</a></td>
+</tr>
+<tr>
+<td>The fans stopped at the first start, or after <code>fan init</code></td>
+<td><a href="#initialization">Initialization</a>, <a href="#fans-that-must-never-stop">Fans that must never stop</a></td>
+</tr>
+<tr>
+<td>The fan reaches full speed at a low curve value, or never does</td>
+<td><a href="#maxpwm">maxPwm</a></td>
+</tr>
+<tr>
+<td>A warning that another program changed the PWM value</td>
+<td><a href="#slow-drivers-and-fans">Slow drivers and fans</a></td>
+</tr>
+<tr>
+<td>fan2go doesn't touch a fan for a while after boot</td>
+<td><a href="#sensor-failures">Sensor failures</a> (<code>sensorWaitTimeout</code>)</td>
+</tr>
+<tr>
+<td>A fan or sensor is missing</td>
+<td><a href="#device-detection">Device detection</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="monitoring">Monitoring<a class="headerlink" href="#monitoring" title="Permanent link">&para;</a></h2>
+<p>fan2go reads temperature sensors every <code>tempSensorPollingRate</code> and fan RPM every <code>rpmPollingRate</code>, and smooths both
+with an exponential moving average. Each reading moves the average by <code>1/n</code> of the difference, with <code>n</code> set by
+<code>tempRollingWindowSize</code> or <code>rpmRollingWindowSize</code>. Despite the names, these aren't windows: older readings still count,
+just less and less. Curves and controllers use the average. Failed readings don't change it.</p>
+<p>A larger <code>n</code> is smoother but slower: after a jump, the average covers about two thirds of it after <code>n</code> readings.
+More: <a href="../development/sensors/#exponential-moving-average-with-a-window-size-parameter">Sensors (design)</a>.</p>
+<h3 id="stalled-fans">Stalled fans<a class="headerlink" href="#stalled-fans" title="Permanent link">&para;</a></h3>
+<p>A fan counts as stalled when its RPM average stays below 50 while the PWM target doesn't change. What fan2go does
+depends on the fan:</p>
+<ul>
+<li><strong><code>neverStop</code> with a working RPM sensor</strong> (fan2go has seen at least 50 RPM, in the analysis data or since it took
+  control): fan2go raises the fan's minimum PWM by 1 (not saved), waits 3 <code>rpmPollingRate</code> periods, and repeats. If
+  the fan still doesn't spin at the <a href="#maxpwm">fail-safe speed</a>, fan2go gives up and restores
+  the state the fan had before. A broken tach signal on a spinning fan ends the same way, so check the tach, or turn
+  off <code>neverStop</code> for that fan.</li>
+<li><strong><code>neverStop</code> with an RPM sensor that hasn't been seen working</strong>: a fan reading 0 RPM may just have no tach signal.
+  fan2go runs it at the fail-safe speed once, for the kick timeout or until it reads as spinning. If it still reads
+  0, fan2go warns and leaves the minimum PWM alone until the next restart or reload. With <code>kickStart.mode: off</code> there
+  is no such burst: the minimum PWM goes up step by step, so a fan without a tach signal ends at the fail-safe speed
+  and is handed back.</li>
+<li><strong>Without <code>neverStop</code></strong>: a fan whose RPM sensor has been seen working and that doesn't spin, although fan2go set at
+  least its <code>minPwm</code>, gets one warning and one notification. fan2go doesn't change its speed and logs when it spins
+  again. Usually <code>minPwm</code> is below what the fan needs to start and the kick start is off or failing: raise <code>minPwm</code>
+  or set <code>neverStop: true</code>. If the firmware stops the fan on purpose, turn the check off with
+  <code>sanityCheck.fanStalled.enabled: false</code>.</li>
+</ul>
+<p>Each stall counts once in <code>fan2go_controller_stalls_total</code> (see <a href="../reference/metrics/">Metrics</a>). More:
+<a href="../development/fan-controller-stalls/#neverstop-stall-detection">Fan controller</a>.</p>
+<h2 id="fan-controllers">Fan Controllers<a class="headerlink" href="#fan-controllers" title="Permanent link">&para;</a></h2>
+<p>Each fan has a controller. The fan's curve gives the target, the control algorithm turns the target into the next PWM
+value, and the controller writes it, within <code>minPwm</code>, <code>maxPwm</code> and <code>neverStop</code>.</p>
+<h3 id="cycle">Cycle<a class="headerlink" href="#cycle" title="Permanent link">&para;</a></h3>
+<p>One cycle is one run of the control loop, every <code>fanController.adjustmentTickRate</code>. At the start of a cycle, fan2go
+evaluates every curve once, including curves no fan uses, so the API shows their values too. Fans that share a curve
+see the same value, and a <code>pid</code> curve advances once per cycle however many fans use it. Then each controller:</p>
+<ol>
+<li>takes its curve's value as the target,</li>
+<li>runs the control algorithm,</li>
+<li>applies <code>minPwm</code>, <code>maxPwm</code> and <code>neverStop</code>,</li>
+<li>writes the PWM value,</li>
+<li>checks whether another program changed the PWM value.</li>
+</ol>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">fanController</span><span class="p">:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">adjustmentTickRate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">200ms</span>
+</span></code></pre></div>
+<p>The top-level <code>controllerAdjustmentTickRate</code> was removed in 1.0.0. fan2go refuses to start with it and prints the
+replacement.</p>
+<p>If a write fails, fan2go tries again in the next cycle. If writes keep failing for 10 seconds, it hands the fan back
+like on exit and notifies you. Typical causes are an unloaded driver, missing permissions, or a device that is gone.
+Restart fan2go or reload the config to control the fan again. While a fan runs at the <a href="#maxpwm">fail-safe speed</a> because
+of a sensor failure, failed writes are only logged.</p>
+<h3 id="direct-control-algorithm">Direct Control Algorithm<a class="headerlink" href="#direct-control-algorithm" title="Permanent link">&para;</a></h3>
+<p>The default. It passes the curve value on, optionally smoothed. Fans without a <code>controlAlgorithm</code> use it with
+<code>timeConstant: 2s</code> and <code>deadband: 1%</code>.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">some_fan</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="c1"># no smoothing at all</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">controlAlgorithm</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">direct</span>
+</span></code></pre></div>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">some_fan</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="nt">controlAlgorithm</span><span class="p">:</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nt">direct</span><span class="p">:</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">        </span><span class="c1"># Low-pass filter: after a change, the fan covers about 63% of it within this time,</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">        </span><span class="c1"># and 99% within 5 times this time. A unit is required. Default: 0 (off)</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">        </span><span class="nt">timeConstant</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2s</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">        </span><span class="c1"># Maximum increase per second, in curve units (0..255) or percent ("10%" = 25.5). Default: 0 (no limit)</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">        </span><span class="nt">rampUp</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10%</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">        </span><span class="c1"># Maximum decrease per second. Default: 0 (no limit)</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">        </span><span class="nt">rampDown</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2%</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">        </span><span class="c1"># Ignore changes smaller than this. Off (0), full speed (255), and starting or stopping</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">        </span><span class="c1"># the fan always go through. Default: 0 (off)</span>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">        </span><span class="nt">deadband</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1%</span>
+</span></code></pre></div>
+<p>All options are based on time, so they don't depend on the cycle rate. Values are curve units, before the scaling to
+<code>minPwm</code>..<code>maxPwm</code>. <code>controlAlgorithm: direct</code> without options means no smoothing; an empty <code>direct:</code> key is rejected.</p>
+<p>Starting points for <code>timeConstant</code> (with <code>deadband: 1%</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Setup</th>
+<th><code>timeConstant</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Laptop</td>
+<td><code>1s</code> (small heatsinks heat up fast)</td>
+</tr>
+<tr>
+<td>Desktop CPU with an air cooler</td>
+<td><code>2s</code> to <code>3s</code></td>
+</tr>
+<tr>
+<td>GPU</td>
+<td><code>2s</code></td>
+</tr>
+<tr>
+<td>Water cooling</td>
+<td><code>5s</code> to <code>10s</code>, and use the coolant temperature as the curve's sensor</td>
+</tr>
+</tbody>
+</table>
+<p>To speed up fast but slow down gently, add <code>rampDown</code> (<code>2%</code>: full speed to off in 50 seconds).</p>
+<p><code>maxPwmChangePerCycle</code> was removed in 1.0.0 because it depended on the cycle rate. fan2go refuses to start with it and
+prints the replacement: divide by the cycle rate in seconds, so <code>10</code> at <code>200ms</code> becomes <code>rampUp: 50</code> and
+<code>rampDown: 50</code>.</p>
+<h3 id="pid-control-algorithm">PID Control Algorithm<a class="headerlink" href="#pid-control-algorithm" title="Permanent link">&para;</a></h3>
+<p>The default before 1.0.0. Set <code>controlAlgorithm: pid</code> to keep it. It doesn't measure the fan: it compares the curve
+value with its own last output, so it works as a low-pass filter on the curve value. To control a temperature with
+real feedback, use a <a href="../configuration/curves/#pid">PID curve</a> instead.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">some_fan</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="nt">controlAlgorithm</span><span class="p">:</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">pid</span><span class="p">:</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">        </span><span class="nt">p</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span><span class="w">   </span><span class="c1"># defaults</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">        </span><span class="nt">i</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.4</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">        </span><span class="nt">d</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.01</span>
+</span></code></pre></div>
+<p>With the defaults and a <code>200ms</code> cycle, the output follows a change within a few seconds, without overshoot. Higher
+<code>i</code> is faster; <code>p</code> and <code>d</code> matter little. The values depend on the cycle rate: at slow cycle rates the defaults
+overshoot, so lower <code>i</code> if you raise <code>adjustmentTickRate</code>. The response times and limits are in
+<a href="../development/control-algorithms/#pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate">Control algorithms</a>.</p>
+<p>fan2go checks the values when it loads the config:</p>
+<ul>
+<li>Omitted values take their defaults (before 1.0.0 they were 0). Set a value to <code>0</code> to turn its term off.</li>
+<li><code>i</code> must be above 0.</li>
+<li>Values that make the loop oscillate at the configured cycle rate are rejected. The limits for the defaults are in
+  <a href="../development/control-algorithms/#validation-computes-the-stability-of-the-pid-algorithm">Control algorithms</a>.</li>
+<li>fan2go warns about more than 1% overshoot. If <code>adjustmentTickRate</code> is shorter than <code>1s</code>, it also warns about values
+  that would be unstable at <code>1s</code>, because slow <code>cmd</code> fans run the loop that slowly.</li>
+</ul>
+<p>The <code>controlLoop</code> setting was removed in 1.0.0. fan2go refuses to start with it and prints the <code>controlAlgorithm</code>
+block that replaces it. Its omitted values were 0, so write all three, with <code>i</code> above 0.</p>
+<p>The first cycle after a start or reload applies the curve value directly, and the loop starts as if it had settled
+there. After a pause (e.g. a sensor failure), it doesn't try to catch up all at once. More:
+<a href="../development/control-algorithms/">Control algorithms</a>.</p>
+<h2 id="fans-that-must-never-stop">Fans that must never stop<a class="headerlink" href="#fans-that-must-never-stop" title="Permanent link">&para;</a></h2>
+<p>With <code>neverStop: true</code>, fan2go never sets the fan below its <code>minPwm</code>, even at curve value 0. Like every <code>minPwm</code>, it
+is a value before the <code>pwmMap</code>.</p>
+<ul>
+<li><strong>hwmon and nvidia fans</strong> get <code>minPwm</code> from the analysis, or from a configured <code>minPwm</code> or <code>startPwm</code>. A fan without
+  an RPM sensor and without these values has no <code>minPwm</code> above 0, so configure one.</li>
+<li><strong>File and cmd fans</strong> aren't analyzed. Their <code>minPwm</code> is the configured <code>minPwm</code>, else <code>startPwm</code>, else 0. If that
+  ends up as raw PWM 0, config validation rejects the fan. Set <code>minPwm</code> to the lowest value that keeps the fan
+  spinning, or use a <code>pwmMap</code> that maps 0 to such a value (e.g. <code>linear: {0: 40, 255: 255}</code>).</li>
+</ul>
+<p><strong>The analysis of a hwmon or nvidia fan with an RPM sensor stops the fan</strong>, even with <code>neverStop: true</code>, because
+measuring the RPM curve needs it. That happens on the first start, and again when the saved curve is lost, when the
+fan gained an RPM sensor, or when its <a href="#known-hardware-quirks">hardware quirks</a> changed and no usable data is left.
+<code>minPwm</code>, <code>startPwm</code> and <code>neverStop</code> don't limit the analysis.</p>
+<p>To keep a pump or similar running during the analysis, configure a <code>setPwmToGetPwmMap</code> (e.g. <code>identity</code>) and a
+<code>pwmMap</code> whose lowest value keeps it spinning (e.g. <code>linear: {0: 80, 255: 255}</code>). The analysis, like the controller
+afterwards, only writes values from the <code>pwmMap</code>. Or stop the daemon and run <code>fan2go fan --id &lt;id&gt; init</code> while you
+watch the temperatures.</p>
+<p>Outside of an analysis, fan2go never sweeps a <code>neverStop</code> fan. If such a fan has no measured <code>setPwmToGetPwmMap</code>,
+fan2go assumes a 1:1 map and warns on every start until it is measured (by <code>fan init</code>, or set it in the config). A
+hwmon fan with an RPM sensor whose saved map was lost stops with an error instead.</p>
+<h2 id="kick-start-from-standstill">Kick start from standstill<a class="headerlink" href="#kick-start-from-standstill" title="Permanent link">&para;</a></h2>
+<p>A fan needs more power to start than to keep spinning. When fan2go sets a value that should start a stopped fan, it
+watches the RPM for a few seconds. If the fan doesn't move, fan2go gives it a higher PWM value (a kick) until it spins,
+then drops to the target. Fans that already spin, or targets high enough to start the fan anyway, get no kick. fan2go
+needs two readings to decide, because some chips return a wrong value now and then, and some drivers update the RPM
+only every second or two.</p>
+<p>If the fan stops again right after a kick, the target is too low to keep it spinning. fan2go kicks once more, slightly
+higher. If the fan stops again, it warns that <code>minPwm</code> is too low and stops kicking at that target until the next
+restart or reload.</p>
+<p>With <code>kickStart.mode: auto</code> (the default), the kick uses, in this order: <code>kickStart.pwm</code>, a configured <code>startPwm</code>
+above <code>minPwm</code>, or the start value measured by the analysis plus a small margin. If a kick doesn't work within a few
+seconds, fan2go raises it a step, up to the fail-safe speed, and keeps the higher value until the next restart or
+reload. If even the fail-safe speed fails, it warns and stops kicking that fan. For cmd or file fans whose RPM updates
+slowly, set <code>rpmPollingRate</code> to at least that interval.</p>
+<p>Fans analyzed by an older fan2go have no measured start value. They try the target first, and only get a kick if that
+fails. Run <code>fan init</code> to measure the value.</p>
+<p>A fan without a working RPM sensor only gets a kick with an explicit value: <code>kickStart.pwm</code>, or with <code>mode: auto</code> a
+configured <code>startPwm</code> above <code>minPwm</code>. It gets the kick for <code>kickStart.duration</code> every time it should start, including
+when fan2go starts or reloads. Use <code>mode: off</code> for pumps and anything else that must never get a burst. The timing
+and the size of the steps: <a href="../development/fan-controller-stalls/#kick-start-from-standstill">Fan controller</a>.</p>
+<h2 id="sensor-failures">Sensor failures<a class="headerlink" href="#sensor-failures" title="Permanent link">&para;</a></h2>
+<p>Curves don't read sensors; they use the values the sensor monitors recorded. A failed reading leaves the value
+unchanged. Only the first failure in a row and the recovery are logged.</p>
+<p>A sensor value is <strong>stale</strong> when its last good reading is older than <code>sensorStaleTimeout</code>, or when it was never read.
+A curve with a stale sensor can't be evaluated, and neither can a <code>function</code> curve that uses such a curve.</p>
+<p>While a fan's curve can't be evaluated, fan2go applies its <code>onSensorFailure</code> setting:</p>
+<ul>
+<li><code>restore</code> (default): hand the fan back like on exit, usually to the BIOS. If that would leave the fan at a fixed
+  manual PWM value, fan2go uses <code>max</code> instead. That is the case if its original mode was manual, it is a file or cmd
+  fan, <code>controlMode.onExit</code> is <code>none</code> or only sets a <code>speed</code>, or writing the mode fails.</li>
+<li><code>max</code>: set the fan to the <a href="#maxpwm">fail-safe speed</a>.</li>
+</ul>
+<p>With <code>restore</code>, the BIOS curve usually follows the CPU temperature only, so a case fan cooling the GPU may stay slow
+while the GPU sensor is gone. A <code>neverStop</code> fan may stop if the BIOS stops it. If you want full speed whenever a sensor
+fails, use <code>onSensorFailure: max</code>.</p>
+<p>fan2go keeps trying every cycle. After <code>restore</code>, it takes control again once the curve has worked for twice
+<code>sensorStaleTimeout</code> in a row, so a flaky sensor doesn't flip the fan back and forth. After <code>max</code>, the control
+algorithm starts from full speed and comes down gradually. Entering and leaving the failure state is logged and
+notified once each.</p>
+<p>At startup and after a reload, a controller whose curve can't be evaluated yet waits up to
+<code>fanController.sensorWaitTimeout</code> (<code>0</code> turns it off) without touching the fan, e.g. for a hwmon device that appears
+late during boot. fan2go keeps looking for missing hwmon devices and picks them up when they appear.</p>
+<p>The config is rejected if a polling rate, <code>sensorStaleTimeout</code> or <code>fanController.adjustmentTickRate</code> isn't above 0, if
+a rolling window size is below 1, or if <code>sensorStaleTimeout</code> isn't longer than <code>tempSensorPollingRate</code>. fan2go warns if
+it is shorter than twice <code>tempSensorPollingRate</code>. More: <a href="../development/sensors/">Sensors (design)</a>,
+<a href="../development/fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Fan controller</a>.</p>
+<h2 id="initialization">Initialization<a class="headerlink" href="#initialization" title="Permanent link">&para;</a></h2>
+<p>The first time fan2go sees a fan, it measures how the fan responds to PWM values.</p>
+<p>First, fan2go writes every PWM value from 0 to 255 and records what the fan reports back (<code>setPwmToGetPwmMap</code>). It
+skips this if the map is configured, if a <a href="#known-hardware-quirks">known hardware quirk</a> gives the driver's formula, or
+if the PWM value can't be read. A <code>neverStop</code> fan is only swept as part of an analysis (see
+<a href="#fans-that-must-never-stop">Fans that must never stop</a>). File and cmd fans get this step, but no analysis.</p>
+<p>Then it measures the RPM curve, at a few PWM values instead of all 256:</p>
+<ol>
+<li>It searches for the lowest PWM value that keeps the fan spinning (<code>minPwm</code>). With <code>kickStart.mode: auto</code> (the
+   default), it also measures the PWM value that starts the fan from standstill (for the
+   <a href="#kick-start-from-standstill">kick start</a>) and how fast the fan and its RPM sensor react.</li>
+<li>It scans the upper range for the highest useful PWM value (<code>maxPwm</code>).</li>
+<li>It measures a few points in between.</li>
+<li>It cleans up the data: filtering, interpolation, and making the curve rise monotonically.</li>
+</ol>
+<p>This takes about 1.5 minutes per fan. Measuring the start value for the kick start can add up to 2 minutes for a
+large fan that coasts for a long time, and checking the curve top for <a href="#maxpwm"><code>maxPwmRule: saturation</code></a> adds about
+a minute for a fan that saturates early. Slow drivers take longer. <code>analysis.settleTimeout</code>, <code>analysis.sampleCount</code>,
+<code>analysis.sampleDelay</code> and <code>fanResponseDelay</code> change the timing. All fans are analyzed at the same time unless you set
+<code>runFanInitializationInParallel: false</code>. Then the others wait; fans with saved data usually start right away.</p>
+<p>The results go into the database at <code>dbPath</code>, so each fan is analyzed only once. If a fan's saved data is corrupt,
+fan2go deletes it and analyzes the fan again. If the database itself can't be read (e.g. another process holds the
+lock for more than a minute), the fan's controller stops with an error. If it had already changed the fan's settings,
+it hands the fan back as configured in <code>controlMode.onExit</code>.</p>
+<p>A newer fan2go reads the database of an older one. After a downgrade to a version that doesn't know the database
+format, fan2go refuses to start (exit code 78) and leaves the database alone. Install the newer version again, or move
+the database away (<code>sudo mv /var/lib/fan2go/fan2go.db{,.bak}</code>) to analyze all fans again.</p>
+<h3 id="re-running-the-analysis">Re-running the analysis<a class="headerlink" href="#re-running-the-analysis" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>fan2go fan --id &lt;id&gt; init</code> analyzes one fan again and hands it back afterwards (see <code>controlMode.onExit</code>). The
+  saved data is replaced only if the analysis succeeds.</li>
+<li><code>fan2go fan --id &lt;id&gt; reset</code> deletes the saved data, so the daemon analyzes the fan on its next start. If fan2go
+  didn't hand the fan back the last time (killed, crashed, or the restore failed), <code>reset</code> does that first, and
+  deletes the saved state even if that fails. This also works for a fan that is no longer configured or whose device
+  is gone, e.g. to stop the warning about a saved state that can't be restored.</li>
+</ul>
+<p>Stop the daemon first (<code>sudo systemctl stop fan2go</code>) and start it again afterwards. <code>fan init</code>, <code>fan reset</code>,
+<code>fan speed</code> and <code>fan mode</code> refuse to run while the daemon uses the same database, and the daemon won't start while
+one of them runs. fan2go holds an advisory lock on <code>&lt;dbPath&gt;.lock</code> for this, which the system releases when the
+process exits, even if it was killed.</p>
+<h3 id="maxpwm">maxPwm<a class="headerlink" href="#maxpwm" title="Permanent link">&para;</a></h3>
+<p>Without a configured <code>maxPwm</code>, the fan uses its full range: curve value 255 is PWM 255. With
+<code>maxPwmRule: saturation</code>, <code>maxPwm</code> is the lowest PWM value at which the fan reaches 98% of its peak RPM, so a fan that
+is at full speed at PWM 150 spreads the whole curve over <code>minPwm</code> to 150. The analysis measures the top of the curve a
+second time, so that a single bad reading doesn't decide <code>maxPwm</code>.</p>
+<p>Some fans don't use their saturation point, even with this rule. fan2go logs on every start which <code>maxPwm</code>
+it uses and why:</p>
+<ul>
+<li>If the analysis can't find a saturation point it trusts, the fan keeps the full range, and fan2go logs <code>Derived
+  maxPwm 255: the full range, the analysis found no lower one it could rely on</code>. Running <code>fan init</code> again may find
+  one; otherwise set <code>maxPwm</code> yourself.</li>
+<li>Fans analyzed by fan2go 0.16 or older keep the rule of those versions: <code>maxPwm</code> is the highest PWM value with 95% of
+  the peak RPM. For their saved curves, that is the full range. If the saturation point is clearly lower, fan2go says
+  so and recommends <code>fan init</code>.</li>
+<li>Fans analyzed without <code>maxPwmRule: saturation</code> keep the full range if their curve top would have needed a second
+  measurement, until you run <code>fan init</code>.</li>
+</ul>
+<p><code>fan2go fan --id &lt;id&gt; curve</code> shows the rule ("Max PWM Rule") and the measured saturation point ("Measured Max PWM").
+More: <a href="../development/max-pwm/#the-saved-saturation-rule-of-the-curve">Fan analysis</a>.</p>
+<p>The <strong>fail-safe speed</strong> is the configured <code>maxPwm</code>, or 255, never a <code>maxPwm</code> derived by the analysis. fan2go uses it
+with <code>onSensorFailure: max</code>, for a <code>neverStop</code> fan that doesn't spin, and as the highest kick.</p>
+<h3 id="slow-drivers-and-fans">Slow drivers and fans<a class="headerlink" href="#slow-drivers-and-fans" title="Permanent link">&para;</a></h3>
+<p>Some drivers report a newly written PWM value only after a while, e.g. older versions of the out-of-tree <code>nct6687</code>
+driver. fan2go measures this delay during the analysis and doesn't mistake the old value for a change by another
+program (see <a href="../development/fan-analysis/#measure-the-readback-delay">Fan analysis</a>). Fans analyzed by an older
+version have no measured delay until you run <code>fan init</code>. <code>pwmSetDelay</code> sets a minimum wait after each write.</p>
+<p>If the analysis of a fan fails, the fan may need more time to react. Raise <code>fanResponseDelay</code> in the config, or pass
+<code>--fan-response-delay &lt;delay&gt;</code> to <code>fan init</code>.</p>
+<p>More: <a href="../development/fan-analysis/">Fan analysis</a>.</p>
+<h2 id="device-detection">Device detection<a class="headerlink" href="#device-detection" title="Permanent link">&para;</a></h2>
+<p>fan2go uses libsensors (lm-sensors) to find hwmon chips, sensors and fans. It loads <code>libsensors.so.5</code>,
+<code>libsensors.so.4</code> or <code>libsensors.so</code> at runtime instead of linking it, so one binary works on all distributions.
+Because libsensors reads <code>/etc/sensors3.conf</code>, its <code>ignore</code> statements hide sensors and fans from fan2go, and its
+<code>compute</code> statements apply to the min and max values read during detection. Files in <code>/etc/sensors.d</code> are not read.
+Sensor, fan and PWM values are read and written in sysfs directly.</p>
+<p>Without libsensors, or if <code>/etc/sensors3.conf</code> can't be read, fan2go logs a warning and scans <code>/sys/class/hwmon</code>
+itself, the same way libsensors 3.6.2 does. Everything works, except that <code>/etc/sensors3.conf</code> doesn't apply.</p>
+<p>A fan's <code>index</code> counts only the inputs that are not ignored, so an <code>ignore</code> statement can change it. <code>channel</code> isn't
+affected. Run <code>fan2go detect</code> to see what fan2go found. Details: <a href="../development/sensors/">Sensors (design)</a>.</p>
+<h2 id="known-hardware-quirks">Known hardware quirks<a class="headerlink" href="#known-hardware-quirks" title="Permanent link">&para;</a></h2>
+<p>For a few devices, fan2go knows from the kernel docs and driver sources how the driver behaves, and handles it
+automatically, e.g. the formula that gives the <code>setPwmToGetPwmMap</code>. Applied entries are logged at startup and listed
+in the <code>Quirks</code> column of <code>fan2go detect</code>. The devices, what each entry does, how it interacts with your config, and
+recipes for devices without an entry: <a href="../reference/hardware-quirks/">Known hardware quirks</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../getting-started/first-steps/" class="md-footer__link md-footer__link--prev" aria-label="Previous: First steps">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                First steps
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../configuration/" class="md-footer__link md-footer__link--next" aria-label="Next: Configuration">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Configuration
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../javascripts/terms.js"></script>
+      
+        <script src="../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>

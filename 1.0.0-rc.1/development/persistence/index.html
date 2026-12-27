@@ -1,0 +1,2277 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/persistence/">
+      
+      
+      
+      
+        <link rel="prev" href="../max-pwm/">
+      
+      
+        <link rel="next" href="https://github.com/markusressel/fan2go/releases">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Persistence - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Persistence
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Overview
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#start-here-by-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Start here by symptom
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Terms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The file
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-buckets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The buckets
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-bbolt-file-opened-per-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One bbolt file, opened per operation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-process-per-database-the-process-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One process per database: the process lock
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-format-version-refuse-a-newer-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Database format version: refuse a newer one
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fan2go-fan-init-fresh-data-replaced-on-success" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>fan2go fan init</code>: fresh data, replaced on success
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fan2go-fan-reset-hand-back-then-delete" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>fan2go fan reset</code>: hand back, then delete
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Overview
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#start-here-by-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Start here by symptom
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Terms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The file
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-buckets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The buckets
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-bbolt-file-opened-per-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One bbolt file, opened per operation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-process-per-database-the-process-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One process per database: the process lock
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-format-version-refuse-a-newer-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Database format version: refuse a newer one
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fan2go-fan-init-fresh-data-replaced-on-success" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>fan2go fan init</code>: fresh data, replaced on success
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fan2go-fan-reset-hand-back-then-delete" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>fan2go fan reset</code>: hand back, then delete
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/persistence.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="persistence-the-database">Persistence: the database<a class="headerlink" href="#persistence-the-database" title="Permanent link">&para;</a></h1>
+<p>fan2go keeps two kinds of data in a local database: the results of the <a href="../fan-analysis/">fan analysis</a>, so later
+starts skip the measurement, and the original state of each fan while fan2go controls it, so a later run can hand the
+fan back after a crash (see <a href="../daemon/#hand-back-the-fans-of-an-earlier-run">Hand back the fans of an earlier run</a>).
+This document describes the file and its buckets, the process lock that keeps two fan2go processes apart, the format
+version, and the commands <code>fan2go fan init</code> and <code>fan2go fan reset</code> that replace and delete the data.</p>
+<p>The code lives in <code>internal/persistence/persistence.go</code> (storage), <code>internal/persistence/analysis_info.go</code> (the
+<code>fanAnalysisInfo</code> record), <code>internal/persistence/process_lock.go</code> (the process lock), <code>internal/persistence/trust.go</code>
+(the trust check), <code>internal/persistence/original_state.go</code> (the saved original states) and <code>cmd/fan/init.go</code> /
+<code>cmd/fan/reset.go</code> (CLI).</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
+<h3 id="start-here-by-symptom">Start here by symptom<a class="headerlink" href="#start-here-by-symptom" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The daemon exits with code 78 and names the database format version</strong>: the database was written by a newer
+  fan2go. See <a href="#database-format-version-refuse-a-newer-one">Database format version</a>.</li>
+<li><strong>The daemon, <code>fan init</code> or <code>fan reset</code> refuses to run because another fan2go process uses the database</strong>: see
+  <a href="#one-process-per-database-the-process-lock">the process lock</a>.</li>
+<li><strong>The daemon exits with code 78 and names the directory of <code>dbPath</code></strong>: the directory isn't writable, see
+  <a href="../daemon/#startup-sequence">Startup sequence</a>.</li>
+<li><strong>A fan is analyzed again on every start, or never again</strong>: see
+  <a href="../fan-analysis/#re-analyze-only-on-missing-or-corrupt-data">Re-analyze only on missing or corrupt data</a>.</li>
+</ul>
+<h3 id="terms">Terms<a class="headerlink" href="#terms" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Analysis data</strong>: the RPM curve, the <code>setPwmToGetPwmMap</code>, the <code>pwmMap</code> and the <code>fanAnalysisInfo</code> record of a fan.</li>
+<li><strong>Original state</strong>: the control mode and PWM value a fan had before fan2go took it over, with the part of the fan
+  config needed to hand it back (<code>fanOriginalState</code>).</li>
+<li><strong>Process lock</strong>: an advisory lock on <code>&lt;dbPath&gt;.lock</code> that only one fan2go process can hold.</li>
+</ul>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<h3 id="the-file">The file<a class="headerlink" href="#the-file" title="Permanent link">&para;</a></h3>
+<p>Data is stored in a bbolt database at <code>dbPath</code> (default <code>/var/lib/fan2go/fan2go.db</code>). The daemon calls
+<code>Persistence.Init</code>, which creates the parent directory (mode 0755); the file is created with mode 0600. In a
+directory that fails the trust check (<code>persistence.CheckDatabaseTrust</code>, see
+<a href="../daemon/#security-the-trust-check-of-the-database">the trust check</a>), the file is opened with <code>O_NOFOLLOW</code>. Every
+<code>Load</code>/<code>Save</code>/<code>Delete</code> opens the database, runs one transaction and closes it again. bbolt takes an exclusive file
+lock on open and waits up to 1 minute (<code>bolt.Options{Timeout: 1 * time.Minute}</code>) before it gives up.</p>
+<h3 id="the-buckets">The buckets<a class="headerlink" href="#the-buckets" title="Permanent link">&para;</a></h3>
+<p>Five buckets, keyed by fan <code>id</code>, values are JSON, and the <code>meta</code> bucket with the format version of the database (see
+<a href="#database-format-version-refuse-a-newer-one">Database format version</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Bucket</th>
+<th>Content</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fans</code></td>
+<td>RPM curve, target PWM to RPM (or <code>null</code>)</td>
+<td><code>{"0":0,"1":0,...,"255":1510}</code></td>
+</tr>
+<tr>
+<td><code>fanSetPwmToGetPwmMap</code></td>
+<td>set PWM to reported PWM</td>
+<td><code>{"0":0,"1":1,...}</code></td>
+</tr>
+<tr>
+<td><code>fanPwmMapping</code></td>
+<td><code>pwmMap</code>, an array of exactly 256 values</td>
+<td><code>[0,1,2,...,255]</code></td>
+</tr>
+<tr>
+<td><code>fanOriginalState</code></td>
+<td>state before fan2go took control, only while it controls the fan</td>
+<td><code>{"hardware":"hwmon:nct6798/1/pwm1","controlMode":2,"automaticControlMode":5,"pwm":120,"fan":{"version":1,"hwMon":{"platform":"nct6798","index":1,"rpmChannel":1,"pwmChannel":1,"hwmonName":"nct6798",...}}}</code></td>
+</tr>
+<tr>
+<td><code>fanAnalysisInfo</code></td>
+<td>see below</td>
+<td><code>{"quirk":"corsaircpro","quirkVersion":1,"readbackDelayMillis":0,"breakawayPwm":116,"tachIntervalMillis":1000,"spinUpMillis":1800,"coastDownMillis":6500,"maxPwmRule":"peakRatio","pwmRange":255}</code></td>
+</tr>
+</tbody>
+</table>
+<p>The <code>fanAnalysisInfo</code> record describes how the analysis data was measured:</p>
+<ul>
+<li>the known hardware quirks entry the analysis data of a hwmon fan was measured with
+  (<a href="../../reference/hardware-quirks/#persistence">details</a>);</li>
+<li>the measured readback delay, for fans whose PWM can be read back (see
+  <a href="../fan-analysis/#measure-the-readback-delay">Measure the readback delay</a>);</li>
+<li>the measured breakaway PWM value, tach interval, spin-up delay and coast-down time (see
+  <a href="../fan-analysis/#measure-the-breakaway-pwm-value">Measure the breakaway PWM value</a>);</li>
+<li>the saturation rule of the curve (see <a href="../max-pwm/#the-saved-saturation-rule-of-the-curve"><code>maxPwm</code></a>);</li>
+<li>whether the saved <code>setPwmToGetPwmMap</code> was assumed for a <code>neverStop</code> fan (<code>assumedSetPwmToGetPwmMap</code>, also for file
+  and cmd fans; see <a href="../fan-analysis/#neverstop-fans-arent-swept-unattended"><code>neverStop</code> fans aren't swept unattended</a>);</li>
+<li>the range of the saved PWM values (<code>pwmRange</code>, 255). A record without it has nvidia values in percent, converted on
+  start (see <a href="../fan-controller/#nvidia-fans-use-0255-like-every-other-fan-type">fan-controller.md</a>).</li>
+</ul>
+<p>A fan without an RPM sensor stores <code>null</code> in <code>fans</code>: it counts as "analyzed, no curve" as long as the fan has no
+RPM sensor. If a hwmon or nvidia fan has one later (a fixed <code>rpmChannel</code>, a driver that was loaded late), the <code>null</code>
+curve counts as missing and the fan is analyzed again. File and cmd fans store their fixed linear curve (0..255 to
+0..255). It isn't a measurement: their boundaries come from the config, and it doesn't count as a working tach for
+the stall check and the kick start (<code>tachIsCredible</code>). <code>fan2go fan curve</code> shows it, though.</p>
+<p><code>fanOriginalState</code> is not analysis data: it is described in <a href="../fan-controller/">fan-controller.md</a>, uses a 5 s lock
+timeout, and its entries of removed fans are handed back at daemon start and deleted if that is complete (see
+<a href="../daemon/#hand-back-the-fans-of-an-earlier-run">Hand back the fans of an earlier run</a>).</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="one-bbolt-file-opened-per-operation">One bbolt file, opened per operation<a class="headerlink" href="#one-bbolt-file-opened-per-operation" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: All data is in one bbolt file. Every access opens it, runs one transaction and closes it again (see
+<a href="#the-file">The file</a>). Values are JSON.</p>
+<p><strong>Why</strong>: bbolt is an embedded, pure Go key-value store: no external service, one file, crash-safe transactions.
+Opening it per operation lets the read-only CLI command <code>fan curve</code> read the file while the daemon runs,
+because no process keeps the bbolt lock. <code>fan init</code> and <code>fan reset</code> take the exclusive process lock and refuse to run
+next to the daemon (see <a href="#one-process-per-database-the-process-lock">below</a>). JSON values are easy to inspect and
+tolerant of small type changes. The reasons for bbolt and JSON aren't documented; this is the likely rationale.</p>
+<p><strong>Who benefits</strong>: Packagers (no service dependency, one path to configure), users who run CLI commands while the
+daemon runs.</p>
+<p><strong>Trade-offs</strong>: Every access pays for opening the file and taking the lock; parallel controllers in one process
+serialize on it. If another process keeps the file open for more than a minute, loads fail and the affected
+controllers stop (see <a href="../fan-analysis/#re-analyze-only-on-missing-or-corrupt-data">Re-analyze only on missing or corrupt data</a>).
+Analysis data of fans that were removed from the config is never cleaned up.</p>
+<h3 id="one-process-per-database-the-process-lock">One process per database: the process lock<a class="headerlink" href="#one-process-per-database-the-process-lock" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A database is used by one fan2go process at a time. The daemon, <code>fan init</code>, <code>fan reset</code> and the writing
+forms <code>fan speed &lt;value&gt;</code> and <code>fan mode &lt;value&gt;</code> take an advisory lock (<code>flock</code>) on <code>&lt;dbPath&gt;.lock</code> and refuse to run
+if another process holds it (<code>persistence.AcquireProcessLock</code>). The daemon holds it from its start until it exits,
+the commands only while they run.</p>
+<ul>
+<li>The file contains the PID of the holder for the error message.</li>
+<li>The kernel releases the lock when the process exits, also after <code>SIGKILL</code>, so a lock file left behind never blocks
+  and needs no stale-PID check.</li>
+<li>The lock file is truncated, so it is always opened with <code>O_NOFOLLOW</code> and must be a regular file.</li>
+<li>Read-only commands don't take the lock: <code>fan curve</code>, <code>fan rpm</code>, and <code>fan speed</code> and <code>fan mode</code> without a value.</li>
+<li>The daemon creates the directory of <code>dbPath</code>. If it doesn't exist, no daemon has used the database, and
+  <code>fan speed &lt;value&gt;</code> and <code>fan mode &lt;value&gt;</code> take no lock (and don't create the directory).</li>
+<li>A user that can't write the lock file (<code>fan speed &lt;value&gt;</code> for a file fan, without root) takes a shared lock on it
+  instead (<code>persistence.AcquireProcessLockShared</code>), so writing to a fan that this user may access keeps working while
+  no daemon runs.</li>
+</ul>
+<p>The error tells the user to stop the other process first: "another fan2go process (PID 1234) uses the fan2go database
+(lock file /var/lib/fan2go/fan2go.db.lock). Is the fan2go daemon running? Stop it first (e.g. 'sudo systemctl stop
+fan2go'), then run this command again". The daemon refuses to start while one of the commands runs (exit code 1).</p>
+<p><strong>Why</strong>: A value written by the CLI would be overwritten by the daemon on its next update. <code>fan init</code> used to run next
+to the daemon: both wrote to the same fan, the measurement was garbage, and the daemon kept its old data. The API
+can't be used to detect the daemon, because it is off by default.</p>
+<p><strong>Trade-offs</strong>: The daemon has to be stopped for <code>fan init</code> and <code>fan reset</code>, also to analyze a fan it doesn't control.
+The lock is per database, not per fan: a second daemon with another <code>dbPath</code> isn't detected. The lock of
+<code>runFanInitializationInParallel: false</code> only covers one process.</p>
+<h3 id="database-format-version-refuse-a-newer-one">Database format version: refuse a newer one<a class="headerlink" href="#database-format-version-refuse-a-newer-one" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The <code>meta</code> bucket holds the key <code>formatVersion</code>, a decimal number (<code>persistence.FormatVersion</code>, 1). Every
+open of the database (<code>openPersistenceFile</code>) checks it. A database without it has version 1 (the format of the
+versions before it was introduced) and gets it written. A database with a newer version, or one that can't be read
+as a number, is closed again without reading or changing anything: every <code>Load</code>/<code>Save</code>/<code>Delete</code> returns an error that
+wraps <code>persistence.ErrUnsupportedFormat</code>, which is not <code>IsMissingOrCorrupt</code>, so no entry is deleted as corrupt and no
+fan is analyzed again. The daemon checks the version right after it took the process lock, before it touches a fan
+(<code>persistence.CheckFormatVersion</code>), and exits with a config error (code 78), so systemd doesn't restart it. <code>fan init</code>
+and <code>fan reset</code> check it before they touch a fan (<code>openPersistenceExclusively</code>). The error says to install the newer
+version again or to move the database away. RELEASING.md says when to increment the version.</p>
+<p><strong>Why</strong>: Without a version, an older fan2go (after a downgrade) deletes the entries that it can't parse as corrupt
+(see <a href="../fan-analysis/#re-analyze-only-on-missing-or-corrupt-data">Re-analyze only on missing or corrupt data</a>) and
+analyzes the fans again, which stops them. Worse, it may parse an entry whose meaning has changed and control the fans
+with wrong data. Refusing to start leaves the fans with the firmware or driver, as before fan2go ran, and keeps the
+data for the newer version. Running without the database was rejected: every fan without usable data would have to
+be analyzed (and stopped) on every start, and the original fan states for the hand back after a crash couldn't be
+saved.</p>
+<p><strong>Who benefits</strong>: Users who downgrade after a problem with a new release: the newer version keeps its data, and the
+older one doesn't stop the fans for an analysis or run them with misread data.</p>
+<p><strong>Trade-offs</strong>: A downgrade across a format version needs the user to act (move the database away, which means a
+new analysis). Releases up to 0.16.0 don't check the version: they ignore the <code>meta</code> bucket and may delete entries
+they can't parse. While the daemon refuses to start, fans that a crashed newer version didn't hand back stay as it
+left them: their saved original states are in the database the older version doesn't read.</p>
+<h3 id="fan2go-fan-init-fresh-data-replaced-on-success"><code>fan2go fan init</code>: fresh data, replaced on success<a class="headerlink" href="#fan2go-fan-init-fresh-data-replaced-on-success" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>fan2go fan --id &lt;id&gt; init</code> measures the fan again with <code>RunInitializationAndRestore</code>: the
+<code>setPwmToGetPwmMap</code> (unless it comes from the config or a known readback formula), the <code>pwmMap</code> and the RPM curve.</p>
+<ul>
+<li>It doesn't use the saved data of the fan (<code>freshAnalysis</code>), and doesn't change it until the analysis succeeded.
+  Then it deletes the saved RPM curve, <code>setPwmToGetPwmMap</code>, <code>pwmMap</code> and analysis info, and saves the new ones in one
+  transaction (<code>Persistence.ReplaceFanAnalysisData</code>). A failed or interrupted run, or a failed save, keeps the saved
+  data.</li>
+<li>It prints the measured curve.</li>
+<li>It always hands the fan back afterwards: on success, on errors, on SIGINT/SIGTERM and on panics (unless it failed
+  before writing to the fan). Hand back means the original control mode and PWM value, or <code>controlMode.onExit</code> (see
+  <a href="../fan-controller/">Fan controller</a>).</li>
+<li>Like the daemon, it saves the original state in <code>fanOriginalState</code> while it controls the fan, uses a saved one (left
+  behind by a killed daemon or <code>fan init</code>) instead of the current state, and deletes it after a complete hand back.</li>
+<li>It sweeps fans with <code>neverStop</code> too (see
+  <a href="../fan-analysis/#neverstop-fans-arent-swept-unattended"><code>neverStop</code> fans aren't swept unattended</a>).</li>
+<li>It creates the database directory (<code>Persistence.Init</code>) and takes the process lock.</li>
+<li>Flags: <code>--fan-response-delay</code> (<code>-e</code>) and <code>--assume-pwm-map-identity</code>.</li>
+</ul>
+<p>Errors saving the result are returned (the analysis fails), in <code>fan init</code> and in the daemon. Before, the daemon only
+logged a failed save and then failed with a confusing "not exist" when it loaded the data again.</p>
+<p><strong>Why</strong>: Before #512, a failed or interrupted <code>fan init</code> left the fan in manual mode, in one case at PWM 255 (#511).
+Before #549, a successful run left the fan in manual mode at the last PWM value of the analysis while the daemon was
+stopped. Before 1.0.0, <code>fan init</code> deleted the data before it measured, so a failed or interrupted run lost valid data
+and the next start ran an unexpected analysis. On a system where the daemon never ran, the command failed with "no
+such file or directory".</p>
+<p><strong>Who benefits</strong>: Users re-analyzing a fan by hand, especially without the daemon running: the fan never stays at an
+arbitrary speed, and the old data survives a failed run.</p>
+<p><strong>Trade-offs</strong>: The daemon (which analyzes only fans without usable data) saves the analysis info and then the curve,
+in two transactions; if it is killed in between, the curve is missing, and the next start analyzes the fan again. The
+other order would leave a curve without its record, which counts as data of an older version (see
+<a href="../../reference/hardware-quirks/#persistence">Persistence</a>). A running daemon doesn't pick up data written by
+<code>fan init</code> until restart or reload; it has to be stopped for <code>fan init</code> anyway.</p>
+<h3 id="fan2go-fan-reset-hand-back-then-delete"><code>fan2go fan reset</code>: hand back, then delete<a class="headerlink" href="#fan2go-fan-reset-hand-back-then-delete" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>fan2go fan --id &lt;id&gt; reset</code> deletes the analysis data of the fan. It creates the database directory
+and takes the process lock, like <code>fan init</code>.</p>
+<ul>
+<li>If there is a saved original state, it first hands the fan back to it like the daemon start does for a fan without
+  a controller (with the saved fan config and <code>onExit</code>, <code>internal.ResetSavedFanState</code>), and then deletes it. It
+  deletes it also if the hand back was incomplete, the fan can't be found, or the database fails its trust check for
+  the saved config of a <code>cmd</code> or <code>file</code> fan (the command doesn't run, the file isn't written; see
+  <a href="../daemon/#security-the-trust-check-of-the-database">the trust check</a>).</li>
+<li>It accepts the id of a fan that is not configured anymore if it has a saved original state.</li>
+<li>For a configured fan whose device can't be found (e.g. a removed hwmon chip), it still hands back and deletes the
+  saved original state, then fails with the lookup error: the analysis data is kept.</li>
+<li>Only a config that can't be loaded stops it before the saved state is touched.</li>
+</ul>
+<p><strong>Why</strong>: The warnings about a saved state that can't be handed back point to this command: it is the way to clear a
+state whose fan is gone for good. The user asked to clear it, so it is deleted even if the hand back didn't work.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p><code>dbPath</code> (default <code>/var/lib/fan2go/fan2go.db</code>) is in the <a href="../daemon/#configuration">table of the daemon</a>. It isn't
+reloadable. With the systemd unit, a <code>dbPath</code> outside <code>/var/lib/fan2go</code>, <code>/etc/fan2go</code>, <code>/var/log/fan2go</code> and
+<code>/run/fan2go</code> needs <code>ReadWritePaths=</code> (see <a href="../daemon/#systemd-hardened-unit-restart-on-any-exit">systemd</a>).</p>
+<p>CLI: <code>fan2go fan --id &lt;id&gt; init [--fan-response-delay &lt;delay&gt;] [--assume-pwm-map-identity]</code>,
+<code>fan2go fan --id &lt;id&gt; reset</code>, <code>fan2go fan --id &lt;id&gt; curve</code>.</p>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Entries of fans removed from the config stay in the database.</li>
+<li><code>dbPath</code> changes need a restart: the daemon creates its persistence once (<code>runDaemon</code>) and reuses it on reload
+  (a reload logs a warning if <code>dbPath</code> changed).</li>
+<li>The daemon has to be stopped for <code>fan init</code> and <code>fan reset</code>, and doesn't pick up the data of <code>fan init</code> until
+  restart or reload.</li>
+<li>One process per database, not per fan: a second daemon with another <code>dbPath</code> isn't detected.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../max-pwm/" class="md-footer__link md-footer__link--prev" aria-label="Previous: maxPwm">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                maxPwm
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="https://github.com/markusressel/fan2go/releases" class="md-footer__link md-footer__link--next" aria-label="Next: Releases">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Releases
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>
