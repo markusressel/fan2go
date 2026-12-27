@@ -113,6 +113,7 @@
         "index": 1,
         "rpmChannel": 1,
         "pwmChannel": 1,
+        "rpmSensor": true,
         "sysfsPath": "/sys/class/hwmon/hwmon4",
         "rpmInputPath": "/sys/class/hwmon/hwmon4/fan1_input",
         "pwmPath": "/sys/class/hwmon/hwmon4/pwm1",

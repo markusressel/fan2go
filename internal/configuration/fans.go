@@ -131,6 +131,9 @@ type FanConfig struct {
 	// KickStart configures the kick that starts the fan from standstill (see KickStartConfig).
 	// nil means the defaults (mode auto).
 	KickStart *KickStartConfig `json:"kickStart,omitempty"`
+	// SimulatedMaxRpm is the RPM of the fan at PWM 255, 0 if not set. fan2go doesn't use it: clients estimate the RPM
+	// of a fan without an RPM sensor from it.
+	SimulatedMaxRpm int `json:"simulatedMaxRpm,omitempty"`
 	// HwMon, File and Cmd are the different ways to configure the respective fan types.
 	HwMon  *HwMonFanConfig  `json:"hwMon,omitempty"`
 	Nvidia *NvidiaFanConfig `json:"nvidia,omitempty"`
@@ -372,6 +375,9 @@ type HwMonFanConfig struct {
 	Index      int    `json:"index"`
 	RpmChannel int    `json:"rpmChannel"`
 	PwmChannel int    `json:"pwmChannel"`
+	// RpmSensor defines whether fan2go reads the RPM of the fan from its fanN_input file (default true). Set it to
+	// false for a fan whose fanN_input exists but doesn't show its real speed.
+	RpmSensor DefaultTrueBool `json:"rpmSensor,omitempty"`
 	// SysfsPath, RpmInputPath, PwmPath and PwmEnablePath are the sysfs paths of the hwmon device and the fan's files
 	// (set by fan2go, not configurable)
 	SysfsPath     string `json:"sysfsPath"`

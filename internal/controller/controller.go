@@ -608,6 +608,9 @@ func (f *DefaultFanController) prepareController() (err error) {
 	if fan.ShouldNeverStop() && !fan.Supports(fans.FeatureRpmSensor) {
 		ui.Warning("WARN: cannot guarantee neverStop option on fan %s, since it has no RPM input.", fan.GetId())
 	}
+	if fan.GetConfig().SimulatedMaxRpm > 0 && fan.Supports(fans.FeatureRpmSensor) {
+		ui.Warning("Fan %s: simulatedMaxRpm is ignored, the fan has an RPM sensor", fan.GetId())
+	}
 
 	return err
 }

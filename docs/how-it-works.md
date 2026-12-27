@@ -82,8 +82,8 @@ depends on the fan:
 - **`neverStop` with a working RPM sensor** (fan2go has seen at least 50 RPM, in the analysis data or since it took
   control): fan2go raises the fan's minimum PWM by 1 (not saved), waits 3 `rpmPollingRate` periods, and repeats. If
   the fan still doesn't spin at the [fail-safe speed](#maxpwm), fan2go gives up and restores
-  the state the fan had before. A broken tach signal on a spinning fan ends the same way, so check the tach, or turn
-  off `neverStop` for that fan.
+  the state the fan had before. A broken tach signal on a spinning fan ends the same way, so check the tach, set
+  [`rpmSensor: false`](configuration/fans.md#broken-rpm-signal), or turn off `neverStop` for that fan.
 - **`neverStop` with an RPM sensor that hasn't been seen working**: a fan reading 0 RPM may just have no tach signal.
   fan2go runs it at the fail-safe speed once, for the kick timeout or until it reads as spinning. If it still reads
   0, fan2go warns and leaves the minimum PWM alone until the next restart or reload. With `kickStart.mode: off` there

@@ -98,6 +98,7 @@ $ curl -s localhost:9001/fan/cpu
       "platform": "nct6798-isa-0290",
       "rpmChannel": 1,
       "pwmChannel": 1,
+      "rpmSensor": true,
       "pwmPath": "/sys/class/hwmon/hwmon4/pwm1",
       ...
     },
@@ -136,6 +137,9 @@ an RPM sensor. The [glossary](../development/interfaces.md#glossary) explains th
 | `rpmMovingAvg` | The moving average of `rpm`, which fan2go bases its decisions on | RPM |
 | `quirks` | The applied [known hardware quirks](hardware-quirks.md) entry, e.g. `{"id": "corsaircpro", "version": 1}`, `null` if none. REST only. | |
 | `warnings` | See [Warnings](#warnings) | |
+
+For a fan without an RPM sensor, a client can show an estimated RPM: `pwm` / 255 × `config.simulatedMaxRpm`. The key is
+missing from `config` if [`simulatedMaxRpm`](../configuration/fans.md#simulated-rpm) isn't set.
 
 ### Sensors
 

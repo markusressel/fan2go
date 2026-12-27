@@ -557,6 +557,29 @@ func TestHwMonFan_Supports_RpmSensor_False(t *testing.T) {
 	assert.False(t, result)
 }
 
+func TestHwMonFan_Supports_RpmSensor_SwitchedOff(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		rpmSensor configuration.DefaultTrueBool
+		expected  bool
+	}{
+		{"default", configuration.DefaultTrueBool{}, true},
+		{"rpmSensor: true", configuration.DefaultTrueBool{Optional: configuration.Optional[bool]{Value: true, Present: true}}, true},
+		{"rpmSensor: false", configuration.DefaultTrueBool{Optional: configuration.Optional[bool]{Value: false, Present: true}}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := &configuration.HwMonFanConfig{
+				RpmInputPath: filepath.Join(t.TempDir(), "fan3_input"),
+				RpmSensor:    tt.rpmSensor,
+			}
+			require.NoError(t, os.WriteFile(config.RpmInputPath, []byte("0"), 0o644))
+			fan := HwMonFan{Config: configuration.FanConfig{HwMon: config}}
+
+			assert.Equal(t, tt.expected, fan.Supports(FeatureRpmSensor))
+		})
+	}
+}
+
 func TestHwMonFan_PwmSensorReadableIsCached(t *testing.T) {
 	pwmPath := filepath.Join(t.TempDir(), "pwm")
 	require.NoError(t, os.WriteFile(pwmPath, []byte("128"), 0o644))

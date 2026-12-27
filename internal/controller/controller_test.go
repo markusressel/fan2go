@@ -103,6 +103,8 @@ type MockFan struct {
 	PwmSetDelay                                  *time.Duration
 	setPwmAlwaysFails                            bool
 	onSensorFailure                              configuration.OnSensorFailureAction
+	simulatedMaxRpm                              int
+	noRpmSensor                                  bool
 	// spinningRpmReads is the number of RPM reads that return 60 RPM (a slowly spinning fan) instead of RPM, so the
 	// tach of the fan has been seen working (see tachIsCredible)
 	spinningRpmReads int
@@ -278,6 +280,7 @@ func (fan *MockFan) GetConfig() configuration.FanConfig {
 		PwmSetDelay:            fan.PwmSetDelay,
 		UseUnscaledCurveValues: fan.useUnscaledCurveValues,
 		OnSensorFailure:        fan.onSensorFailure,
+		SimulatedMaxRpm:        fan.simulatedMaxRpm,
 		HwMon:                  nil, // Not used in this mock
 		File:                   nil, // Not used in this mock
 		Cmd:                    nil, // Not used in this mock
@@ -322,7 +325,7 @@ func (fan *MockFan) DisableSanityCheck(check fans.SanityCheck) {
 }
 
 func (fan *MockFan) Supports(feature fans.FeatureFlag) bool {
-	return true
+	return feature != fans.FeatureRpmSensor || !fan.noRpmSensor
 }
 
 var (
@@ -2628,4 +2631,33 @@ func TestClearInitialFanState_ResetsSnapshot(t *testing.T) {
 
 func ptrTo[T any](v T) *T {
 	return &v
+}
+
+// simulatedMaxRpm is for clients of fans without an RPM sensor: fan2go warns once at start if the fan has one.
+func TestFanController_PrepareController_WarnsAboutSimulatedMaxRpmWithRpmSensor(t *testing.T) {
+	tests := []struct {
+		name string
+		fan  *MockFan
+		warn bool
+	}{
+		{name: "RPM sensor", fan: &MockFan{ID: "fan", simulatedMaxRpm: 1500}, warn: true},
+		{name: "no RPM sensor", fan: &MockFan{ID: "fan", simulatedMaxRpm: 1500, noRpmSensor: true}},
+		{name: "not set", fan: &MockFan{ID: "fan"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			controller := NewFanController(mockPersistence{}, tt.fan, nil, control_loop.NewDirectControlLoop(), time.Second, false)
+
+			var err error
+			log := captureLog(t, func() { err = controller.prepareController() })
+
+			require.NoError(t, err)
+			const warning = "Fan fan: simulatedMaxRpm is ignored, the fan has an RPM sensor"
+			if tt.warn {
+				assert.Contains(t, log, warning)
+			} else {
+				assert.NotContains(t, log, warning)
+			}
+		})
+	}
 }
