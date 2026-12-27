@@ -131,4 +131,4 @@ would freeze the internals.
 **Who benefits:** Users of the Arch packages, packagers and anyone reading release notes.
 
 **Trade-offs:** Upgrade notes are a manual step at release time. `fan2go-git` users get the warnings only once the
-version is tagged, after they already run the change. The Makefile's `VERSION` default must be bumped by hand.
+version is tagged, after they already run the change. `releasekit release prepare` sets the Makefile's `VERSION` default.

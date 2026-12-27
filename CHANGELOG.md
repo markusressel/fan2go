@@ -20,17 +20,19 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   [Verify your configuration](docs/configuration/index.md#verify-your-configuration).
 - **Every duration needs a unit.** `fanResponseDelay: 2` becomes `2s`, `tempSensorPollingRate: 200` becomes `200ms`
   (plain numbers were seconds for `fanResponseDelay`, milliseconds for the others). This includes `FAN2GO_*`
-  environment variables. See [Durations](docs/configuration/index.md#durations).
-- **Removed config forms.** `controlLoop` (use `controlAlgorithm.pid`, with `d: 0` for a gain the old block left
-  out), the top-level `controllerAdjustmentTickRate` (use `fanController.adjustmentTickRate`),
+  environment variables and `fan init --fan-response-delay`. See [Durations](docs/configuration/index.md#durations).
+- **Removed config forms.** `controlLoop` (use `controlAlgorithm.pid`, with `p: 0` or `d: 0` for a gain the old
+  block left out), the top-level `controllerAdjustmentTickRate` (use `fanController.adjustmentTickRate`),
   `maxPwmChangePerCycle` (use `rampUp` and `rampDown` per second), a `pwmMap` of bare points (put them under
   `values:`) and the sensor `hwMon.index` (use `hwMon.channel` from `fan2go detect`; it can differ). The keys fan2go
   fills in itself (`sysfsPath`, `pwmPath`, `tempInput` and the like) can't be set anymore. See
   [Upgrading from 0.16](docs/configuration/fans.md#upgrading-from-016).
-- **Stricter values.** Polling and tick rates of 0, PWM limits outside `0..255` or with `minPwm` above `maxPwm`,
-  `pwmMap` values above 255 (cmd and file fans whose scripts expect e.g. `0..1000` must scale them themselves),
-  NaN curve steps, an empty `nvidia.device`, negative control modes, a negative staircase `hysteresis.down` and
-  `neverStop` on a file or cmd fan without `minPwm` are rejected.
+- **Stricter values.** Polling and tick rates of 0, rolling windows of 0, PWM limits outside `0..255` or with `minPwm`
+  above `maxPwm`, `pwmMap` values above 255 (cmd and file fans whose scripts expect e.g. `0..1000` must scale them
+  themselves), linear curves whose `min` isn't below `max`, a `pid` control algorithm with `i: 0` or one that is
+  unstable at your tick rate, `neverStop` on a file or cmd fan without `minPwm` or `startPwm`, NVIDIA fans without
+  `device` or `index`, and entries without an `id` are rejected. `config validate` names what is wrong, also in rarer
+  cases.
 - **NVIDIA fans take PWM values `0..255`, not percent.** Multiply `minPwm`, `startPwm`, `maxPwm`, `pwmMap`,
   `kickStart.pwm` and `onExit.speed` of NVIDIA fans by 2.55 (`maxPwm: 100` becomes `255`). Unscaled curve values
   are `0..255` too: write `127` or `"50%"` for half speed. fan2go warns about values that look like percent and
@@ -41,21 +43,26 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   See [Which user a command runs as](docs/guides/external-commands.md#which-user-a-command-runs-as).
 - **A failing sensor hands the fan back.** When the curve of a fan can't be evaluated (a sensor without a reading for
   `sensorStaleTimeout`, 10 s by default), the fan goes back to its original mode, usually the BIOS, until the sensor
-  works again. 0.16 kept the last value of a stale sensor. Set `onSensorFailure: max` for full speed instead, e.g.
-  for a case fan that follows a GPU sensor. See [Sensor failure](docs/configuration/fans.md#sensor-failure).
+  works again. A fan without an automatic mode (e.g. file and cmd fans) runs at full speed instead. 0.16 kept the last
+  value of most failing sensors. Set `onSensorFailure: max` for full speed on every fan, e.g. for a case fan that
+  follows a GPU sensor. See [Sensor failure](docs/configuration/fans.md#sensor-failure).
 - **The default control algorithm is `direct`** with a time constant of 2 s, instead of `pid`. Fans settle about as
   fast and don't overshoot at slow tick rates. Set `controlAlgorithm: pid` to keep the old one; an omitted PID gain
   now takes its default instead of 0. See [Smoothing](docs/configuration/fans.md#smoothing).
-- **On exit, a fan whose original PWM can't be read runs at full speed** (cmd fans without `getPwm`, file fans),
-  instead of the last speed. `onExit.speed` is now mapped through the `pwmMap`, like every other value. Set
+- **On exit, a fan whose original PWM can't be read runs at full speed** (e.g. cmd fans without `getPwm`). 0.16 set it
+  to 0, which could stop it. `onExit.speed` is now mapped through the `pwmMap`, like every other value. Set
   `controlMode.onExit` to choose. See [On exit](docs/configuration/fans.md#on-exit).
+- **A fan that can't be controlled is handed back.** If the driver rejects manual mode, or writing the PWM value keeps
+  failing for 10 s, fan2go stops controlling the fan until a restart or reload, and notifies you. 0.16 set such a fan to
+  full speed or kept trying. The log names the cause, e.g. `thinkpad_acpi` without `fan_control=1`.
 - **`minPwm`, `startPwm` and `maxPwm` work the same on every fan type.** File and cmd fans now respect `minPwm` and
   `maxPwm` (a value before the `pwmMap`), and a `startPwm` without `minPwm` is the floor of the fan. On hwmon and
   NVIDIA fans, an unscaled curve value between 1 and `minPwm` runs the fan at `minPwm` instead of stopping it. See
   [Speed range](docs/configuration/fans.md#speed-range).
 - **Kick start and stall detection are on.** A fan with an RPM sensor that stands still when it should spin gets a
   short burst; set `kickStart: { mode: off }` for pumps. `neverStop` now really raises the minimum PWM of a stalled
-  fan, so a fan whose RPM sensor reads 0 although it spins ends up at full speed: check its tach signal. See
+  fan. If it still reads 0 RPM at full speed, fan2go hands it back. This also happens to a spinning fan whose RPM sensor
+  broke, or that has none connected and uses `mode: off`: check the RPM reading of pumps. See
   [Never stop and kick start](docs/configuration/fans.md#never-stop-and-kick-start).
 - **Environment variables need the prefix `FAN2GO_`.** `DBPATH` is ignored now (with a warning): write
   `FAN2GO_DBPATH`. See [Environment variables](docs/configuration/index.md#environment-variables).
@@ -64,16 +71,20 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   the value, instead of `N/A`. CLI output is for humans now (`46.0 °C`, `1200 RPM`): scripts should use the API. See
   [Exit codes](docs/reference/cli.md#exit-codes).
 - **The Prometheus exporter listens on `127.0.0.1`.** Set `statistics.host: 0.0.0.0` for remote scrapes (the systemd
-  unit also needs an `IPAddressAllow=` drop-in). Three metrics are renamed, `fan2go_fan_pwm` and `fan2go_fan_rpm`
-  changed their meaning, and controller states are camelCase. See [Changes in 1.0.0](docs/reference/metrics.md#changes-in-100).
-- **REST API fields renamed.** Fields are camelCase (`config.hwMon.sysfsPath`), missing values are `null` instead of
-  0, and errors are problem details. Applications should use the new event stream. See
-  [Stability and formats](docs/reference/api.md#stability-and-formats).
-- **`fan init`, `fan reset`, `fan speed` and `fan mode` refuse to run while the daemon uses the same database.** Stop
-  it first: `sudo systemctl stop fan2go`.
-- **The packages don't install `/etc/fan2go/fan2go.yaml`.** Copy `/usr/share/doc/fan2go/fan2go.yaml.example` there.
-  libsensors is optional: without it, `/etc/sensors3.conf` doesn't apply, so use `channel` instead of `index`. A
-  `dbPath` that fan2go can't write stops it with exit code 78. See [Install](docs/getting-started/install.md).
+  unit also needs an `IPAddressAllow=` drop-in). Three metrics are renamed, `fan2go_sensor_value` is the
+  moving average now, and a value that isn't available is missing instead of 0. See
+  [Changes in 1.0.0](docs/reference/metrics.md#changes-in-100).
+- **REST API fields renamed.** In `/sensor`, `configuration` is `config` and `movingAvg` is `value` now. All fields are
+  camelCase (`config.hwMon.sysfsPath`), missing values are `null` instead of 0, and errors are problem details.
+  Applications should use the new event stream. See [Changes in 1.0.0](docs/reference/api.md#changes-in-100).
+- **`fan init`, `fan reset`, and setting a value with `fan speed` or `fan mode` need a stopped daemon** if it uses the
+  same database. Stop it first: `sudo systemctl stop fan2go`.
+- **Update your own copy of the systemd unit.** If you copied `fan2go.service` to `/etc/systemd/system`, replace it with
+  the one of this release. With the old one, commands of cmd fans and sensors fail, and systemd keeps restarting fan2go
+  after a config error. See [Running fan2go](docs/guides/service.md).
+- **libsensors is optional.** The Arch packages don't install `lm_sensors` anymore. Without it, `/etc/sensors3.conf`
+  doesn't apply, which can change the `index` of a hwmon fan: keep it installed, or use `rpmChannel`. A `dbPath` that
+  fan2go can't write stops it with exit code 78. See [Install](docs/getting-started/install.md).
 
 ### Added
 
@@ -109,12 +120,16 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **Fans are handed back after a crash.** After fan2go was killed or crashed, the next start hands each fan back to
   the state it had before, also if that start fails or the fan was removed from the config. See
   [Handback](docs/development/fan-controller-handback.md). ([#559], [#592], [#595], [#598])
-- **PWM write failures stop the controller of a fan.** If writing a fan's PWM value keeps failing for 10 s, fan2go
-  hands the fan back and notifies you. A driver that rejects manual mode no longer leaves the fan at full speed while
-  it shows as controlled. ([#552], [#564])
 - **Changes by other programs** are restored at once, and warned about only when they repeat. ([#579], [#590], [#605])
 - **The database stores its format version.** An older fan2go refuses a newer database instead of misreading it,
-  so a downgrade after 1.0.0 may need a new fan analysis. ([#619])
+  so a downgrade after 1.0.0 may need a new fan analysis. After going back to 0.16, run `fan init` for NVIDIA fans: their
+  saved data was converted. ([#607], [#619])
+- **`fan init` is recommended for some fans.** fan2go keeps the analysis data of 0.16. For fans with
+  [known hardware quirks](docs/reference/hardware-quirks.md#a-warning-recommends-fan-init), it logs a recommendation to
+  run `fan init` on every start until you do. For every fan, only a new analysis measures the PWM value for the kick
+  start. ([#587], [#609])
+- **A `pid` curve that several fans share** is evaluated once per cycle instead of once per fan, so it reacts as tuned.
+  ([#553])
 - **`runFanInitializationInParallel: false`** analyzes one fan at a time, as documented, and `fan init` hands the
   fan back when it is done. ([#549])
 - **Late hwmon devices are used.** Sensors and fans whose driver loads after fan2go started are picked up without a
@@ -150,6 +165,7 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 [#549]: https://github.com/markusressel/fan2go/pull/549
 [#551]: https://github.com/markusressel/fan2go/pull/551
 [#552]: https://github.com/markusressel/fan2go/pull/552
+[#553]: https://github.com/markusressel/fan2go/pull/553
 [#558]: https://github.com/markusressel/fan2go/pull/558
 [#559]: https://github.com/markusressel/fan2go/pull/559
 [#560]: https://github.com/markusressel/fan2go/pull/560
@@ -165,6 +181,7 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 [#578]: https://github.com/markusressel/fan2go/pull/578
 [#579]: https://github.com/markusressel/fan2go/pull/579
 [#580]: https://github.com/markusressel/fan2go/pull/580
+[#587]: https://github.com/markusressel/fan2go/pull/587
 [#588]: https://github.com/markusressel/fan2go/pull/588
 [#590]: https://github.com/markusressel/fan2go/pull/590
 [#592]: https://github.com/markusressel/fan2go/pull/592
@@ -175,6 +192,7 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 [#601]: https://github.com/markusressel/fan2go/pull/601
 [#604]: https://github.com/markusressel/fan2go/pull/604
 [#605]: https://github.com/markusressel/fan2go/pull/605
+[#607]: https://github.com/markusressel/fan2go/pull/607
 [#609]: https://github.com/markusressel/fan2go/pull/609
 [#611]: https://github.com/markusressel/fan2go/pull/611
 [#612]: https://github.com/markusressel/fan2go/pull/612

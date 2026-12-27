@@ -294,14 +294,20 @@ func defaultedGainsHint(fanConfig FanConfig) string {
 	for _, gain := range algorithm.Pid.DefaultedGains {
 		omitted = append(omitted, gain)
 		filled = append(filled, fmt.Sprintf("%v", values[gain]))
-		zeros = append(zeros, gain+": 0")
+		if gain != "i" { // i: 0 is rejected
+			zeros = append(zeros, gain+": 0")
+		}
+	}
+	keepOld := ""
+	if len(zeros) > 0 {
+		keepOld = fmt.Sprintf("; set %s to keep the old behaviour", strings.Join(zeros, " and "))
 	}
 	verb, defaultsTo := "was", "defaults to"
 	if len(omitted) > 1 {
 		verb, defaultsTo = "were", "default to"
 	}
-	return fmt.Sprintf(" (%s %s omitted and %s %s, before 1.0.0 an omitted gain was 0; set %s to keep the old behaviour)",
-		strings.Join(omitted, " and "), verb, defaultsTo, strings.Join(filled, " and "), strings.Join(zeros, " and "))
+	return fmt.Sprintf(" (%s %s omitted and %s %s, before 1.0.0 an omitted gain was 0%s)",
+		strings.Join(omitted, " and "), verb, defaultsTo, strings.Join(filled, " and "), keepOld)
 }
 
 // validatePidControlAlgorithms checks that the pid control algorithm of each fan is stable with the
@@ -460,7 +466,10 @@ func validateNvidiaDevice(device string) error {
 func validateSensors(config *Configuration) error {
 	sensorIds := []string{}
 
-	for _, sensorConfig := range config.Sensors {
+	for i, sensorConfig := range config.Sensors {
+		if sensorConfig.ID == "" {
+			return fmt.Errorf("sensor number %d in the list has no id", i+1)
+		}
 		if slices.Contains(sensorIds, sensorConfig.ID) {
 			return fmt.Errorf("duplicate sensor id detected: %s", sensorConfig.ID)
 		}
@@ -566,7 +575,10 @@ func validateCurves(config *Configuration) error {
 	graph := make(map[interface{}][]interface{})
 	curveIds := []string{}
 
-	for _, curveConfig := range config.Curves {
+	for i, curveConfig := range config.Curves {
+		if curveConfig.ID == "" {
+			return fmt.Errorf("curve number %d in the list has no id", i+1)
+		}
 		if slices.Contains(curveIds, curveConfig.ID) {
 			return fmt.Errorf("duplicate curve id detected: %s", curveConfig.ID)
 		}
@@ -781,7 +793,10 @@ func pluralize(n int, singular, plural string) string {
 func validateFans(config *Configuration) error {
 	fanIds := []string{}
 
-	for _, fanConfig := range config.Fans {
+	for i, fanConfig := range config.Fans {
+		if fanConfig.ID == "" {
+			return fmt.Errorf("fan number %d in the list has no id", i+1)
+		}
 		if slices.Contains(fanIds, fanConfig.ID) {
 			return fmt.Errorf("duplicate fan id detected: %s", fanConfig.ID)
 		}
@@ -806,6 +821,9 @@ func validateFans(config *Configuration) error {
 				subConfigs++
 				if err := validateNvidiaDevice(fanConfig.Nvidia.Device); err != nil {
 					return fmt.Errorf("fan %s: %v", fanConfig.ID, err)
+				}
+				if fanConfig.Nvidia.Index < 1 {
+					return fmt.Errorf("fan %s: nvidia.index must be >= 1, got %d (`fan2go detect` shows it)", fanConfig.ID, fanConfig.Nvidia.Index)
 				}
 				warnAboutNvidiaPercentMaxPwm(fanConfig)
 				warnAboutNvidiaUnscaledCurveValues(fanConfig)

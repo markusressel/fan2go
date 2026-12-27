@@ -381,7 +381,8 @@ loaded yet, it isn't retried on reload. Only a restart finds the GPU then.
   `runAsRoot`. `configuration.CmdRunAs` never returns root for an empty `cmdUser`, e.g. when fan2go hands back fans
   with saved commands without a loaded config. The validation rejects a `cmdUser` that doesn't exist, is root or is in the group root. `util.LookupCmdUser` caches
   the users it found, so a slow user database (LDAP) doesn't delay every command. The
-  unit allows `CAP_SETUID`, `CAP_SETGID` and the `@setuid` system calls for this.
+  unit allows `CAP_SETUID`, `CAP_SETGID` and the `@setuid` system calls for this, and `CAP_KILL` to kill a command of
+  another user at its timeout.
 - Each run has a timeout (`cmd.timeout`, default 2 s, configurable since [#542](https://github.com/markusressel/fan2go/issues/542)).
 - The command runs in its own process group. On timeout, the whole group is killed, and fan2go waits at most 500 ms
   more for the output ([#548](https://github.com/markusressel/fan2go/issues/548)).
@@ -397,8 +398,8 @@ scripts). Safety: a hanging script can't block fan2go beyond its timeout.
 
 **Trade-offs**:
 
-- Only `exec` is checked. A script passed as an argument to an interpreter (as in the example of [Sensors](../configuration/sensors.md#cmd) with
-  `/usr/bin/bash` and a script path) isn't checked.
+- Only `exec` and the files that the arguments name are checked. Paths inside an argument, files the command opens itself
+  and parent directories aren't.
 - At the default polling rate, the command runs 5 times per second. Long-running commands cause skipped polls.
   If a command needs longer than `sensorStaleTimeout` between successful runs, its sensor becomes stale.
   Validation warns if `cmd.timeout` (incl. the default) is not shorter than the effective `sensorStaleTimeout`.
@@ -484,7 +485,8 @@ Per sensor (`sensors[]`):
 | `nvidia.device` | Regex, not empty. Only in builds with NVML. |
 | `nvidia.index` | Accepted, unused. |
 | `file.path` | Integer in milli-units. A leading `~/` is expanded. |
-| `cmd.exec`, `cmd.args` | Executable must be root-owned and not writable by others. |
+| `cmd.exec`, `cmd.args` | The executable and every file an argument names must be root-owned and not writable by others. |
+| `cmd.runAsRoot` | Default `false`: the command runs as `cmdUser`. |
 | `cmd.timeout` | Default `2s` (`DefaultCmdTimeout`), `0` means default, negative is rejected. A unit is required. Warning if not shorter than `sensorStaleTimeout`. |
 | `disk.device` | Required. Path or by-id name. |
 
@@ -502,7 +504,8 @@ The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon ([
 - **No re-resolution at runtime for NVIDIA GPUs.** NVIDIA GPUs that appear after startup need a restart (NVML). hwmon
   sensors whose chip appears later are resolved in place. A sensor whose hwmon path disappears while fan2go runs is
   not resolved again.
-- **cmd sensors:** only the executable is permission-checked, not a script passed as an argument. Timeouts and
+- **cmd sensors:** only the executable and the files its arguments name are permission-checked, not files the command
+  opens itself. Timeouts and
   failures are logged on every poll by `SafeCmdExecution`, despite the log-once policy of the monitor.
 - **File and cmd parsing differ:** a file sensor needs an integer, a cmd sensor accepts a float.
 - **Disk sensors** poll SMART at the full polling rate if `drivetemp` isn't loaded. Whether that wakes sleeping disks
