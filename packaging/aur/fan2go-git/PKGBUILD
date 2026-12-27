@@ -22,7 +22,9 @@ sha256sums=('SKIP')
 
 pkgver() {
 	cd "$srcdir/${pkgname%-git}"
-	git describe --long --tags | sed 's/\([^-]*-g\)/r\1/;s/-/./g'
+	# without pre-release tags: pacman sorts 1.0.0.rc.1.r3.gabc1234 after 1.0.0.r0.gabc1234, so users who built it
+	# wouldn't get the release
+	git describe --long --tags --exclude '*-*' | sed 's/\([^-]*-g\)/r\1/;s/-/./g'
 }
 
 prepare() {

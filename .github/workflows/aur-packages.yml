@@ -22,6 +22,8 @@ permissions:
 jobs:
   aur:
     name: Build AUR packages
+    # a pre-release (e.g. 1.0.0-rc.1) isn't published to the AUR: its version can't be a pkgver
+    if: ${{ github.ref_type != 'tag' || !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     container: archlinux:base-devel
 
