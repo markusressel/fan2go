@@ -162,10 +162,10 @@ fan2go 1.0.0 renamed some metrics of 0.16:
 | `fan2go_controller_increased_minPwm_count` | `fan2go_controller_min_pwm_increases_total` |
 | `fan2go_controller_minPwm_offset` | `fan2go_controller_min_pwm_offset` |
 
-Two metrics kept their names but changed meaning:
+Some metrics kept their names, but changed:
 
-- `fan2go_fan_pwm` was the raw value fan2go wrote; now it is the value read from the fan. Use
-  `fan2go_fan_target_pwm` for what fan2go chose.
-- `fan2go_fan_rpm` was the moving average; now it is the last reading. The average is `fan2go_fan_rpm_moving_avg`.
-
-Controller states are camelCase now (`sensorFailureMax` instead of `sensor_failure_max`).
+- `fan2go_sensor_value` was a reading of its own at each scrape; now it is the moving average, the value curves use.
+- `fan2go_fan_pwm` and `fan2go_fan_rpm` are the values fan2go read last: a scrape doesn't read the hardware anymore.
+  NVIDIA fans have no `fan2go_fan_pwm` anymore (it was their speed in percent): use `fan2go_fan_target_pwm`.
+- A value that isn't available is missing instead of `0`, e.g. the RPM of a fan that can't be read.
+- `fan2go_controller_unexpected_pwm_values_total` counts only confirmed changes by another program.

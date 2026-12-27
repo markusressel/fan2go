@@ -45,8 +45,12 @@ platform and `Channel` of the sensor it should follow. `platform` only needs a p
 shows, and upper and lower case don't matter: `nct6798` matches `nct6798-isa-0290`.
 
 A fan that is missing here usually needs a kernel module: set up lm-sensors as described in
-[Installing fan2go](install.md). If the `RPM Channel` of your fan is `N/A`, the fan has no speed sensor: in the next step,
-use the number in its `Index` column as `index` instead of `rpmChannel` (see [Fans](../configuration/fans.md#hwmon)).
+[Installing fan2go](install.md).
+
+A row whose `RPM Channel` is `N/A` is a PWM output without a speed sensor. If another row of the same platform has the
+same `PWM Channel`, both are the same fan: use the row with the `RPM Channel`, and don't add the fan twice. Otherwise, the
+fan has no speed sensor: in the next step, use the number in its `Index` column as `index` instead of `rpmChannel` (see
+[Fans](../configuration/fans.md#hwmon)).
 
 ## Write a configuration
 

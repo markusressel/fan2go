@@ -55,7 +55,7 @@ type SetPwmToGetPwmMapValuesConfig map[int]int
 // ControlModeConfig groups active and exit control mode settings for a fan.
 type ControlModeConfig struct {
 	// Active is the control mode to set when fan2go takes control of the fan.
-	// Accepts "pwm", "disabled", or an integer. Defaults to "pwm" (with "disabled" fallback).
+	// Accepts "pwm", "disabled", or an integer. Defaults to "pwm".
 	Active *ControlModeValue `json:"active,omitempty"`
 	// OnExit configures what fan2go does to the fan when it exits.
 	// If omitted, the original control mode is restored (default behavior).

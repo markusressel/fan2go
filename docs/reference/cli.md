@@ -265,8 +265,8 @@ $ sudo systemctl start fan2go
 - `--assume-pwm-map-identity` skips the measurement of the `setPwmToGetPwmMap` and assumes that every PWM value reads
   back as written. It only applies to this run (see
   [Known hardware quirks](hardware-quirks.md#precedence-and-config)).
-- `-e`, `--fan-response-delay` (default `2s`) is how long to wait before checking that the fan responded to a
-  change. It needs a unit, e.g. `2s` or `500ms`.
+- `-e`, `--fan-response-delay` (default: `fanResponseDelay` of the config, which is `2s` if not set) is how long to wait
+  before checking that the fan responded to a change. It needs a unit, e.g. `2s` or `500ms`.
 
 See [Re-running the analysis](../how-it-works.md#re-running-the-analysis) for when to use it.
 

@@ -391,7 +391,7 @@ setting is a safety problem. Failing on missing hardware was the old behaviour a
   back to the BIOS). hwmon sensors that appear late during boot are resolved in place; hwmon fans that appear late
   are picked up by a reload, which releases all fans briefly (see
   [Wait for missing hwmon devices](#wait-for-missing-hwmon-devices)). NVIDIA devices that appear late (#510) stay
-  skipped until the next reload or restart.
+  skipped until the next restart.
 - Unknown config keys only produce a warning (`WarnUnknownKeys`), so typos in optional keys load silently with
   defaults apart from that warning. Top-level keys starting with `x-` or `.` get no warning: they hold YAML anchors.
   Viper splits keys on `.`, so a `.templates` section shows up as an unused top-level key with an empty name.
@@ -712,8 +712,8 @@ Reload:
 
 Hardware that is missing or appears late:
 
-- **Skipped NVIDIA devices are never retried** (#510). An NVIDIA device that appears after startup needs a reload or
-  restart. Missing hwmon devices are watched (see "Wait for missing hwmon devices"). When the device of a missing
+- **Skipped NVIDIA devices are never retried** (#510). An NVIDIA device that appears after startup needs a
+  restart: a reload doesn't look for NVIDIA devices again. Missing hwmon devices are watched (see "Wait for missing hwmon devices"). When the device of a missing
   fan appears, the reload releases all fans briefly, like any reload. If that reload fails, the fan gets no
   controller until a reload succeeds: an invalid config file leaves the current generation running, and its watcher has
   returned. If the objects can't be created, the restarted generation watches only the sensors.

@@ -2041,3 +2041,18 @@ func TestCmdRunAs(t *testing.T) {
 	CurrentConfig = Configuration{}
 	assert.Equal(t, DefaultCmdUser, CmdRunAs(false))
 }
+
+// NVML counts fans from 0, fan2go from 1: a missing index would address fan -1.
+func TestValidateFans_NvidiaIndexIsRequired(t *testing.T) {
+	if !nvidia_base.IsNvmlSupported {
+		t.Skip("built without nvml")
+	}
+	config := &Configuration{Fans: []FanConfig{{ID: "gpu", Curve: "c", Nvidia: &NvidiaFanConfig{Device: "nvidia-10DE2489-0800"}}}}
+	assert.ErrorContains(t, validateFans(config), "fan gpu: nvidia.index must be >= 1, got 0")
+}
+
+func TestValidate_IdIsRequired(t *testing.T) {
+	assert.EqualError(t, validateFans(&Configuration{Fans: []FanConfig{{}}}), "fan number 1 in the list has no id")
+	assert.EqualError(t, validateSensors(&Configuration{Sensors: []SensorConfig{{}}}), "sensor number 1 in the list has no id")
+	assert.EqualError(t, validateCurves(&Configuration{Curves: []CurveConfig{{}}}), "curve number 1 in the list has no id")
+}

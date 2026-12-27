@@ -95,7 +95,7 @@ func (fan *NvidiaFan) Init() error {
 	if ret != nvml.SUCCESS {
 		return fmt.Errorf("couldn't get number of fans from device %s: %s", fan.Config.Nvidia.Device, nvml.ErrorString(ret))
 	}
-	if fanIdx >= numFans {
+	if fanIdx < 0 || fanIdx >= numFans {
 		return fmt.Errorf("fan %s has invalid index (%s only has %d fans)", fan.GetId(), fan.Config.Nvidia.Device, numFans)
 	}
 

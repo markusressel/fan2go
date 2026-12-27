@@ -15,7 +15,7 @@ ExecStart=/usr/bin/fan2go -c /etc/fan2go/fan2go.yaml --no-style
 Restart=always
 RestartSec=10
 # exit code 78 is a config error (config file missing, unreadable or invalid), a restart can't fix that
-# (see "Exit codes" in the README)
+# (see https://markusressel.github.io/fan2go/reference/cli/#exit-codes)
 RestartPreventExitStatus=78
 Environment=DISPLAY=:0
 
@@ -98,8 +98,9 @@ ProtectHostname=true
 ProtectClock=true
 
 # CAP_SETUID and CAP_SETGID: fan2go starts the commands of cmd fans and sensors as the cmdUser (see "External commands"
-# in the docs). The commands themselves have none of these capabilities, unless they set runAsRoot: true.
-CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_RAWIO CAP_CHOWN CAP_SETUID CAP_SETGID
+# in the docs). CAP_KILL: it kills a command that reached its timeout, which root can't do to the process of another user
+# without it. The commands themselves have none of these capabilities, unless they set runAsRoot: true.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_RAWIO CAP_CHOWN CAP_SETUID CAP_SETGID CAP_KILL
 AmbientCapabilities=CAP_SYS_RAWIO
 
 SystemCallFilter=@system-service

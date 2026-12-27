@@ -358,8 +358,24 @@ reading status) mirrors internal structures and can change in any release.
 
 `config` holds the item's configuration as in the config file, plus values fan2go fills in (e.g. `sysfsPath`,
 `pwmPath` and `tempInput` of hwmon devices), so it changes when config keys change. All keys are camelCase.
-Durations are integer nanoseconds (`2000000000` for `2s`), as in fan2go 0.16, whatever unit a plain number has in the
-config file. Points in time (`time`, `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
+Durations are integer nanoseconds (`2000000000` for `2s`), as in fan2go 0.16. Points in time (`time`, `since`, `lastReadingTime`, `evaluatedAt`) are RFC 3339 strings.
+
+### Changes in 1.0.0
+
+fan2go 1.0.0 renamed these fields of the REST endpoints of 0.16:
+
+| Endpoint | 0.16 | 1.0 |
+|---|---|---|
+| `/sensor` | `configuration` | `config` |
+| `/sensor` | `movingAvg` | `value` |
+| `/sensor` (hwmon) | `string` | `input` |
+| `/sensor`, `/fan` (hwmon) | `TempInput`, `SysfsPath`, `PwmPath`, `RpmInputPath`, `PwmEnablePath` in the config | `tempInput`, `sysfsPath`, `pwmPath`, `rpmInputPath`, `pwmEnablePath` |
+| `/fan` (file and cmd) | `movingAvg` | `rpmMovingAvg` |
+| `/fan` | `config.sanityCheck.*.enabled` (an object) | `true` or `false` |
+| `/curve` (staircase) | `LastTemp` | `lastTemp` |
+| errors | `name`, `message` | `type`, `title`, `status`, `detail` |
+
+Values that aren't known are `null` instead of `0`.
 
 ### Errors
 
