@@ -69,7 +69,7 @@ All values are in milli-units (millidegrees Celsius for temperatures). Backends 
 
 ## Sensor types
 
-Each entry under `sensors:` has an `id` and exactly one of `hwmon`, `nvidia`, `file`, `cmd` or `disk`.
+Each entry under `sensors:` has an `id` and exactly one of `hwmon`, `nvidia`, `file`, `cmd`, `disk` or `function`.
 `sensors.NewSensor` picks the type from the sub-config.
 
 | Type | Reads | Value |
@@ -79,6 +79,7 @@ Each entry under `sensors:` has an `id` and exactly one of `hwmon`, `nvidia`, `f
 | `file` | any file (a leading `~/` is expanded to the home of the user running fan2go) | integer from the file |
 | `cmd` | stdout of an executable | float, parsed with `util.ParseFiniteFloat` (rejects `NaN` and `Inf`) |
 | `disk` | sysfs hwmon of the block device, fallback ATA SMART | millidegrees |
+| `function` | the last readings of other sensors | their sum, difference, average, delta, minimum or maximum |
 
 There is also a `VirtualSensor` type in `internal/sensors/virtual.go`. It can't be configured. It was added for
 `fan2go curve list`, but the code that uses it is commented out, and the type no longer implements the `Sensor`
@@ -441,6 +442,38 @@ smartmontools sources. The PR states that it wasn't tested on hardware.
 - It isn't documented whether SMART reads or `drivetemp` reads wake a sleeping disk.
 - Without sysfs hwmon (SMART fallback), the device is still resolved and sysfs globbed on every read.
 
+#### function sensors are polled and combine the last readings of other sensors
+
+**Decision**: A function sensor has a sensor monitor like every other sensor. `FunctionSensor.GetValue` looks up its
+sensors in the registry (which `RegisterSensor` binds to it, like `RegisterCurve` for a function curve) and combines
+their last readings, checked with `FreshReading` like a curve does. If one of them is missing or stale, the read
+fails. The raw readings are combined, not the moving averages, so the value is smoothed once, by the monitor of the
+function sensor. Unlike a function curve, the result isn't clamped to 0..255: it is a temperature, and a
+`difference` can be negative. `initializeSensors` doesn't seed a function sensor with a first read, because its
+sensors may not be registered yet: it gets its first reading from its monitor. Validation rejects references to
+itself, to unknown ids and cycles, like for function curves.
+
+**Why**: Many sensors that drive the same fans, e.g. 15 disks in the front bays of a server, otherwise need one curve
+per sensor and a function curve over them ([#484](https://github.com/markusressel/fan2go/pull/484)). Combining the
+temperatures first needs one curve. Polling it like the other sensors means the monitor, the moving average, the
+staleness check, the metrics and the API work for it without changes.
+
+**Who benefits**: Users with many disks or other sensors that should drive the same fans.
+
+**Alternatives considered**: A function sensor without a monitor, whose last reading, moving average and failures
+are computed from its sensors on every access. It would be stale exactly when one of its sensors is, but the
+monitors, the startup read and `fan2go sensor` would have to skip it, and its failure counts would have to be made
+up from those of its sensors.
+
+**Trade-offs**:
+
+- The monitor of the function sensor stamps its reading with the time of its own poll, not with the time of the
+  readings it combines. A sensor that stops reading makes the function sensor fail only once it is stale, and the
+  last reading of the function sensor goes stale `sensorStaleTimeout` after that: up to 2 x `sensorStaleTimeout`
+  until the curves fail.
+- The monitors run independently, so the value can lag the readings it combines by up to one
+  `tempSensorPollingRate`.
+
 ### Lifecycle
 
 #### Sensors are recreated on reload
@@ -479,7 +512,7 @@ Per sensor (`sensors[]`):
 
 | Key | Notes |
 |---|---|
-| `id` | Unique. Referenced by `linear`, `staircase` and `pid` curves. |
+| `id` | Unique. Referenced by `linear`, `staircase` and `pid` curves, and by function sensors. |
 | `hwmon.platform` | Regex, see [hwmon sensors](#hwmon-sensors-are-resolved-by-platform-regex-plus-channel). |
 | `hwmon.channel` | Required, >= 1. The `index` of older versions was removed in 1.0.0: validation rejects it and points to `fan2go detect`. |
 | `nvidia.device` | Regex, not empty. Only in builds with NVML. |
@@ -489,6 +522,8 @@ Per sensor (`sensors[]`):
 | `cmd.runAsRoot` | Default `false`: the command runs as `cmdUser`. |
 | `cmd.timeout` | Default `2s` (`DefaultCmdTimeout`), `0` means default, negative is rejected. A unit is required. Warning if not shorter than `sensorStaleTimeout`. |
 | `disk.device` | Required. Path or by-id name. |
+| `function.type` | One of `sum`, `difference`, `average`, `delta`, `minimum`, `maximum`. |
+| `function.sensors` | At least 2 ids of other sensors. No reference to itself, no cycles. |
 
 Per fan, `onSensorFailure` (`restore` by default, or `max`) decides what happens to a fan while its curve can't be
 evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor option. See
@@ -496,6 +531,7 @@ evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor op
 
 The CLI command `fan2go sensor --id <id>` resolves one sensor like the daemon ([#545](https://github.com/markusressel/fan2go/issues/545)), reads it once with
 `GetValue()` and prints the value in °C (the millidegrees divided by 1000, e.g. `46.0 °C`). It doesn't use the monitor, the average or the staleness check.
+For a function sensor, it reads each of its sensors once first.
 
 ## Known limitations and open questions
 

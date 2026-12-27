@@ -22,6 +22,7 @@ below.
 - SATA or NVMe drive: [`disk`](#disk), which finds the drive by its path in `/dev/disk/by-id/`, which doesn't
   change between boots.
 - A value from somewhere else: [`file`](#file) reads a file, [`cmd`](#cmd) runs a program.
+- Several sensors combined into one, e.g. the hottest of several disks: [`function`](#function).
 
 ## HwMon
 
@@ -132,6 +133,49 @@ sensors:
 fan2go checks the permissions of the file in `exec` and of the files `args` name, but not of files the program reads
 on its own. Run a script directly (owned by root, with a `#!` line). Under the systemd unit, `/home` and `/root` are hidden: see
 [External commands](../guides/external-commands.md) for this and for what the program must print.
+
+## Function
+
+Combines several sensors into one. This is handy when many sensors share the same fans, e.g. the disks of a server:
+instead of a curve for every disk, a single curve follows the hottest one.
+
+```yaml
+sensors:
+  - id: disk1
+    disk:
+      device: /dev/disk/by-id/ata-WDC_WD40EFRX_XXXXXXX1
+  - id: disk2
+    disk:
+      device: /dev/disk/by-id/ata-WDC_WD40EFRX_XXXXXXX2
+  - id: disks
+    function:
+      type: maximum
+      # the ids of the sensors to combine, at least 2
+      sensors:
+        - disk1
+        - disk2
+
+curves:
+  - id: disks_curve
+    linear:
+      sensor: disks
+      min: 35
+      max: 50
+```
+
+`disks` is the temperature of whichever disk is hotter, and `disks_curve` uses it like any other sensor.
+
+`type` is one of:
+
+- `maximum`: the highest value.
+- `minimum`: the lowest value.
+- `average`: the average of the values.
+- `sum`: the sum of the values.
+- `difference`: the first sensor minus all others.
+- `delta`: the highest value minus the lowest.
+
+If one of the sensors can't be read, the function sensor fails too, instead of quietly leaving that sensor out. The
+fans that depend on it then do what their `onSensorFailure` says.
 
 ## Upgrading from 0.16
 

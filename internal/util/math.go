@@ -62,6 +62,31 @@ func Avg(values []float64) float64 {
 	return sum / (float64(len(values)))
 }
 
+func Sum(values []float64) float64 {
+	sum := 0.0
+	for _, v := range values {
+		sum += v
+	}
+	return sum
+}
+
+// Difference returns the first value minus all others
+func Difference(values []float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	difference := values[0]
+	for _, v := range values[1:] {
+		difference -= v
+	}
+	return difference
+}
+
+// Delta returns the difference between the biggest and the smallest value
+func Delta(values []float64) float64 {
+	return MaxValOrElse(values, 0) - MinValOrElse(values, 0)
+}
+
 // HexString parses the given string as hex and string formats it,
 // removing any leading zeros in the process
 func HexString(hex string) string {

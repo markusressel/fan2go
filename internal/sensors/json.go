@@ -132,3 +132,21 @@ func (s *DiskSensor) MarshalJSON() ([]byte, error) {
 	s.mu.Unlock()
 	return json.Marshal(snapshot)
 }
+
+type functionSensorJson struct {
+	Config configuration.SensorConfig `json:"config"`
+
+	readingStatusJson
+}
+
+func (sensor *FunctionSensor) MarshalJSON() ([]byte, error) {
+	status := newReadingStatusJson(sensor.GetReadingStatus(), sensor.GetMovingAvg())
+	sensor.mu.Lock()
+	snapshot := functionSensorJson{
+		Config: sensor.Config,
+
+		readingStatusJson: status,
+	}
+	sensor.mu.Unlock()
+	return json.Marshal(snapshot)
+}

@@ -304,7 +304,7 @@ sensors:
   # A user defined ID, which is used to reference
   # a sensor in a curve configuration (see below)
   - id: cpu_package
-    # The type of sensor configuration, one of: hwmon | nvidia | file | cmd | disk
+    # The type of sensor configuration, one of: hwmon | nvidia | file | cmd | disk | function
     hwmon:
       # A regex matching a controller platform displayed by `fan2go detect`, f.ex.:
       # "nouveau", "coretemp", "it8620", "corsaircpro-.*" etc.
@@ -343,6 +343,15 @@ sensors:
   #     timeout: 2s
   #     # (Optional) run the command as root instead of cmdUser, default: false
   #     runAsRoot: true
+  #
+  # - id: hottest
+  #   function:
+  #     # Type of aggregation function to use, one of: minimum | maximum | average | delta | sum | difference
+  #     type: maximum
+  #     # A list of sensor IDs to use
+  #     sensors:
+  #       - mainboard
+  #       - sata_ssd
 
 # A list of control curves which can be utilized by fans
 # or other curves

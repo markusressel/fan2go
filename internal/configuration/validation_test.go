@@ -419,7 +419,7 @@ func TestValidateSensorSubConfigSensorIdIsMissing(t *testing.T) {
 	err := ValidateConfig(&config, "")
 
 	// THEN
-	assert.EqualError(t, err, "sensor sensor: sub-configuration for sensor is missing, use one of: hwmon | nvidia | file | cmd | disk")
+	assert.EqualError(t, err, "sensor sensor: sub-configuration for sensor is missing, use one of: hwmon | nvidia | file | cmd | disk | function")
 }
 
 func TestValidateSensor(t *testing.T) {
@@ -1901,6 +1901,64 @@ func TestValidateSensors_HwmonChannel(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateSensors_Function(t *testing.T) {
+	disk := func(id string) SensorConfig {
+		return SensorConfig{ID: id, Disk: &DiskSensorConfig{Device: id}}
+	}
+	function := func(id string, sensors ...string) SensorConfig {
+		return SensorConfig{ID: id, Function: &FunctionSensorConfig{Type: FunctionMaximum, Sensors: sensors}}
+	}
+
+	tests := []struct {
+		name    string
+		sensors []SensorConfig
+		wantErr string
+	}{
+		{name: "valid", sensors: []SensorConfig{disk("sda"), disk("sdb"), function("disks", "sda", "sdb")}},
+		{name: "self reference", sensors: []SensorConfig{disk("sda"), function("disks", "sda", "disks")},
+			wantErr: "sensor disks: a sensor cannot reference itself"},
+		{name: "missing sensor", sensors: []SensorConfig{disk("sda"), function("disks", "sda", "sdb")},
+			wantErr: "sensor disks: no sensor definition with id 'sdb' found"},
+		{name: "cycle", sensors: []SensorConfig{disk("sda"), function("a", "sda", "b"), function("b", "sda", "a")},
+			wantErr: "you have created a sensor dependency cycle"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := Configuration{Sensors: tt.sensors}
+
+			err := validateSensors(&config)
+
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidateSensors_SensorOfFunctionSensorIsInUse(t *testing.T) {
+	// GIVEN
+	warnings := captureWarnings(t)
+	config := Configuration{
+		Sensors: []SensorConfig{
+			{ID: "sda", Disk: &DiskSensorConfig{Device: "sda"}},
+			{ID: "sdb", Disk: &DiskSensorConfig{Device: "sdb"}},
+			{ID: "disks", Function: &FunctionSensorConfig{Type: FunctionMaximum, Sensors: []string{"sda", "sdb"}}},
+		},
+		Curves: []CurveConfig{
+			{ID: "curve", Linear: &LinearCurveConfig{Sensor: "disks"}},
+		},
+	}
+
+	// WHEN
+	err := validateSensors(&config)
+
+	// THEN
+	assert.NoError(t, err)
+	assert.NotContains(t, warnings.String(), "Unused sensor configuration")
 }
 
 func TestLoadConfig_RemovedHwmonSensorIndex_IsDecoded(t *testing.T) {

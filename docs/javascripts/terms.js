@@ -24,6 +24,8 @@
       "hardware quirks": "reference/hardware-quirks/",
       "libsensors": "how-it-works/#device-detection",
       "lm-sensors": "getting-started/install/",
+      "function sensor": "configuration/sensors/#function",
+      "function sensors": "configuration/sensors/#function",
       "curve value": "configuration/curves/#speed-values",
       "curve values": "configuration/curves/#speed-values",
       "target value": "configuration/fans/#pwm-mapping",

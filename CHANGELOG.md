@@ -103,6 +103,8 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   (`sanityCheck.fanStalled`). ([#569])
 - **Smoothing without overshoot.** The `direct` control algorithm has `timeConstant`, `deadband`, `rampUp` and
   `rampDown`, and linear curves have a `hysteresis`. See [Smoothing](docs/configuration/fans.md#smoothing). ([#563])
+- **Function sensors.** A sensor of type `function` combines other sensors into one value, e.g. the hottest of several
+  disks, so that one curve can follow all of them. See [Function](docs/configuration/sensors.md#function). ([#484])
 - **`maxPwmRule: saturation`.** A fan that reaches its top speed well below PWM 255 can use its whole curve range for
   speed changes. ([#601])
 - **Timeouts for commands.** cmd fans and sensors have a `timeout` per command, and `runAsRoot` and `cmdUser` choose
@@ -157,6 +159,7 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **Config errors** name the config key instead of a Go field. ([#631])
 
 [Unreleased]: https://github.com/markusressel/fan2go/compare/0.16.0...HEAD
+[#484]: https://github.com/markusressel/fan2go/pull/484
 [#540]: https://github.com/markusressel/fan2go/pull/540
 [#541]: https://github.com/markusressel/fan2go/pull/541
 [#542]: https://github.com/markusressel/fan2go/pull/542

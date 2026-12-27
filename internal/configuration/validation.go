@@ -464,6 +464,7 @@ func validateNvidiaDevice(device string) error {
 }
 
 func validateSensors(config *Configuration) error {
+	graph := make(map[interface{}][]interface{})
 	sensorIds := []string{}
 
 	for i, sensorConfig := range config.Sensors {
@@ -502,17 +503,20 @@ func validateSensors(config *Configuration) error {
 		if sensorConfig.Disk != nil {
 			subConfigs++
 		}
+		if sensorConfig.Function != nil {
+			subConfigs++
+		}
 		if subConfigs > 1 {
 			return fmt.Errorf("sensor %s: only one sensor type can be used per sensor definition block", sensorConfig.ID)
 		}
 		if subConfigs <= 0 {
-			return fmt.Errorf("sensor %s: sub-configuration for sensor is missing, use one of: hwmon | nvidia | file | cmd | disk", sensorConfig.ID)
+			return fmt.Errorf("sensor %s: sub-configuration for sensor is missing, use one of: hwmon | nvidia | file | cmd | disk | function", sensorConfig.ID)
 		}
 		if sensorConfig.Cmd != nil && sensorConfig.Cmd.Timeout < 0 {
 			return fmt.Errorf("sensor %s: cmd.timeout must be >= 0, got %s", sensorConfig.ID, sensorConfig.Cmd.Timeout)
 		}
 
-		if !isSensorConfigInUse(sensorConfig, config.Curves) {
+		if !isSensorConfigInUse(sensorConfig, config.Sensors, config.Curves) {
 			ui.Warning("Unused sensor configuration: %s", sensorConfig.ID)
 		}
 
@@ -531,9 +535,31 @@ func validateSensors(config *Configuration) error {
 				return fmt.Errorf("sensor %s: disk sensor requires a device path", sensorConfig.ID)
 			}
 		}
+
+		if sensorConfig.Function != nil {
+			if !slices.Contains(supportedFunctionTypes, sensorConfig.Function.Type) {
+				return fmt.Errorf("sensor %s: unsupported function type '%s', use one of: %s", sensorConfig.ID, sensorConfig.Function.Type, strings.Join(supportedFunctionTypes, " | "))
+			}
+
+			if len(sensorConfig.Function.Sensors) < 2 {
+				return fmt.Errorf("sensor %s: function sensors must reference at least 2 other sensors", sensorConfig.ID)
+			}
+
+			var connections []interface{}
+			for _, sensor := range sensorConfig.Function.Sensors {
+				if sensor == sensorConfig.ID {
+					return fmt.Errorf("sensor %s: a sensor cannot reference itself", sensorConfig.ID)
+				}
+				if !sensorIdExists(sensor, config) {
+					return fmt.Errorf("sensor %s: no sensor definition with id '%s' found", sensorConfig.ID, sensor)
+				}
+				connections = append(connections, sensor)
+			}
+			graph[sensorConfig.ID] = connections
+		}
 	}
 
-	return nil
+	return validateNoLoops("sensor", graph)
 }
 
 // removedHwmonSensorIndexError returns the error for an hwmon sensor that still uses index, which was removed in
@@ -551,7 +577,12 @@ func removedHwmonSensorIndexError(sensorConfig SensorConfig) error {
 		sensorConfig.ID, action, sensorConfig.HwMon.Platform)
 }
 
-func isSensorConfigInUse(config SensorConfig, curves []CurveConfig) bool {
+func isSensorConfigInUse(config SensorConfig, sensors []SensorConfig, curves []CurveConfig) bool {
+	for _, sensorConfig := range sensors {
+		if sensorConfig.Function != nil && slices.Contains(sensorConfig.Function.Sensors, config.ID) {
+			return true
+		}
+	}
 	for _, curveConfig := range curves {
 		if curveConfig.Function != nil {
 			// function curves cannot reference sensors
@@ -609,9 +640,8 @@ func validateCurves(config *Configuration) error {
 		}
 
 		if curveConfig.Function != nil {
-			supportedTypes := []string{FunctionMinimum, FunctionAverage, FunctionMaximum, FunctionDelta, FunctionSum, FunctionDifference}
-			if !slices.Contains(supportedTypes, curveConfig.Function.Type) {
-				return fmt.Errorf("curve %s: unsupported function type '%s', use one of: %s", curveConfig.ID, curveConfig.Function.Type, strings.Join(supportedTypes, " | "))
+			if !slices.Contains(supportedFunctionTypes, curveConfig.Function.Type) {
+				return fmt.Errorf("curve %s: unsupported function type '%s', use one of: %s", curveConfig.ID, curveConfig.Function.Type, strings.Join(supportedFunctionTypes, " | "))
 			}
 
 			if len(curveConfig.Function.Curves) < 2 {
@@ -698,8 +728,7 @@ func validateCurves(config *Configuration) error {
 
 	}
 
-	err := validateNoLoops(graph)
-	return err
+	return validateNoLoops("curve", graph)
 }
 
 func sensorIdExists(sensorId string, config *Configuration) bool {
@@ -712,11 +741,11 @@ func sensorIdExists(sensorId string, config *Configuration) bool {
 	return false
 }
 
-func validateNoLoops(graph map[interface{}][]interface{}) error {
+func validateNoLoops(kind string, graph map[interface{}][]interface{}) error {
 	output := tarjan.Connections(graph)
 	for _, items := range output {
 		if len(items) > 1 {
-			return fmt.Errorf("you have created a curve dependency cycle: %v", items)
+			return fmt.Errorf("you have created a %s dependency cycle: %v", kind, items)
 		}
 	}
 	return nil

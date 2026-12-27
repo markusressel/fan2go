@@ -185,6 +185,11 @@ func initializeSensors(
 			s.Min = hwmonSensor.Min
 			s.Max = hwmonSensor.Max
 		}
+		if _, ok := sensor.(*sensors.FunctionSensor); ok {
+			// its sensors may not be registered (and read) yet, so it gets its first reading from its sensor monitor
+			reg.RegisterSensor(sensor)
+			continue
+		}
 
 		// seed the moving average with a first reading. If that fails, the sensor has no reading,
 		// so it is stale until the sensor monitor reads it successfully (instead of starting at 0).

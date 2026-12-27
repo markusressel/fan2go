@@ -122,5 +122,16 @@
       "nvidia PWM values are 0..255 since 1.0.0, converted to percent rounded up",
       "fan control needs a Maxwell (GeForce 9xx) or newer GPU, RPM readings driver 565 or newer"
     ]
+  },
+  {
+    "id": "q13",
+    "topic": "sensors",
+    "question": "Several components in my PC are cooled by the same fans, e.g. a few disks. How do I make the fans follow whichever of them is hottest? Do I need a curve for each one?",
+    "answer": "No. Add a `function` sensor with `type: maximum` that lists the ids of their sensors under `sensors:`, and point one curve at it with `sensor:`. A `function` curve over one curve per sensor works too, but needs more curves.",
+    "facts": [
+      "a function sensor combines at least 2 other sensors, by their ids",
+      "its type is one of maximum, minimum, average, sum, difference, delta",
+      "if one of its sensors can't be read, the function sensor fails too, and onSensorFailure of the fans applies"
+    ]
   }
 ]

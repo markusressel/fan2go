@@ -7,11 +7,12 @@ type SensorConfig struct {
 	ID string `json:"id"`
 
 	// Can be any of the following:
-	HwMon  *HwMonSensorConfig  `json:"hwMon,omitempty"`
-	Nvidia *NvidiaSensorConfig `json:"nvidia,omitempty"`
-	File   *FileSensorConfig   `json:"file,omitempty"`
-	Cmd    *CmdSensorConfig    `json:"cmd,omitempty"`
-	Disk   *DiskSensorConfig   `json:"disk,omitempty"`
+	HwMon    *HwMonSensorConfig    `json:"hwMon,omitempty"`
+	Nvidia   *NvidiaSensorConfig   `json:"nvidia,omitempty"`
+	File     *FileSensorConfig     `json:"file,omitempty"`
+	Cmd      *CmdSensorConfig      `json:"cmd,omitempty"`
+	Disk     *DiskSensorConfig     `json:"disk,omitempty"`
+	Function *FunctionSensorConfig `json:"function,omitempty"`
 }
 
 type HwMonSensorConfig struct {
@@ -89,4 +90,12 @@ type DiskSensorConfig struct {
 	// Device is the path to the block device. Accepts stable paths like /dev/disk/by-id/...
 	// as well as plain paths like /dev/sda or just "sda".
 	Device string `json:"device"`
+}
+
+type FunctionSensorConfig struct {
+	// Type is the type of function to use, can be one of the following:
+	// sum, difference, average, delta, minimum, maximum
+	Type string `json:"type"`
+	// Sensors is a list of other sensor ids to use as input for the defined function type
+	Sensors []string `json:"sensors"`
 }

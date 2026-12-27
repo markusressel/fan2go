@@ -70,21 +70,23 @@ type PidCurveConfig struct {
 }
 
 const (
-	// FunctionSum computes the sum of all referenced curves
+	// FunctionSum computes the sum of all referenced curves or sensors
 	FunctionSum = "sum"
-	// FunctionDifference computes the difference of all referenced curves
+	// FunctionDifference computes the difference of all referenced curves or sensors
 	FunctionDifference = "difference"
 	// FunctionAverage computes the average value of all referenced
-	// curves using the arithmetic mean
+	// curves or sensors using the arithmetic mean
 	FunctionAverage = "average"
 	// FunctionDelta computes the difference between the biggest and the smallest
-	// value of all referenced curves
+	// value of all referenced curves or sensors
 	FunctionDelta = "delta"
-	// FunctionMinimum computes the smallest value of all referenced curves
+	// FunctionMinimum computes the smallest value of all referenced curves or sensors
 	FunctionMinimum = "minimum"
-	// FunctionMaximum computes the biggest value of all referenced curves
+	// FunctionMaximum computes the biggest value of all referenced curves or sensors
 	FunctionMaximum = "maximum"
 )
+
+var supportedFunctionTypes = []string{FunctionMinimum, FunctionAverage, FunctionMaximum, FunctionDelta, FunctionSum, FunctionDifference}
 
 type FunctionCurveConfig struct {
 	// Type is the type of function to use, can be one of the following:
