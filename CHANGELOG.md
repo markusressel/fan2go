@@ -110,6 +110,9 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   speed changes. ([#601])
 - **Timeouts for commands.** cmd fans and sensors have a `timeout` per command, and `runAsRoot` and `cmdUser` choose
   the user they run as. ([#542], [#644])
+- **Automatic control for cmd fans.** With the new commands `setMode` and `getMode`, fan2go switches the device of a cmd
+  fan to manual control, and hands it back to its automatic control on exit or when a sensor fails. See
+  [CMD](docs/configuration/fans.md#cmd).
 - **Failure states in metrics and the API.** `fan2go_sensor_stale`, `fan2go_curve_failing` and the controller states
   show what fails, and the API lists the warnings of fans, sensors and curves. See [Metrics](docs/reference/metrics.md).
   ([#558], [#576])
@@ -155,6 +158,8 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **it87 chips:** `pwm_enable` 0 at PWM 255 counts as manual mode, and names with a Gigabyte board id are
   recognized. ([#577], [#647])
 - **A fan whose PWM is read-only** is no longer handed back. ([#648])
+- **`onExit.mode: auto` on a file or cmd fan** that has no control mode left it at its last speed on exit. It now gets its
+  original PWM value, or full speed.
 - **`fan init` panicked** after a successful run. ([#580])
 - **Staircase curves** were missing from `curve list`, and their hysteresis was rounded to whole degrees. ([#599], [#625])
 - **Config errors** name the config key instead of a Go field. ([#631])

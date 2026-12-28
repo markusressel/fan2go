@@ -168,10 +168,10 @@ fans:
         exec: /usr/bin/some-program
         args: [ "--set", "%pwm%" ]
         # (optional) how long the command may run before it is killed and counts as failed, default: 2s.
-        # setPwm, getPwm and getRpm each have one.
+        # Each command has its own.
         timeout: 2s
         # (optional) run the command as root instead of the user fan2go (cmdUser), default: false.
-        # setPwm, getPwm and getRpm each have one.
+        # Each command has its own.
         runAsRoot: false
       # (optional) prints the current PWM value (0..255)
       getPwm:
@@ -181,6 +181,14 @@ fans:
       getRpm:
         exec: /usr/bin/some-program
         args: [ "--rpm" ]
+      # (optional) switches the device between manual and automatic control, %mode% is replaced with pwm or auto
+      setMode:
+        exec: /usr/bin/some-program
+        args: [ "--mode", "%mode%" ]
+      # (optional, needs setMode) prints the current mode
+      getMode:
+        exec: /usr/bin/some-program
+        args: [ "--get-mode" ]
     curve: cpu_curve
 ```
 
@@ -188,8 +196,14 @@ fans:
 the files `args` name, but not of files the program reads on its own. Run a script directly (owned by root,
 with a `#!` line).
 
-Without `getPwm`, fan2go doesn't know the speed the fan had before it started, and sets the fan to full speed when it
-stops (see [On exit](#on-exit) to change that). Like file fans, cmd fans aren't analyzed.
+Add `setMode` if the device can control the fan on its own, e.g. a laptop or a server. fan2go then runs it with `pwm`
+when it takes control of the fan. When fan2go stops, or a sensor fails, it sets the mode the fan had before. Without
+`getMode`, it doesn't know that mode and sets `auto`. See
+[Automatic control of the device](../guides/external-commands.md#automatic-control-of-the-device) for an example.
+
+Without `setMode`, nothing controls the fan after fan2go stops: it stays at one speed. That is the speed it had before
+fan2go started, or full speed without `getPwm`, because fan2go doesn't know the earlier speed then (see
+[On exit](#on-exit) to change that). Like file fans, cmd fans aren't analyzed.
 
 ## Advanced options
 
@@ -376,8 +390,11 @@ fan had before fan2go started, usually the automatic control of the BIOS.
 - `auto` (also `automatic`): the automatic control of the device or BIOS.
 - `disabled`: the driver's "no control" mode, usually full speed.
 - An integer: 0, 1 and 2 mean `disabled`, `pwm` and `auto`. On hwmon fans, fan2go writes 3 or more to the
-  `pwmX_enable` file of the fan as it is, for a mode of a specific driver (e.g. 5). NVIDIA fans take only 0, 1 and 2.
-  Negative integers are rejected.
+  `pwmX_enable` file of the fan as it is, for a mode of a specific driver (e.g. 5). NVIDIA and cmd fans take only 0, 1
+  and 2. Negative integers are rejected.
+
+File fans, and [cmd fans](#cmd) without `setMode`, have no control mode: fan2go warns that `auto` and `disabled` have
+no effect on them.
 
 `onExit.mode` takes the same values.
 
@@ -538,7 +555,7 @@ All three are on by default.
 | `file.path` | required | [File](#file) |
 | `file.rpmPath` | none | [File](#file) |
 | `cmd.setPwm` (`exec`, `args`, `timeout`, `runAsRoot`) | required, `timeout: 2s`, `runAsRoot: false` | [CMD](#cmd) |
-| `cmd.getPwm`, `cmd.getRpm` (`exec`, `args`, `timeout`, `runAsRoot`) | none, `timeout: 2s`, `runAsRoot: false` | [CMD](#cmd) |
+| `cmd.getPwm`, `cmd.getRpm`, `cmd.setMode`, `cmd.getMode` (`exec`, `args`, `timeout`, `runAsRoot`) | none, `timeout: 2s`, `runAsRoot: false` | [CMD](#cmd) |
 | `minPwm` | `startPwm` (see the table) | [Speed range](#speed-range) |
 | `startPwm` | measured | [Speed range](#speed-range) |
 | `maxPwm` | 255 | [Speed range](#speed-range) |

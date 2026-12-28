@@ -200,13 +200,64 @@ func (fan *CmdFan) ShouldNeverStop() bool {
 	return fan.Config.NeverStop
 }
 
+// GetControlMode returns the control mode the getMode command prints. A fan without setMode has no control mode, it is
+// always in manual mode.
 func (fan *CmdFan) GetControlMode() (ControlMode, error) {
-	return ControlModePWM, nil
+	cmdConfig := fan.cmdConfig()
+	conf := cmdConfig.GetMode
+	if conf == nil {
+		if cmdConfig.SetMode == nil {
+			return ControlModePWM, nil
+		}
+		return ControlModeUnknown, fmt.Errorf("fan %s: no getMode command configured", fan.GetId())
+	}
+
+	output, err := util.SafeCmdExecution(conf.Exec, conf.Args, conf.GetTimeout(), conf.RunAs())
+	if err != nil {
+		return ControlModeUnknown, err
+	}
+	mode, err := ParseControlMode(strings.TrimSpace(output))
+	if err == nil {
+		_, err = cmdFanModeName(mode)
+	}
+	if err != nil {
+		return ControlModeUnknown, fmt.Errorf("fan %s: output %q of %s is not a control mode (valid: auto, pwm, disabled, or 2, 1, 0)", fan.GetId(), output, conf.Exec)
+	}
+	return mode, nil
 }
 
+// SetControlMode runs the setMode command. Without one, it does nothing.
 func (fan *CmdFan) SetControlMode(value ControlMode) (err error) {
-	// nothing to do
-	return nil
+	conf := fan.cmdConfig().SetMode
+	if conf == nil {
+		return nil
+	}
+	name, err := cmdFanModeName(value)
+	if err != nil {
+		return fmt.Errorf("fan %s: %w", fan.GetId(), err)
+	}
+
+	args := make([]string, 0, len(conf.Args))
+	for _, arg := range conf.Args {
+		args = append(args, strings.ReplaceAll(arg, configuration.CmdFanModePlaceholder, name))
+	}
+	_, err = util.SafeCmdExecution(conf.Exec, args, conf.GetTimeout(), conf.RunAs())
+	return err
+}
+
+// cmdFanModeName returns the name a setMode command gets for mode. Other modes than these three are driver specific
+// modes of hwmon fans.
+func cmdFanModeName(mode ControlMode) (string, error) {
+	switch mode {
+	case ControlModeDisabled:
+		return "disabled", nil
+	case ControlModePWM:
+		return "pwm", nil
+	case ControlModeAutomatic:
+		return "auto", nil
+	default:
+		return "", fmt.Errorf("a cmd fan has no control mode %d", mode)
+	}
 }
 
 func (fan *CmdFan) GetConfig() configuration.FanConfig {
@@ -230,9 +281,9 @@ func (fan *CmdFan) DisableSanityCheck(check SanityCheck) {
 func (fan *CmdFan) Supports(feature FeatureFlag) bool {
 	switch feature {
 	case FeatureControlModeWrite:
-		return false
+		return fan.cmdConfig().SetMode != nil
 	case FeatureControlModeRead:
-		return false
+		return fan.cmdConfig().GetMode != nil
 	case FeaturePwmSensor:
 		return fan.cmdConfig().GetPwm != nil
 	case FeatureRpmSensor:

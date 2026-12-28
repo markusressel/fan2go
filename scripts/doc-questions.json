@@ -122,5 +122,17 @@
       "nvidia PWM values are 0..255 since 1.0.0, converted to percent rounded up",
       "fan control needs a Maxwell (GeForce 9xx) or newer GPU, RPM readings driver 565 or newer"
     ]
+  },
+  {
+    "id": "q13",
+    "topic": "cmd fans",
+    "question": "I control the fans of my server with a script. How do I get the server to control them itself again when fan2go stops?",
+    "answer": "Add `setMode` to the `cmd` fan, with `%mode%` in its `args`: fan2go runs it with `pwm` when it takes control and with `auto` when it stops or a sensor fails. With `getMode`, it restores the mode the fan had before. Without `setMode`, the fan stays at a fixed speed: the original PWM value, or full speed without `getPwm`.",
+    "facts": [
+      "%mode% is pwm, auto or disabled",
+      "getMode is optional and needs setMode",
+      "a failed setMode with auto sets the fan to full speed, or to its original PWM value if there is no getMode and the value is known",
+      "commands run as the user fan2go unless they set runAsRoot: true"
+    ]
   }
 ]

@@ -189,8 +189,9 @@ switch it to `pwm` first and back to `auto` when you are done.
   (its curve, `minPwm`/`maxPwm` or `controlMode`) instead.
 - Reading works while the daemon runs.
 - If the fan can't provide the value, the command prints an error to stderr and exits with code 69. This happens for
-  `fan rpm` on a fan without an RPM sensor, and for `fan speed` on a fan whose PWM value can't be read back. A failed
-  read exits with 1.
+  `fan rpm` on a fan without an RPM sensor, for `fan speed` on a fan whose PWM value can't be read back, and for
+  `fan mode` on a fan whose mode can be set but not read, e.g. a cmd fan with `setMode` and without `getMode`. A
+  failed read exits with 1.
 
 ### Print fan curve data
 

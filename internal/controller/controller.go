@@ -626,11 +626,11 @@ func (f *DefaultFanController) storeCurrentFanState() error {
 		snapshot.PwmValue = &pwm
 	}
 
-	// store original pwm_enable value, only if it is actually known
+	// store original control mode (hwmon: pwm_enable), only if it is actually known
 	if f.fan.Supports(fans.FeatureControlModeRead) {
 		controlMode, err := fan.GetControlMode()
 		if err != nil {
-			ui.Warning("Cannot read pwm_enable value of %s, it will not be restored on exit: %v", fan.GetId(), err)
+			ui.Warning("Cannot read the control mode of %s, it will not be restored on exit: %v", fan.GetId(), err)
 		} else if controlMode < 0 {
 			ui.Warning("Control mode of %s is unknown, it will not be restored on exit", fan.GetId())
 		} else {
@@ -1909,20 +1909,7 @@ func (f *DefaultFanController) getPwm() (int, error) {
 }
 
 func parseControlModeValue(value configuration.ControlModeValue) (fans.ControlMode, error) {
-	s := string(value)
-	if i, err := strconv.Atoi(s); err == nil {
-		return fans.ControlMode(i), nil
-	}
-	switch strings.ToLower(s) {
-	case "auto", "automatic":
-		return fans.ControlModeAutomatic, nil
-	case "pwm", "manual":
-		return fans.ControlModePWM, nil
-	case "disabled":
-		return fans.ControlModeDisabled, nil
-	default:
-		return fans.ControlModeUnknown, fmt.Errorf("unknown control mode %q (valid: auto, pwm, disabled, or integer)", s)
-	}
+	return fans.ParseControlMode(string(value))
 }
 
 // takeManualControl switches the fan to manual control (see trySetManualPwm).
@@ -2304,8 +2291,11 @@ func (f *DefaultFanController) restoreControlMode() (handedOver bool, complete b
 	}
 
 	if pwmToSet == nil {
-		// unless the fan is handed back to automatic control, restore the original PWM value (if known)
-		if controlModeToSet == nil || *controlModeToSet != fans.ControlModeAutomatic {
+		// unless the fan is handed back to automatic control, restore the original PWM value (if known). A fan that
+		// can't write its control mode stays at a fixed PWM, also if onExit.mode asks for automatic control.
+		handsBackToAutomatic := controlModeToSet != nil && *controlModeToSet == fans.ControlModeAutomatic &&
+			f.fan.Supports(fans.FeatureControlModeWrite)
+		if !handsBackToAutomatic {
 			if originalPwmValue != nil {
 				pwmToSet = originalPwmValue
 			} else {

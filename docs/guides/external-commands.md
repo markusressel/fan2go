@@ -17,6 +17,8 @@ than 0, prints something else or runs longer than its `timeout` (default: 2s) co
 | fan `setPwm` | `%pwm%` in `args`, replaced by the PWM value (0..255, after the `pwmMap` of the fan if it has one) | nothing, the output is ignored |
 | fan `getPwm` | the `args` as configured | the current PWM value, 0..255 |
 | fan `getRpm` | the `args` as configured | the current RPM, 0 or more |
+| fan `setMode` | `%mode%` in `args`, replaced by `pwm` (manual control), `auto` or `disabled` | nothing, the output is ignored |
+| fan `getMode` | the `args` as configured | the current mode: `pwm`, `auto` or `disabled` (or `1`, `2`, `0`) instead of a number |
 
 Numbers with decimals are accepted; for `getPwm` and `getRpm` the decimal part is dropped. `NaN` and `Inf` count as a
 failed reading.
@@ -59,6 +61,47 @@ A sensor script works the same way: it prints the value in milli-units.
 `liquidctl` also needs access to the USB device under the systemd unit, see
 [Running under systemd](#running-under-systemd).
 
+## Automatic control of the device
+
+Some devices control their fans on their own until a program takes over, e.g. servers and many laptops. Tell fan2go how
+to switch between the two with `setMode`, so that the device controls the fan again when fan2go stops or a sensor
+fails. This script does it for older Dell PowerEdge servers with `ipmitool`:
+
+```sh
+#!/bin/sh
+# $1: the mode from fan2go
+case "$1" in
+  pwm)  exec ipmitool raw 0x30 0x30 0x01 0x00 ;;
+  auto) exec ipmitool raw 0x30 0x30 0x01 0x01 ;;
+  *)    echo "unknown mode: $1" >&2; exit 1 ;;
+esac
+```
+
+```yaml
+fans:
+  - id: server
+    cmd:
+      setPwm:
+        exec: /usr/local/bin/server-fan-speed
+        args: [ "%pwm%" ]
+        runAsRoot: true
+      setMode:
+        exec: /usr/local/bin/server-fan-mode
+        args: [ "%mode%" ]
+        runAsRoot: true
+    curve: cpu_curve
+```
+
+- fan2go sets `pwm` before its first PWM value, and `auto` when it hands the fan back. If the device can report its
+  mode, add `getMode`: fan2go then restores the mode the fan had before instead of always `auto`, and sets `pwm` again
+  if another program changes the mode.
+- A script only needs `disabled` if you set it in [`controlMode`](../configuration/fans.md#on-exit), or if `getMode` can
+  print it.
+- The command must exit with a code other than 0 if it can't set the mode. If `pwm` fails, fan2go doesn't control the
+  fan. If `auto` fails, it sets the fan to full speed, or to its original PWM value if it only assumed `auto`.
+
+Try it with the daemon stopped: `sudo fan2go fan --id server mode auto`.
+
 ## Which user a command runs as
 
 The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. fan2go doesn't run your commands
@@ -75,7 +118,7 @@ sensors:
       runAsRoot: true
 ```
 
-`runAsRoot` is a key of each command (`setPwm`, `getPwm`, `getRpm` of a fan, `cmd` of a sensor), so a fan can read its
+`runAsRoot` is a key of each command (`setPwm`, `getPwm`, `getRpm`, `setMode`, `getMode` of a fan, `cmd` of a sensor), so a fan can read its
 RPM as `fan2go` and set its speed as root.
 
 - The Arch Linux, deb and rpm packages create the user `fan2go` (with `systemd-sysusers`). For the binary or a build
@@ -158,7 +201,8 @@ config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
 ## Side effects
 
 Commands run often: a sensor command at every sensor reading, `getPwm` and `getRpm` while fan2go monitors the fan,
-and `setPwm` whenever the PWM value changes.
+and `setPwm` whenever the PWM value changes. `getMode` runs about every 10 seconds, `setMode` only when the mode has to
+change.
 
 - A command can wake up hardware. On a laptop with hybrid graphics, `nvidia-settings` can wake up the dedicated GPU,
   which uses much more power on battery.

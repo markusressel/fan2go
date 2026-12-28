@@ -2,6 +2,7 @@ package fan
 
 import (
 	"fmt"
+	"github.com/markusressel/fan2go/cmd/global"
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/fans"
 	"github.com/pterm/pterm"
@@ -25,10 +26,10 @@ daemon runs, because it controls the fan and would overwrite the value.`,
 			return err
 		}
 
+		var controlMode fans.ControlMode
 		if len(args) > 0 {
 			firstArg := args[0]
 			argAsInt, err := strconv.Atoi(firstArg)
-			var controlMode fans.ControlMode
 			if err != nil {
 				switch strings.ToLower(firstArg) {
 				case "auto":
@@ -60,9 +61,16 @@ daemon runs, because it controls the fan and would overwrite the value.`,
 			}
 		}
 
-		controlMode, err := fan.GetControlMode()
-		if err != nil {
-			return err
+		// a cmd fan with setMode, but without getMode: print the mode that was set
+		canOnlyWrite := fan.Supports(fans.FeatureControlModeWrite) && !fan.Supports(fans.FeatureControlModeRead)
+		if canOnlyWrite && len(args) == 0 {
+			return fmt.Errorf("fan %s can't read its control mode: %w", fan.GetId(), global.ErrNotSupported)
+		}
+		if !canOnlyWrite {
+			controlMode, err = fan.GetControlMode()
+			if err != nil {
+				return err
+			}
 		}
 
 		out := cmd.OutOrStdout()
