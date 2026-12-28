@@ -51,9 +51,10 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **The default control algorithm is `direct`** with a time constant of 2 s, instead of `pid`. Fans settle about as
   fast and don't overshoot at slow tick rates. Set `controlAlgorithm: pid` to keep the old one; an omitted PID gain
   now takes its default instead of 0. See [Smoothing](docs/configuration/fans.md#smoothing).
-- **On exit, a fan whose original PWM can't be read runs at full speed** (e.g. cmd fans without `getPwm`). 0.16 set it
-  to 0, which could stop it. `onExit.speed` is now mapped through the `pwmMap`, like every other value. Set
-  `controlMode.onExit` to choose. See [On exit](docs/configuration/fans.md#on-exit).
+- **On exit, a fan whose original PWM can't be read runs at full speed** (e.g. cmd fans without `getPwm`), unless it
+  goes back to automatic control, or `controlMode.onExit` is `none` or sets a `speed`. Nothing controls the fan after
+  fan2go stops, so full speed is the safe choice. 0.16 set it to 0, which could stop it. `onExit.speed` is now mapped
+  through the `pwmMap`, like every other value. See [On exit](docs/configuration/fans.md#on-exit).
 - **A fan that can't be controlled is handed back.** If the driver rejects manual mode, or writing the PWM value keeps
   failing for 10 s, fan2go stops controlling the fan until a restart or reload, and notifies you. 0.16 set such a fan to
   full speed or kept trying. The log names the cause, e.g. `thinkpad_acpi` without `fan_control=1`.
