@@ -102,7 +102,7 @@ type HwMonController struct {
 	LmSensorsName string
 	Path          string
 
-	// Fans (can be matched either by enumeration index or channel number)
+	// Fans are the fans and PWM outputs of the chip, in the order libsensors lists them
 	Fans []*fans.HwMonFan
 	// Sensors maps from hwmon channel number -> HwmonSensor instance
 	Sensors map[int]*sensors.HwmonSensor
@@ -481,32 +481,71 @@ func UpdateFanConfigFromHwMonControllers(controllers []*HwMonController, config 
 			return nil
 		}
 	}
-	return fmt.Errorf("no hwmon fan matched fan config: %+v", config)
+	return fmt.Errorf("no hwmon fan matched fan config: platform %s, rpmChannel %d, pwmChannel %d (0: not set)",
+		config.HwMon.Platform, config.HwMon.RpmChannel, config.HwMon.PwmChannel)
 }
 
 func updateFanConfigFromMatchingControllers(controllers []*HwMonController, config *configuration.FanConfig) bool {
+	var found *configuration.HwMonFanConfig
+	if config.HwMon.RpmChannel > 0 {
+		found = findFan(controllers, func(fan *configuration.HwMonFanConfig) bool {
+			return fan.RpmChannel == config.HwMon.RpmChannel
+		})
+	} else if config.HwMon.PwmChannel > 0 {
+		found = findFanWithoutRpmSensor(controllers, config.HwMon.PwmChannel)
+	}
+	if found == nil {
+		return false
+	}
+	config.HwMon.Index = found.Index
+	config.HwMon.RpmChannel = found.RpmChannel
+	config.HwMon.SysfsPath = found.SysfsPath
+	config.HwMon.HwmonName = found.HwmonName
+	config.HwMon.Modalias = found.Modalias
+	if config.HwMon.PwmChannel == 0 {
+		config.HwMon.PwmChannel = found.PwmChannel
+	}
+	setFanConfigPaths(config.HwMon)
+	return true
+}
+
+// findFan returns the hwmon config of the first fan of the controllers that matches, nil if there is none.
+func findFan(controllers []*HwMonController, matches func(fan *configuration.HwMonFanConfig) bool) *configuration.HwMonFanConfig {
 	for _, controller := range controllers {
 		for _, fan := range controller.Fans {
-			controllerConfig := fan.Config.HwMon
-			if config.HwMon.Index > 0 && controllerConfig.Index != config.HwMon.Index {
-				continue
+			if matches(fan.Config.HwMon) {
+				return fan.Config.HwMon
 			}
-			if config.HwMon.RpmChannel > 0 && controllerConfig.RpmChannel != config.HwMon.RpmChannel {
-				continue
-			}
-			config.HwMon.Index = controllerConfig.Index
-			config.HwMon.RpmChannel = controllerConfig.RpmChannel
-			config.HwMon.SysfsPath = controllerConfig.SysfsPath
-			config.HwMon.HwmonName = controllerConfig.HwmonName
-			config.HwMon.Modalias = controllerConfig.Modalias
-			if config.HwMon.PwmChannel == 0 {
-				config.HwMon.PwmChannel = controllerConfig.PwmChannel
-			}
-			setFanConfigPaths(config.HwMon)
-			return true
 		}
 	}
-	return false
+	return nil
+}
+
+// findFanWithoutRpmSensor returns the hwmon config of the PWM output pwmChannel, without an RPM sensor (RpmChannel -1):
+// the fan is configured without one, so fan2go doesn't read the fanN_input with the same number, which may belong to
+// another fan. It looks for the pwmN file instead of a fan of the controllers, because libsensors before 3.6.1 doesn't
+// list PWM outputs. Index is 0 if the output isn't listed.
+func findFanWithoutRpmSensor(controllers []*HwMonController, pwmChannel int) *configuration.HwMonFanConfig {
+	for _, controller := range controllers {
+		if _, err := os.Stat(path.Join(controller.Path, fmt.Sprintf("pwm%d", pwmChannel))); err != nil {
+			continue
+		}
+		result := &configuration.HwMonFanConfig{
+			RpmChannel: -1,
+			PwmChannel: pwmChannel,
+			SysfsPath:  controller.Path,
+			HwmonName:  controller.HwmonName,
+			Modalias:   controller.Modalias,
+		}
+		listed := findFan([]*HwMonController{controller}, func(fan *configuration.HwMonFanConfig) bool {
+			return fan.RpmChannel <= 0 && fan.PwmChannel == pwmChannel
+		})
+		if listed != nil {
+			result.Index = listed.Index
+		}
+		return result
+	}
+	return nil
 }
 
 // UpdateSensorConfigFromHwMonControllers resolves the hwmon sensor of the given config and fills in its input path.

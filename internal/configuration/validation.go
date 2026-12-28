@@ -416,8 +416,8 @@ func containsCmdRunningAsCmdUser(config *Configuration) bool {
 		if fanConfig.Cmd == nil {
 			continue
 		}
-		for _, exec := range []*ExecConfig{fanConfig.Cmd.SetPwm, fanConfig.Cmd.GetPwm, fanConfig.Cmd.GetRpm} {
-			if exec != nil && !exec.RunAsRoot {
+		for _, command := range fanConfig.Cmd.Commands() {
+			if !command.Exec.RunAsRoot {
 				return true
 			}
 		}
@@ -575,6 +575,24 @@ func removedHwmonSensorIndexError(sensorConfig SensorConfig) error {
 		"and can differ from the index: run `fan2go detect` and use the number in the Channel column of the sensor "+
 		"in the table of platform %s (the index counted the rows of that table, from 1)",
 		sensorConfig.ID, action, sensorConfig.HwMon.Platform)
+}
+
+// removedHwmonFanIndexError returns the error for an hwmon fan that still uses index, which was removed in 1.0.0. The
+// index counted the fans of the chip, so like for sensors (see removedHwmonSensorIndexError), only fan2go detect can
+// tell the channel.
+func removedHwmonFanIndexError(fanConfig FanConfig) error {
+	if fanConfig.HwMon.RpmChannel > 0 {
+		return fmt.Errorf("fan %s: hwMon.index was removed in 1.0.0, remove it (hwMon.rpmChannel replaces it)", fanConfig.ID)
+	}
+	withoutRpmSensor := "set only hwMon.pwmChannel, from the PWM Channel column"
+	if fanConfig.HwMon.PwmChannel > 0 {
+		withoutRpmSensor = "remove hwMon.index and keep hwMon.pwmChannel"
+	}
+	return fmt.Errorf("fan %s: hwMon.index was removed in 1.0.0, replace it with hwMon.rpmChannel. The channel can "+
+		"differ from the index: run `fan2go detect` and use the number in the RPM Channel column of the fan in the table "+
+		"of platform %s (the index counted the rows of that table, from 1). If it is N/A, use the row with the same PWM "+
+		"Channel that has an RPM Channel. Without such a row, the fan has no RPM sensor: %s",
+		fanConfig.ID, fanConfig.HwMon.Platform, withoutRpmSensor)
 }
 
 func isSensorConfigInUse(config SensorConfig, sensors []SensorConfig, curves []CurveConfig) bool {
@@ -933,11 +951,12 @@ func validateFans(config *Configuration) error {
 		}
 
 		if fanConfig.HwMon != nil {
-			if (fanConfig.HwMon.Index != 0 && fanConfig.HwMon.RpmChannel != 0) || (fanConfig.HwMon.Index == 0 && fanConfig.HwMon.RpmChannel == 0) {
-				return fmt.Errorf("fan %s: must have one of index or rpmChannel, must be >= 1", fanConfig.ID)
+			if fanConfig.HwMon.Index != 0 {
+				return removedHwmonFanIndexError(fanConfig)
 			}
-			if fanConfig.HwMon.Index < 0 {
-				return fmt.Errorf("fan %s: invalid index, must be >= 1", fanConfig.ID)
+			if fanConfig.HwMon.RpmChannel == 0 && fanConfig.HwMon.PwmChannel == 0 {
+				return fmt.Errorf("fan %s: hwMon.rpmChannel is missing (the RPM Channel column of `fan2go detect`). "+
+					"For a fan without an RPM sensor, set only hwMon.pwmChannel", fanConfig.ID)
 			}
 			if fanConfig.HwMon.RpmChannel < 0 {
 				return fmt.Errorf("fan %s: invalid rpmChannel, must be >= 1", fanConfig.ID)
@@ -1100,23 +1119,64 @@ func validateFans(config *Configuration) error {
 			if len(cmdConfig.SetPwm.Exec) <= 0 {
 				return fmt.Errorf("fan %s: setPwm executable is missing", fanConfig.ID)
 			}
-			execConfigs := []struct {
-				key    string
-				config *ExecConfig
-			}{
-				{"setPwm", cmdConfig.SetPwm},
-				{"getPwm", cmdConfig.GetPwm},
-				{"getRpm", cmdConfig.GetRpm},
-			}
-			for _, execConfig := range execConfigs {
-				if execConfig.config != nil && execConfig.config.Timeout < 0 {
-					return fmt.Errorf("fan %s: cmd.%s.timeout must be >= 0, got %s", fanConfig.ID, execConfig.key, execConfig.config.Timeout)
+			for _, command := range cmdConfig.Commands() {
+				if command.Exec.Timeout < 0 {
+					return fmt.Errorf("fan %s: cmd.%s.timeout must be >= 0, got %s", fanConfig.ID, command.Key, command.Exec.Timeout)
 				}
 			}
+			if err := validateCmdFanMode(fanConfig.ID, cmdConfig); err != nil {
+				return err
+			}
 		}
+		warnAboutControlModeWithoutEffect(fanConfig)
 	}
 
 	return nil
+}
+
+// validateCmdFanMode checks the setMode and getMode commands of a cmd fan.
+func validateCmdFanMode(fanID string, cmdConfig *CmdFanConfig) error {
+	if cmdConfig.SetMode == nil {
+		if cmdConfig.GetMode != nil {
+			return fmt.Errorf("fan %s: cmd.getMode needs cmd.setMode: fan2go can't restore a control mode it can't set", fanID)
+		}
+		return nil
+	}
+	if len(cmdConfig.SetMode.Exec) <= 0 {
+		return fmt.Errorf("fan %s: setMode executable is missing", fanID)
+	}
+	if !slices.ContainsFunc(cmdConfig.SetMode.Args, func(arg string) bool { return strings.Contains(arg, CmdFanModePlaceholder) }) {
+		return fmt.Errorf("fan %s: cmd.setMode.args must contain %s, which is replaced with the control mode (pwm, auto or disabled)",
+			fanID, CmdFanModePlaceholder)
+	}
+	if cmdConfig.GetMode != nil && len(cmdConfig.GetMode.Exec) <= 0 {
+		return fmt.Errorf("fan %s: getMode executable is missing", fanID)
+	}
+	return nil
+}
+
+// warnAboutControlModeWithoutEffect warns about a configured control mode other than manual on a fan that has no
+// control mode: file fans, and cmd fans without a setMode command.
+func warnAboutControlModeWithoutEffect(fanConfig FanConfig) {
+	cm := fanConfig.ControlMode
+	if cm == nil {
+		return
+	}
+	var hint string
+	switch {
+	case fanConfig.File != nil:
+		hint = "a file fan has no control mode"
+	case fanConfig.Cmd != nil && fanConfig.Cmd.SetMode == nil:
+		hint = "a cmd fan needs cmd.setMode for it"
+	default:
+		return
+	}
+	if cm.Active != nil && !isManualControlModeValue(*cm.Active) {
+		ui.Warning("fan %s: controlMode.active: %s has no effect, %s", fanConfig.ID, *cm.Active, hint)
+	}
+	if cm.OnExit != nil && cm.OnExit.ControlMode != nil && !isManualControlModeValue(*cm.OnExit.ControlMode) {
+		ui.Warning("fan %s: controlMode.onExit.mode: %s has no effect, %s", fanConfig.ID, *cm.OnExit.ControlMode, hint)
+	}
 }
 
 // validateFanPwmLimits checks the configured minPwm, startPwm, maxPwm and maxPwmRule of a fan.
@@ -1431,7 +1491,8 @@ func curveIdExists(curveId string, config *Configuration) bool {
 // validateControlModeValue checks a control mode value of the fan fanConfig (in the field field). It rejects negative
 // integers and, on nvidia fans, integers >= 3 (driver specific modes of hwmon fans). hwmon fans reject a negative mode
 // and nvidia fans a mode >= 3 when it is set (on exit: a fallback to full speed and an incomplete restore that warns on
-// every start). On nvidia fans, a negative mode meant automatic control, on cmd and file fans the mode has no effect.
+// every start). On nvidia fans, a negative mode meant automatic control. A cmd fan with setMode only has the modes with
+// a name, on file fans and cmd fans without it the mode has no effect (see warnAboutControlModeWithoutEffect).
 func validateControlModeValue(fanConfig FanConfig, field, s string) error {
 	if i, err := strconv.Atoi(s); err == nil {
 		if i < 0 {
@@ -1439,6 +1500,9 @@ func validateControlModeValue(fanConfig FanConfig, field, s string) error {
 		}
 		if fanConfig.Nvidia != nil && i > 2 {
 			return fmt.Errorf("fan '%s': invalid %s %d: nvidia fans support only auto (2), pwm (1) and disabled (0)", fanConfig.ID, field, i)
+		}
+		if fanConfig.Cmd != nil && fanConfig.Cmd.SetMode != nil && i > 2 {
+			return fmt.Errorf("fan '%s': invalid %s %d: cmd fans support only auto (2), pwm (1) and disabled (0)", fanConfig.ID, field, i)
 		}
 		return nil
 	}

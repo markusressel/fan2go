@@ -65,9 +65,9 @@ $ fan2go detect
 =========== hwmon: ============
 
 > Platform: nct6798-isa-0290
- Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
-          1      1            1            hwmon4/fan1  0     153  Manual  -
-          2      2            2            hwmon4/fan2  1223  104  Manual  -
+ Fans     PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
+          1            1            hwmon4/fan1  0     153  Manual  -
+          2            2            hwmon4/fan2  1223  104  Manual  -
  Sensors  Channel  Label                  Value
           1        SYSTIN (temp1_input)   41000
 ```
@@ -77,7 +77,7 @@ $ fan2go detect
 
 - `Platform` is the name to use as `platform` in the config. If the name in `sensors` differs, it follows in
   brackets, e.g. `nct6798-isa-0290 (sensors: ...)`. Both work.
-- Fans: `Index`, `PWM Channel` and `RPM Channel` identify the fan on the device. `RPM` and `PWM` are the current
+- Fans: `PWM Channel` and `RPM Channel` identify the fan on the device. `RPM` and `PWM` are the current
   readings, `Mode` is the control mode (`Auto`, `Manual`, `Disabled` or `Unknown`). `Quirks` is the id of the
   [known hardware quirks](hardware-quirks.md) entry of the device, `-` if it has none. A value that can't be read is
   `N/A`.
@@ -189,8 +189,11 @@ switch it to `pwm` first and back to `auto` when you are done.
   (its curve, `minPwm`/`maxPwm` or `controlMode`) instead.
 - Reading works while the daemon runs.
 - If the fan can't provide the value, the command prints an error to stderr and exits with code 69. This happens for
-  `fan rpm` on a fan without an RPM sensor, and for `fan speed` on a fan whose PWM value can't be read back. A failed
-  read exits with 1.
+  `fan rpm` on a fan without an RPM sensor, for `fan speed` on a fan whose PWM value can't be read back, and for
+  `fan mode` on a fan whose mode can be set but not read, e.g. a cmd fan with `setMode` and without `getMode`. A
+  failed read exits with 1.
+- `fan mode auto` and `fan mode disabled` also exit with 69 on a fan without a control mode: a file fan, or a cmd fan
+  without `setMode`.
 
 ### Print fan curve data
 
@@ -315,7 +318,7 @@ fan2go completion bash | sudo tee /etc/bash_completion.d/fan2go
 |------|---------|
 | 0    | fan2go stopped normally (e.g. after `SIGINT` or `SIGTERM`), or the command succeeded |
 | 1    | Any other error, e.g. no configured fan could be found, or an invalid command line |
-| 69   | Not supported: a command that prints a single value can't read it because the device doesn't provide it, e.g. `fan2go fan --id <id> rpm` for a fan without an RPM sensor |
+| 69   | Not supported: a command that prints a single value can't read it because the device doesn't provide it, e.g. `fan2go fan --id <id> rpm` for a fan without an RPM sensor. Also `fan mode auto` for a fan without a control mode |
 | 78   | Config error: the config file can't be found, read, parsed or validated, its curves can't be set up (e.g. a curve dependency cycle), the `dbPath` directory isn't writable, or the daemon finds a database written by a newer fan2go version |
 
 The codes are the same for the daemon and for the other commands, e.g. `fan2go config validate` exits with 78 for an

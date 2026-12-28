@@ -277,8 +277,8 @@ A curve with a stale sensor can't be evaluated, and neither can a `function` cur
 While a fan's curve can't be evaluated, fan2go applies its `onSensorFailure` setting:
 
 - `restore` (default): hand the fan back like on exit, usually to the BIOS. If that would leave the fan at a fixed
-  manual PWM value, fan2go uses `max` instead. That is the case if its original mode was manual, it is a file or cmd
-  fan, `controlMode.onExit` is `none` or only sets a `speed`, or writing the mode fails.
+  manual PWM value, fan2go uses `max` instead. That is the case if its original mode was manual, it is a file fan or a
+  cmd fan without `setMode`, `controlMode.onExit` is `none` or only sets a `speed`, or writing the mode fails.
 - `max`: set the fan to the [fail-safe speed](#maxpwm).
 
 With `restore`, the BIOS curve usually follows the CPU temperature only, so a case fan cooling the GPU may stay slow
@@ -394,8 +394,8 @@ Sensor, fan and PWM values are read and written in sysfs directly.
 Without libsensors, or if `/etc/sensors3.conf` can't be read, fan2go logs a warning and scans `/sys/class/hwmon`
 itself, the same way libsensors 3.6.2 does. Everything works, except that `/etc/sensors3.conf` doesn't apply.
 
-A fan's `index` counts only the inputs that are not ignored, so an `ignore` statement can change it. `channel` isn't
-affected. Run `fan2go detect` to see what fan2go found. Details: [Sensors (design)](development/sensors.md).
+Channel numbers come from the kernel, so an `ignore` statement doesn't change them. Run `fan2go detect` to see
+what fan2go found. Details: [Sensors (design)](development/sensors.md).
 
 ## Known hardware quirks
 

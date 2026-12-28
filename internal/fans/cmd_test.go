@@ -480,7 +480,7 @@ func TestCmdFan_SetPwmEnabled(t *testing.T) {
 	assert.NoError(t, err)
 	result, err := fan.GetControlMode()
 	assert.NoError(t, err)
-	// Note: CmdFan does not support setting the ControlMode (yet)
+	// without a setMode command, a cmd fan is always in manual mode
 	assert.Equal(t, ControlModePWM, result)
 }
 

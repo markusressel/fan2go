@@ -32,7 +32,7 @@ import (
 func originalStateHardwareKey(cfg configuration.FanConfig) string {
 	switch {
 	case cfg.HwMon != nil:
-		return fmt.Sprintf("hwmon:%s/%d/pwm%d", cfg.HwMon.Platform, cfg.HwMon.Index, cfg.HwMon.PwmChannel)
+		return fmt.Sprintf("hwmon:%s/pwm%d", cfg.HwMon.Platform, cfg.HwMon.PwmChannel)
 	case cfg.Nvidia != nil:
 		return fmt.Sprintf("nvidia:%s/%d", cfg.Nvidia.Device, cfg.Nvidia.Index)
 	case cfg.File != nil:
@@ -277,13 +277,14 @@ func WriteSavedOriginalFanState(p persistence.Persistence, fan fans.Fan, saved p
 }
 
 // restoreHandsBackToAutomatic returns true if a plain restore of the saved original state hands fan back to automatic
-// control without writing a PWM (see restoreControlMode and restoreUnknownControlMode): the original control mode is
-// automatic, or it is unknown and fan can write its control mode.
+// control without writing a PWM (see restoreControlMode and restoreUnknownControlMode): fan can write its control mode,
+// and the original one is automatic or unknown.
 func restoreHandsBackToAutomatic(fan fans.Fan, saved persistence.FanOriginalState) bool {
-	if saved.ControlMode != nil {
-		return fans.ControlMode(*saved.ControlMode) == fans.ControlModeAutomatic
+	if !fan.Supports(fans.FeatureControlModeWrite) {
+		// e.g. the state was saved while the cmd fan had a setMode command
+		return false
 	}
-	return fan.Supports(fans.FeatureControlModeWrite)
+	return saved.ControlMode == nil || fans.ControlMode(*saved.ControlMode) == fans.ControlModeAutomatic
 }
 
 // notSlowerThanOriginal returns true, and the current PWM, if the fan doesn't need to be set to its saved original

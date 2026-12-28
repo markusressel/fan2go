@@ -22,7 +22,7 @@ func TestPersistence_FanOriginalState_FanConfigRoundTrip(t *testing.T) {
 	quirksDisabled.Enabled.Present = true
 	tests := map[string]configuration.FanConfig{
 		"hwmon, onExit restore, quirks disabled": {
-			HwMon: &configuration.HwMonFanConfig{Platform: "nct6798-isa-.*", Index: 2, RpmChannel: 2, PwmChannel: 3},
+			HwMon: &configuration.HwMonFanConfig{Platform: "nct6798-isa-.*", RpmChannel: 2, PwmChannel: 3},
 			ControlMode: &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{
 				Restore: &configuration.OnExitRestoreConfig{}}},
 			Quirks: quirksDisabled,
@@ -43,6 +43,13 @@ func TestPersistence_FanOriginalState_FanConfigRoundTrip(t *testing.T) {
 				GetRpm: &configuration.ExecConfig{Exec: "/usr/bin/rpm"},
 			},
 			PwmMap: &configuration.PwmMapConfig{Linear: &linear},
+		},
+		"cmd with mode commands": {
+			Cmd: &configuration.CmdFanConfig{
+				SetPwm:  &configuration.ExecConfig{Exec: "/usr/bin/set", Args: []string{"--pwm", "%pwm%"}},
+				SetMode: &configuration.ExecConfig{Exec: "/usr/bin/mode", Args: []string{"%mode%"}, RunAsRoot: true},
+				GetMode: &configuration.ExecConfig{Exec: "/usr/bin/mode"},
+			},
 		},
 		"pwmMap identity": {
 			File:   &configuration.FileFanConfig{Path: "/tmp/pwm"},
@@ -83,7 +90,7 @@ func TestNewFanOriginalStateFan_SavesTheHwmonIdentityInsteadOfResolvedPaths(t *t
 	saved := NewFanOriginalStateFan(configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{
 		Platform: "nct6798", Index: 1, RpmChannel: 1, PwmChannel: 1, HwmonName: "nct6798", Modalias: "platform:nct6775",
 		SysfsPath: "/sys/class/hwmon/hwmon3", PwmPath: "/sys/class/hwmon/hwmon3/pwm1"}}, "/sys/devices/platform/nct6775.656")
-	assert.Equal(t, &FanOriginalStateHwMon{Platform: "nct6798", Index: 1, RpmChannel: 1, PwmChannel: 1,
+	assert.Equal(t, &FanOriginalStateHwMon{Platform: "nct6798", RpmChannel: 1, PwmChannel: 1,
 		HwmonName: "nct6798", Modalias: "platform:nct6775", DevicePath: "/sys/devices/platform/nct6775.656"}, saved.HwMon)
 }
 

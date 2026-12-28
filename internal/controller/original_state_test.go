@@ -343,6 +343,23 @@ func TestWriteSavedOriginalFanState_OnExit(t *testing.T) {
 	}
 }
 
+// The state was saved while the cmd fan had a setMode command, which was removed since: it can't be handed back.
+func TestWriteSavedOriginalFanState_OnExitNone_AutomaticOriginalNotWritable_NotTouched(t *testing.T) {
+	// GIVEN
+	automatic := int(fans.ControlModeAutomatic)
+	fan := &restoreTestFan{MockFan: MockFan{ID: "fan", PWM: 40}, features: map[fans.FeatureFlag]bool{}}
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{None: &configuration.OnExitNoneConfig{}}}
+	saved := persistence.FanOriginalState{Hardware: originalStateHardwareKey(fan.GetConfig()), ControlMode: &automatic}
+
+	// WHEN
+	complete := WriteSavedOriginalFanState(newFakePersistence(), fan, saved)
+
+	// THEN
+	assert.True(t, complete)
+	assert.Empty(t, fan.pwmWrites)
+	assert.Empty(t, fan.controlModeWrites)
+}
+
 // The saved state of a fan id belongs to other hardware (e.g. the pwmChannel changed, and the old device wasn't
 // handed back): it is moved out of the way instead of being overwritten by the state of the new device.
 func TestFanController_Run_SavedOriginalStateOfOtherHardware_IsKept(t *testing.T) {
@@ -403,7 +420,7 @@ func TestFanController_Run_SavedOriginalStateOfOtherHardware_MovedStateOfOtherDe
 	fan := newPanickingFan()
 	p := newFakePersistence()
 	hwmonState := func(devicePath string, pwm int) persistence.FanOriginalState {
-		return persistence.FanOriginalState{Hardware: "hwmon:it87/0/pwm1", Pwm: intPointer(pwm),
+		return persistence.FanOriginalState{Hardware: "hwmon:it87/pwm1", Pwm: intPointer(pwm),
 			Fan: &persistence.FanOriginalStateFan{Version: persistence.FanOriginalStateFanVersion,
 				HwMon: &persistence.FanOriginalStateHwMon{Platform: "it87", PwmChannel: 1, HwmonName: "it87", DevicePath: devicePath}}}
 	}
@@ -420,7 +437,7 @@ func TestFanController_Run_SavedOriginalStateOfOtherHardware_MovedStateOfOtherDe
 	// THEN
 	assert.Equal(t, existing, p.originalStates[keys[0]])
 	assert.Equal(t, other, p.originalStates[keys[1]])
-	assert.Equal(t, "fan (hwmon:it87/0/pwm1) #2", keys[1])
+	assert.Equal(t, "fan (hwmon:it87/pwm1) #2", keys[1])
 }
 
 func TestFanController_Run_SavedOriginalStateOfOtherHardware_CannotBeMoved_IsNotOverwritten(t *testing.T) {
@@ -473,7 +490,7 @@ func TestFanController_Run_SavedOriginalStateOfOtherHardware_IsIgnoredAndDeleted
 	fan.PWM = 80
 	p := newFakePersistence()
 	p.originalStates["fan"] = persistence.FanOriginalState{
-		Hardware:    "hwmon:other/0/pwm1",
+		Hardware:    "hwmon:other/pwm1",
 		ControlMode: intPointer(int(fans.ControlModeAutomatic)),
 	}
 
@@ -694,7 +711,7 @@ func TestOriginalState_HwMonFan_SavesTheDriverValueOfTheAutomaticMode(t *testing
 	saved, ok := p.originalState("hwmon_fan")
 	require.True(t, ok)
 	assert.Equal(t, persistence.FanOriginalState{
-		Hardware:             "hwmon:nct6798/0/pwm1",
+		Hardware:             "hwmon:nct6798/pwm1",
 		ControlMode:          intPointer(int(fans.ControlModeAutomatic)),
 		AutomaticControlMode: intPointer(5),
 		Pwm:                  intPointer(120),
@@ -710,7 +727,7 @@ func TestOriginalState_HwMonFan_RestoresTheSavedDriverValueOfTheAutomaticMode(t 
 	fan, pwmEnablePath := newHwMonFanWithPwmEnable(t, "1", "80")
 	p := newFakePersistence()
 	p.originalStates["hwmon_fan"] = persistence.FanOriginalState{
-		Hardware:             "hwmon:nct6798/0/pwm1",
+		Hardware:             "hwmon:nct6798/pwm1",
 		ControlMode:          intPointer(int(fans.ControlModeAutomatic)),
 		AutomaticControlMode: intPointer(5),
 		Pwm:                  intPointer(120),
@@ -728,8 +745,8 @@ func TestOriginalState_HwMonFan_RestoresTheSavedDriverValueOfTheAutomaticMode(t 
 }
 
 func TestOriginalStateHardwareKey(t *testing.T) {
-	assert.Equal(t, "hwmon:nct6798/1/pwm2", originalStateHardwareKey(configuration.FanConfig{
-		HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", Index: 1, PwmChannel: 2, SysfsPath: "/sys/class/hwmon/hwmon3"},
+	assert.Equal(t, "hwmon:nct6798/pwm2", originalStateHardwareKey(configuration.FanConfig{
+		HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", RpmChannel: 1, PwmChannel: 2, SysfsPath: "/sys/class/hwmon/hwmon3"},
 	}))
 	assert.Equal(t, "nvidia:nvidia-10DE2489-0800/0", originalStateHardwareKey(configuration.FanConfig{
 		Nvidia: &configuration.NvidiaFanConfig{Device: "nvidia-10DE2489-0800"},

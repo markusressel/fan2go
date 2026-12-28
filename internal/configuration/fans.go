@@ -368,10 +368,17 @@ func (c FanConfig) QuirksEnabled() bool {
 }
 
 type HwMonFanConfig struct {
-	Platform   string `json:"platform"`
-	Index      int    `json:"index"`
-	RpmChannel int    `json:"rpmChannel"`
-	PwmChannel int    `json:"pwmChannel"`
+	// Platform is a regex for the platform of the fan as printed by 'fan2go detect'
+	Platform string `json:"platform"`
+	// Index is the 1-based position of the fan among the fans of its chip, set by fan2go when the fan is resolved. The
+	// config key was removed in 1.0.0 (use RpmChannel or PwmChannel); it is still decoded, so that the config
+	// validation can reject it.
+	Index int `json:"index"`
+	// RpmChannel is the N of the fanN_input file of the fan. It is not set for a fan without an RPM sensor, which is
+	// found by its PwmChannel, and -1 once such a fan is resolved.
+	RpmChannel int `json:"rpmChannel"`
+	// PwmChannel is the N of the pwmN file that controls the fan (default: RpmChannel)
+	PwmChannel int `json:"pwmChannel"`
 	// SysfsPath, RpmInputPath, PwmPath and PwmEnablePath are the sysfs paths of the hwmon device and the fan's files
 	// (set by fan2go, not configurable)
 	SysfsPath     string `json:"sysfsPath"`
@@ -403,6 +410,36 @@ type CmdFanConfig struct {
 	GetPwm *ExecConfig `json:"getPwm,omitempty"`
 	// GetRpm is the command to get the current RPM value
 	GetRpm *ExecConfig `json:"getRpm,omitempty"`
+	// SetMode is the command to set the control mode, "%mode%" in its args is replaced with pwm, auto or disabled
+	SetMode *ExecConfig `json:"setMode,omitempty"`
+	// GetMode is the command to get the current control mode. Requires SetMode.
+	GetMode *ExecConfig `json:"getMode,omitempty"`
+}
+
+// CmdFanModePlaceholder is replaced with the name of the control mode in the args of CmdFanConfig.SetMode.
+const CmdFanModePlaceholder = "%mode%"
+
+// Commands returns all configured commands of the fan.
+func (c *CmdFanConfig) Commands() []NamedExecConfig {
+	var commands []NamedExecConfig
+	for _, command := range []NamedExecConfig{
+		{"setPwm", c.SetPwm},
+		{"getPwm", c.GetPwm},
+		{"getRpm", c.GetRpm},
+		{"setMode", c.SetMode},
+		{"getMode", c.GetMode},
+	} {
+		if command.Exec != nil {
+			commands = append(commands, command)
+		}
+	}
+	return commands
+}
+
+// NamedExecConfig is a command and its config key.
+type NamedExecConfig struct {
+	Key  string
+	Exec *ExecConfig
 }
 
 type ExecConfig struct {

@@ -200,7 +200,8 @@ fans:
     #   restore (default): hand the fan back like on exit (see controlMode.onExit), e.g. to the BIOS,
     #                      and take control again once the curve has been evaluable for
     #                      2 x sensorStaleTimeout. If that would leave the fan at a fixed PWM value
-    #                      (e.g. its original mode was manual, a file or cmd fan, or onExit: none),
+    #                      (e.g. its original mode was manual, a file fan, a cmd fan
+    #                      without setMode, or onExit: none),
     #                      the fan is set like with max instead.
     #   max:               set the fan to its configured maxPwm, or full speed (255) if
     #                      none is configured. Use this for full cooling whenever a sensor fails.
@@ -287,9 +288,9 @@ fans:
   #     setPwm:
   #       exec: /usr/local/bin/set-fan
   #       args: [ "--pwm", "%pwm%" ]
-  #       # (Optional) default: 2s, a unit is required (also for getPwm and getRpm)
+  #       # (Optional) default: 2s, a unit is required (also for the other commands)
   #       timeout: 2s
-  #       # (Optional) default: false, run the command as root instead of the user fan2go (also for getPwm and getRpm)
+  #       # (Optional) default: false, run the command as root instead of the user fan2go (also for the other commands)
   #       runAsRoot: false
   #     # (Optional) Prints the current raw PWM value
   #     getPwm:
@@ -297,6 +298,14 @@ fans:
   #     # (Optional) Prints the current RPM value
   #     getRpm:
   #       exec: /usr/local/bin/get-fan-rpm
+  #     # (Optional) Switches between manual and automatic control of the device, "%mode%" is replaced with
+  #     # pwm, auto or disabled. Without it, fan2go can't hand the fan back to the device.
+  #     setMode:
+  #       exec: /usr/local/bin/set-fan-mode
+  #       args: [ "%mode%" ]
+  #     # (Optional) Prints the current mode: pwm, auto or disabled
+  #     getMode:
+  #       exec: /usr/local/bin/get-fan-mode
   #   curve: cpu_curve
 
 # A list of sensors to monitor

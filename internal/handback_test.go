@@ -277,10 +277,10 @@ func TestHandBackSavedFanStates_DeviceNotFound(t *testing.T) {
 	hwmonState := func(platform string) persistence.FanOriginalState {
 		pwm := 120
 		return persistence.FanOriginalState{
-			Hardware: "hwmon:" + platform + "/1/pwm1",
+			Hardware: "hwmon:" + platform + "/pwm1",
 			Pwm:      &pwm,
 			Fan: &persistence.FanOriginalStateFan{Version: persistence.FanOriginalStateFanVersion,
-				HwMon: &persistence.FanOriginalStateHwMon{Platform: platform, Index: 1, RpmChannel: 1, PwmChannel: 1}},
+				HwMon: &persistence.FanOriginalStateHwMon{Platform: platform, RpmChannel: 1, PwmChannel: 1}},
 		}
 	}
 	// GIVEN: the hwmon chips of the fans weren't found (e.g. the driver isn't loaded yet)
@@ -322,7 +322,7 @@ func newFakeHwmonChip(t *testing.T, platform string, name string, device string)
 	writeFile(t, filepath.Join(sysfsPath, "pwm1"), "30")
 	writeFile(t, filepath.Join(sysfsPath, "pwm1_enable"), "1")
 	fan := &fans.HwMonFan{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{
-		Platform: platform, Index: 1, RpmChannel: 1, PwmChannel: 1, SysfsPath: sysfsPath, HwmonName: name}}}
+		Platform: platform, RpmChannel: 1, PwmChannel: 1, SysfsPath: sysfsPath, HwmonName: name}}}
 	return fakeHwmonChip{
 		controller: &hwmon.HwMonController{Platform: platform, HwmonName: name, Path: sysfsPath, Fans: []*fans.HwMonFan{fan}},
 		pwmEnable:  filepath.Join(sysfsPath, "pwm1_enable"),
@@ -335,7 +335,7 @@ func savedHwmonState(chip fakeHwmonChip, platform string) persistence.FanOrigina
 	cfg.HwMon.Platform = platform
 	auto := int(fans.ControlModeAutomatic)
 	return persistence.FanOriginalState{
-		Hardware:    "hwmon:" + platform + "/1/pwm1",
+		Hardware:    "hwmon:" + platform + "/pwm1",
 		ControlMode: &auto,
 		Fan:         persistence.NewFanOriginalStateFan(cfg, hwmon.DevicePath(cfg.HwMon.SysfsPath)),
 	}
@@ -530,7 +530,7 @@ func TestHandBackSavedFanStatesOnExit_FanOfReloadedConfig_DeviceGone_KeepsTheSta
 		"removed": removedState,
 	})
 	configuration.CurrentConfig = configuration.Configuration{Fans: []configuration.FanConfig{
-		{ID: "fan"}, {ID: "added", HwMon: &configuration.HwMonFanConfig{Platform: "it87", Index: 1, PwmChannel: 1}},
+		{ID: "fan"}, {ID: "added", HwMon: &configuration.HwMonFanConfig{Platform: "it87", RpmChannel: 1, PwmChannel: 1}},
 	}}
 
 	// WHEN

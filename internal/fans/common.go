@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/quirks"
@@ -57,6 +59,23 @@ const (
 	// ControlModeUnknown is used when the control mode cannot be determined
 	ControlModeUnknown ControlMode = -1
 )
+
+// ParseControlMode parses the name or the number of a control mode, e.g. of controlMode.active in the config.
+func ParseControlMode(s string) (ControlMode, error) {
+	if i, err := strconv.Atoi(s); err == nil {
+		return ControlMode(i), nil
+	}
+	switch strings.ToLower(s) {
+	case "auto", "automatic":
+		return ControlModeAutomatic, nil
+	case "pwm", "manual":
+		return ControlModePWM, nil
+	case "disabled":
+		return ControlModeDisabled, nil
+	default:
+		return ControlModeUnknown, fmt.Errorf("unknown control mode %q (valid: auto, pwm, disabled, or integer)", s)
+	}
+}
 
 type Fan interface {
 	GetId() string

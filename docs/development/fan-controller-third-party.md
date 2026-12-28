@@ -156,7 +156,7 @@ Now the mode is restored `modeRecheckDelay` (at most 2 s) plus one update after 
 `pwm_enable` read and write every cycle. `DisableSanityCheck` replaced `fan.SetConfig(...)`, which swapped the whole
 config while the RPM monitor read it (#544).
 
-**Who benefits**: Users whose BIOS or vendor tools take back fan control; `cmd`/`file` fan users (no mode read).
+**Who benefits**: Users whose BIOS or vendor tools take back fan control; users of `file` fans and `cmd` fans without `getMode` (no mode read).
 
 **Trade-offs**:
 

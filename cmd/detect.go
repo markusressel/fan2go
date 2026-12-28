@@ -122,10 +122,10 @@ var detectCmd = &cobra.Command{
 					}
 				}
 				fanRows = append(fanRows, []string{
-					"", strconv.Itoa(fan.Index), pwmChannelText, rpmChannelText, fan.Label, rpmText, pwmText, fmt.Sprintf("%v", controlModeText), quirksText,
+					"", pwmChannelText, rpmChannelText, fan.Label, rpmText, pwmText, fmt.Sprintf("%v", controlModeText), quirksText,
 				})
 			}
-			var fanHeaders = []string{"Fans   ", "Index", "PWM Channel", "RPM Channel", "Label", "RPM", "PWM", "Mode", "Quirks"}
+			var fanHeaders = []string{"Fans   ", "PWM Channel", "RPM Channel", "Label", "RPM", "PWM", "Mode", "Quirks"}
 
 			fanTable := table.Table{
 				Headers: fanHeaders,
