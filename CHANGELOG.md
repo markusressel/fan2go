@@ -33,9 +33,11 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   unstable at your tick rate, `neverStop` on a file or cmd fan without `minPwm` or `startPwm`, NVIDIA fans without
   `device` or `index`, and entries without an `id` are rejected. `config validate` names what is wrong, also in rarer
   cases.
-- **NVIDIA fans take PWM values `0..255`, not percent.** Multiply `minPwm`, `startPwm`, `maxPwm`, `pwmMap`,
-  `kickStart.pwm` and `onExit.speed` of NVIDIA fans by 2.55 (`maxPwm: 100` becomes `255`). Unscaled curve values
-  are `0..255` too: write `127` or `"50%"` for half speed. fan2go warns about values that look like percent and
+- **NVIDIA fans take PWM values `0..255`, not percent.** All other fans already used `0..255`. fan2go passed the
+  values of NVIDIA fans on as percent and cut everything above 100, so a config copied from another fan ran the GPU
+  fan at full speed from 100 on. Now one scale applies to every fan. Multiply `minPwm`, `startPwm`, `maxPwm`,
+  `pwmMap`, `kickStart.pwm` and `onExit.speed` of NVIDIA fans by 2.55 (`maxPwm: 100` becomes `255`). Unscaled curve
+  values are `0..255` too: write `127` or `"50%"` for half speed. fan2go warns about values that look like percent and
   converts the saved analysis data. See [NVIDIA](docs/configuration/fans.md#nvidia).
 - **Commands of cmd fans and sensors run as the user `fan2go`.** Commands that need root (e.g. `nbfc`, `liquidctl`,
   `smartctl`, scripts that write to sysfs) fail until you add `runAsRoot: true` to them. The packages create the
