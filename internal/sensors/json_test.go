@@ -39,6 +39,7 @@ func TestSensors_JsonSnapshotTypesMatchSensorTypes(t *testing.T) {
 	assert.Equal(t, exportedFields(reflect.TypeOf(FileSensor{})), exportedFields(reflect.TypeOf(fileSensorJson{})))
 	assert.Equal(t, exportedFields(reflect.TypeOf(CmdSensor{})), exportedFields(reflect.TypeOf(cmdSensorJson{})))
 	assert.Equal(t, exportedFields(reflect.TypeOf(DiskSensor{})), exportedFields(reflect.TypeOf(diskSensorJson{})))
+	assert.Equal(t, exportedFields(reflect.TypeOf(FunctionSensor{})), exportedFields(reflect.TypeOf(functionSensorJson{})))
 }
 
 func TestSensors_Json_ReadingStatus(t *testing.T) {

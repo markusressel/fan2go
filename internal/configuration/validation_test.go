@@ -419,7 +419,7 @@ func TestValidateSensorSubConfigSensorIdIsMissing(t *testing.T) {
 	err := ValidateConfig(&config, "")
 
 	// THEN
-	assert.EqualError(t, err, "sensor sensor: sub-configuration for sensor is missing, use one of: hwmon | nvidia | file | cmd | disk")
+	assert.EqualError(t, err, "sensor sensor: sub-configuration for sensor is missing, use one of: hwmon | nvidia | file | cmd | disk | function")
 }
 
 func TestValidateSensor(t *testing.T) {
@@ -1902,6 +1902,70 @@ func TestValidateSensors_HwmonChannel(t *testing.T) {
 	}
 }
 
+func TestValidateSensors_Function(t *testing.T) {
+	disk := func(id string) SensorConfig {
+		return SensorConfig{ID: id, Disk: &DiskSensorConfig{Device: id}}
+	}
+	function := func(id string, sensors ...string) SensorConfig {
+		return SensorConfig{ID: id, Function: &FunctionSensorConfig{Type: FunctionMaximum, Sensors: sensors}}
+	}
+
+	tests := []struct {
+		name    string
+		sensors []SensorConfig
+		wantErr string
+	}{
+		{name: "valid", sensors: []SensorConfig{disk("sda"), disk("sdb"), function("disks", "sda", "sdb")}},
+		{name: "self reference", sensors: []SensorConfig{disk("sda"), function("disks", "sda", "disks")},
+			wantErr: "sensor disks: a sensor cannot reference itself"},
+		{name: "missing sensor", sensors: []SensorConfig{disk("sda"), function("disks", "sda", "sdb")},
+			wantErr: "sensor disks: no sensor definition with id 'sdb' found"},
+		{name: "cycle", sensors: []SensorConfig{disk("sda"), function("a", "sda", "b"), function("b", "sda", "a")},
+			wantErr: "you have created a sensor dependency cycle"},
+		{name: "function sensor of function sensors", sensors: []SensorConfig{function("all", "a", "sda"), function("a", "sda", "sdb"), disk("sda"), disk("sdb")}},
+		{name: "one sensor", sensors: []SensorConfig{disk("sda"), function("disks", "sda")},
+			wantErr: "sensor disks: function sensors must reference at least 2 other sensors"},
+		{name: "unknown type", sensors: []SensorConfig{disk("sda"), disk("sdb"),
+			{ID: "disks", Function: &FunctionSensorConfig{Type: "max", Sensors: []string{"sda", "sdb"}}}},
+			wantErr: "sensor disks: unsupported function type 'max', use one of: minimum | average | maximum | delta | sum | difference"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := Configuration{Sensors: tt.sensors}
+
+			err := validateSensors(&config)
+
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidateSensors_SensorOfFunctionSensorIsInUse(t *testing.T) {
+	// GIVEN
+	warnings := captureWarnings(t)
+	config := Configuration{
+		Sensors: []SensorConfig{
+			{ID: "sda", Disk: &DiskSensorConfig{Device: "sda"}},
+			{ID: "sdb", Disk: &DiskSensorConfig{Device: "sdb"}},
+			{ID: "disks", Function: &FunctionSensorConfig{Type: FunctionMaximum, Sensors: []string{"sda", "sdb"}}},
+		},
+		Curves: []CurveConfig{
+			{ID: "curve", Linear: &LinearCurveConfig{Sensor: "disks"}},
+		},
+	}
+
+	// WHEN
+	err := validateSensors(&config)
+
+	// THEN
+	assert.NoError(t, err)
+	assert.NotContains(t, warnings.String(), "Unused sensor configuration")
+}
+
 func TestLoadConfig_RemovedHwmonSensorIndex_IsDecoded(t *testing.T) {
 	// WHEN
 	cfg, err := loadConfigFromYamlWithError(t, "sensors:\n  - id: cpu\n    hwMon:\n      platform: coretemp\n      index: 3\n")
@@ -2054,4 +2118,11 @@ func TestValidate_IdIsRequired(t *testing.T) {
 	assert.EqualError(t, validateFans(&Configuration{Fans: []FanConfig{{}}}), "fan number 1 in the list has no id")
 	assert.EqualError(t, validateSensors(&Configuration{Sensors: []SensorConfig{{}}}), "sensor number 1 in the list has no id")
 	assert.EqualError(t, validateCurves(&Configuration{Curves: []CurveConfig{{}}}), "curve number 1 in the list has no id")
+}
+
+func TestLoadConfig_FunctionSensor(t *testing.T) {
+	cfg, err := loadConfigFromYamlWithError(t, "sensors:\n  - id: disks\n    function:\n      type: maximum\n      sensors: [sda, sdb]\n")
+
+	require.NoError(t, err)
+	assert.Equal(t, []SensorConfig{{ID: "disks", Function: &FunctionSensorConfig{Type: FunctionMaximum, Sensors: []string{"sda", "sdb"}}}}, cfg.Sensors)
 }

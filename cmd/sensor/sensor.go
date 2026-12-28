@@ -5,7 +5,9 @@ import (
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/hwmon"
+	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/sensors"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
@@ -53,8 +55,10 @@ func getSensor(id string) (sensors.Sensor, error) {
 		return nil, err
 	}
 
-	controllers := hwmon.GetChips()
+	return newSensor(hwmon.GetChips(), id)
+}
 
+func newSensor(controllers []*hwmon.HwMonController, id string) (sensors.Sensor, error) {
 	availableSensorIds := []string{}
 	for _, config := range configuration.CurrentConfig.Sensors {
 		availableSensorIds = append(availableSensorIds, config.ID)
@@ -69,12 +73,46 @@ func getSensor(id string) (sensors.Sensor, error) {
 			if err != nil {
 				return nil, err
 			}
+			if config.Function != nil {
+				if err := readFunctionSensors(controllers, sensor, config.Function.Sensors); err != nil {
+					return nil, err
+				}
+			}
 
 			return sensor, nil
 		}
 	}
 
 	return nil, fmt.Errorf("no sensor with id found: %s, options: %s", id, availableSensorIds)
+}
+
+// readFunctionSensors reads the sensors of a function sensor once and binds them to it, so it can combine their
+// readings (in the daemon, the sensor monitors read them).
+func readFunctionSensors(controllers []*hwmon.HwMonController, sensor sensors.Sensor, ids []string) error {
+	reg := registry.NewRegistry()
+	var inputs []sensors.Sensor
+	var values []float64
+	for _, id := range ids {
+		input, err := newSensor(controllers, id)
+		if err != nil {
+			return err
+		}
+		value, err := input.GetValue()
+		if err != nil {
+			return err
+		}
+		inputs = append(inputs, input)
+		values = append(values, value)
+	}
+	// only now, with the same time: reading many slow sensors one after the other can take longer than
+	// sensorStaleTimeout, and the first ones would be stale
+	now := util.RealClock.Now()
+	for i, input := range inputs {
+		input.RecordReading(sensors.Reading{Value: values[i], Time: now})
+		reg.RegisterSensor(input)
+	}
+	reg.RegisterSensor(sensor)
+	return nil
 }
 
 // resolveHwmonSensorConfig fills in the sysfs temp input of a hwmon sensor

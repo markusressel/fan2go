@@ -180,6 +180,9 @@ curves:
 - `difference`: the first value minus all others, at least 0.
 - `delta`: the highest value minus the lowest.
 
+To follow the hottest of several disks with a single curve, combine their temperatures with a
+[function sensor](sensors.md#function) instead.
+
 ## Speed values
 
 A curve value is a speed from `0` to `255`, or from `0%` to `100%`. `0%` is 0, `1%` is 1, and from there on the

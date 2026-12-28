@@ -1,12 +1,15 @@
 package sensor
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/markusressel/fan2go/internal/configuration"
 	"github.com/markusressel/fan2go/internal/hwmon"
 	"github.com/markusressel/fan2go/internal/sensors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func testControllers() []*hwmon.HwMonController {
@@ -81,4 +84,37 @@ func TestResolveHwmonSensorConfig_EmptyInputIsAnError(t *testing.T) {
 	err := resolveHwmonSensorConfig(controllers, &config)
 
 	assert.ErrorContains(t, err, "unable to find temp input for sensor sfp28_temp")
+}
+
+func TestNewSensor_FunctionSensorOfFunctionSensors(t *testing.T) {
+	// GIVEN
+	originalConfig := configuration.CurrentConfig
+	t.Cleanup(func() { configuration.CurrentConfig = originalConfig })
+	file := func(id string, value string) configuration.SensorConfig {
+		path := filepath.Join(t.TempDir(), id)
+		require.NoError(t, os.WriteFile(path, []byte(value), 0o600))
+		return configuration.SensorConfig{ID: id, File: &configuration.FileSensorConfig{Path: path}}
+	}
+	function := func(id string, functionType string, ids ...string) configuration.SensorConfig {
+		return configuration.SensorConfig{ID: id, Function: &configuration.FunctionSensorConfig{Type: functionType, Sensors: ids}}
+	}
+	missing := configuration.SensorConfig{ID: "missing", File: &configuration.FileSensorConfig{Path: filepath.Join(t.TempDir(), "missing")}}
+	configuration.CurrentConfig.Sensors = []configuration.SensorConfig{
+		function("difference", configuration.FunctionDifference, "hottest", "sda"),
+		function("hottest", configuration.FunctionMaximum, "sda", "sdb"),
+		function("broken", configuration.FunctionMaximum, "sda", "missing"),
+		file("sda", "45000"), file("sdb", "50000"), missing,
+	}
+
+	// WHEN
+	sensor, err := newSensor(nil, "difference")
+
+	// THEN
+	require.NoError(t, err)
+	value, err := sensor.GetValue()
+	assert.NoError(t, err)
+	assert.Equal(t, 5000.0, value)
+
+	_, err = newSensor(nil, "broken")
+	assert.ErrorContains(t, err, "missing")
 }
