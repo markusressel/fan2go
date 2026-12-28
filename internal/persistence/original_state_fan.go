@@ -30,7 +30,6 @@ type FanOriginalStateFan struct {
 // FanOriginalStateHwMon is the config of an hwmon fan, and the identity of the device it was resolved to.
 type FanOriginalStateHwMon struct {
 	Platform   string `json:"platform"`
-	Index      int    `json:"index"`
 	RpmChannel int    `json:"rpmChannel"`
 	PwmChannel int    `json:"pwmChannel"`
 	// HwmonName is the content of the name file of the hwmon device
@@ -102,7 +101,6 @@ func NewFanOriginalStateFan(cfg configuration.FanConfig, devicePath string) *Fan
 	if cfg.HwMon != nil {
 		saved.HwMon = &FanOriginalStateHwMon{
 			Platform:   cfg.HwMon.Platform,
-			Index:      cfg.HwMon.Index,
 			RpmChannel: cfg.HwMon.RpmChannel,
 			PwmChannel: cfg.HwMon.PwmChannel,
 			HwmonName:  cfg.HwMon.HwmonName,
@@ -167,7 +165,6 @@ func (f FanOriginalStateFan) FanConfig(id string) configuration.FanConfig {
 	if f.HwMon != nil {
 		cfg.HwMon = &configuration.HwMonFanConfig{
 			Platform:   f.HwMon.Platform,
-			Index:      f.HwMon.Index,
 			RpmChannel: f.HwMon.RpmChannel,
 			PwmChannel: f.HwMon.PwmChannel,
 		}

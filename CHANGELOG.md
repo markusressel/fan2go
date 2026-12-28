@@ -27,6 +27,10 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   `values:`) and the sensor `hwMon.index` (use `hwMon.channel` from `fan2go detect`; it can differ). The keys fan2go
   fills in itself (`sysfsPath`, `pwmPath`, `tempInput` and the like) can't be set anymore. See
   [Upgrading from 0.16](docs/configuration/fans.md#upgrading-from-016).
+- **`index` of hwmon fans is removed.** It counted the fans of the chip, so it could change to another fan, e.g. with
+  another libsensors version. Run `fan2go detect` and write the `RPM Channel` of the fan as `rpmChannel`; it can differ
+  from the index. If it is `N/A`, the fan has no RPM sensor: write its `PWM Channel` as `pwmChannel` instead. NVIDIA
+  fans keep their `index`. See [HwMon](docs/configuration/fans.md#hwmon).
 - **Stricter values.** Polling and tick rates of 0, rolling windows of 0, PWM limits outside `0..255` or with `minPwm`
   above `maxPwm`, `pwmMap` values above 255 (cmd and file fans whose scripts expect e.g. `0..1000` must scale them
   themselves), linear curves whose `min` isn't below `max`, a `pid` control algorithm with `i: 0` or one that is
@@ -87,9 +91,9 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **Update your own copy of the systemd unit.** If you copied `fan2go.service` to `/etc/systemd/system`, replace it with
   the one of this release. With the old one, commands of cmd fans and sensors fail, and systemd keeps restarting fan2go
   after a config error. See [Running fan2go](docs/guides/service.md).
-- **libsensors is optional.** The Arch packages don't install `lm_sensors` anymore. Without it, `/etc/sensors3.conf`
-  doesn't apply, which can change the `index` of a hwmon fan: keep it installed, or use `rpmChannel`. A `dbPath` that
-  fan2go can't write stops it with exit code 78. See [Install](docs/getting-started/install.md).
+- **libsensors is optional.** The Arch packages don't install `lm_sensors` anymore. Without it, fan2go
+  finds the same fans and sensors, but `/etc/sensors3.conf` doesn't apply (e.g. its `ignore` statements). A `dbPath`
+  that fan2go can't write stops it with exit code 78. See [Install](docs/getting-started/install.md).
 
 ### Added
 

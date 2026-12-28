@@ -78,7 +78,7 @@ func TestKnownQuirks_FakeSysfsDevice_DisabledInConfig(t *testing.T) {
 	quirksConfig := &configuration.QuirksConfig{}
 	quirksConfig.Enabled.SetOverride(false)
 	config := configuration.FanConfig{
-		ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro"}, Quirks: quirksConfig,
+		ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro", RpmChannel: 1}, Quirks: quirksConfig,
 	}
 
 	// WHEN

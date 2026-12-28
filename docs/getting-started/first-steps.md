@@ -12,9 +12,9 @@ $ sudo fan2go detect
 =========== hwmon: ============
 
 > Platform: nct6798-isa-0290
-  Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode  Quirks
-           1      1            1            hwmon4/fan1  0     153  Auto  -
-           2      2            2            hwmon4/fan2  1223  104  Auto  -
+  Fans     PWM Channel  RPM Channel  Label        RPM   PWM  Mode  Quirks
+           1            1            hwmon4/fan1  0     153  Auto  -
+           2            2            hwmon4/fan2  1223  104  Auto  -
   Sensors  Channel  Label                 Value
            1        SYSTIN (temp1_input)  41000
 
@@ -49,7 +49,7 @@ A fan that is missing here usually needs a kernel module: set up lm-sensors as d
 
 A row whose `RPM Channel` is `N/A` is a PWM output without a speed sensor. If another row of the same platform has the
 same `PWM Channel`, both are the same fan: use the row with the `RPM Channel`, and don't add the fan twice. Otherwise, the
-fan has no speed sensor: in the next step, use the number in its `Index` column as `index` instead of `rpmChannel` (see
+fan has no speed sensor: in the next step, write its `PWM Channel` as `pwmChannel` instead of `rpmChannel` (see
 [Fans](../configuration/fans.md#hwmon)).
 
 ## Write a configuration

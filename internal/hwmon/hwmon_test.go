@@ -2,6 +2,8 @@ package hwmon
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/markusressel/fan2go/internal/configuration"
@@ -9,6 +11,7 @@ import (
 	"github.com/markusressel/fan2go/internal/hwmon/lmsensors"
 	"github.com/markusressel/fan2go/internal/sensors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestComputeIdentifierIsa(t *testing.T) {
@@ -187,7 +190,7 @@ func TestUpdateConfigFromHwMonControllers_PlatformNames(t *testing.T) {
 		t.Run("fan, "+tt.tn, func(t *testing.T) {
 			config := configuration.FanConfig{
 				ID:    "fan",
-				HwMon: &configuration.HwMonFanConfig{Platform: tt.platform, Index: 1},
+				HwMon: &configuration.HwMonFanConfig{Platform: tt.platform, RpmChannel: 1},
 			}
 
 			err := UpdateFanConfigFromHwMonControllers(highAddressNvmeControllers(), &config)
@@ -220,20 +223,20 @@ func TestUpdateFanConfigFromHwMonControllers_Fan2goNameTakesPrecedence(t *testin
 			Platform:      "chip-isa-00290",
 			LmSensorsName: "chip-isa-0290-x",
 			Fans: []*fans.HwMonFan{
-				{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{Index: 1, SysfsPath: "/sys/hwmon1"}}},
+				{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{Index: 1, RpmChannel: 1, PwmChannel: 1, SysfsPath: "/sys/hwmon1"}}},
 			},
 		},
 		{
 			Platform:      "chip-isa-0290-x",
 			LmSensorsName: "other",
 			Fans: []*fans.HwMonFan{
-				{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{Index: 1, SysfsPath: "/sys/hwmon2"}}},
+				{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{Index: 1, RpmChannel: 1, PwmChannel: 1, SysfsPath: "/sys/hwmon2"}}},
 			},
 		},
 	}
 	config := configuration.FanConfig{
 		ID:    "fan",
-		HwMon: &configuration.HwMonFanConfig{Platform: "chip-isa-0290-x", Index: 1},
+		HwMon: &configuration.HwMonFanConfig{Platform: "chip-isa-0290-x", RpmChannel: 1},
 	}
 
 	// WHEN
@@ -247,7 +250,7 @@ func TestUpdateFanConfigFromHwMonControllers_Fan2goNameTakesPrecedence(t *testin
 func TestUpdateConfigFromHwMonControllers_InvalidPlatformRegex(t *testing.T) {
 	fanConfig := configuration.FanConfig{
 		ID:    "fan",
-		HwMon: &configuration.HwMonFanConfig{Platform: "nvme-(", Index: 1},
+		HwMon: &configuration.HwMonFanConfig{Platform: "nvme-(", RpmChannel: 1},
 	}
 	err := UpdateFanConfigFromHwMonControllers(highAddressNvmeControllers(), &fanConfig)
 	assert.ErrorContains(t, err, "failed to match platform regex of fan (nvme-()")
@@ -269,28 +272,6 @@ func TestUpdateFanConfigFromHwMonControllers(t *testing.T) {
 		wantConfig    *configuration.HwMonFanConfig
 		wantErr       string
 	}{{
-		tn: "index config",
-		hwMonConfigs: []configuration.HwMonFanConfig{
-			{
-				Index:      1,
-				RpmChannel: 2,
-				PwmChannel: 2,
-				SysfsPath:  "/sys/hwmon1",
-			},
-		},
-		configConfig: configuration.HwMonFanConfig{
-			Index: 1,
-		},
-		wantConfig: &configuration.HwMonFanConfig{
-			Index:         1,
-			RpmChannel:    2,
-			PwmChannel:    2,
-			SysfsPath:     "/sys/hwmon1",
-			RpmInputPath:  "/sys/hwmon1/fan2_input",
-			PwmPath:       "/sys/hwmon1/pwm2",
-			PwmEnablePath: "/sys/hwmon1/pwm2_enable",
-		},
-	}, {
 		tn: "channel config",
 		hwMonConfigs: []configuration.HwMonFanConfig{
 			{
@@ -338,30 +319,26 @@ func TestUpdateFanConfigFromHwMonControllers(t *testing.T) {
 	}, {
 		tn: "no hwmon fans",
 		configConfig: configuration.HwMonFanConfig{
-			Index: 1,
+			RpmChannel: 1,
 		},
 		wantErr: "no hwmon fan matched fan config",
 	}, {
-		tn: "no matching index",
+		tn: "no matching channel",
 		hwMonConfigs: []configuration.HwMonFanConfig{
-			{
-				Index: 2,
-			},
+			{Index: 1, RpmChannel: 2, PwmChannel: 2},
 		},
 		configConfig: configuration.HwMonFanConfig{
-			Index: 1,
+			RpmChannel: 1,
 		},
 		wantErr: "no hwmon fan matched fan config",
 	}, {
 		tn: "no matching platform",
 		hwMonConfigs: []configuration.HwMonFanConfig{
-			{
-				Index: 1,
-			},
+			{Index: 1, RpmChannel: 1, PwmChannel: 1},
 		},
 		hwMonPlatform: "abc",
 		configConfig: configuration.HwMonFanConfig{
-			Index: 1,
+			RpmChannel: 1,
 		},
 		wantErr: "no hwmon fan matched fan config",
 	}}
@@ -408,6 +385,51 @@ func TestUpdateFanConfigFromHwMonControllers(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 			}
+		})
+	}
+}
+
+// Only a pwmChannel: a fan without an RPM sensor, also if the chip has an RPM sensor with the same number.
+func TestUpdateFanConfigFromHwMonControllers_OnlyPwmChannel(t *testing.T) {
+	chipDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(chipDir, "pwm1"), []byte("100"), 0o600))
+	fan := func(index, rpmChannel, pwmChannel int) *fans.HwMonFan {
+		return &fans.HwMonFan{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{
+			Index: index, RpmChannel: rpmChannel, PwmChannel: pwmChannel, SysfsPath: chipDir, HwmonName: "chip"}}}
+	}
+	tests := map[string]struct {
+		fans       []*fans.HwMonFan
+		pwmChannel int
+		wantIndex  int
+		wantErr    bool
+	}{
+		"PWM output without RPM sensor":           {fans: []*fans.HwMonFan{fan(1, 1, 1), fan(2, -1, 3)}, pwmChannel: 3, wantIndex: 2},
+		"RPM sensor with the same number":         {fans: []*fans.HwMonFan{fan(1, 1, 1), fan(2, -1, 1)}, pwmChannel: 1, wantIndex: 2},
+		"libsensors doesn't list the PWM outputs": {fans: []*fans.HwMonFan{fan(1, 1, 1)}, pwmChannel: 1, wantIndex: 1},
+		"no such PWM output":                      {fans: []*fans.HwMonFan{fan(1, 2, 2)}, pwmChannel: 2, wantErr: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			config := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "chip", PwmChannel: tt.pwmChannel}}
+
+			err := UpdateFanConfigFromHwMonControllers([]*HwMonController{{Platform: "chip", Fans: tt.fans}}, &config)
+
+			if tt.wantErr {
+				assert.ErrorContains(t, err, "no hwmon fan matched")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, &configuration.HwMonFanConfig{
+				Platform: "chip", Index: tt.wantIndex, RpmChannel: -1, PwmChannel: tt.pwmChannel, SysfsPath: chipDir, HwmonName: "chip",
+				RpmInputPath:  filepath.Join(chipDir, "fan-1_input"),
+				PwmPath:       filepath.Join(chipDir, fmt.Sprintf("pwm%d", tt.pwmChannel)),
+				PwmEnablePath: filepath.Join(chipDir, fmt.Sprintf("pwm%d_enable", tt.pwmChannel)),
+			}, config.HwMon)
+
+			// the resolved config (e.g. from the saved original state) finds the same fan
+			resolved := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "chip", RpmChannel: config.HwMon.RpmChannel, PwmChannel: config.HwMon.PwmChannel}}
+			require.NoError(t, UpdateFanConfigFromHwMonControllers([]*HwMonController{{Platform: "chip", Fans: tt.fans}}, &resolved))
+			assert.Equal(t, config.HwMon, resolved.HwMon)
 		})
 	}
 }

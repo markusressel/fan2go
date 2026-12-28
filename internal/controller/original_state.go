@@ -32,7 +32,7 @@ import (
 func originalStateHardwareKey(cfg configuration.FanConfig) string {
 	switch {
 	case cfg.HwMon != nil:
-		return fmt.Sprintf("hwmon:%s/%d/pwm%d", cfg.HwMon.Platform, cfg.HwMon.Index, cfg.HwMon.PwmChannel)
+		return fmt.Sprintf("hwmon:%s/pwm%d", cfg.HwMon.Platform, cfg.HwMon.PwmChannel)
 	case cfg.Nvidia != nil:
 		return fmt.Sprintf("nvidia:%s/%d", cfg.Nvidia.Device, cfg.Nvidia.Index)
 	case cfg.File != nil:

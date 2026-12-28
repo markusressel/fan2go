@@ -18,7 +18,7 @@ func TestPersistence_FanOriginalState_SaveLoadDelete(t *testing.T) {
 	// GIVEN
 	p, _ := newTempPersistence(t)
 	state := FanOriginalState{
-		Hardware:             "hwmon:nct6798/0/pwm1",
+		Hardware:             "hwmon:nct6798/pwm1",
 		ControlMode:          intPtr(2),
 		AutomaticControlMode: intPtr(5),
 		Pwm:                  intPtr(120),
