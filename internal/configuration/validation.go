@@ -558,11 +558,15 @@ func removedHwmonFanIndexError(fanConfig FanConfig) error {
 	if fanConfig.HwMon.RpmChannel > 0 {
 		return fmt.Errorf("fan %s: hwMon.index was removed in 1.0.0, remove it (hwMon.rpmChannel replaces it)", fanConfig.ID)
 	}
+	withoutRpmSensor := "set only hwMon.pwmChannel, from the PWM Channel column"
+	if fanConfig.HwMon.PwmChannel > 0 {
+		withoutRpmSensor = "remove hwMon.index and keep hwMon.pwmChannel"
+	}
 	return fmt.Errorf("fan %s: hwMon.index was removed in 1.0.0, replace it with hwMon.rpmChannel. The channel can "+
 		"differ from the index: run `fan2go detect` and use the number in the RPM Channel column of the fan in the table "+
-		"of platform %s (the index counted the rows of that table, from 1). If it is N/A, the fan has no RPM sensor: "+
-		"set only hwMon.pwmChannel, from the PWM Channel column",
-		fanConfig.ID, fanConfig.HwMon.Platform)
+		"of platform %s (the index counted the rows of that table, from 1). If it is N/A, use the row with the same PWM "+
+		"Channel that has an RPM Channel. Without such a row, the fan has no RPM sensor: %s",
+		fanConfig.ID, fanConfig.HwMon.Platform, withoutRpmSensor)
 }
 
 func isSensorConfigInUse(config SensorConfig, curves []CurveConfig) bool {

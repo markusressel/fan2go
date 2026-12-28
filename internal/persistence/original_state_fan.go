@@ -94,7 +94,7 @@ type FanOriginalStateQuirks struct {
 
 // NewFanOriginalStateFan returns the part of cfg that is saved with the original state of the fan. The paths of
 // hwmon fans that are resolved at runtime are left out: they may change between boots, and are resolved again
-// from platform, index and channels. The identity of the hwmon device (name, modalias, device path) is saved, so a
+// from platform and channels. The identity of the hwmon device (name, modalias, device path) is saved, so a
 // resolved device can be checked (devicePath is the resolved path of its device, see hwmon.DevicePath).
 func NewFanOriginalStateFan(cfg configuration.FanConfig, devicePath string) *FanOriginalStateFan {
 	saved := &FanOriginalStateFan{Version: FanOriginalStateFanVersion}

@@ -394,7 +394,8 @@ Sensor, fan and PWM values are read and written in sysfs directly.
 Without libsensors, or if `/etc/sensors3.conf` can't be read, fan2go logs a warning and scans `/sys/class/hwmon`
 itself, the same way libsensors 3.6.2 does. Everything works, except that `/etc/sensors3.conf` doesn't apply.
 
-Channel numbers come from the kernel, so an `ignore` statement doesn't change them. Run `fan2go detect` to see what fan2go found. Details: [Sensors (design)](development/sensors.md).
+Channel numbers come from the kernel, so an `ignore` statement doesn't change them. Run `fan2go detect` to see
+what fan2go found. Details: [Sensors (design)](development/sensors.md).
 
 ## Known hardware quirks
 

@@ -393,6 +393,8 @@ func TestUpdateFanConfigFromHwMonControllers(t *testing.T) {
 func TestUpdateFanConfigFromHwMonControllers_OnlyPwmChannel(t *testing.T) {
 	chipDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(chipDir, "pwm1"), []byte("100"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chipDir, "pwm3"), []byte("100"), 0o600))
+	otherChip := &HwMonController{Platform: "chip", Path: t.TempDir(), HwmonName: "other"}
 	fan := func(index, rpmChannel, pwmChannel int) *fans.HwMonFan {
 		return &fans.HwMonFan{Config: configuration.FanConfig{HwMon: &configuration.HwMonFanConfig{
 			Index: index, RpmChannel: rpmChannel, PwmChannel: pwmChannel, SysfsPath: chipDir, HwmonName: "chip"}}}
@@ -405,17 +407,20 @@ func TestUpdateFanConfigFromHwMonControllers_OnlyPwmChannel(t *testing.T) {
 	}{
 		"PWM output without RPM sensor":           {fans: []*fans.HwMonFan{fan(1, 1, 1), fan(2, -1, 3)}, pwmChannel: 3, wantIndex: 2},
 		"RPM sensor with the same number":         {fans: []*fans.HwMonFan{fan(1, 1, 1), fan(2, -1, 1)}, pwmChannel: 1, wantIndex: 2},
-		"libsensors doesn't list the PWM outputs": {fans: []*fans.HwMonFan{fan(1, 1, 1)}, pwmChannel: 1, wantIndex: 1},
+		"libsensors doesn't list the PWM outputs": {fans: []*fans.HwMonFan{fan(1, 1, 1)}, pwmChannel: 1},
+		"chip without fans":                       {pwmChannel: 1},
 		"no such PWM output":                      {fans: []*fans.HwMonFan{fan(1, 2, 2)}, pwmChannel: 2, wantErr: true},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
+			// the first matching chip doesn't have the PWM output
+			controllers := []*HwMonController{otherChip, {Platform: "chip", Path: chipDir, HwmonName: "chip", Fans: tt.fans}}
 			config := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "chip", PwmChannel: tt.pwmChannel}}
 
-			err := UpdateFanConfigFromHwMonControllers([]*HwMonController{{Platform: "chip", Fans: tt.fans}}, &config)
+			err := UpdateFanConfigFromHwMonControllers(controllers, &config)
 
 			if tt.wantErr {
-				assert.ErrorContains(t, err, "no hwmon fan matched")
+				assert.ErrorContains(t, err, "no hwmon fan matched fan config: platform chip, rpmChannel 0, pwmChannel 2")
 				return
 			}
 			require.NoError(t, err)
@@ -428,7 +433,7 @@ func TestUpdateFanConfigFromHwMonControllers_OnlyPwmChannel(t *testing.T) {
 
 			// the resolved config (e.g. from the saved original state) finds the same fan
 			resolved := configuration.FanConfig{ID: "fan", HwMon: &configuration.HwMonFanConfig{Platform: "chip", RpmChannel: config.HwMon.RpmChannel, PwmChannel: config.HwMon.PwmChannel}}
-			require.NoError(t, UpdateFanConfigFromHwMonControllers([]*HwMonController{{Platform: "chip", Fans: tt.fans}}, &resolved))
+			require.NoError(t, UpdateFanConfigFromHwMonControllers(controllers, &resolved))
 			assert.Equal(t, config.HwMon, resolved.HwMon)
 		})
 	}

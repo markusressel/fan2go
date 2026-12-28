@@ -29,8 +29,9 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   [Upgrading from 0.16](docs/configuration/fans.md#upgrading-from-016).
 - **`index` of hwmon fans is removed.** It counted the fans of the chip, so it could change to another fan, e.g. with
   another libsensors version. Run `fan2go detect` and write the `RPM Channel` of the fan as `rpmChannel`; it can differ
-  from the index. If it is `N/A`, the fan has no RPM sensor: write its `PWM Channel` as `pwmChannel` instead. NVIDIA
-  fans keep their `index`. See [HwMon](docs/configuration/fans.md#hwmon). ([#666])
+  from the index. If it is `N/A`, use the row with the same `PWM Channel` that has an `RPM Channel`; without one, the fan
+  has no RPM sensor: write its `PWM Channel` as `pwmChannel` instead. NVIDIA fans keep their `index`. See
+  [HwMon](docs/configuration/fans.md#hwmon). ([#666])
 - **Stricter values.** Polling and tick rates of 0, rolling windows of 0, PWM limits outside `0..255` or with `minPwm`
   above `maxPwm`, `pwmMap` values above 255 (cmd and file fans whose scripts expect e.g. `0..1000` must scale them
   themselves), linear curves whose `min` isn't below `max`, a `pid` control algorithm with `i: 0` or one that is
