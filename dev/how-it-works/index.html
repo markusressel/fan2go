@@ -2317,8 +2317,8 @@ Because libsensors reads <code>/etc/sensors3.conf</code>, its <code>ignore</code
 Sensor, fan and PWM values are read and written in sysfs directly.</p>
 <p>Without libsensors, or if <code>/etc/sensors3.conf</code> can't be read, fan2go logs a warning and scans <code>/sys/class/hwmon</code>
 itself, the same way libsensors 3.6.2 does. Everything works, except that <code>/etc/sensors3.conf</code> doesn't apply.</p>
-<p>A fan's <code>index</code> counts only the inputs that are not ignored, so an <code>ignore</code> statement can change it. <code>channel</code> isn't
-affected. Run <code>fan2go detect</code> to see what fan2go found. Details: <a href="../development/sensors/">Sensors (design)</a>.</p>
+<p>Channel numbers come from the kernel, so an <code>ignore</code> statement doesn't change them. Run <code>fan2go detect</code> to see
+what fan2go found. Details: <a href="../development/sensors/">Sensors (design)</a>.</p>
 <h2 id="known-hardware-quirks">Known hardware quirks<a class="headerlink" href="#known-hardware-quirks" title="Permanent link">&para;</a></h2>
 <p>For a few devices, fan2go knows from the kernel docs and driver sources how the driver behaves, and handles it
 automatically, e.g. the formula that gives the <code>setPwmToGetPwmMap</code>. Applied entries are logged at startup and listed

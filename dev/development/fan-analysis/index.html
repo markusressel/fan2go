@@ -2316,7 +2316,7 @@ Doing that on every boot or reload would be loud and slow (#132 was about slow s
 possible: with <code>pwmMap</code> and <code>setPwmToGetPwmMap</code> set to non-autodetect modes and <code>minPwm</code>/<code>startPwm</code>/<code>maxPwm</code> set, the
 mappings and boundaries come from the config, but the RPM curve is still measured once.</p>
 <p><strong>Trade-offs</strong>: The data is keyed by the fan <code>id</code> only. It goes stale if the hardware behind an <code>id</code> changes (other
-hwmon index, new fan) or if the <code>pwmMap</code> config changes. The user has to run <code>fan2go fan --id &lt;id&gt; init</code> (or <code>reset</code>)
+hwmon channel, new fan) or if the <code>pwmMap</code> config changes. The user has to run <code>fan2go fan --id &lt;id&gt; init</code> (or <code>reset</code>)
 then. A change of the <a href="../../reference/hardware-quirks/#persistence">known hardware quirks</a> entry of a hwmon fan doesn't delete
 usable data either: fan2go keeps it and logs a warning that recommends <code>fan init</code>.</p>
 <h3 id="re-analyze-only-on-missing-or-corrupt-data">Re-analyze only on missing or corrupt data<a class="headerlink" href="#re-analyze-only-on-missing-or-corrupt-data" title="Permanent link">&para;</a></h3>

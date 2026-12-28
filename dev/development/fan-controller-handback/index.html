@@ -1993,7 +1993,7 @@ controller (one more database access, skipped if the <code>pwmMap</code> is conf
 </ul>
 <p>How an entry is matched to its fan:</p>
 <ul>
-<li>The entry stores a hardware key built from stable config values (hwmon <code>platform/index/pwmChannel</code>, nvidia
+<li>The entry stores a hardware key built from stable config values (hwmon <code>platform/pwmChannel</code>, nvidia
   <code>device/index</code>, file <code>path</code>, cmd <code>setPwm</code> command), not from resolved sysfs paths. It also stores the part of the
   fan config that is needed to find the device and hand it back (<code>FanOriginalState.Fan</code>, see below).</li>
 <li>An entry belongs to the fan if the key matches and, for hwmon fans, the saved identity of the hwmon device

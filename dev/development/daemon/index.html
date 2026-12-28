@@ -2310,7 +2310,7 @@ the analysis, and its controller still uses the true original state: it restores
 <h4 id="how-the-fan-is-found">How the fan is found<a class="headerlink" href="#how-the-fan-is-found" title="Permanent link">&para;</a></h4>
 <p>The fan is found with the part of the fan config that was saved with the state (<code>FanOriginalState.Fan</code>: the device,
 <code>controlMode.onExit</code>, the configured <code>pwmMap</code> and <code>quirks.enabled</code>), not with the current config. An hwmon fan is
-resolved again from platform, index and channels, but only among the hwmon devices with the saved identity: the
+resolved again from platform and channels, but only among the hwmon devices with the saved identity: the
 <code>name</code> and <code>device/modalias</code> of the hwmon device and the resolved path of its <code>device</code> link (<code>hwmon.DevicePath</code>). So a
 platform regex that matches several chips doesn't resolve to another chip that appeared meanwhile. After the
 resolution, the identity is checked again; a device that doesn't match is not touched. There is one hwmon scan, only
@@ -2507,6 +2507,10 @@ code 78) with an error that names the exact replacement:</p>
 <tr>
 <td>sensor <code>hwMon.index</code></td>
 <td><code>hwMon.channel</code>, from the <code>Channel</code> column of <code>fan2go detect</code> (the index counted its rows; validation doesn't read the hardware, so it can't name the channel)</td>
+</tr>
+<tr>
+<td>fan <code>hwMon.index</code></td>
+<td><code>hwMon.rpmChannel</code>, or for a fan without an RPM sensor <code>hwMon.pwmChannel</code>, from <code>fan2go detect</code>. The index counted the fans and PWM outputs of the chip, so an <code>ignore</code> statement in <code>/etc/sensors3.conf</code>, a missing libsensors, or one before 3.6.1 (which doesn't list PWM outputs) could change it. <code>pwmChannel</code> alone is new: before, only <code>index</code> could select a PWM output without an RPM sensor</td>
 </tr>
 <tr>
 <td><code>controlAlgorithm.direct.maxPwmChangePerCycle</code></td>

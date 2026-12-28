@@ -2808,9 +2808,9 @@ fan2go's own state).</p>
 <td>Required, the id of the curve that gives the fan's target.</td>
 </tr>
 <tr>
-<td><code>fans[].hwMon.platform</code>, <code>index</code>, <code>rpmChannel</code>, <code>pwmChannel</code></td>
+<td><code>fans[].hwMon.platform</code>, <code>rpmChannel</code>, <code>pwmChannel</code></td>
 <td><code>pwmChannel</code>: the channel <code>fan2go detect</code> shows for the fan</td>
-<td>hwmon fan: platform regex, and the fan by its <code>index</code> or <code>rpmChannel</code> (as shown by <code>fan2go detect</code>). The resolved sysfs paths (<code>sysfsPath</code>, <code>rpmInputPath</code>, <code>pwmPath</code>, <code>pwmEnablePath</code>, <code>hwmonName</code>, <code>modalias</code>) are filled in by fan2go; setting one in the config is an error.</td>
+<td>hwmon fan: platform regex, and the fan by its <code>rpmChannel</code>, or only by its <code>pwmChannel</code> for a fan without an RPM sensor (<code>rpmChannel</code> is -1 then once it is resolved). The resolved sysfs paths (<code>sysfsPath</code>, <code>rpmInputPath</code>, <code>pwmPath</code>, <code>pwmEnablePath</code>, <code>hwmonName</code>, <code>modalias</code>) are filled in by fan2go; setting one in the config is an error.</td>
 </tr>
 <tr>
 <td><code>fans[].nvidia.device</code>, <code>index</code></td>
