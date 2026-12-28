@@ -386,8 +386,8 @@ next cycle tries again. How a sensor problem becomes a curve error is in
 - `restore` (default, `FanConfig.GetOnSensorFailure`): hand the fan back once, with the same logic as on exit. It
   only counts as success if the fan is [handed back](#glossary) (`restoreControlMode` returns `handedOver`).
   Otherwise the fan is set to the fail-safe speed like `max`, and the failure state is `max`. That happens with
-  `onExit: none`, with only `onExit.speed`, with an original mode of manual PWM, with a mode that is unknown or not
-  writable (e.g. `file` and `cmd` fans), and when the original state was never captured. The restore writes the
+  `onExit: none`, with only `onExit.speed`, with an original mode of manual PWM, with a mode that is not writable
+  (e.g. `file` fans and `cmd` fans without `setMode`) or can't be written, and when the original state was never captured. The restore writes the
   original mode and PWM value before that, in the same update.
     - If writing the original control mode fails, `restoreControlMode` sets full speed itself, but doesn't count
       that as handed over: the mode didn't change, and nobody else keeps the fan at full speed (the EC, the driver
@@ -648,7 +648,7 @@ fan2go's own state).
 | `fans[].maxPwmRule` | `fullRange` | `saturation`: an unconfigured `maxPwm` is the saturation point of the fan instead of the full range. A configured `maxPwm` wins. |
 | `fans[].useUnscaledCurveValues` | `false` | Skip the scaling to `[minPwm..maxPwm]`. Values between 1 and `minPwm` are raised to `minPwm`, a configured `maxPwm` doesn't cap them. |
 | `fans[].pwmMap`, `setPwmToGetPwmMap` | autodetect | See [fan-analysis.md](fan-analysis.md). |
-| `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer >= 0 (0..2 on nvidia fans; validation rejects other integers, also in `onExit.mode`). See [Control modes](fan-controller-handback.md#control-modes-take-manual-control-no-fallback). |
+| `fans[].controlMode.active` | `pwm` | Mode written when fan2go takes control: `pwm`/`manual`, `disabled`, `auto`, or an integer >= 0 (0..2 on nvidia fans and cmd fans with `setMode`; validation rejects other integers, also in `onExit.mode`). See [Control modes](fan-controller-handback.md#control-modes-take-manual-control-no-fallback). |
 | `fans[].controlMode.onExit` | `restore` | `restore`, `none`, or `mode` and/or `speed` (0..255, through the `pwmMap`). See [Snapshot the original state](fan-controller-handback.md#snapshot-the-original-state-restore-it-exactly-once). |
 | `fans[].onSensorFailure` | `restore` | `restore` or `max`. See [Sensor and curve failures](#sensor-and-curve-failures-restore-by-default-max-on-request). |
 | `fans[].sanityCheck.pwmValueChangedByThirdParty.enabled` | `true` | Report PWM values that fan2go didn't set (it restores its value either way). |
@@ -658,7 +658,8 @@ fan2go's own state).
 | `fans[].kickStart.mode` | `auto` | `auto`, `fixed` or `off`, see [Kick start from standstill](fan-controller-stalls.md#kick-start-from-standstill). |
 | `fans[].kickStart.pwm` | none | Kick PWM value (before the `pwmMap`), 1..255, at most a configured `maxPwm`. Required for `mode: fixed`; with `mode: auto` the first kick value (raised if it fails), and it lets `auto` kick a fan without a working RPM sensor. |
 | `fans[].kickStart.duration` | `0` (3 s) | 0..60 s, a unit is required (`3s`). The time a kick is held when fan2go can't read the RPM of the fan (default 3 s, at least 1 s). No effect with a working RPM sensor: the kick is held until the fan spins, `kickTimeout` is derived. |
-| `fans[].cmd.setPwm/getPwm/getRpm.timeout` | `2s` | Command timeout of `cmd` fans. |
+| `fans[].cmd.setMode`, `getMode` (`exec`, `args`) | - | Cmd fan: `%mode%` in the `args` of `setMode` (required there) is `pwm`, `auto` or `disabled`; without `setMode` the fan has no control mode, without `getMode` (needs `setMode`) the original mode is unknown. See [Control modes of cmd fans](fan-controller-handback.md#control-modes-of-cmd-fans-setmode-and-getmode). |
+| `fans[].cmd.setPwm/getPwm/getRpm/setMode/getMode.timeout` | `2s` | Command timeout of `cmd` fans. |
 
 ## Constants
 

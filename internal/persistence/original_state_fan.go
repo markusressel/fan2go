@@ -58,6 +58,9 @@ type FanOriginalStateCmd struct {
 	SetPwm *FanOriginalStateExec `json:"setPwm,omitempty"`
 	GetPwm *FanOriginalStateExec `json:"getPwm,omitempty"`
 	GetRpm *FanOriginalStateExec `json:"getRpm,omitempty"`
+	// SetMode and GetMode are needed to hand the fan back to the control mode it had
+	SetMode *FanOriginalStateExec `json:"setMode,omitempty"`
+	GetMode *FanOriginalStateExec `json:"getMode,omitempty"`
 }
 
 // FanOriginalStateExec is a command of a cmd fan.
@@ -114,7 +117,13 @@ func NewFanOriginalStateFan(cfg configuration.FanConfig, devicePath string) *Fan
 		saved.File = &FanOriginalStateFile{Path: cfg.File.Path, RpmPath: cfg.File.RpmPath}
 	}
 	if cfg.Cmd != nil {
-		saved.Cmd = &FanOriginalStateCmd{SetPwm: newExec(cfg.Cmd.SetPwm), GetPwm: newExec(cfg.Cmd.GetPwm), GetRpm: newExec(cfg.Cmd.GetRpm)}
+		saved.Cmd = &FanOriginalStateCmd{
+			SetPwm:  newExec(cfg.Cmd.SetPwm),
+			GetPwm:  newExec(cfg.Cmd.GetPwm),
+			GetRpm:  newExec(cfg.Cmd.GetRpm),
+			SetMode: newExec(cfg.Cmd.SetMode),
+			GetMode: newExec(cfg.Cmd.GetMode),
+		}
 	}
 	if cfg.ControlMode != nil && cfg.ControlMode.OnExit != nil && cfg.ControlMode.OnExit.Restore == nil {
 		onExit := cfg.ControlMode.OnExit
@@ -170,7 +179,13 @@ func (f FanOriginalStateFan) FanConfig(id string) configuration.FanConfig {
 		cfg.File = &configuration.FileFanConfig{Path: f.File.Path, RpmPath: f.File.RpmPath}
 	}
 	if f.Cmd != nil {
-		cfg.Cmd = &configuration.CmdFanConfig{SetPwm: f.Cmd.SetPwm.config(), GetPwm: f.Cmd.GetPwm.config(), GetRpm: f.Cmd.GetRpm.config()}
+		cfg.Cmd = &configuration.CmdFanConfig{
+			SetPwm:  f.Cmd.SetPwm.config(),
+			GetPwm:  f.Cmd.GetPwm.config(),
+			GetRpm:  f.Cmd.GetRpm.config(),
+			SetMode: f.Cmd.SetMode.config(),
+			GetMode: f.Cmd.GetMode.config(),
+		}
 	}
 	if f.OnExit != nil {
 		onExit := &configuration.OnExitConfig{ControlMode: (*configuration.ControlModeValue)(f.OnExit.Mode), Speed: f.OnExit.Speed}

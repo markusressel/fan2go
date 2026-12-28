@@ -25,7 +25,7 @@ with state `stoppedError` and that error (status, `fan2go_controller_state`, `/c
   (see [Sensor and curve failures](fan-controller.md#sensor-and-curve-failures-restore-by-default-max-on-request)).
 - The fan analysis and the set→get PWM sweep take manual control the same way and fail with that error instead of
   measuring a fan that fan2go doesn't control.
-- Fans that cannot write a control mode (file, cmd, hwmon without `pwm_enable`) skip this step.
+- Fans that cannot write a control mode (file, cmd without `setMode`, hwmon without `pwm_enable`) skip this step.
 - If the fan has a [known hardware quirks](../reference/hardware-quirks.md) entry with a hint (e.g.
   `thinkpad_acpi fan_control=1`), the hint is added to the error. A fan that skips this step gets the hint on its
   first failed PWM write instead (e.g. the mainline `nct6683` driver, whose `pwm` is read-only on most boards).
@@ -44,7 +44,8 @@ On hwmon, `SetControlMode` reads `pwm_enable` back to verify it:
 Config validation rejects negative integers (all fans) and integers `>= 3` on nvidia fans, in `active` and
 `onExit.mode`. hwmon fans reject a negative mode and nvidia fans a mode `>= 3` when it is set; on exit that meant
 full speed and an incomplete restore whose saved state warned on every start. On nvidia fans a negative mode meant
-automatic control (use `auto`); on `cmd` and `file` fans the mode has no effect.
+automatic control (use `auto`). On `file` fans and `cmd` fans without `setMode` the mode has no effect, and validation
+warns about it.
 
 **Why**: fan2go cannot set the speed unless the driver is in manual mode. Up to 0.16.0, a failed write of `pwm`
 fell back to `disabled` (`pwm_enable=0`). That fallback came with the first working version (2021, 052cb34) without
@@ -66,6 +67,39 @@ full speed without PWM control, which is not "controlled" either. Users who want
 **Trade-offs**: On a driver that rejects `1` but accepts `0`, the fan used to run at full speed; now it is handed
 back to its original (usually automatic) mode and fan2go doesn't control it. This is a breaking change.
 
+### Control modes of cmd fans: `setMode` and `getMode`
+
+**Decision**: A `cmd` fan has a control mode if it has a `cmd.setMode` command (`FeatureControlModeWrite`); it can read
+it with `cmd.getMode` (`FeatureControlModeRead`). Everything else is the code all fan types share: taking control, the
+third-party check of the mode, the restore, and handing back a fan of a killed run (the saved fan config contains both
+commands).
+
+- `%mode%` in the `args` of `setMode` is replaced with the name of the mode: `pwm`, `auto` or `disabled`. `getMode`
+  prints a name or number like `controlMode.active` takes. Any other output, also a driver specific mode (3 or more),
+  is a failed read.
+- Without `getMode`, the original mode is unknown, so the restore switches to `auto` like for an hwmon fan with a
+  write-only `pwm_enable`. `GetControlMode` returns an error then, not `pwm`: `takeManualControl` ignores a failed
+  `setMode` if the fan reads as manual.
+- Validation rejects `getMode` without `setMode` (a mode that can't be restored), and a `setMode` without `%mode%` in
+  its `args` (it would do the same for every mode).
+
+**Why**: Devices behind a command often have their own automatic control (BMCs of servers, laptop ECs). Without a mode,
+fan2go could only leave such a fan at a fixed PWM on exit, and `onSensorFailure: restore` always fell back to `max`.
+
+**Alternatives considered**:
+
+- One command per mode (`setManual`, `setAuto`): no script needed for tools with a different syntax per mode, but more
+  keys, and no way to set `disabled`.
+- Passing the number of the mode (0, 1, 2) like `pwm_enable`: names are readable in a script, and can be passed to
+  a tool that uses the same words.
+- Reading the mode after each `setMode` to check it, like for hwmon fans: one more command on exit. The exit code of the
+  command says whether it worked, and the third-party check finds a wrong mode while fan2go runs.
+
+**Trade-offs**: Taking control and handing back run one more command each, so a hanging `setMode` delays the exit by its
+`timeout`, or twice that without `getMode` (`auto` fails, then `pwm` with the original PWM). If the device is in manual
+mode when fan2go starts for the first time, e.g. because an earlier `setPwm` script left it there, `getMode` makes that
+the original mode, and every exit restores it. The mode of a device whose `setPwm` switches to manual control on its own is set twice.
+
 ### Snapshot the original state, restore it exactly once
 
 **Decision**: Before touching the fan, `Run` stores a `FanStateSnapshot` (`storeInitialFanState`). Only values
@@ -86,6 +120,8 @@ Special cases:
   write no PWM, because on some drivers a PWM write switches back to manual. Only if that fails, set manual mode at
   the original PWM, if known (`restoreUnknownControlMode`).
 - Writing the control mode fails: write the mapped value of 255 instead (full speed).
+- The fan can't write its control mode, but `onExit.mode` is `auto`: the fan isn't handed back, so the PWM is written
+  like without a mode. Before, such a fan (e.g. a cmd fan) stayed at the last PWM with nobody controlling it.
 - The fan is read-only (`fans.IsReadOnly`; hwmon: `pwm` has no write permission bit, and `pwm_enable` has none or
   doesn't exist, e.g. `corsair-psu`): nothing is written, and the restore counts as complete. sysfs refuses to open
   such a file for writing, also for root, so fan2go can't have changed the fan, and the full-speed fallback would

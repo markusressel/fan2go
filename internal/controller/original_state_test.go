@@ -343,6 +343,23 @@ func TestWriteSavedOriginalFanState_OnExit(t *testing.T) {
 	}
 }
 
+// The state was saved while the cmd fan had a setMode command, which was removed since: it can't be handed back.
+func TestWriteSavedOriginalFanState_OnExitNone_AutomaticOriginalNotWritable_NotTouched(t *testing.T) {
+	// GIVEN
+	automatic := int(fans.ControlModeAutomatic)
+	fan := &restoreTestFan{MockFan: MockFan{ID: "fan", PWM: 40}, features: map[fans.FeatureFlag]bool{}}
+	fan.ControlModeConfig = &configuration.ControlModeConfig{OnExit: &configuration.OnExitConfig{None: &configuration.OnExitNoneConfig{}}}
+	saved := persistence.FanOriginalState{Hardware: originalStateHardwareKey(fan.GetConfig()), ControlMode: &automatic}
+
+	// WHEN
+	complete := WriteSavedOriginalFanState(newFakePersistence(), fan, saved)
+
+	// THEN
+	assert.True(t, complete)
+	assert.Empty(t, fan.pwmWrites)
+	assert.Empty(t, fan.controlModeWrites)
+}
+
 // The saved state of a fan id belongs to other hardware (e.g. the pwmChannel changed, and the old device wasn't
 // handed back): it is moved out of the way instead of being overwritten by the state of the new device.
 func TestFanController_Run_SavedOriginalStateOfOtherHardware_IsKept(t *testing.T) {

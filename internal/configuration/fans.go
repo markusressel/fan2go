@@ -403,6 +403,36 @@ type CmdFanConfig struct {
 	GetPwm *ExecConfig `json:"getPwm,omitempty"`
 	// GetRpm is the command to get the current RPM value
 	GetRpm *ExecConfig `json:"getRpm,omitempty"`
+	// SetMode is the command to set the control mode, "%mode%" in its args is replaced with pwm, auto or disabled
+	SetMode *ExecConfig `json:"setMode,omitempty"`
+	// GetMode is the command to get the current control mode. Requires SetMode.
+	GetMode *ExecConfig `json:"getMode,omitempty"`
+}
+
+// CmdFanModePlaceholder is replaced with the name of the control mode in the args of CmdFanConfig.SetMode.
+const CmdFanModePlaceholder = "%mode%"
+
+// Commands returns all configured commands of the fan.
+func (c *CmdFanConfig) Commands() []NamedExecConfig {
+	var commands []NamedExecConfig
+	for _, command := range []NamedExecConfig{
+		{"setPwm", c.SetPwm},
+		{"getPwm", c.GetPwm},
+		{"getRpm", c.GetRpm},
+		{"setMode", c.SetMode},
+		{"getMode", c.GetMode},
+	} {
+		if command.Exec != nil {
+			commands = append(commands, command)
+		}
+	}
+	return commands
+}
+
+// NamedExecConfig is a command and its config key.
+type NamedExecConfig struct {
+	Key  string
+	Exec *ExecConfig
 }
 
 type ExecConfig struct {

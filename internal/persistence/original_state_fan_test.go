@@ -44,6 +44,13 @@ func TestPersistence_FanOriginalState_FanConfigRoundTrip(t *testing.T) {
 			},
 			PwmMap: &configuration.PwmMapConfig{Linear: &linear},
 		},
+		"cmd with mode commands": {
+			Cmd: &configuration.CmdFanConfig{
+				SetPwm:  &configuration.ExecConfig{Exec: "/usr/bin/set", Args: []string{"--pwm", "%pwm%"}},
+				SetMode: &configuration.ExecConfig{Exec: "/usr/bin/mode", Args: []string{"%mode%"}, RunAsRoot: true},
+				GetMode: &configuration.ExecConfig{Exec: "/usr/bin/mode"},
+			},
+		},
 		"pwmMap identity": {
 			File:   &configuration.FileFanConfig{Path: "/tmp/pwm"},
 			PwmMap: &configuration.PwmMapConfig{Identity: &configuration.PwmMapIdentityConfig{}},
