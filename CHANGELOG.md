@@ -30,7 +30,7 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **`index` of hwmon fans is removed.** It counted the fans of the chip, so it could change to another fan, e.g. with
   another libsensors version. Run `fan2go detect` and write the `RPM Channel` of the fan as `rpmChannel`; it can differ
   from the index. If it is `N/A`, the fan has no RPM sensor: write its `PWM Channel` as `pwmChannel` instead. NVIDIA
-  fans keep their `index`. See [HwMon](docs/configuration/fans.md#hwmon).
+  fans keep their `index`. See [HwMon](docs/configuration/fans.md#hwmon). ([#666])
 - **Stricter values.** Polling and tick rates of 0, rolling windows of 0, PWM limits outside `0..255` or with `minPwm`
   above `maxPwm`, `pwmMap` values above 255 (cmd and file fans whose scripts expect e.g. `0..1000` must scale them
   themselves), linear curves whose `min` isn't below `max`, a `pid` control algorithm with `i: 0` or one that is
@@ -223,3 +223,4 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 [#647]: https://github.com/markusressel/fan2go/pull/647
 [#648]: https://github.com/markusressel/fan2go/pull/648
 [#665]: https://github.com/markusressel/fan2go/pull/665
+[#666]: https://github.com/markusressel/fan2go/pull/666
