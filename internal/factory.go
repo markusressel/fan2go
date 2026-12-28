@@ -148,7 +148,7 @@ func initializeSensors(
 	reg *registry.Registry,
 	configs []configuration.SensorConfig,
 ) error {
-	for _, config := range configs {
+	for _, config := range inReadingOrder(configs) {
 		var hwmonSensor *sensors.HwmonSensor
 		if config.HwMon != nil {
 			var err error
@@ -185,11 +185,8 @@ func initializeSensors(
 			s.Min = hwmonSensor.Min
 			s.Max = hwmonSensor.Max
 		}
-		if _, ok := sensor.(*sensors.FunctionSensor); ok {
-			// its sensors may not be registered (and read) yet, so it gets its first reading from its sensor monitor
-			reg.RegisterSensor(sensor)
-			continue
-		}
+		// before the first reading: a function sensor reads the other sensors from the registry
+		reg.RegisterSensor(sensor)
 
 		// seed the moving average with a first reading. If that fails, the sensor has no reading,
 		// so it is stale until the sensor monitor reads it successfully (instead of starting at 0).
@@ -200,11 +197,39 @@ func initializeSensors(
 			sensor.SetMovingAvg(currentValue)
 			sensor.RecordReading(sensors.Reading{Value: currentValue, Time: util.RealClock.Now()})
 		}
-
-		reg.RegisterSensor(sensor)
 	}
 
 	return nil
+}
+
+// inReadingOrder sorts the configs so that a function sensor comes after the sensors it combines, which need a reading
+// before it can have one. Config validation ensures that there are no cycles and no unknown ids.
+func inReadingOrder(configs []configuration.SensorConfig) []configuration.SensorConfig {
+	byId := make(map[string]configuration.SensorConfig, len(configs))
+	for _, config := range configs {
+		byId[config.ID] = config
+	}
+	visited := make(map[string]bool, len(configs))
+	ordered := make([]configuration.SensorConfig, 0, len(configs))
+	var visit func(config configuration.SensorConfig)
+	visit = func(config configuration.SensorConfig) {
+		if visited[config.ID] {
+			return
+		}
+		visited[config.ID] = true
+		if config.Function != nil {
+			for _, id := range config.Function.Sensors {
+				if input, ok := byId[id]; ok {
+					visit(input)
+				}
+			}
+		}
+		ordered = append(ordered, config)
+	}
+	for _, config := range configs {
+		visit(config)
+	}
+	return ordered
 }
 
 func initializeCurves(reg *registry.Registry, configs []configuration.CurveConfig) error {

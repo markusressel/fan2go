@@ -449,30 +449,32 @@ sensors in the registry (which `RegisterSensor` binds to it, like `RegisterCurve
 their last readings, checked with `FreshReading` like a curve does. If one of them is missing or stale, the read
 fails. The raw readings are combined, not the moving averages, so the value is smoothed once, by the monitor of the
 function sensor. Unlike a function curve, the result isn't clamped to 0..255: it is a temperature, and a
-`difference` can be negative. `initializeSensors` doesn't seed a function sensor with a first read, because its
-sensors may not be registered yet: it gets its first reading from its monitor. Validation rejects references to
+`difference` can be negative. If a read fails because one of its sensors is stale, the monitor marks the function
+sensor as stale right away (`ReadingTracker.RecordStale`), until its next successful read. `initializeSensors` reads
+function sensors after the sensors they combine, so they have a first reading too. Validation rejects references to
 itself, to unknown ids and cycles, like for function curves.
 
 **Why**: Many sensors that drive the same fans, e.g. 15 disks in the front bays of a server, otherwise need one curve
 per sensor and a function curve over them ([#484](https://github.com/markusressel/fan2go/pull/484)). Combining the
-temperatures first needs one curve. Polling it like the other sensors means the monitor, the moving average, the
-staleness check, the metrics and the API work for it without changes.
+temperatures first needs one curve. Polling it like the other sensors means the moving average, the staleness check,
+the metrics and the API work for it. Without the stale mark, the last reading of a function sensor would count as
+fresh for another `sensorStaleTimeout` after one of its sensors went stale, and each further level of function sensors
+would add one more: fans would react to a broken sensor after 20 s or 30 s instead of 10 s, and never to one that can
+only be read now and then.
 
 **Who benefits**: Users with many disks or other sensors that should drive the same fans.
 
 **Alternatives considered**: A function sensor without a monitor, whose last reading, moving average and failures
 are computed from its sensors on every access. It would be stale exactly when one of its sensors is, but the
 monitors, the startup read and `fan2go sensor` would have to skip it, and its failure counts would have to be made
-up from those of its sensors.
+up from those of its sensors. Giving the reading the time of the oldest reading it combines, instead of the stale mark:
+a PID curve only steps when its sensor has a newer reading, so while one sensor fails, it would hold its value for up to
+`sensorStaleTimeout`, even if another sensor gets hotter.
 
 **Trade-offs**:
 
-- The monitor of the function sensor stamps its reading with the time of its own poll, not with the time of the
-  readings it combines. A sensor that stops reading makes the function sensor fail only once it is stale, and the
-  last reading of the function sensor goes stale `sensorStaleTimeout` after that: up to 2 x `sensorStaleTimeout`
-  until the curves fail.
-- The monitors run independently, so the value can lag the readings it combines by up to one
-  `tempSensorPollingRate`.
+- The monitors run independently, so the value can lag the readings it combines by up to one `tempSensorPollingRate`
+  per level of function sensors, and so does the stale mark.
 
 ### Lifecycle
 

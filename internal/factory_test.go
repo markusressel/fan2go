@@ -1,8 +1,10 @@
 package internal
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/markusressel/fan2go/internal/registry"
 	"github.com/markusressel/fan2go/internal/sensors"
 	"github.com/markusressel/fan2go/internal/statistics"
+	"github.com/markusressel/fan2go/internal/util"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -154,4 +157,109 @@ func TestInitializeSensors_HwmonSensorHasTheDetectedLabelChannelMinAndMax(t *tes
 	assert.Equal(t, 100000, hwmonSensor.Max)
 	assert.Equal(t, -1, hwmonSensor.Min)
 	assert.Equal(t, 45000.0, hwmonSensor.GetMovingAvg())
+}
+
+// functionSensorTestConfigs returns two file sensors with 45 °C and 50 °C, and function sensors with their maximum:
+// hottest combines them through another function sensor, and comes first.
+func functionSensorTestConfigs(t *testing.T) []configuration.SensorConfig {
+	file := func(id string, value string) configuration.SensorConfig {
+		path := filepath.Join(t.TempDir(), id)
+		require.NoError(t, os.WriteFile(path, []byte(value), 0o600))
+		return configuration.SensorConfig{ID: id, File: &configuration.FileSensorConfig{Path: path}}
+	}
+	maximum := func(id string, ids ...string) configuration.SensorConfig {
+		return configuration.SensorConfig{ID: id, Function: &configuration.FunctionSensorConfig{Type: configuration.FunctionMaximum, Sensors: ids}}
+	}
+	return []configuration.SensorConfig{maximum("hottest", "disks", "sda"), maximum("disks", "sda", "sdb"), file("sda", "45000"), file("sdb", "50000")}
+}
+
+func TestInitializeSensors_FunctionSensorsHaveAReading(t *testing.T) {
+	reg := registry.NewRegistry()
+
+	require.NoError(t, initializeSensors(nil, reg, functionSensorTestConfigs(t)))
+
+	for _, id := range []string{"disks", "hottest"} {
+		sensor, ok := reg.GetSensor(id)
+		require.True(t, ok)
+		reading, ok := sensor.GetLastReading()
+		assert.True(t, ok, id)
+		assert.Equal(t, 50000.0, reading.Value, id)
+		assert.Equal(t, 50000.0, sensor.GetMovingAvg(), id)
+	}
+}
+
+// functionSensorOutage updates a sensor that is readable at the seconds goodAt, and two levels of function sensors that
+// combine it with a working sensor, every second for 40 s. It returns the seconds at which each of them was stale.
+func functionSensorOutage(t *testing.T, goodAt func(second int) bool) map[string][]int {
+	setUpSensorFailureTestConfig(t)
+	clock := util.NewFakeClock(time.Unix(1000, 0))
+	reg := registry.NewRegistry()
+	configs := functionSensorTestConfigs(t)
+	flaky := &scriptedSensor{script: []scriptedRead{{value: 50000}}}
+	for i := range configs {
+		if configs[i].Function != nil {
+			configs[i].Function.Sensors = slices.Clone(configs[i].Function.Sensors)
+			for j, id := range configs[i].Function.Sensors {
+				if id == "sdb" {
+					configs[i].Function.Sensors[j] = flaky.GetId()
+				}
+			}
+		}
+	}
+	reg.RegisterSensor(flaky)
+	monitored := []sensors.Sensor{flaky}
+	for _, id := range []string{"sda", "disks", "hottest"} {
+		for _, config := range configs {
+			if config.ID == id {
+				sensor, err := sensors.NewSensor(config)
+				require.NoError(t, err)
+				if s, ok := sensor.(*sensors.FunctionSensor); ok {
+					s.SetClock(clock)
+				}
+				reg.RegisterSensor(sensor)
+				monitored = append(monitored, sensor)
+			}
+		}
+	}
+
+	stale := map[string][]int{}
+	timeout := configuration.CurrentConfig.GetSensorStaleTimeout()
+	for second := range 40 {
+		if goodAt(second) {
+			flaky.script = []scriptedRead{{value: 50000}}
+		} else {
+			flaky.script = []scriptedRead{{err: errors.New("read failed")}}
+		}
+		for _, sensor := range monitored {
+			updateSensor(sensor, clock)
+			_, err := sensors.FreshReading(sensor, clock.Now(), timeout)
+			assert.Equal(t, err != nil, sensor.GetReadingStatus().IsStale(clock.Now(), timeout))
+			if err != nil {
+				assert.ErrorIs(t, err, sensors.ErrSensorStale)
+				assert.ErrorContains(t, err, "sensor scripted: ", "names the sensor that failed")
+				stale[sensor.GetId()] = append(stale[sensor.GetId()], second)
+			}
+		}
+		clock.Advance(time.Second)
+	}
+	return stale
+}
+
+// A function sensor must not delay the reaction to a broken sensor, or hide one that only works now and then.
+func TestUpdateSensor_FunctionSensorIsStaleTogetherWithItsSensor(t *testing.T) {
+	tests := map[string]func(second int) bool{
+		"sensor breaks":               func(second int) bool { return second < 5 },
+		"sensor recovers":             func(second int) bool { return second < 5 || second > 25 },
+		"one good reading every 15 s": func(second int) bool { return second%15 == 0 },
+	}
+	for name, goodAt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stale := functionSensorOutage(t, goodAt)
+
+			assert.NotEmpty(t, stale["scripted"])
+			assert.Equal(t, stale["scripted"], stale["disks"])
+			assert.Equal(t, stale["scripted"], stale["hottest"])
+			assert.Empty(t, stale["sda"])
+		})
+	}
 }

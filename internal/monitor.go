@@ -2,6 +2,7 @@ package internal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime/debug"
 	"time"
@@ -114,7 +115,14 @@ func updateSensor(s sensors.Sensor, clock util.Clock) {
 }
 
 // recordSensorFailure counts a failed reading of the sensor, and logs it if it is the first one in a row.
+// If a function sensor fails because a sensor it combines is stale, it is stale right away too: waiting until its own
+// last reading is too old would delay the reaction of the fans by another sensorStaleTimeout.
 func recordSensorFailure(s sensors.Sensor, err error) {
+	if errors.Is(err, sensors.ErrSensorStale) {
+		if tracker, ok := s.(interface{ RecordStale(err error) }); ok {
+			tracker.RecordStale(err)
+		}
+	}
 	if s.RecordFailure() == 1 {
 		ui.Warning("Error reading sensor %s (further errors are not logged until it recovers): %v", s.GetId(), err)
 	}

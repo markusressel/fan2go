@@ -88,7 +88,8 @@ The subsystems have their own documents: [sensors](sensors.md), [curves](curves.
       so it is stale, and it is recorded in the registry (`Registry.AddMissingHwmonSensor`), see
       [Wait for missing hwmon devices](#wait-for-missing-hwmon-devices). Any other sensor that can't be created is
       skipped with a warning and a notification. Every created sensor gets a first reading to seed its moving
-      average; if that fails, the sensor stays stale until the sensor monitor reads it.
+      average, a function sensor after the sensors it combines; if that fails, the sensor stays stale until the
+      sensor monitor reads it.
     - Curves.
     - Fans: like sensors, a fan that can't be resolved or created is skipped with a warning and a notification. An
       hwmon fan whose device isn't found is recorded too (`Registry.AddMissingHwmonFan`).

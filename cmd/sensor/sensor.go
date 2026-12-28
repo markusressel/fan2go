@@ -90,6 +90,8 @@ func newSensor(controllers []*hwmon.HwMonController, id string) (sensors.Sensor,
 // readings (in the daemon, the sensor monitors read them).
 func readFunctionSensors(controllers []*hwmon.HwMonController, sensor sensors.Sensor, ids []string) error {
 	reg := registry.NewRegistry()
+	var inputs []sensors.Sensor
+	var values []float64
 	for _, id := range ids {
 		input, err := newSensor(controllers, id)
 		if err != nil {
@@ -99,7 +101,14 @@ func readFunctionSensors(controllers []*hwmon.HwMonController, sensor sensors.Se
 		if err != nil {
 			return err
 		}
-		input.RecordReading(sensors.Reading{Value: value, Time: util.RealClock.Now()})
+		inputs = append(inputs, input)
+		values = append(values, value)
+	}
+	// only now, with the same time: reading many slow sensors one after the other can take longer than
+	// sensorStaleTimeout, and the first ones would be stale
+	now := util.RealClock.Now()
+	for i, input := range inputs {
+		input.RecordReading(sensors.Reading{Value: values[i], Time: now})
 		reg.RegisterSensor(input)
 	}
 	reg.RegisterSensor(sensor)

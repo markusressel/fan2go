@@ -136,7 +136,7 @@ on its own. Run a script directly (owned by root, with a `#!` line). Under the s
 
 ## Function
 
-Combines several sensors into one. This is handy when many sensors share the same fans, e.g. the disks of a server:
+Combines several sensors of any type into one. This is handy when many sensors share the same fans, e.g. the disks of a server:
 instead of a curve for every disk, a single curve follows the hottest one.
 
 ```yaml
@@ -171,11 +171,12 @@ curves:
 - `minimum`: the lowest value.
 - `average`: the average of the values.
 - `sum`: the sum of the values.
-- `difference`: the first sensor minus all others.
+- `difference`: the first sensor minus all others, which can be negative.
 - `delta`: the highest value minus the lowest.
 
-If one of the sensors can't be read, the function sensor fails too, instead of quietly leaving that sensor out. The
-fans that depend on it then do what their `onSensorFailure` says.
+If one of the sensors can't be read for too long (`sensorStaleTimeout`, 10 seconds by default), the function sensor
+fails too, instead of quietly leaving that sensor out. The fans that depend on it then do what their `onSensorFailure`
+says. See [Sensor failures](../how-it-works.md#sensor-failures).
 
 ## Upgrading from 0.16
 

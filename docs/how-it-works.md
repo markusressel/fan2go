@@ -272,7 +272,8 @@ Curves don't read sensors; they use the values the sensor monitors recorded. A f
 unchanged. Only the first failure in a row and the recovery are logged.
 
 A sensor value is **stale** when its last good reading is older than `sensorStaleTimeout`, or when it was never read.
-A curve with a stale sensor can't be evaluated, and neither can a `function` curve that uses such a curve.
+A `function` sensor is also stale while one of the sensors it combines is. A curve with a stale sensor can't be
+evaluated, and neither can a `function` curve that uses such a curve.
 
 While a fan's curve can't be evaluated, fan2go applies its `onSensorFailure` setting:
 

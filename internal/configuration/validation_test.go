@@ -1922,6 +1922,12 @@ func TestValidateSensors_Function(t *testing.T) {
 			wantErr: "sensor disks: no sensor definition with id 'sdb' found"},
 		{name: "cycle", sensors: []SensorConfig{disk("sda"), function("a", "sda", "b"), function("b", "sda", "a")},
 			wantErr: "you have created a sensor dependency cycle"},
+		{name: "function sensor of function sensors", sensors: []SensorConfig{function("all", "a", "sda"), function("a", "sda", "sdb"), disk("sda"), disk("sdb")}},
+		{name: "one sensor", sensors: []SensorConfig{disk("sda"), function("disks", "sda")},
+			wantErr: "sensor disks: function sensors must reference at least 2 other sensors"},
+		{name: "unknown type", sensors: []SensorConfig{disk("sda"), disk("sdb"),
+			{ID: "disks", Function: &FunctionSensorConfig{Type: "max", Sensors: []string{"sda", "sdb"}}}},
+			wantErr: "sensor disks: unsupported function type 'max', use one of: minimum | average | maximum | delta | sum | difference"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2112,4 +2118,11 @@ func TestValidate_IdIsRequired(t *testing.T) {
 	assert.EqualError(t, validateFans(&Configuration{Fans: []FanConfig{{}}}), "fan number 1 in the list has no id")
 	assert.EqualError(t, validateSensors(&Configuration{Sensors: []SensorConfig{{}}}), "sensor number 1 in the list has no id")
 	assert.EqualError(t, validateCurves(&Configuration{Curves: []CurveConfig{{}}}), "curve number 1 in the list has no id")
+}
+
+func TestLoadConfig_FunctionSensor(t *testing.T) {
+	cfg, err := loadConfigFromYamlWithError(t, "sensors:\n  - id: disks\n    function:\n      type: maximum\n      sensors: [sda, sdb]\n")
+
+	require.NoError(t, err)
+	assert.Equal(t, []SensorConfig{{ID: "disks", Function: &FunctionSensorConfig{Type: FunctionMaximum, Sensors: []string{"sda", "sdb"}}}}, cfg.Sensors)
 }

@@ -58,6 +58,7 @@ it.
 
 - Curves of several kinds: `linear`, `staircase`, `pid`, and `function`, which combines other curves (e.g. the
   maximum of the CPU and the GPU curve).
+- Several sensors can be combined into one, e.g. the hottest of several disks.
 - The first time it sees a fan that has an RPM sensor, it measures the lowest PWM value at which the fan still spins,
   and how its speed rises above that. Any curve value above 0 then makes the fan spin.
 - When it stops, or a sensor fails, it hands each fan back to the state it found it in, usually the automatic control

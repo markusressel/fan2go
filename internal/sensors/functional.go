@@ -21,11 +21,18 @@ type FunctionSensor struct {
 	ReadingTracker
 
 	registry RegistryReader
-	mu       sync.Mutex
+	// clock is the time source for the staleness check of the readings (nil means util.RealClock)
+	clock util.Clock
+	mu    sync.Mutex
 }
 
 func (sensor *FunctionSensor) BindRegistry(registry RegistryReader) {
 	sensor.registry = registry
+}
+
+// SetClock replaces the time source for the staleness check of the readings. Intended for tests.
+func (sensor *FunctionSensor) SetClock(clock util.Clock) {
+	sensor.clock = clock
 }
 
 func (sensor *FunctionSensor) GetId() string {
@@ -42,12 +49,17 @@ func (sensor *FunctionSensor) GetConfig() configuration.SensorConfig {
 
 // GetValue combines the last readings of the sensors of the function (see FreshReading). It doesn't read them
 // itself: their sensor monitors do, so a slow sensor doesn't delay it. It fails if any of them is missing or stale,
-// so a maximum over several disks never ignores one that can't be read.
+// so a maximum over several disks never ignores one that can't be read. The sensor monitor marks the function sensor
+// as stale then (see ReadingTracker.RecordStale).
 func (sensor *FunctionSensor) GetValue() (float64, error) {
 	if sensor.registry == nil {
 		return 0, fmt.Errorf("sensor %s: no registry bound", sensor.GetId())
 	}
-	now := util.RealClock.Now()
+	clock := sensor.clock
+	if clock == nil {
+		clock = util.RealClock
+	}
+	now := clock.Now()
 	timeout := configuration.CurrentConfig.GetSensorStaleTimeout()
 
 	var values []float64
