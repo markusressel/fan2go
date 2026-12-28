@@ -69,10 +69,12 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   [Never stop and kick start](docs/configuration/fans.md#never-stop-and-kick-start).
 - **Environment variables need the prefix `FAN2GO_`.** `DBPATH` is ignored now (with a warning): write
   `FAN2GO_DBPATH`. See [Environment variables](docs/configuration/index.md#environment-variables).
-- **Exit codes.** Config errors exit with 78, and systemd doesn't restart fan2go then: fix the config and run
-  `sudo systemctl restart fan2go`. `fan speed` and `fan rpm` print an error and exit with 69 when a fan can't report
-  the value, instead of `N/A`. CLI output is for humans now (`46.0 °C`, `1200 RPM`): scripts should use the API. See
-  [Exit codes](docs/reference/cli.md#exit-codes).
+- **Exit codes.** Config errors exit with 78, and systemd doesn't restart fan2go then: fix the config and run `sudo
+  systemctl restart fan2go`. `fan speed` and `fan rpm` print an error and exit with 69 when a fan can't report the
+  value, instead of `N/A`. CLI output is for humans now (`46.0 °C`, `1200 RPM`) and can change in any release. Scripts
+  should read values from the [REST API](docs/reference/api.md). There is no `--json` option yet; it is planned,
+  starting with `fan2go detect` ([issue 417](https://github.com/markusressel/fan2go/issues/417)). See [Exit
+  codes](docs/reference/cli.md#exit-codes).
 - **The Prometheus exporter listens on `127.0.0.1`.** Set `statistics.host: 0.0.0.0` for remote scrapes (the systemd
   unit also needs an `IPAddressAllow=` drop-in). Three metrics are renamed, `fan2go_sensor_value` is the
   moving average now, and a value that isn't available is missing instead of 0. See
