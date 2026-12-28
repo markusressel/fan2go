@@ -1,0 +1,2722 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/curves/">
+      
+      
+      
+      
+        <link rel="prev" href="../sensors/">
+      
+      
+        <link rel="next" href="../control-algorithms/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Curves - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Curves
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#curve-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Curve types
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Curve types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#value-range-and-units" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Value range and units
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Linear
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#staircase" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staircase
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#function" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Function
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-central-evaluator-every-curve-once-per-cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One central evaluator, every curve once per cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dependency-order-checked-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dependency order, checked twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notification-instead-of-a-second-ticker" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Notification instead of a second ticker
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#curves-never-read-sensors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Curves never read sensors
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#moving-average-for-linear-and-staircase-raw-reading-for-pid" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Moving average for linear and staircase, raw reading for PID
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#failure-propagation-sensor-stale-curve-error-onsensorfailure" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Failure propagation: sensor stale -&gt; curve error -&gt; onSensorFailure
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#panics-are-contained-per-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panics are contained per curve
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#each-curve-type-keeps-its-own-state-reload-starts-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Each curve type keeps its own state; reload starts over
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid-curve-continues-after-a-stale-period" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID curve continues after a stale period
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#percent-values-for-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Percent values for steps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#staircase-as-a-separate-type-with-step-down-hysteresis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staircase as a separate type with step-down hysteresis
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#temperature-hysteresis-on-linear-curves" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Temperature hysteresis on linear curves
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-a-curve-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding a curve type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#curve-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Curve types
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Curve types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#value-range-and-units" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Value range and units
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Linear
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#staircase" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staircase
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#function" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Function
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-central-evaluator-every-curve-once-per-cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One central evaluator, every curve once per cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dependency-order-checked-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dependency order, checked twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notification-instead-of-a-second-ticker" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Notification instead of a second ticker
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#curves-never-read-sensors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Curves never read sensors
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#moving-average-for-linear-and-staircase-raw-reading-for-pid" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Moving average for linear and staircase, raw reading for PID
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#failure-propagation-sensor-stale-curve-error-onsensorfailure" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Failure propagation: sensor stale -&gt; curve error -&gt; onSensorFailure
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#panics-are-contained-per-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panics are contained per curve
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#each-curve-type-keeps-its-own-state-reload-starts-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Each curve type keeps its own state; reload starts over
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid-curve-continues-after-a-stale-period" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID curve continues after a stale period
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#percent-values-for-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Percent values for steps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#staircase-as-a-separate-type-with-step-down-hysteresis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staircase as a separate type with step-down hysteresis
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#temperature-hysteresis-on-linear-curves" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Temperature hysteresis on linear curves
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-a-curve-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding a curve type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/curves.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="speed-curves">Speed curves<a class="headerlink" href="#speed-curves" title="Permanent link">&para;</a></h1>
+<p>A speed curve turns one or more sensor values into a target speed for the fans that use it. fan2go has four curve
+types (<code>linear</code>, <code>staircase</code>, <code>pid</code> and <code>function</code>). They all produce a value in <code>0..255</code>. A central curve evaluator
+evaluates every curve once per cycle, and the fan controllers read the stored results. The code lives in
+<code>internal/curves</code> (curve types and <code>CurveEvaluator</code>), <code>internal/configuration/curves.go</code> (config types),
+<code>internal/configuration/config.go</code> (step parsing), <code>internal/configuration/validation.go</code> (validation) and
+<code>internal/factory.go</code> / <code>internal/daemon.go</code> (wiring and lifecycle).</p>
+<p>This document covers the curves only. What a fan controller does with a curve value (smoothing with a time constant,
+ramps and a deadband, or the <code>pid</code> control algorithm) is described in <a href="../control-algorithms/">control-algorithms.md</a>. How sensors are polled and
+averaged is described in <a href="../sensors/">sensors.md</a>.</p>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a> sensor monitors (one goroutine per sensor, every tempSensorPollingRate)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>   | record last raw reading + moving average
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>   v
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a> sensors.Sensor  &lt;-- read only, never polled by curves
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>   |
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>   | CurveEvaluator.RunCycle(), every fanController.adjustmentTickRate
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>   |   for each curve in dependency order:
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>   |     linear / staircase: staleness check, then moving average
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>   |     pid:                staleness check, then last raw reading (steps only on a new reading)
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>   |     function:           CurrentResult() of its sub-curves
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>   |   store CurveResult{Value, Err, EvaluatedAt} in the curve
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>   |   notify subscribers
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>   v
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a> fan controllers (one per fan): read curve.CurrentResult()
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>   Err == nil -&gt; control algorithm -&gt; PWM mapping -&gt; fan
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>   Err != nil -&gt; onSensorFailure (max | restore)
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a> REST API (/curve), Prometheus collector: read the stored value
+</span></code></pre></div>
+<p>Main types:</p>
+<ul>
+<li><code>SpeedCurve</code> (<code>internal/curves/curve.go</code>): <code>GetId</code>, <code>Evaluate</code>, <code>CurrentValue</code>, <code>CurrentResult</code>.</li>
+<li><code>CurveResult</code>: <code>Value</code> (in <code>0..255</code>), <code>Err</code> (nil on success), <code>EvaluatedAt</code> (zero before the first evaluation).
+  Before the first evaluation, <code>Err</code> is <code>ErrCurveNotEvaluated</code>.</li>
+<li><code>LinearSpeedCurve</code>, <code>StaircaseSpeedCurve</code>, <code>PidSpeedCurve</code>, <code>FunctionSpeedCurve</code>: one type per curve type.
+  <code>NewSpeedCurve</code> picks the type from the config block that is set.</li>
+<li><code>CurveEvaluator</code> (<code>internal/curves/evaluator.go</code>): evaluates all curves once per cycle and notifies subscribers.</li>
+<li><code>RegistryReader</code>: the curves look up sensors and sub-curves by id through the registry. <code>Registry.RegisterCurve</code>
+  binds the registry to each curve (<code>BindRegistry</code>).</li>
+</ul>
+<p>Timing: the evaluator ticks at <code>fanController.adjustmentTickRate</code> (default <code>200ms</code>). It runs one cycle right away
+when it starts. After each cycle it sends a notification to every subscriber. Each fan controller subscribes
+(<code>SetCurveCycles</code>) and updates its fan once per notification.</p>
+<h2 id="curve-types">Curve types<a class="headerlink" href="#curve-types" title="Permanent link">&para;</a></h2>
+<h3 id="value-range-and-units">Value range and units<a class="headerlink" href="#value-range-and-units" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Curve values are <code>float64</code> in <code>0..255</code>. <code>0</code> means "fan off" (unless <code>neverStop</code>), <code>255</code> means full speed. The fan
+  controller maps <code>1..255</code> to the fan's <code>minPwm..maxPwm</code> (unless <code>useUnscaledCurveValues: true</code>). See
+  <a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a> for the mapping.</li>
+<li>Step values in <code>linear</code> and <code>staircase</code> curves are strings in the config: a plain number (<code>0..255</code>) or a percent
+  value (<code>0%..100%</code>). <code>transformCurveSteps</code> converts them when the config is loaded: values below <code>1%</code> become <code>0</code>,
+  <code>1%..100%</code> map linearly to <code>1..255</code> (<code>(p-1)*254/99+1</code>). Values outside the range, <code>NaN</code> and <code>Inf</code> are rejected.</li>
+<li>Temperatures in the config (<code>min</code>, <code>max</code>, step keys, <code>setPoint</code>) are in degrees. Sensor values are in
+  millidegrees, so the curves divide sensor values by 1000. Step keys and <code>min</code>/<code>max</code> are integers, <code>setPoint</code> is a
+  float.</li>
+</ul>
+<h3 id="linear">Linear<a class="headerlink" href="#linear" title="Permanent link">&para;</a></h3>
+<p><code>LinearSpeedCurve</code> uses the sensor's moving average.</p>
+<ul>
+<li>With <code>steps</code>: piecewise linear interpolation between the steps (<code>util.CalculateInterpolatedCurveValue</code>). Below the
+  lowest step the curve returns the lowest step's value, above the highest step the highest step's value.</li>
+<li>Without <code>steps</code>: <code>min</code> maps to <code>0</code>, <code>max</code> maps to <code>255</code>, linear in between. At or above <code>max</code> the value is <code>255</code>,
+  at or below <code>min</code> it is <code>0</code>.</li>
+<li>If both <code>steps</code> and <code>min</code>/<code>max</code> are set, <code>steps</code> wins, and validation warns that <code>min</code>/<code>max</code> are ignored.</li>
+<li>Without <code>steps</code>, validation requires <code>min &lt; max</code>. A curve with neither (both <code>0</code>) is rejected ("linear curve needs
+  either steps or min and max"). Before 1.0.0 such a curve returned <code>255</code> for every temperature at or above 0 °C.</li>
+<li><code>hysteresis.down</code> (degrees, default <code>0</code> = off) delays and offsets a falling temperature, see "Temperature
+  hysteresis on linear curves" below.</li>
+</ul>
+<h3 id="staircase">Staircase<a class="headerlink" href="#staircase" title="Permanent link">&para;</a></h3>
+<p><code>StaircaseSpeedCurve</code> (#486) uses the sensor's moving average and does not interpolate. It picks the highest step
+whose temperature is at or below the average and returns that step's value. Below the lowest step it returns <code>0</code>.
+It keeps the temperature of the selected step in <code>LastTemp</code>. The REST API shows it as <code>lastTemp</code>, and omits it
+before the first evaluation and while the temperature is below the lowest step (internally <code>math.MinInt</code>).</p>
+<p><code>hysteresis.down</code> delays a step down: the curve only moves to a lower step once the temperature has fallen
+<code>down</code> degrees below the temperature of the current step (<code>LastTemp</code>), i.e. at <code>LastTemp - down</code> or lower. The
+comparison uses the moving average as a float. Moving up has no hysteresis. <code>down</code> is a float like
+<code>linear.hysteresis.down</code> and must be <code>&gt;= 0</code> (before 1.0.0 it was a truncated integer, and a negative value turned the
+hysteresis off).</p>
+<h3 id="pid">PID<a class="headerlink" href="#pid" title="Permanent link">&para;</a></h3>
+<p><code>PidSpeedCurve</code> runs a PID loop (<code>util.PidLoop</code>) with output range <code>0..255</code>, anti-windup on, anti-winddown off. The
+integral is clamped so the I term stays within the output range (#529). The error is <code>setPoint - temperature</code>, so a
+cooling curve needs negative gains (the <a href="../../configuration/curves/#pid">example</a> uses <code>p: -0.05</code>).</p>
+<p>The PID curve is not the same as <code>controlAlgorithm: pid</code> of a fan, although both use <code>util.PidLoop</code>. The PID curve is
+a feedback loop on a sensor with a <code>setPoint</code>. The <code>pid</code> control algorithm feeds its own previous output back and
+only smooths the curve value (see <a href="../control-algorithms/">control-algorithms.md</a>).</p>
+<p>Unlike the other types, it uses the sensor's last raw reading, not the moving average. It only steps when a new
+reading has arrived since its last step, and uses the time between the two readings as <code>dt</code> (<code>PidLoop.LoopAt</code>).
+The first step returns the P term only.</p>
+<h3 id="function">Function<a class="headerlink" href="#function" title="Permanent link">&para;</a></h3>
+<p><code>FunctionSpeedCurve</code> combines the results of two or more other curves (<code>curves:</code>) with one of these functions:</p>
+<table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minimum</code></td>
+<td>smallest value</td>
+</tr>
+<tr>
+<td><code>maximum</code></td>
+<td>largest value</td>
+</tr>
+<tr>
+<td><code>average</code></td>
+<td>arithmetic mean</td>
+</tr>
+<tr>
+<td><code>delta</code></td>
+<td>largest minus smallest value</td>
+</tr>
+<tr>
+<td><code>sum</code></td>
+<td>sum, capped at <code>255</code> (#194)</td>
+</tr>
+<tr>
+<td><code>difference</code></td>
+<td>first value minus all others, floored at <code>0</code> (#194)</td>
+</tr>
+</tbody>
+</table>
+<p>A function curve doesn't evaluate its sub-curves. It reads their stored results from the current cycle.
+Function curves can reference other function curves.</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="one-central-evaluator-every-curve-once-per-cycle">One central evaluator, every curve once per cycle<a class="headerlink" href="#one-central-evaluator-every-curve-once-per-cycle" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: a single <code>CurveEvaluator</code> goroutine evaluates every configured curve exactly once per cycle, in
+dependency order, including curves no fan uses. Fan controllers, the REST API and the Prometheus collector only read
+the stored result (<code>CurrentResult</code>, <code>CurrentValue</code>, <code>MarshalJSON</code>). In the daemon, nothing else calls <code>Evaluate</code>.</p>
+<p><strong>Why</strong>: before #553, each fan controller evaluated its own curve from its own goroutine and ticker. A curve shared
+between fans (directly or through a <code>function</code> curve) was evaluated several times per cycle, concurrently. This was a
+data race on curve state (the staircase curve's <code>LastTemp</code>, reached through a <code>function</code> curve), it let fans that
+share a curve act on values from different moments, and it advanced a shared PID curve more often than intended.
+Curves that no fan used had no live value in the API.</p>
+<p><strong>Who benefits</strong>: users who share curves between fans (all of them now see the same value in the same cycle),
+users of <code>pid</code> curves shared between fans (the loop advances once per cycle, not once per fan), people who monitor
+fan2go through the REST API or Prometheus (live values for all curves), and maintainers (one writer per curve, no
+data race).</p>
+<p><strong>Alternatives considered</strong>: an event-driven sensor -&gt; curve -&gt; fan pipeline and per-fan tick rates were listed as
+out of scope in #553. Keeping per-controller evaluation with more locking would not fix the "different moments"
+problem or the repeated PID steps.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Unused curves cost CPU every cycle (small).</li>
+<li>All fans share one rate, <code>fanController.adjustmentTickRate</code>. There is no per-fan or per-curve rate.</li>
+<li>A fan's update can shift by up to one cycle compared to before #553.</li>
+</ul>
+<h3 id="dependency-order-checked-twice">Dependency order, checked twice<a class="headerlink" href="#dependency-order-checked-twice" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>evaluationOrder</code> sorts the curves topologically, so the sub-curves of a <code>function</code> curve come first.
+Curves without a dependency between them are sorted by id, so the order is deterministic. An unknown reference, a
+duplicate id or a cycle makes <code>NewCurveEvaluator</code> fail.</p>
+<p><strong>Why</strong>: a function curve reads the results of its sub-curves from the same cycle, so they must be evaluated first.
+Config validation (<code>validateCurves</code>) already rejects self-references, unknown ids and cycles (Tarjan's algorithm).
+The evaluator's check is a safety net, so a bug elsewhere ends in an error instead of an endless recursion.</p>
+<p><strong>Who benefits</strong>: users with nested <code>function</code> curves (results are never one cycle behind), maintainers
+(deterministic order makes tests reproducible).</p>
+<p><strong>Trade-offs</strong>: the cycle check exists in two places with different algorithms.</p>
+<h3 id="notification-instead-of-a-second-ticker">Notification instead of a second ticker<a class="headerlink" href="#notification-instead-of-a-second-ticker" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: after each cycle the evaluator sends to one buffered channel (size 1) per subscriber. If the
+subscriber hasn't received the previous notification yet, the new one is dropped. A fan controller with a
+subscription has no ticker of its own. At startup, it waits for the first cycle if its curve hasn't been evaluated
+yet (<code>ErrCurveNotEvaluated</code>), instead of treating that as a failure.</p>
+<p><strong>Why</strong>: a fan controller should act right after the curves have been evaluated, on the values of that cycle. A slow
+controller (e.g. one that waits for a slow PWM write) must not block the evaluator or the other fans. Without the
+startup wait, a controller that started before the first cycle would set its fan to <code>maxPwm</code> (then the default
+<code>onSensorFailure: max</code>) and notify a sensor failure (#553).</p>
+<p><strong>Who benefits</strong>: everyone: all fans see the same cycle, and one stuck fan doesn't delay the others.</p>
+<p><strong>Trade-offs</strong>: a slow controller skips cycles instead of catching up. That is intended: it always acts on the
+latest result. The control algorithm still runs once per update; its time-based options use the time between two
+updates, so they don't depend on how many cycles were skipped.</p>
+<h3 id="curves-never-read-sensors">Curves never read sensors<a class="headerlink" href="#curves-never-read-sensors" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: curves don't call <code>GetValue</code> on sensors. They use what the sensor monitors recorded: the moving
+average and the last successful raw reading with its time (<code>getSensorReading</code>, <code>sensors.FreshReading</code>). See
+<a href="../sensors/">sensors.md</a>.</p>
+<p><strong>Why</strong>: before #551 the PID curve read the sensor synchronously. One failed read (a cmd sensor timeout, an NVML
+error) stopped the fan controller for good. Reading hardware from the evaluator would also let one slow sensor (e.g.
+a <code>cmd</code> sensor) delay every curve and every fan.</p>
+<p><strong>Who benefits</strong>: users with slow or flaky sensors (cmd, nvidia, disk). A cycle never waits for hardware.</p>
+<p><strong>Trade-offs</strong>: a curve value can be up to one <code>tempSensorPollingRate</code> old, plus up to one cycle.</p>
+<h3 id="moving-average-for-linear-and-staircase-raw-reading-for-pid">Moving average for linear and staircase, raw reading for PID<a class="headerlink" href="#moving-average-for-linear-and-staircase-raw-reading-for-pid" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>linear</code> and <code>staircase</code> curves use the sensor's moving average. <code>pid</code> curves use the last raw reading,
+and step only when a new reading has arrived, with the time between readings as <code>dt</code>.</p>
+<p><strong>Why</strong>: the moving average smooths noise, which keeps fans from reacting to every spike. A PID loop has its own
+dynamics: smoothing its input adds lag that the gains would have to compensate, and <a href="../../configuration/curves/#pid">Curves</a> describes the PID
+curve as working on the raw signal, so existing tunings stay valid (#551). Stepping only on new readings means
+evaluating the curve more often than the sensor is polled doesn't distort the I and D terms. Using the reading time
+as <code>dt</code> keeps the I and D terms correct when cycles and readings don't line up.</p>
+<p><strong>Who benefits</strong>: users who tune PID curves: the result depends on the sensor data, not on how often fan2go
+evaluates the curve or how many fans use it.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>If the sensor is polled faster than the evaluator ticks, the PID curve skips the readings in between. It always
+  uses the latest one.</li>
+<li>The loop steps at most once per cycle, so its effective sample interval is about
+  <code>max(tempSensorPollingRate, adjustmentTickRate)</code>. Like any discrete PID loop, its response (overshoot, stability)
+  depends on that interval: changing either rate can require retuning the gains.</li>
+<li><code>tempRollingWindowSize</code> has no effect on PID curves. This is easy to miss.</li>
+<li>A fan that uses a <code>pid</code> curve with the default control algorithm (<code>direct</code> with a time constant of 2 s) or the
+  <code>pid</code> control algorithm gets a smoothing filter behind the PID loop, which adds lag to the feedback loop.
+  <code>controlAlgorithm: direct</code> without options avoids that.</li>
+</ul>
+<h3 id="failure-propagation-sensor-stale-curve-error-onsensorfailure">Failure propagation: sensor stale -&gt; curve error -&gt; onSensorFailure<a class="headerlink" href="#failure-propagation-sensor-stale-curve-error-onsensorfailure" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: a curve fails when:</p>
+<ul>
+<li>its sensor is stale (no successful reading within <code>sensorStaleTimeout</code>, or none at all); the error wraps
+  <code>sensors.ErrSensorStale</code>;</li>
+<li>the sensor or a sub-curve doesn't exist;</li>
+<li>the evaluation panics (see <a href="#panics-are-contained-per-curve">Panics are contained per curve</a>);</li>
+<li>its sensor value or its result is NaN or infinite; the error wraps <code>util.ErrNotFinite</code>. These checks are a safety
+  net: the sensor monitor never records such a value (see <a href="../sensors/">sensors.md</a>). <code>getSensorReading</code> checks the
+  last reading and the moving average, and every curve type stores a non-finite result as an error
+  (<code>checkFiniteResult</code> in <code>storeResult</code>). A PID curve whose loop returns a non-finite value also resets its loop and
+  forgets the reading it stepped with, so an evaluation with the same reading (curves are evaluated more often than
+  sensors are read) steps the loop again and fails again, instead of returning the previous value. The config
+  validation rejects non-finite <code>pid.setPoint</code>, <code>pid.p</code>, <code>pid.i</code> and <code>pid.d</code>;</li>
+<li>it is a <code>function</code> curve and <strong>any</strong> of its sub-curves failed in this cycle, for every function type, including
+  <code>minimum</code>.</li>
+</ul>
+<p>On error, the curve keeps its last successful value, but stores the error. The fan controller doesn't use the value
+then. It applies the fan's <code>onSensorFailure</code> action and tries again on the next cycle. What <code>restore</code> (the default)
+and <code>max</code> do, and how a fan recovers, is described in
+<a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>.</p>
+<p><strong>Why</strong>: before #551 the behaviour depended on the sensor and curve type, and none of it was fail-safe: linear and
+staircase curves used the last average forever, a file sensor error counted as 0 °C, a PID curve stopped its
+controller. A NaN sensor value made the linear and PID curves return NaN without an error, and the staircase curve
+the value of no step (0). Failing the whole function curve is deliberate: a <code>maximum</code> over two sensors must not silently ignore the
+one that can't be read (comment in <code>FunctionSpeedCurve.evaluate</code>).</p>
+<p><strong>Who benefits</strong>: safety. A broken or vanished sensor never leaves a fan at a value from a curve that can't be
+evaluated anymore: the fan's <code>onSensorFailure</code> action takes over.</p>
+<p><strong>Alternatives considered</strong>: ignoring failed sub-curves in function curves (rejected, see above); keeping the last
+value (the old behaviour, not fail-safe).</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>One flaky sensor in a function curve applies <code>onSensorFailure</code> to every fan that uses that function curve.</li>
+<li>Keeping the last value on error means <code>CurrentValue()</code> reports a stale value without saying so. The REST API shows
+  the <code>error</code> field next to <code>value</code>. The Prometheus collector reads <code>CurrentResult()</code>: it exports
+  <code>fan2go_curve_failing</code> (1 while the last evaluation failed) and omits <code>fan2go_curve_value</code> then, so a dashboard
+  doesn't show the old value while the fans run at max.</li>
+<li>Recovery has no hysteresis on the curve side. The fan controller has one for <code>onSensorFailure: restore</code>, not for
+  <code>max</code> (see
+  <a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>).</li>
+</ul>
+<h3 id="panics-are-contained-per-curve">Panics are contained per curve<a class="headerlink" href="#panics-are-contained-per-curve" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>CurveEvaluator.evaluate</code> recovers a panic in one curve, logs it with a stack trace and stores it as
+that curve's error (<code>resultStore.storeResult</code>). The other curves are still evaluated. If the evaluator itself panics
+outside a curve, <code>startCurveEvaluator</code> (<code>internal/daemon.go</code>) restarts it after one second.</p>
+<p><strong>Why</strong>: the fan controllers only update their fans on evaluator cycles. Without the restart, a dead evaluator would
+freeze all fans at their last speed. With it, the fans pause for about one second. With the panic stored as a curve error, the affected fans go to their <code>onSensorFailure</code> action.</p>
+<p><strong>Who benefits</strong>: safety, and people running fan2go headless, where nobody notices a crashed goroutine.</p>
+<h3 id="each-curve-type-keeps-its-own-state-reload-starts-over">Each curve type keeps its own state; reload starts over<a class="headerlink" href="#each-curve-type-keeps-its-own-state-reload-starts-over" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: curve state (<code>Value</code>, <code>LastTemp</code>, the PID loop) lives in the curve object, guarded by the curve's own
+mutex. A config reload (<code>SIGHUP</code> or a change to the config file) stops the evaluator after the fan controllers,
+builds new sensors, curves and a new evaluator (<code>applyConfiguration</code>), and starts them. The new config is read and
+validated first, while the old workers keep running; an invalid config changes nothing. A valid one stops all old
+workers, and the fan controllers hand their fans back like on exit. If creating the new objects fails, fan2go
+restarts the old sensors, curves, evaluator and fan controllers. The curve state is kept then, but the fans are
+handed back and taken over again like on a restart. See <a href="../daemon/#config-reload">daemon.md</a>.</p>
+<p><strong>Why</strong>: per-curve locks let the REST API and Prometheus read concurrently without blocking each other. Building
+everything new on reload is simple and avoids mixing old and new configuration.</p>
+<p><strong>Trade-offs</strong>: after a successful reload, every curve starts from scratch: a PID curve loses its integral (first
+step is P only), a staircase or linear curve forgets its hysteresis state, and curves report <code>ErrCurveNotEvaluated</code> until the
+first cycle (the controllers wait for it). This also happens for curves whose config didn't change.</p>
+<h3 id="pid-curve-continues-after-a-stale-period">PID curve continues after a stale period<a class="headerlink" href="#pid-curve-continues-after-a-stale-period" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: if the time between the reading of the last step and the new reading is longer than
+<code>sensorStaleTimeout</code>, the PID curve counts that time as <code>max(1s, tempSensorPollingRate)</code>: it uses that as <code>dt</code> of the
+step (<code>PidLoop.ResumeAtMeasured</code>) and keeps its integral, like the <code>pid</code> control algorithm does for a gap (see
+<a href="../control-algorithms/#the-pid-algorithm-doesnt-integrate-over-a-gap">The <code>pid</code> algorithm doesn't integrate over a gap</a>).</p>
+<p><strong>Why</strong>: applying the whole outage as one large <code>dt</code> would make the I term jump (#551). Starting over instead (an
+earlier fix for #551) threw the integral away: the first step was P only. A cooling curve that held a high speed
+through its I term then dropped to the P term (e.g. <code>0.5</code> with the example gains of <a href="../../configuration/curves/#pid">Curves</a>, 10 °C above the <code>setPoint</code>),
+which stops a fan without <code>neverStop</code> while the system is hot, and built up again only slowly with a small <code>i</code>.</p>
+<p><strong>Alternatives considered</strong>: resetting the loop (see above, unsafe for a hot system); holding the last output without a
+step (the loop wouldn't react to a temperature change during the outage until the next reading).</p>
+<p>The step after the outage has no D term: <code>ResumeAtMeasured</code> also sets the new reading as the last measured value, so
+a temperature change during the outage doesn't count as a change within <code>max(1s, ...)</code> (a derivative kick with a
+large <code>d</code>). The <code>pid</code> control algorithm uses <code>ResumeAt</code>, which keeps the last measured value: it measures its own
+output, and a slow fan runs every cycle as a gap, so its D term has to keep working there.</p>
+<p><strong>Trade-offs</strong>: the P and I terms react to the new temperature at once, the D term only from the next reading on.
+During the outage the fan ran its <code>onSensorFailure</code> action, so the fan comes from there; the control algorithm
+smooths the way back to the curve value (see
+<a href="../control-algorithms/#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure">The control loop continues from the fan's speed</a>).</p>
+<h3 id="percent-values-for-steps">Percent values for steps<a class="headerlink" href="#percent-values-for-steps" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: step values accept a plain number (<code>0..255</code>) or a percent value. <code>0%</code> is <code>0</code> (off), <code>1%</code> is <code>1</code>
+(minimum speed, mapped to <code>minPwm</code>), <code>100%</code> is <code>255</code> (#390).</p>
+<p><strong>Why</strong>: <code>0..255</code> was confusing for users who think in percent (#387). Keeping <code>1%</code> equal to <code>1</code> keeps the meaning
+"lowest running speed" of value <code>1</code> in the PWM mapping.</p>
+<p><strong>Trade-offs</strong>: percent values are converted when the config is loaded. The REST API shows the converted <code>0..255</code>
+values, not the original strings.</p>
+<h3 id="staircase-as-a-separate-type-with-step-down-hysteresis">Staircase as a separate type with step-down hysteresis<a class="headerlink" href="#staircase-as-a-separate-type-with-step-down-hysteresis" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: the staircase curve holds a fixed speed per temperature range and only steps down after the
+temperature has fallen <code>hysteresis.down</code> degrees below the current step (#486).</p>
+<p><strong>Why</strong>: a fan that turns on at one temperature and off at another, without ramping up and down on small changes
+(#444). A linear curve with smoothing still follows every change.</p>
+<p><strong>Who benefits</strong>: users who care about noise more than about the exact temperature.</p>
+<p><strong>Trade-offs</strong>: no hysteresis for stepping up. The hysteresis compares against the temperature of the current step,
+not against the temperature at which the step was entered. Since 1.0.0 it compares without truncating the temperature
+to whole degrees, so it steps down at exactly <code>down</code> (step 50, <code>down: 5</code>: at 45 °C). Before, the truncation made it
+step down after a drop of up to one degree less than <code>down</code> (at 45.9 °C). Below 0 °C the truncation went towards 0,
+i.e. up, so a staircase with negative step temperatures (e.g. a <code>cmd</code> sensor that reports something other than a
+temperature) may now step down up to one unit earlier.</p>
+<h3 id="temperature-hysteresis-on-linear-curves">Temperature hysteresis on linear curves<a class="headerlink" href="#temperature-hysteresis-on-linear-curves" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>linear.hysteresis.down</code> (degrees, a float, default <code>0</code> = off) evaluates the curve at an effective
+temperature instead of the measured one (<code>LinearSpeedCurve.applyHysteresis</code>, a backlash on the temperature):</p>
+<ul>
+<li>The first evaluation, and a temperature above the last effective one: the measured temperature.</li>
+<li>A falling temperature: the last effective temperature, until the measured one is more than <code>down</code> below it. From
+  then on <code>measured + down</code>, so the curve value follows the falling temperature <code>down</code> degrees later.</li>
+</ul>
+<p>The key is the same as <code>staircase.hysteresis.down</code>. Like all temperatures in curve configs, <code>down</code> is in sensor
+units / 1000, i.e. °C for temperature sensors that report millidegrees (also <code>cmd</code> and <code>file</code> sensors). The
+comparison uses the moving average in millidegrees as a
+float, without truncation. The effective temperature is kept across a failed evaluation (the next valid reading
+continues from it) and starts over on reload. It applies to both forms of the curve (<code>steps</code> and <code>min</code>/<code>max</code>).</p>
+<p><strong>Why</strong>: the most common complaint about fan curves is fans that rev up and down while the temperature hovers on a
+steep section of the curve. Nearly all fan control tools answer this with a hysteresis in degrees on the curve,
+often only for a falling temperature. The control algorithm's deadband works on the output and can't know the
+temperature.</p>
+<p><strong>Who benefits</strong>: users with a linear curve and a noisy or bursty sensor (for example CPU package temperatures).</p>
+<p><strong>Alternatives considered</strong>: holding the value and then jumping to the curve value once the temperature fell by
+<code>down</code> (like the staircase curve). On a linear curve that turns a smooth decrease into steps of <code>down</code> degrees,
+which are audible; the backlash decreases continuously.</p>
+<p><strong>Trade-offs</strong>: after a fall the fan runs as if it were <code>down</code> degrees warmer, until the temperature rises again.
+A temperature above the last effective one is followed at once (cooling is never delayed); a smaller rise after a
+fall stays within the band.</p>
+<h2 id="adding-a-curve-type">Adding a curve type<a class="headerlink" href="#adding-a-curve-type" title="Permanent link">&para;</a></h2>
+<p>A new curve type touches these places (names as in <code>internal/curves</code> and <code>internal/configuration</code>):</p>
+<ol>
+<li>A config block in <code>CurveConfig</code> (<code>internal/configuration/curves.go</code>), next to <code>Linear</code>, <code>Staircase</code>, <code>PID</code> and
+   <code>Function</code>. Steps with percent values are converted in <code>applyTransformations</code> (<code>internal/configuration/config.go</code>,
+   with <code>transformCurveSteps</code>).</li>
+<li>Validation in <code>validateCurves</code> (<code>internal/configuration/validation.go</code>): count the block in the "exactly one curve
+   type" check, and validate its fields (finite values, references). A curve that references other curves adds them
+   to the dependency graph there, so the cycle check covers it, and to <code>isCurveConfigInUse</code>, so the curves it uses
+   don't count as unused.</li>
+<li>A curve type in <code>internal/curves</code> that implements <code>SpeedCurve</code> (<code>GetId</code>, <code>Evaluate</code>, <code>CurrentValue</code>,
+   <code>CurrentResult</code>) and guards its state with its own mutex.</li>
+<li><code>storeResult(value, err, now)</code> (the <code>resultStore</code> interface): store the value only without an error, pass it
+   through <code>checkFiniteResult</code>, and keep the last good value on error. <code>Evaluate</code> ends with it, and the evaluator
+   calls it to store a panic as the curve's error.</li>
+<li><code>BindRegistry(RegistryReader)</code>: <code>Registry.RegisterCurve</code> calls it, so the curve can look up its sensors and
+   sub-curves. Read sensors through <code>getSensorReading</code> (staleness and non-finite checks), never with <code>GetValue</code>.</li>
+<li>Optional <code>dependencies() []string</code>, if the curve reads other curves: <code>evaluationOrder</code> evaluates them first.</li>
+<li>Optional <code>SetClock(util.Clock)</code>, so tests can drive the staleness check (<code>CurveEvaluator.SetClock</code> passes it on).</li>
+<li><code>MarshalJSON</code> in <code>internal/curves/json.go</code>, for the REST API, taken from a snapshot under the curve's lock.</li>
+<li>A case in <code>NewSpeedCurve</code> (<code>internal/curves/curve.go</code>) that builds the type from its config block.</li>
+<li>Optionally the drawing in <code>cmd/curve/list.go</code>, the config docs (<a href="../../configuration/curves/">Curves</a>) and this
+    page.</li>
+</ol>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p>Curve definitions (under <code>curves:</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>-</td>
+<td>Required, unique.</td>
+</tr>
+<tr>
+<td><code>linear.sensor</code></td>
+<td>-</td>
+<td>Required, must reference a sensor.</td>
+</tr>
+<tr>
+<td><code>linear.min</code>, <code>linear.max</code></td>
+<td><code>0</code></td>
+<td>Degrees, integers. Used only without <code>steps</code>, then <code>min &lt; max</code>.</td>
+</tr>
+<tr>
+<td><code>linear.steps</code></td>
+<td>-</td>
+<td>Map degrees -&gt; <code>0..255</code> or <code>0%..100%</code>.</td>
+</tr>
+<tr>
+<td><code>linear.hysteresis.down</code></td>
+<td><code>0</code></td>
+<td>Degrees, float, must be <code>&gt;= 0</code>. <code>0</code> = off.</td>
+</tr>
+<tr>
+<td><code>staircase.sensor</code></td>
+<td>-</td>
+<td>Required.</td>
+</tr>
+<tr>
+<td><code>staircase.steps</code></td>
+<td>-</td>
+<td>Required, same format as <code>linear.steps</code>.</td>
+</tr>
+<tr>
+<td><code>staircase.hysteresis.down</code></td>
+<td><code>0</code></td>
+<td>Degrees, float, must be <code>&gt;= 0</code>. <code>0</code> = off.</td>
+</tr>
+<tr>
+<td><code>pid.sensor</code></td>
+<td>-</td>
+<td>Required.</td>
+</tr>
+<tr>
+<td><code>pid.setPoint</code></td>
+<td><code>0</code></td>
+<td>Degrees, must be finite.</td>
+</tr>
+<tr>
+<td><code>pid.p</code>, <code>pid.i</code>, <code>pid.d</code></td>
+<td><code>0</code></td>
+<td>Must be finite, not all three <code>0</code>. Negative gains cool; all positive: warning.</td>
+</tr>
+<tr>
+<td><code>function.type</code></td>
+<td>-</td>
+<td><code>minimum</code>, <code>maximum</code>, <code>average</code>, <code>delta</code>, <code>sum</code>, <code>difference</code>.</td>
+</tr>
+<tr>
+<td><code>function.curves</code></td>
+<td>-</td>
+<td>At least 2 curve ids, no self-reference, no cycles.</td>
+</tr>
+</tbody>
+</table>
+<p>Exactly one of <code>linear</code>, <code>staircase</code>, <code>pid</code>, <code>function</code> must be set per curve. An unused curve logs a warning.</p>
+<p>Related global and fan options:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Effect on curves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fanController.adjustmentTickRate</code></td>
+<td><code>200ms</code></td>
+<td>Rate of the curve evaluator cycle.</td>
+</tr>
+<tr>
+<td><code>tempSensorPollingRate</code></td>
+<td><code>200ms</code></td>
+<td>How often new readings arrive.</td>
+</tr>
+<tr>
+<td><code>tempRollingWindowSize</code></td>
+<td><code>10</code></td>
+<td>Smoothing of the average (linear, staircase).</td>
+</tr>
+<tr>
+<td><code>sensorStaleTimeout</code></td>
+<td><code>max(10s, 10 x tempSensorPollingRate)</code></td>
+<td>When a curve fails because of a stale sensor.</td>
+</tr>
+<tr>
+<td>fan <code>onSensorFailure</code></td>
+<td><code>restore</code></td>
+<td>What a fan does while its curve fails, see <a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>.</td>
+</tr>
+<tr>
+<td>fan <code>useUnscaledCurveValues</code></td>
+<td><code>false</code></td>
+<td>Use curve values as raw PWM values.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Positive PID gains are accepted with a warning (heating use cases). With them, the fan speeds up when the
+  temperature is below <code>setPoint</code>.</li>
+<li><code>fan2go curve list</code> draws no graph for <code>min</code>/<code>max</code> linear curves.</li>
+<li>One tick rate for all curves and fans. A per-fan or event-driven pipeline was left out of #553.</li>
+<li>A reload resets all curve state, even for unchanged curves.</li>
+<li>A flapping sensor (stale, fresh, stale) notifies on every flap with <code>onSensorFailure: max</code>, and keeps a fan
+  handed back with <code>restore</code> (see
+  <a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>).</li>
+<li>Open question: should a <code>function</code> curve of type <code>maximum</code> keep working with the remaining sub-curves, or fall
+  back to <code>255</code> for the failed one, instead of failing as a whole? The current choice favours safety.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../sensors/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Sensors">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Sensors
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../control-algorithms/" class="md-footer__link md-footer__link--next" aria-label="Next: Control algorithms">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Control algorithms
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>

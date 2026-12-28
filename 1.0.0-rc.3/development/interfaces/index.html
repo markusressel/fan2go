@@ -1,0 +1,2295 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/interfaces/">
+      
+      
+      
+      
+        <link rel="prev" href="../daemon/">
+      
+      
+        <link rel="next" href="../conventions/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Interfaces - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Interfaces
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#statistics-local-only-no-hardware-reads-on-scrape" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Statistics: local only, no hardware reads on scrape
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rest-api-read-only-local-off-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        REST API: read-only, local, off by default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#push-api-an-event-stream-encoded-once-per-cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Push API: an event stream, encoded once per cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-history-of-the-event-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The history of the event stream
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#missing-values-are-null" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Missing values are <code>null</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stream-lifecycle-on-reload-and-write-timeouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stream lifecycle on reload, and write timeouts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#encode-errors-are-logged-with-a-rate-limit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Encode errors are logged with a rate limit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notifications-tell-the-desktop-user-never-block-the-control-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Notifications: tell the desktop user, never block the control path
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Glossary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../control-algorithms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Design decisions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#statistics-local-only-no-hardware-reads-on-scrape" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Statistics: local only, no hardware reads on scrape
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rest-api-read-only-local-off-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        REST API: read-only, local, off by default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#push-api-an-event-stream-encoded-once-per-cycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Push API: an event stream, encoded once per cycle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-history-of-the-event-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The history of the event stream
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#missing-values-are-null" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Missing values are <code>null</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stream-lifecycle-on-reload-and-write-timeouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stream lifecycle on reload, and write timeouts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#encode-errors-are-logged-with-a-rate-limit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Encode errors are logged with a rate limit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notifications-tell-the-desktop-user-never-block-the-control-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Notifications: tell the desktop user, never block the control path
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Glossary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/interfaces.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="interfaces-metrics-api-and-notifications">Interfaces: metrics, API and notifications<a class="headerlink" href="#interfaces-metrics-api-and-notifications" title="Permanent link">&para;</a></h1>
+<p>This document describes how the daemon reports its state: the Prometheus exporter, the REST API, the push API (the
+event stream), desktop notifications, and the names they share (the <a href="#glossary">glossary</a>). The reference pages list
+the facts for users: <a href="../../reference/metrics/">Metrics</a> every metric, <a href="../../reference/api/">API</a> every endpoint, field,
+event type and status code. This page says why they look the way they do.</p>
+<p>The code lives in <code>internal/statistics</code> (the collectors), <code>internal/api</code> (the REST API and the stream handler),
+<code>internal/live</code> (the hub of the push API), <code>pkg/api/v1</code> (the public types and the Go client of the push API),
+<code>internal/warnings</code> (the warnings store), <code>internal/ui/notification.go</code> (notifications) and <code>internal/webservers.go</code>
+(the servers). The <a href="../daemon/">daemon</a> document defines the terms used here: control cycle, generation, registry,
+curve evaluator.</p>
+<h2 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">&para;</a></h2>
+<h3 id="statistics-local-only-no-hardware-reads-on-scrape">Statistics: local only, no hardware reads on scrape<a class="headerlink" href="#statistics-local-only-no-hardware-reads-on-scrape" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The Prometheus exporter (<code>statistics.enabled</code>) listens on <code>127.0.0.1:9000</code> by default and serves
+<code>/metrics</code>. A scrape only reads values fan2go maintains anyway (the metrics are listed in
+<a href="../../reference/metrics/">Metrics</a>). The default Go and process collectors of <code>client_golang</code> are exported as well.</p>
+<p>The fan2go collectors are created for the objects of a config after all of them exist, and then replace the previous
+collectors in one step (<code>statistics.ReplaceAll</code>). A reload that fails before that keeps the collectors of the old
+objects, which are restarted. The <code>fan2go_stream_*</code> metrics count since the process started, not since the last
+config reload: the event stream ends on every reload, so per-reload counters would hide how often clients reconnect.</p>
+<p>Naming rules:</p>
+<ul>
+<li>Counters end in <code>_total</code>, names are snake_case, and no gauge has a name that sounds like a counter
+  (<code>TestCollectors_MetricNamesFollowConventions</code> checks these rules). Label values are camelCase, like the enum
+  values of the config and the API.</li>
+<li>A metric has the name and the meaning of the API field it exports (see the <a href="#glossary">glossary</a>):
+  <code>fan2go_fan_pwm</code> is the raw value read back (<code>pwm</code>), <code>fan2go_fan_target_pwm</code> the target before the <code>pwmMap</code>
+  (<code>targetPwm</code>), and <code>fan2go_controller_kick_start_pwm</code> is a target as well (see
+  <a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a>).</li>
+<li>fan2go 1.0.0 renamed the metrics of 0.16 that broke these rules, without aliases (<code>..._count</code> counters, camelCase
+  names, <code>fan2go_curve_error</code>, and <code>fan2go_fan_pwm</code>/<code>fan2go_fan_rpm</code>, which had other meanings than the API fields
+  of the same name): aliases would have kept the inconsistency visible in every dashboard for the whole 1.x series.</li>
+</ul>
+<p>What a stale or failed value exports:</p>
+<ul>
+<li>A sensor keeps exporting its last value while it is stale: it is a real past measurement, and
+  <code>fan2go_sensor_stale</code> says it is old.</li>
+<li>A failed curve exports no value: its last good value no longer controls the fans (they run at their fail-safe speed or are handed back),
+  so a dashboard would look normal while it isn't.</li>
+<li>The controller state is one enum-style metric (the usual Prometheus pattern for a state set), so
+  <code>fan2go_controller_state{state=~"stopped.+"} == 1</code> alerts on every controller that stopped because of an error.</li>
+</ul>
+<p><strong>Why:</strong> The exporter used to listen on all interfaces and read every sensor and fan on every scrape: anyone who
+could reach the port could run <code>cmd</code> scripts, SMART ioctls and NVML calls (#550).</p>
+<p><strong>Who benefits:</strong> Everyone with the exporter enabled: scrapes have no side effects. Users on shared networks.</p>
+<p><strong>Alternatives considered:</strong> Binding to all interfaces by default was rejected for the reason above.</p>
+<p><strong>Trade-offs:</strong> This is a breaking change for remote scrapes: set <code>statistics.host: 0.0.0.0</code> (and override the systemd
+network restrictions). Values lag slightly behind the hardware. Missing samples (<code>fan2go_sensor_value</code> before the
+first reading, <code>fan2go_curve_value</code> while the curve fails) need <code>absent()</code> or the matching status metric in alerts.
+There are no metrics for failed fan RPM reads or PWM writes yet.</p>
+<h3 id="rest-api-read-only-local-off-by-default">REST API: read-only, local, off by default<a class="headerlink" href="#rest-api-read-only-local-off-by-default" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The REST API (<code>api.enabled</code>, default <code>127.0.0.1:9001</code>) serves the endpoints listed in
+<a href="../../reference/api/#rest-endpoints">REST endpoints</a> and the event stream <code>/stream</code> (see
+<a href="#push-api-an-event-stream-encoded-once-per-cycle">Push API</a>). It has no write endpoints: other methods on these paths
+get <code>405 Method Not Allowed</code>. There is no authentication.</p>
+<p>Every error, the API's own (an unknown id: <code>404</code>, an invalid stream parameter: <code>400</code>, the stream while the hub is
+closed or <code>api.maxStreamClients</code> clients are connected: <code>503</code>) and echo's (unknown path: <code>404</code>, <code>405</code>, a handler error:
+<code>500</code>), is an RFC 9457 problem detail (<code>echo.ProblemDetailsHTTPErrorHandler</code>: <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, as
+<code>application/problem+json</code>). It is a standard shape that echo already implements, with no error codes of its own:
+clients match on the status. The detail of a <code>500</code> is logged, not sent. Before 1.0.0, the API's errors were
+<code>{"name", "message"}</code> and echo's <code>{"message"}</code>.</p>
+<p>Besides their <code>value</code> (moving average), sensors show their reading status, curves the result of their last
+evaluation, and <code>/controller</code> the state of each fan controller (see
+<a href="../fan-controller/#controller-state">fan-controller.md</a>).</p>
+<p><strong>Warnings:</strong> fans, sensors and curves have a <code>warnings</code> list of problems fan2go detected about the item that are
+otherwise only logged (the format is in <a href="../../reference/api/#warnings">Warnings</a>). The only warning so far is the fan
+warning <code>flatRpmCurve</code> (see <a href="../fan-analysis/#how-the-result-is-used">fan-analysis.md</a>).</p>
+<ul>
+<li>The warnings are held in a <code>warnings.Store</code> of the registry, keyed by (kind, id, code). It is state, not history:
+  setting a warning again replaces its message, and the code that detects a condition also clears it when the
+  condition is gone (a fan controller clears the <code>flatRpmCurve</code> warning of its fan when <code>Run</code> starts and sets it
+  again only if the curve data is flat).</li>
+<li>A config reload creates a new registry, so warnings of removed items disappear.</li>
+<li>The API adds the <code>warnings</code> field to the JSON of each item (<code>internal/api/warnings.go</code>); the items themselves don't
+  know about it.</li>
+<li><code>kind</code> and <code>code</code> are open sets, and <code>id</code> can be empty: the store is meant to also hold config-level warnings later
+  (as a new kind).</li>
+</ul>
+<p><strong>Why:</strong> It lets UI clients show the daemon's state. Without authentication, binding to localhost is the safe default.</p>
+<p><strong>Formats:</strong> All object keys are camelCase; <code>TestRestApi_JsonKeysAreCamelCase</code> fails for a Go field name without a
+json tag. The hwmon paths of fans and sensors (<code>sysfsPath</code>, <code>rpmInputPath</code>, <code>pwmPath</code>, <code>pwmEnablePath</code>, <code>tempInput</code>)
+had their Go names in 0.16; clients written in Go that decode them into untagged fields (like fan2go-tui) still get
+them, since <code>encoding/json</code> matches keys case-insensitively. Every duration (<code>time.Duration</code>, <code>UnitDuration</code>,
+<code>SecondsOrDuration</code>) is integer nanoseconds, as in 0.16 (<code>TestRestApi_DurationsAreNanoseconds</code>). Points in time are
+RFC 3339 strings.</p>
+<p><strong>Fans:</strong> every fan type has the same fields: those of <code>apiv1.Fan</code> (the push API, built by <code>live.FanData</code>, so both
+always agree), plus <code>quirks</code> (the known hardware quirks entry, <code>null</code> if none) and <code>warnings</code>, with the same <code>null</code>
+rule as the push API (see <a href="#missing-values-are-null">Missing values</a>). Before 1.0.0, the fans serialized
+themselves: file and cmd fans had no limits and no <code>label</code>, but a <code>movingAvg</code> that nothing wrote, and nvidia fans had
+internal flags under their Go names.</p>
+<p><strong>Trade-offs:</strong> The JSON shape of sensors and curves is their internal structure, so internal refactorings can
+change it; golden-file tests pin the output (#544). Only the endpoints and the fields documented in
+<a href="../../reference/api/">API</a> are covered by semantic versioning (see
+<a href="../conventions/#versioning-and-upgrade-notes">Versioning</a>); the embedded <code>config</code> objects follow the config keys.
+Durations are nanoseconds rather than strings like <code>"2s"</code>, so the 0.16 fields keep their format and all durations
+have one unit. <code>fanResponseDelay</code> was an integer number of seconds in 0.16 and serializes as nanoseconds now, but no
+endpoint returns the global config.</p>
+<p><strong>Encoding:</strong> The list endpoints (<code>/fan</code>, <code>/sensor</code>, <code>/curve</code>) read the items without copying them (their
+<code>MarshalJSON</code> takes a snapshot under their lock) and indent each item right into the response (<code>allItemsJson</code>,
+<code>internal/api/warnings.go</code>). Before the push API, they deep-copied all items with <code>reprint</code>, marshalled them, and had
+echo's <code>JSONPretty</code> parse and indent the result again; with a client polling <code>/fan</code> every 500 ms, that was the
+daemon's biggest allocator. The output is byte-identical (golden files, and
+<code>TestAllItemsJson_SameBytesAsJsonPretty</code>). The registry's item maps are read with <code>IterCb</code>, not
+<code>ConcurrentMap.Items</code>, which starts a goroutine per shard.</p>
+<h3 id="push-api-an-event-stream-encoded-once-per-cycle">Push API: an event stream, encoded once per cycle<a class="headerlink" href="#push-api-an-event-stream-encoded-once-per-cycle" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> <code>GET /stream</code> on the REST API port is a server-sent events stream (<code>text/event-stream</code>) of the state of
+all items: a <code>snapshot</code>, then a <code>history</code>, then <code>values</code>, <code>fan</code> and <code>warnings</code> events. <a href="../../reference/api/#event-stream">Event stream</a>
+documents the protocol; the wire types and a Go client are the public package <code>pkg/api/v1</code> (<code>apiv1</code>).</p>
+<p>A <code>live.Hub</code> (<code>internal/live</code>) per generation samples that generation's registry:</p>
+<ul>
+<li>It ticks on the curve evaluator's cycle signal (<code>CurveEvaluator.Subscribe</code>), so a <code>values</code> event shows the curve
+  results the fan controllers act on in the same control cycle. Without an evaluator it uses its own ticker at
+  <code>fanController.adjustmentTickRate</code>.</li>
+<li>It only works while a client is connected. Without one, it doesn't receive the cycle signals (the evaluator drops
+  them, as for any slow subscriber), so the stream costs nothing until it is used.</li>
+<li>Per control cycle, it reads the values through the items' accessors (each takes the item's lock, no I/O, no copies
+  of the items): the last PWM and RPM readings and the RPM moving average of the fans (<code>fans.LastReadingsOf</code>), the
+  target PWM value of their controllers (<code>GetTargetPwm</code>), the moving average and reading status of the sensors, the
+  stored curve results and the controller states. It records them in the history (every cycle), and if a client's
+  interval has passed, it encodes one <code>apiv1.Values</code> once, as a complete event, and hands the same bytes to every
+  client whose interval has passed.</li>
+<li>Each client has an interval (<code>?interval=</code>, a Go duration), rounded up to whole control cycles; <code>0</code> (the default)
+  means every cycle. A client holds at most one pending <code>values</code> event: a newer one replaces it (drop oldest). The
+  hub never blocks on a client, and the evaluator never blocks on the hub.</li>
+<li>About once per second (rounded up to whole control cycles), the hub compares the static data of each fan (label,
+  config JSON, <code>minPwm</code>/<code>startPwm</code>/<code>maxPwm</code>, RPM curve data) with what it sent last, and the version of the warnings
+  store (<code>warnings.Store.Version</code>, incremented on every change). A change is sent as a <code>fan</code> or <code>warnings</code> event.
+  These are queued apart from the <code>values</code> event, so they are never dropped: a newer <code>fan</code> event of the same fan or a
+  newer <code>warnings</code> event replaces the pending one, since each carries the full state.</li>
+<li>A new client gets its snapshot and its history under the hub's lock, between two control cycles. The first
+  client's snapshot is the base of the change detection; the hub forgets it when the last client leaves.</li>
+</ul>
+<p><strong>Sequence numbers:</strong> The <code>config</code> of each item in the snapshot is the same JSON as the <code>config</code> field of
+<code>/fan/&lt;id&gt;</code>, <code>/sensor/&lt;id&gt;</code> and <code>/curve/&lt;id&gt;</code>. <code>snapshot</code> and <code>values</code> events carry <code>seq</code>, the number of the control
+cycle, also as the event <code>id:</code>. It counts the control cycles the hub was active in, and only goes up within a
+generation. The stream's <code>generation</code> is <code>&lt;daemon start in unix nanoseconds&gt;-&lt;number of the generation&gt;</code> today (every
+reload starts a new generation and hub, which counts <code>seq</code> from 0 again, even a reload that fails and keeps the old
+config), but opaque for clients (compare it for equality only): a client that reconnects and sees another generation
+knows that the items may have changed.</p>
+<p><strong>Keep-alive:</strong> A <code>: ping</code> comment every 15 s (<code>apiv1.PingInterval</code>, part of the contract) keeps idle connections
+(long intervals, long control cycles) alive through proxies and lets clients detect dead connections without knowing
+the control cycle: the Go client passes the comments on through <code>StreamOptions.OnPing</code>. The stream also sets
+<code>X-Accel-Buffering: no</code> for nginx.</p>
+<p><strong>Why:</strong> UI clients (fan2go-tui) polled <code>/fan</code> every 500 ms. Each poll copied and encoded all items, even if the
+values hadn't changed, and the client still saw the values up to one poll late. The stream encodes the values once per
+control cycle for all clients, sends only what changes, and shows each cycle's values right away. Server-sent events
+need no dependency and no upgrade handshake, work through HTTP proxies and with <code>curl</code>, and fit a one-way stream; the
+API is read-only, so there is nothing to send back. The types are a separate package, independent of the internal
+structures, so that internal refactorings don't change the contract, and clients don't need to import <code>internal/</code>.</p>
+<p><strong>Alternatives:</strong> WebSockets (a dependency and a handshake, for a two-way channel that isn't needed). Long polling or
+ETags on the REST endpoints (still one request per update, and every request encodes everything). A diff per cycle
+instead of all values (smaller events, but a client that missed one would need a new snapshot, and the values of a
+handful of fans are small).</p>
+<p><strong>Trade-offs:</strong></p>
+<ul>
+<li>A client that reads too slowly skips <code>values</code> events; for display, only the newest matters.
+  <code>fan2go_stream_values_dropped_total</code> counts the skipped events, <code>fan2go_stream_disconnects_total{reason="writeTimeout"}</code>
+  the clients cut off by the write timeout.</li>
+<li><code>values</code> contains all items every time, also those that didn't change. The contract allows less: an item missing
+  from a <code>values</code> event keeps its last value, so a later release can leave out unchanged items without breaking
+  clients.</li>
+<li>The static data of the fans is compared about once per second, so a <code>fan</code> event can lag up to a second behind the
+  change. The hub reads the config JSON and copies the RPM curve data of every fan for that check while a client is
+  connected.</li>
+</ul>
+<h3 id="the-history-of-the-event-stream">The history of the event stream<a class="headerlink" href="#the-history-of-the-event-stream" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> right after the snapshot, a new client gets a <code>history</code> event (<code>apiv1.History</code>) with the values of the
+control cycles the hub recorded in the last 15 minutes (<code>live.Options.HistoryRetention</code>), one entry per cycle, oldest
+first: the times and, per item, a series each of the fans' PWM, target PWM, RPM and RPM moving average, the sensor
+values and the curve values. It has no <code>id:</code>. <code>?history=</code> (a Go duration) limits it to the cycles after snapshot time
+minus that duration, <code>0</code> asks for none; there is no event if nothing (within the limit) was recorded.</p>
+<ul>
+<li>The hub records while it is active, i.e. while at least one client is connected, every control cycle (also if no
+  client is due for a <code>values</code> event), from the same reads that build the <code>values</code> event: no extra reads of the items
+  and no encoding per cycle. Recording a cycle doesn't allocate.</li>
+<li>The values are kept in columns, in rings of a fixed capacity (the control cycles of 15 minutes at the tick rate,
+  4500 at 200 ms) that all share the position: a ring of times (unix nanoseconds), and per fan rings of PWM, target
+  PWM and RPM (<code>int32</code>) and RPM moving average, per sensor and per curve a ring of values (<code>float64</code>). With 4 fans, 6
+  sensors and 5 curves, that is 176 bytes per cycle, 790 KB for a full buffer. The rings are allocated when the first
+  client connects, not before.</li>
+<li>The items are fixed per hub: they are taken from the first recorded cycle. The values of an item missing from a
+  cycle (can't happen within a config) are <code>null</code> in the event, and so is a value that is NaN or infinite (JSON has
+  no such numbers): a gap, which a graph shows as such, instead of a repeated or made-up value. The rings mark gaps
+  with <code>math.MinInt32</code> and NaN, so recording doesn't need a second array.</li>
+<li>The event is limited to 8 MiB (<code>maxHistoryEventSize</code>), half the event size the client of <code>pkg/api/v1</code> accepts: the
+  capacity of the rings is at most the entries that fit, with the longest encoding of every value. This only
+  shortens the history with about 100 items or more at 200 ms, or with very short tick rates.</li>
+<li>At most <code>api.maxStreamClients</code> clients (default 10) can be connected at the same time; <code>Subscribe</code> refuses more
+  before it builds their snapshot, and the stream answers them with <code>503</code> (counted in <code>fan2go_stream_rejected_total</code>).
+  A slow client holds its history event of up to 8 MiB until it has read it: about 30 of them would exceed the
+  <code>MemoryMax=256M</code> of the systemd unit, and the OOM kill (SIGKILL) would leave the fans where they are, without
+  restoring them. 10 leaves room for several TUIs, a desktop widget and scripts.</li>
+<li>The buffer is kept when the last client leaves: the hub stops recording then, and the next client's history has a
+  gap in the times. A config reload starts a new hub and an empty history.</li>
+<li>The event is encoded once per new client with <code>encoding/json</code>, from a copy of the rings in the columnar
+  <code>apiv1.History</code>. A full 15 minute history of the setup above is about 1.3 MB (moving averages with many decimals;
+  whole numbers make it smaller) and takes about 5 ms to encode, allocating about 5 MB once. A hand-written encoder
+  straight from the rings was measured at 3.5 ms and 1.5 MB, not worth the code that has to match <code>encoding/json</code>.</li>
+<li>The snapshot is read under the same lock right after the last recorded cycle, and carries its <code>seq</code>: the last entry
+  of the history is the cycle of the snapshot (if the hub was active until then), and the first <code>values</code> event the
+  next cycle, so nothing is missing or duplicated between them except that last cycle, whose values the snapshot
+  reads again.</li>
+</ul>
+<p><strong>Why:</strong> a client that starts (e.g. a TUI with graphs) would otherwise show empty graphs and need minutes to fill
+them. The daemon has the values anyway; keeping the last minutes costs well under a megabyte, and only once a client
+used the stream. Recording only while clients are connected keeps the promise that the stream costs nothing until it
+is used, at the price of gaps: the history only covers the times some client was connected since the last reload
+(e.g. a TUI that is closed and opened again sees its previous session and a gap).</p>
+<p><strong>Alternatives considered:</strong> Recording always would fill the gaps, but cost memory and work on every daemon, also on
+those that never use the stream. A separate history endpoint was not needed: the history belongs to the snapshot, and
+sending it on the same connection under the same lock leaves no gap between the history and the first <code>values</code> event.</p>
+<p><strong>Trade-offs:</strong> While a client is connected, the hub reads all items every control cycle for the history, also if no
+client is due for a <code>values</code> event (a few microseconds per cycle). The history event of a full buffer is large (about
+1.3 MB for 4 fans, 6 sensors and 5 curves) and sent to every new client; clients that don't need it ask for less or
+none with <code>?history=</code>. The history has the values of the <code>values</code> events of the items, but not the reading status of
+the sensors, the curve errors or the controller states.</p>
+<h3 id="missing-values-are-null">Missing values are <code>null</code><a class="headerlink" href="#missing-values-are-null" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> every field of the <code>apiv1</code> types is always present; a number, time, map or object an item doesn't have
+is <code>null</code> (pointers in Go), strings without a value are empty. So <code>null</code> means "not supported" or "not known yet" and
+<code>0</code> is a value: a fan without RPM sensor has <code>rpm: null</code>, a stopped fan <code>rpm: 0</code>.</p>
+<p>The sources say which values they have:</p>
+<ul>
+<li><code>fans.LastReadings</code> has pointers that a fan sets on its first successful read. A cmd fan without <code>getRpm</code> returns
+  an error, not 0. An nvidia fan never sets <code>pwm</code>: NVML reports the measured speed, not the PWM value.</li>
+<li><code>fans.PwmLimitsOf</code> returns nil for the limits an hwmon or nvidia fan has neither configured nor derived from its RPM
+  curve.</li>
+<li>The controller's target is nil while it doesn't control the fan.</li>
+</ul>
+<p><strong>Why:</strong> A single rule is simpler for clients than "omitted" for some fields and "zero" for others, and keeps the
+fields visible for exploration with <code>curl</code>.</p>
+<h3 id="stream-lifecycle-on-reload-and-write-timeouts">Stream lifecycle on reload, and write timeouts<a class="headerlink" href="#stream-lifecycle-on-reload-and-write-timeouts" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> the hub and the REST server of a generation stop with the generation's context. The hub closes all
+subscriptions then, which ends the stream handlers, so the server's graceful shutdown (5 s timeout) doesn't wait for
+them. New connections after the hub stopped get <code>503</code>. The client sees the end of the stream (<code>apiv1.Client.Stream</code>
+returns <code>io.ErrUnexpectedEOF</code>), reconnects to the new generation's server and starts over with its snapshot.
+<code>Last-Event-ID</code> is not supported: a reconnect always gets a full snapshot.</p>
+<p>A write of a chunk of 64 KiB to a client may take at most 10 s (<code>streamWriteTimeout</code>; the deadline is set again per
+chunk). All webservers of the daemon (REST, statistics, profiling) close connections that don't send a request header
+within 10 s or stay idle between requests for 2 minutes. They set no read or write timeout for whole requests: the
+stream and pprof profiles are long responses.</p>
+<p><strong>Why:</strong> A client that stops reading but keeps the connection open would otherwise block its handler forever: the
+graceful shutdown doesn't close connections when it times out, and the handler would keep the old registry alive. The
+deadline is per chunk, not per write of the initial events: with one deadline for the snapshot and a history of up to
+8 MiB, a client slower than about 800 KB/s never got them; per chunk, about 6.5 KB/s are enough.</p>
+<h3 id="encode-errors-are-logged-with-a-rate-limit">Encode errors are logged with a rate limit<a class="headerlink" href="#encode-errors-are-logged-with-a-rate-limit" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> The events only contain numbers, strings and times, and values that JSON can't hold (NaN, infinite) are
+sent as null (or left out of the RPM curve data). If encoding still fails, the hub logs the error the first time, then
+at most every 5 minutes per item with the number of errors in between, and once more when it works again;
+<code>fan2go_stream_encode_errors_total</code> counts every error. A <code>values</code> event that can't be encoded is skipped, a snapshot
+that can't be encoded answers the new stream with 500.</p>
+<p><strong>Why:</strong> Logging every error would write one line per control cycle.</p>
+<h3 id="notifications-tell-the-desktop-user-never-block-the-control-path">Notifications: tell the desktop user, never block the control path<a class="headerlink" href="#notifications-tell-the-desktop-user-never-block-the-control-path" title="Permanent link">&para;</a></h3>
+<p><strong>Decision:</strong> Errors that need the user's attention (config errors, skipped fans and sensors, a stopped fan controller,
+webservers that can't start, fatal errors) are logged and sent as desktop notifications via <code>notify-send</code>
+(<code>internal/ui/notification.go</code>).</p>
+<ul>
+<li>fan2go finds graphical sessions with <code>who</code> (preferring the <code>DISPLAY</code> from its environment; the unit sets
+  <code>DISPLAY=:0</code>). As root, it uses <code>systemd-run --user --machine=&lt;user&gt;@.host</code> to reach the user's session bus.</li>
+<li>If no session exists yet, notifications are queued (at most 100, the oldest are dropped) and a background worker
+  retries every second.</li>
+<li>Every external command has a 5 s timeout. The queue lock is never held while a command runs, so queueing a
+  notification doesn't wait for the worker.</li>
+</ul>
+<p><strong>Why:</strong> A daemon's log is easy to miss; a failing fan controller is a hardware risk (#79). The timeouts were added
+because a hanging D-Bus could block a fan controller that was stopping after an error; the fan is now restored before
+the user is notified (#548).</p>
+<p><strong>Who benefits:</strong> Desktop users. Headless systems lose nothing but a few <code>who</code> calls.</p>
+<p><strong>Trade-offs:</strong> Notifications depend on <code>who</code>, <code>systemd-run</code> and <code>notify-send</code> being present and permitted by the
+unit's sandbox. Queued notifications are kept until a session appears; beyond 100, the oldest are lost (they are in
+the log).</p>
+<h2 id="glossary">Glossary<a class="headerlink" href="#glossary" title="Permanent link">&para;</a></h2>
+<p>The REST API, the event stream (<code>pkg/api/v1</code>) and the metrics use the same name for the same value:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>API field</th>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM</td>
+<td><code>pwm</code></td>
+<td><code>fan2go_fan_pwm</code></td>
+<td>The PWM value the fan reported when fan2go read it last: a <em>raw</em> value (after the <code>pwmMap</code>), 0-255. <code>null</code> (no metric) if the fan can't report it</td>
+</tr>
+<tr>
+<td>Target PWM</td>
+<td><code>targetPwm</code></td>
+<td><code>fan2go_fan_target_pwm</code></td>
+<td>The PWM value fan2go last chose for the fan: a <em>target</em> value (before the <code>pwmMap</code>), 0-255, in the domain of <code>minPwm</code>, <code>startPwm</code>, <code>maxPwm</code>, the keys of <code>fanCurveData</code> and <code>fan2go_controller_kick_start_pwm</code>. <code>null</code> while fan2go doesn't control the fan</td>
+</tr>
+<tr>
+<td>RPM</td>
+<td><code>rpm</code></td>
+<td><code>fan2go_fan_rpm</code></td>
+<td>The RPM the fan reported when fan2go read it last (revolutions per minute). <code>null</code> without RPM sensor</td>
+</tr>
+<tr>
+<td>RPM moving average</td>
+<td><code>rpmMovingAvg</code></td>
+<td><code>fan2go_fan_rpm_moving_avg</code></td>
+<td>The moving average of the RPM (<code>rpmRollingWindowSize</code>), in revolutions per minute, which the controller uses (stall detection, analysis). <code>null</code> without RPM sensor</td>
+</tr>
+<tr>
+<td>Sensor value</td>
+<td><code>value</code></td>
+<td><code>fan2go_sensor_value</code></td>
+<td>The moving average of the sensor's readings (<code>tempRollingWindowSize</code>), the value the curves use, in millidegrees Celsius (<code>46000</code> is 46 °C; <code>file</code> and <code>cmd</code> sensors report this unit too). The single readings aren't exposed. <code>null</code> before the first successful reading</td>
+</tr>
+<tr>
+<td>Curve value</td>
+<td><code>value</code></td>
+<td><code>fan2go_curve_value</code></td>
+<td>The result of the curve's last successful evaluation, 0-255 in curve units (<code>255</code> is 100 %), before the scaling to the <code>minPwm</code>..<code>maxPwm</code> of a fan</td>
+</tr>
+</tbody>
+</table>
+<p>Raw and target PWM values are the same for a fan whose <code>pwmMap</code> is the identity, and differ otherwise (see
+<a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a>). <code>null</code> means that the item doesn't have the
+value (not supported, or not known yet); <code>0</code> is a value (e.g. a stopped fan). Enum values (controller states,
+warning codes, metric label values) are camelCase, like the enum values of the config. Durations are integer
+nanoseconds, points in time RFC 3339.</p>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The event stream has no resume.</strong> A reconnect (e.g. after a config reload) always starts with a full snapshot;
+  <code>Last-Event-ID</code> is ignored. A config reload ends all streams and starts a new, empty history.</li>
+<li><strong>The history of the event stream has gaps.</strong> The daemon only records while a stream client is connected, so the
+  <code>history</code> event only covers the times some client was connected in the last 15 minutes of the current config.</li>
+<li><strong>No metrics for failed fan RPM reads or PWM writes.</strong></li>
+<li><strong>The REST bodies of sensors and curves follow the internal structures</strong>, so refactorings can change fields that
+  <a href="../../reference/api/">API</a> doesn't document.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../daemon/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Daemon">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Daemon
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../conventions/" class="md-footer__link md-footer__link--next" aria-label="Next: Contributor rules">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Contributor rules
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>

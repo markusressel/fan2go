@@ -1,0 +1,2877 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A daemon to control the fans of your computer">
+      
+      
+        <meta name="author" content="Markus Ressel">
+      
+      
+        <link rel="canonical" href="https://markusressel.github.io/fan2go/latest/development/control-algorithms/">
+      
+      
+      
+      
+        <link rel="prev" href="../curves/">
+      
+      
+        <link rel="next" href="../fan-controller/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/fan2go_icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Control algorithms - fan2go</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="fan2go" class="md-header__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fan2go
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Control algorithms
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fan2go" class="md-nav__button md-logo" aria-label="fan2go" data-md-component="logo">
+      
+  <img src="../../images/fan2go_icon.svg" alt="fan2go">
+
+    </a>
+    fan2go
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/markusressel/fan2go" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    markusressel/fan2go
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  First steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Configuration
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fans
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running fan2go
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQ
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Commands
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware-quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Known hardware quirks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Daemon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../interfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interfaces
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributor rules
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Curves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Control algorithms
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#direct" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Direct
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-default-direct" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The default: <code>direct</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The default: direct">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#direct-with-a-time-constant-and-a-deadband-is-the-default-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>direct</code> with a time constant and a deadband is the default (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#smoothing-is-a-set-of-options-of-direct-based-on-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Smoothing is a set of options of <code>direct</code>, based on time
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#percentages-of-rates-and-deadbands-are-linear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Percentages of rates and deadbands are linear
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-uses-the-real-time-between-two-cycles-without-a-gap-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>direct</code> uses the real time between two cycles, without a gap rule
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pid-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The pid algorithm">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-pid-algorithm-is-a-smoothing-filter-not-a-feedback-loop-on-the-fan" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm is a smoothing filter, not a feedback loop on the fan
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID behaviour with the default values, and its dependence on the cycle rate
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#validation-computes-the-stability-of-the-pid-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Validation computes the stability of the <code>pid</code> algorithm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omitted-pid-gains-take-their-defaults-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Omitted PID gains take their defaults (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-pid-algorithm-starts-at-the-curve-value-552" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm starts at the curve value (#552)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-pid-algorithm-doesnt-integrate-over-a-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm doesn't integrate over a gap
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-both-algorithms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Rules for both algorithms
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Rules for both algorithms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#non-finite-values-fail-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Non-finite values fail high
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#both-algorithms-clamp-to-0255-and-store-the-clamped-value-552" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Both algorithms clamp to [0..255] and store the clamped value (#552)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-control-loop-is-not-cycled-while-the-curve-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The control loop is not cycled while the curve fails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The control loop continues from the fan's speed after a curve failure
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#history-removed-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        History: removed keys
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="History: removed keys">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-deprecated-controlloop-is-removed-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The deprecated <code>controlLoop</code> is removed (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maxpwmchangepercycle-is-removed-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>maxPwmChangePerCycle</code> is removed (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan controller
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-handback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Taking and handing back control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-third-party/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Third-party changes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-controller-stalls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stall detection and kick start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fan-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fan analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../max-pwm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maxPwm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../persistence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Persistence
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/markusressel/fan2go/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Releases
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it works
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#direct" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Direct
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-default-direct" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The default: <code>direct</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The default: direct">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#direct-with-a-time-constant-and-a-deadband-is-the-default-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>direct</code> with a time constant and a deadband is the default (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#smoothing-is-a-set-of-options-of-direct-based-on-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Smoothing is a set of options of <code>direct</code>, based on time
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#percentages-of-rates-and-deadbands-are-linear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Percentages of rates and deadbands are linear
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-uses-the-real-time-between-two-cycles-without-a-gap-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>direct</code> uses the real time between two cycles, without a gap rule
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pid-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The pid algorithm">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-pid-algorithm-is-a-smoothing-filter-not-a-feedback-loop-on-the-fan" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm is a smoothing filter, not a feedback loop on the fan
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        PID behaviour with the default values, and its dependence on the cycle rate
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#validation-computes-the-stability-of-the-pid-algorithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Validation computes the stability of the <code>pid</code> algorithm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omitted-pid-gains-take-their-defaults-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Omitted PID gains take their defaults (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-pid-algorithm-starts-at-the-curve-value-552" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm starts at the curve value (#552)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-pid-algorithm-doesnt-integrate-over-a-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The <code>pid</code> algorithm doesn't integrate over a gap
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-both-algorithms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Rules for both algorithms
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Rules for both algorithms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#non-finite-values-fail-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Non-finite values fail high
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#both-algorithms-clamp-to-0255-and-store-the-clamped-value-552" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Both algorithms clamp to [0..255] and store the clamped value (#552)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-control-loop-is-not-cycled-while-the-curve-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The control loop is not cycled while the curve fails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The control loop continues from the fan's speed after a curve failure
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#history-removed-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        History: removed keys
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="History: removed keys">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-deprecated-controlloop-is-removed-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The deprecated <code>controlLoop</code> is removed (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maxpwmchangepercycle-is-removed-100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>maxPwmChangePerCycle</code> is removed (1.0.0)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations-and-open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations and open questions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Development
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/markusressel/fan2go/edit/master/docs/development/control-algorithms.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+
+
+<h1 id="control-algorithms">Control algorithms<a class="headerlink" href="#control-algorithms" title="Permanent link">&para;</a></h1>
+<p>A control algorithm decides how a fan moves from its current PWM value to the value its curve asks for. fan2go
+offers two: <code>direct</code> (apply the curve value, optionally smoothed by a time constant, ramp rates and a deadband) and
+<code>pid</code> (smooth the curve value with a PID loop). The default is <code>direct</code> with <code>timeConstant: 2s</code> and <code>deadband: 1%</code>.
+The algorithms live in <code>internal/control_loop</code> (<code>DirectControlLoop</code>, <code>PidControlLoop</code>), the PID math in
+<code>internal/util/pid.go</code> (<code>PidLoop</code>), the default in <code>internal/configuration/fans.go</code>
+(<code>DefaultControlAlgorithmConfig</code>, <code>FanConfig.GetControlAlgorithm</code>), and the selection in <code>internal/factory.go</code>
+(<code>createControlLoop</code>).</p>
+<p>On this page:</p>
+<ul>
+<li><a href="#how-it-works">How it works</a>: where the algorithm sits in the update of a fan, the interface, and what
+  <a href="#direct"><code>direct</code></a> and <a href="#pid"><code>pid</code></a> compute.</li>
+<li><a href="#the-default-direct">The default: <code>direct</code></a>: why it is the default, its time-based options, percentages, no gap
+  rule.</li>
+<li><a href="#the-pid-algorithm">The <code>pid</code> algorithm</a>: a smoothing filter, its defaults and cycle-rate dependence, the
+  stability check, omitted gains, the bumpless start, the gap rule.</li>
+<li><a href="#rules-for-both-algorithms">Rules for both algorithms</a>: non-finite values, clamping, curve failures.</li>
+<li><a href="#history-removed-keys">History: removed keys</a>: <code>controlLoop</code> and <code>maxPwmChangePerCycle</code>.</li>
+<li><a href="#configuration">Configuration</a> and <a href="#known-limitations-and-open-questions">Known limitations</a>.</li>
+</ul>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<p>Every cycle (<code>fanController.adjustmentTickRate</code>, default <code>200ms</code>) the curve evaluator evaluates all curves once and
+notifies each fan controller (see <a href="../curves/">curves.md</a>). The fan controller then runs <code>UpdateFanSpeed</code> (see
+<a href="../fan-controller/">fan-controller.md</a> for everything after the control algorithm):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>curve evaluator (every adjustmentTickRate)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>        |
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>        v  curve.CurrentResult()
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>DefaultFanController.calculateTargetSpeed
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>        |  result.Err != nil  --&gt; handleCurveFailure (onSensorFailure), control loop NOT cycled
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>        |  recovering from max --&gt; controlLoop.Preset(255, or the fail-safe speed if unscaled); from restore --&gt; controlLoop.Reset()
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>        |
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>        v  controlLoop.Cycle(now, curveValue)   [0..255] in, [0..255] out
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>DefaultFanController.UpdateFanSpeed
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>        |  scale [1..255] to [minPwm..maxPwm], neverStop, stall check
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>        v
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>setTargetPwm --&gt; pwmMap --&gt; fan.SetPwm
+</span></code></pre></div>
+<p>The control algorithm works in the curve value space <code>[0..255]</code>. It runs before the value is scaled to the fan's
+<code>minPwm</code>..<code>maxPwm</code> range and before <code>neverStop</code> and the <code>pwmMap</code> are applied. It never sees the fan's RPM or the PWM
+value read back from the hardware.</p>
+<p>The interface (<code>internal/control_loop/common.go</code>):</p>
+<div class="language-go highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">type</span><span class="w"> </span><span class="nx">ControlLoop</span><span class="w"> </span><span class="kd">interface</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="nx">Cycle</span><span class="p">(</span><span class="nx">now</span><span class="w"> </span><span class="nx">time</span><span class="p">.</span><span class="nx">Time</span><span class="p">,</span><span class="w"> </span><span class="nx">target</span><span class="w"> </span><span class="kt">float64</span><span class="p">)</span><span class="w"> </span><span class="kt">float64</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nx">Reset</span><span class="p">()</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nx">Preset</span><span class="p">(</span><span class="nx">value</span><span class="w"> </span><span class="kt">float64</span><span class="p">)</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">}</span>
+</span></code></pre></div>
+<ul>
+<li><code>Cycle</code> advances the loop. <code>now</code> comes from the fan controller's clock (<code>getClock().Now()</code>), so a fake clock in
+  tests drives the controller and its algorithm together.</li>
+<li><code>Reset</code> makes the next <code>Cycle</code> start at its target, like the first cycle of a new instance.</li>
+<li><code>Preset(value)</code> makes the next <code>Cycle</code> continue from <code>value</code> (clamped to <code>[0..255]</code>) instead of the last output.
+  The fan controller uses it when it set the fan without the loop (see
+  <a href="#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure">The control loop continues from the fan's speed</a>).</li>
+</ul>
+<p>Each fan controller owns one <code>ControlLoop</code> instance, used only by its update loop (not safe for concurrent use).
+A new instance is created on every start and every successful config reload, so all algorithm state starts over
+then. If a reload fails after the old controllers were stopped (an error while creating the new objects; an invalid
+config doesn't stop them), fan2go restarts the old fan controllers with their old <code>ControlLoop</code> instances, and <code>Run</code>
+resets them first (<code>ControlLoop.Reset</code>), so the state starts over as well (see
+<a href="../fan-controller/#reload-rebuilds-everything">Reload rebuilds everything</a> for the other state that is reset then).</p>
+<h3 id="direct">Direct<a class="headerlink" href="#direct" title="Permanent link">&para;</a></h3>
+<p><code>DirectControlLoop.Cycle(now, target)</code> clamps the target to <code>[0..255]</code> and then:</p>
+<ul>
+<li>First cycle (and the first cycle after <code>Reset</code>): return the target. The low-pass state starts there too.</li>
+<li><code>Preset(value)</code> sets the output and the low-pass state to <code>value</code> and makes the next cycle count as no time.
+  On that cycle, a time constant keeps the output at <code>value</code>, and so does a ramp in the direction of the target
+  (<code>rampDown</code> for a target below <code>value</code>, <code>rampUp</code> for one above it). Smoothing continues from <code>value</code>. Without
+  these, the next cycle applies its target.</li>
+<li>Later cycles, with <code>dt</code> = the time since the last cycle (<code>0</code> if the clock went backwards):</li>
+<li><strong>Low-pass</strong> (<code>timeConstant</code> τ &gt; 0): <code>filtered += (1 - exp(-dt/τ)) * (target - filtered)</code>, then
+     <code>filtered = target</code> once they are less than <code>0.5</code> apart. Without a time constant, <code>filtered = target</code>.</li>
+<li><strong>Deadband</strong> (<code>deadband</code> &gt; 0): if <code>|filtered - output| &lt; deadband</code>, the output doesn't change. Except when the
+     new value is <code>0</code> or <code>255</code>, or when it is on the other side of <code>1</code> than the output (below <code>1</code>, a fan without
+     <code>neverStop</code> stops, see <a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a>).</li>
+<li>If moving to <code>filtered</code> would move the output away from the target, the output doesn't change.</li>
+<li><strong>Rate limit</strong>: the output moves towards <code>filtered</code> by at most <code>rampUp x dt</code> upwards and <code>rampDown x dt</code>
+     downwards (<code>0</code> = no limit).</li>
+</ul>
+<p>Without options (explicit <code>controlAlgorithm: direct</code>), every cycle returns the clamped target.</p>
+<h3 id="pid">PID<a class="headerlink" href="#pid" title="Permanent link">&para;</a></h3>
+<p><code>PidControlLoop.Cycle</code>:</p>
+<ul>
+<li>First cycle (and the first cycle after <code>Reset</code>): return the target, clamped to <code>[0..255]</code>, and call
+  <code>PidLoop.PresetAt(now, target, target)</code>.</li>
+<li>First cycle after <code>Preset(value)</code>: the same with <code>value</code> instead of the target.</li>
+<li>A cycle after a gap, or before the last one (the clock went backwards): see
+  <a href="#the-pid-algorithm-doesnt-integrate-over-a-gap">The <code>pid</code> algorithm doesn't integrate over a gap</a>.</li>
+<li>Other cycles: <code>PidLoop.LoopAt(now, target, measured)</code> with <code>measured = lastPidOutput</code>, the previous output of
+  this same loop. The result (clamped to <code>[0..255]</code> by <code>PidLoop</code>) becomes the new <code>lastPidOutput</code>.</li>
+</ul>
+<p><code>PidLoop.LoopAt</code> computes, with <code>dt</code> the time since the last call (<code>now</code> from the controller's clock; with the
+real clock a monotonic reading, so suspend doesn't count):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>err      = target - measured
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>output   = p*err + i*integral - d*(measured - lastMeasured)/dt     (clamped to [0..255])
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>integral = integral + err*dt     (skipped while the output is saturated and err pushes further,
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>                                  then i*integral is clamped to [0..255])
+</span></code></pre></div>
+<p>If <code>dt &lt;= 0</code>, the last output is returned unchanged.</p>
+<h2 id="the-default-direct">The default: <code>direct</code><a class="headerlink" href="#the-default-direct" title="Permanent link">&para;</a></h2>
+<h3 id="direct-with-a-time-constant-and-a-deadband-is-the-default-100"><code>direct</code> with a time constant and a deadband is the default (1.0.0)<a class="headerlink" href="#direct-with-a-time-constant-and-a-deadband-is-the-default-100" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A fan without <code>controlAlgorithm</code> uses <code>direct</code> with <code>timeConstant: 2s</code> and <code>deadband: 1%</code> (2.55), no
+ramps (<code>DefaultControlAlgorithmConfig</code>). An explicit <code>controlAlgorithm: direct</code> (string form, or <code>direct: {}</code>) is the
+pure pass-through, as before. <code>direct:</code> without a value is rejected (see <a href="#configuration">Configuration</a>).
+<code>controlAlgorithm: pid</code> (string form) uses the default PID values.</p>
+<p><strong>Why</strong>: Before 1.0.0 the default was <code>pid</code>, kept since #267 for backwards compatibility. It is a filter with a time
+constant of about 2.3 s at <code>200ms</code>, but it overshoots from a tick rate of about <code>700ms</code> and is unstable from about
+<code>2.64s</code> (see <a href="#pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate">PID behaviour with the default values</a>).
+A low-pass of 2 s feels the same at the default tick rate and doesn't depend on it. The deadband reduces the writes at
+a steady temperature. 1.0.0 is a breaking release anyway, so the default changed there. Giving the options of
+<code>direct</code> defaults instead would have changed explicit <code>direct</code> configs too, whose users chose "no smoothing".</p>
+<p><strong>Who benefits</strong>: Everyone who doesn't configure a control algorithm: the same feel at <code>200ms</code>, no overshoot at
+slower tick rates, fewer writes.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>Breaking for configs without <code>controlAlgorithm</code>: the response is a first-order filter instead of PID's
+  second-order one (it settles a step of 150 to within 2 units in about 9 s, before about 10 s at <code>200ms</code>), and the
+  output stays within 1 % of the curve value instead of reaching it exactly. <code>controlAlgorithm: pid</code> restores the
+  old behaviour.</li>
+<li>The string form <code>direct</code> and the omitted case behave differently.
+  <a href="../../how-it-works/#direct-control-algorithm">How it works</a> and the example config say so.</li>
+<li>No per-hardware defaults.</li>
+</ul>
+<h3 id="smoothing-is-a-set-of-options-of-direct-based-on-time">Smoothing is a set of options of <code>direct</code>, based on time<a class="headerlink" href="#smoothing-is-a-set-of-options-of-direct-based-on-time" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>direct</code> has optional stages, all off unless configured: a first-order low-pass filter
+(<code>timeConstant</code>), a deadband on the output (<code>deadband</code>) and ramp rates per second (<code>rampUp</code>, <code>rampDown</code>). They use
+the time between two cycles (<code>now</code> from the fan controller's clock), not the number of cycles. There is no separate
+smoothing algorithm.</p>
+<p><strong>Why</strong>: The <code>pid</code> algorithm and the removed <code>maxPwmChangePerCycle</code> depend on <code>adjustmentTickRate</code> (see
+<a href="#pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate">PID behaviour with the default values</a>
+and <a href="#maxpwmchangepercycle-is-removed-100"><code>maxPwmChangePerCycle</code> is removed</a>). Users raise the tick rate to save
+CPU wakeups and then get overshoot, or ramps that are five times slower. Other fan control tools model smoothing as
+modifiers applied to the curve value: a rate limit per second, often separate for up and down, and sometimes a
+minimum step. <code>direct</code> with all stages off is the plain pass-through, so one algorithm with options avoids two names
+for the same thing.</p>
+<ul>
+<li>The low-pass is discretized exactly (<code>1 - exp(-dt/τ)</code>), so the output after a given time is the same at every
+  tick rate and for irregular cycles (coalesced evaluator notifications, slow fans). It can't overshoot.</li>
+<li>The deadband is what cuts the number of writes at a steady, noisy temperature: in a simulation (curve
+  <code>40..80 °C</code>, temperature noise <code>σ = 0.5 °C</code>, <code>200ms</code> ticks), the low-pass alone writes about as often as <code>pid</code>
+  (≈10 per minute), with a deadband of 1 to 2 units ≈3 to 0.4 per minute.</li>
+<li>The ramps give "fast up, slow down", the most common wish in other tools. They are per second.</li>
+</ul>
+<p><strong>Who benefits</strong>: Everyone on the default algorithm (no tick-rate dependence), users who want a slower decrease,
+users of fans without PWM readback (every output change is a write).</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>The deadband leaves a steady offset of less than <code>deadband</code> from the curve value (with the default 1 %, below
+  what can be heard). Fan off (<code>0</code>), full speed (<code>255</code>), and starting or stopping a fan are never held back.
+  CoolerControl also releases a held value after 30 s; fan2go doesn't, because the offset is bounded and the
+  exceptions cover the cases where it matters.</li>
+<li>The deadband compares the filtered value with the output, not the ramp step, so a ramp that moves less than the
+  deadband per cycle still moves. While the filtered value drifts slowly (the end of a low-pass), the output moves
+  in steps of about <code>deadband</code>.</li>
+<li>All values are in curve units (<code>[0..255]</code>), before the scaling to <code>minPwm</code>..<code>maxPwm</code>. A deadband of 1 % is less
+  than 1 % of the fan's PWM range if that range is narrower. With <code>useUnscaledCurveValues</code>, curve units are PWM values
+  before the <code>pwmMap</code>.</li>
+<li>The output never moves away from the target. Without this rule, a slow ramp and a low-pass that lags behind a
+  target that reversed would keep the fan decreasing for a moment after the curve went up again.</li>
+</ul>
+<h3 id="percentages-of-rates-and-deadbands-are-linear">Percentages of rates and deadbands are linear<a class="headerlink" href="#percentages-of-rates-and-deadbands-are-linear" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>rampUp</code>, <code>rampDown</code> and <code>deadband</code> take a plain number (curve units, per second for the ramps) or a
+percentage of the curve value range: <code>"N%"</code> is <code>N x 2.55</code> (<code>configuration.CurveUnits</code>).</p>
+<p><strong>Why</strong>: Curve steps map <code>1%</code> to <code>1</code> (the minimum speed) and then interpolate to <code>100%</code> = <code>255</code>. That offset is
+right for an absolute speed, but wrong for a difference or a rate: <code>10%</code> per second must be a tenth of the range.</p>
+<h3 id="direct-uses-the-real-time-between-two-cycles-without-a-gap-rule"><code>direct</code> uses the real time between two cycles, without a gap rule<a class="headerlink" href="#direct-uses-the-real-time-between-two-cycles-without-a-gap-rule" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The time-based stages of <code>direct</code> use the real time since the last cycle as <code>dt</code>, however long it is.
+A cycle before the last one (the clock went backwards) counts as no time.</p>
+<p><strong>Why</strong>: Unlike <code>pid</code> (see
+<a href="#the-pid-algorithm-doesnt-integrate-over-a-gap">The <code>pid</code> algorithm doesn't integrate over a gap</a>), a low-pass or a
+rate limit can't saturate or oscillate with a large <code>dt</code>: after a long pause it moves at most to the target. The
+pauses in which the fan was set without the loop are handled before: after a curve failure the loop is preset or
+reset (see <a href="#rules-for-both-algorithms">Rules for both algorithms</a>), and <code>Run</code> resets it on every (re)start. A fan
+whose every update takes long (for example a slow <code>cmd</code> fan) is smoothed exactly as configured.</p>
+<p><strong>Trade-offs</strong>: After a pause without a preset or reset (for example a write that blocked for a long time), the
+output can move by the whole pause's worth at once.</p>
+<h2 id="the-pid-algorithm">The <code>pid</code> algorithm<a class="headerlink" href="#the-pid-algorithm" title="Permanent link">&para;</a></h2>
+<h3 id="the-pid-algorithm-is-a-smoothing-filter-not-a-feedback-loop-on-the-fan">The <code>pid</code> algorithm is a smoothing filter, not a feedback loop on the fan<a class="headerlink" href="#the-pid-algorithm-is-a-smoothing-filter-not-a-feedback-loop-on-the-fan" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>PidControlLoop</code> feeds its own last output back as the measured value
+(<code>floatMeasured := l.lastPidOutput</code>). It doesn't read the fan's RPM or PWM.</p>
+<p><strong>Why</strong>: The goal is to avoid abrupt speed changes when the curve value jumps (for example, a CPU temperature that
+spikes for a second). With the measured value equal to the previous output, the loop is a discrete low-pass filter:
+at steady state the output comes from the I term alone, and a change of the curve value is followed with a time
+constant of about <code>1/i</code> seconds. <a href="../../how-it-works/#pid-control-algorithm">How it works</a> describes it this way.</p>
+<p>The quantity a fan controller could measure is RPM, but RPM and PWM are in different units, the relation between
+them is non-linear and fan-specific, and many fans have no RPM sensor (<code>cmd</code> and <code>file</code> fans, some hwmon fans).
+The code doesn't document why a filter was chosen over RPM feedback; these are the likely reasons.</p>
+<p><strong>Who benefits</strong>: Users of the <code>pid</code> algorithm (the default before 1.0.0): noisy or spiky sensors don't make the fans
+audibly hunt. Users who want a real temperature feedback loop use a <code>pid</code> curve instead (see
+<a href="../curves/#pid">curves.md</a>). That curve measures a sensor, has a setpoint, and is unrelated to this control
+algorithm. With a <code>pid</code> curve and the <code>pid</code> control algorithm (or the default algorithm, which has a time constant),
+the filter adds its lag behind the curve's feedback loop.</p>
+<p><strong>Alternatives considered</strong>:</p>
+<ul>
+<li>Linear ramp (<code>direct</code> with <code>maxPwmChangePerCycle</code>, replaced by <code>rampUp</code>/<code>rampDown</code>). It was added in #267
+  (issue #266) as a replacement for the PID approach, which at that time didn't reach its targets. Both were kept,
+  and the user picks one per fan.</li>
+<li>A time-based low-pass (<code>direct</code> with <code>timeConstant</code>). Added for 1.0.0 and the default since then (see
+  <a href="#direct-with-a-time-constant-and-a-deadband-is-the-default-100">the default</a>).</li>
+<li>RPM feedback. Not implemented.</li>
+</ul>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>The name "PID" suggests feedback on the fan. It is not. The loop can't correct a fan that runs faster or slower
+  than expected.</li>
+<li><code>p</code> and <code>d</code> have little effect with the default values; <code>i</code> sets the speed. This isn't obvious from the config.</li>
+<li>The filter behaviour depends on the cycle rate (next decision).</li>
+</ul>
+<h3 id="pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate">PID behaviour with the default values, and its dependence on the cycle rate<a class="headerlink" href="#pid-behaviour-with-the-default-values-and-its-dependence-on-the-cycle-rate" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The defaults are <code>p: 0.05</code>, <code>i: 0.4</code>, <code>d: 0.01</code> (<code>DefaultPidConfig</code> in
+<code>internal/control_loop/pid.go</code>). <code>dt</code> is the measured time between two cycles, but the loop is advanced only once
+per cycle, so the result depends on <code>adjustmentTickRate</code>.</p>
+<p><strong>Why</strong>: The values were chosen in #361 ("lower pids even more"). The reasoning behind the exact numbers isn't
+documented. A simulation of the real <code>PidLoop</code> (step from 50 to 200, default values) gives:</p>
+<table>
+<thead>
+<tr>
+<th><code>adjustmentTickRate</code></th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>100ms</code> - <code>500ms</code></td>
+<td>No overshoot. Time constant about 2.3 s at <code>200ms</code> (63% of a step after about 2.6 s, because the first cycle after a step only adds the P term). Within 2 PWM after about 10 s.</td>
+</tr>
+<tr>
+<td>about <code>700ms</code></td>
+<td>Overshoot starts (very small at first).</td>
+</tr>
+<tr>
+<td><code>800ms</code></td>
+<td>Overshoot of about 1.5 PWM.</td>
+</tr>
+<tr>
+<td><code>1s</code></td>
+<td>Overshoot of about 12 PWM (peak 211.6 for a target of 200).</td>
+</tr>
+<tr>
+<td><code>2s</code></td>
+<td>Swings up to 255; takes about 50 s to settle.</td>
+</tr>
+<tr>
+<td>about <code>2.64s</code> and slower</td>
+<td>Unstable. The output oscillates between the limits and never settles.</td>
+</tr>
+</tbody>
+</table>
+<p>The reason is the discrete update: the I term changes the output by <code>i * dt * err</code> per cycle. Once <code>i * dt</code>
+approaches 1, one cycle overcorrects. The D term acts as <code>d / dt</code> on the change of the loop's own output, so a large
+<code>d</code> also causes overshoot (<code>d: 0.5</code> reaches 255 for a step to 200 at <code>200ms</code>).</p>
+<p><strong>Who benefits</strong>: Users on the default <code>200ms</code> cycle get a smooth, overshoot-free response.</p>
+<p><strong>Trade-offs</strong>: Users who raise <code>adjustmentTickRate</code> (for example, to reduce CPU wakeups) change the behaviour of
+every fan that uses the <code>pid</code> algorithm. <a href="../../how-it-works/#pid-control-algorithm">How it works</a> says to lower <code>i</code>
+accordingly. Validation rejects unstable combinations and warns about overshoot (next decision).</p>
+<h3 id="validation-computes-the-stability-of-the-pid-algorithm">Validation computes the stability of the <code>pid</code> algorithm<a class="headerlink" href="#validation-computes-the-stability-of-the-pid-algorithm" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong> (maintainer decision): Validation rejects a <code>pid</code> algorithm whose gains are unstable with the
+configured <code>adjustmentTickRate</code>, and warns if it overshoots a change of the curve value by more than 1 %
+(<code>control_loop.AnalyzePidStability</code>, called by <code>validatePidControlAlgorithms</code> after the global timing checks). It
+checks every fan that uses the <code>pid</code> algorithm: <code>controlAlgorithm.pid</code> and the string <code>pid</code>. Fans without
+<code>controlAlgorithm</code> use <code>direct</code> (since 1.0.0) and are not checked. <code>i</code> must be <code>&gt; 0</code>.</p>
+<p><strong>Why</strong>: The algorithm feeds its own output back, so inside <code>[0..255]</code> it is a linear discrete system that doesn't
+depend on the fan. With the curve value <code>r</code>, the output <code>y</code>, the I term <code>u</code> and <code>T = adjustmentTickRate</code>:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>y[k] = p*(r - y[k-1]) + u[k-1] - (d/T)*(y[k-1] - y[k-2])
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>u[k] = u[k-1] + i*T*(r - y[k-1])
+</span></code></pre></div>
+<p>The characteristic polynomial is <code>z³ + (p + d/T - 1)z² + (iT - p - 2d/T)z + d/T</code>. The loop is stable if all
+roots are strictly inside the unit circle (checked with the Jury criterion). <code>P(1) = iT</code>, so <code>i &lt;= 0</code> is never
+stable: without an I term the output settles at <code>p / (1 + p)</code> of the curve value. The overshoot is measured on the
+simulated step response from a settled state, which is what the bumpless start gives. With the default values the
+loop is stable above about <code>21ms</code> and below about <code>2.64s</code>. Below that, <code>d/T</code> is too large (a pole below <code>-1</code>); above
+that, <code>iT</code> is too large (complex poles outside the unit circle). Overshoot above 1 % starts just above <code>800ms</code>.</p>
+<p><strong>Who benefits</strong>: Users who change <code>adjustmentTickRate</code> or the gains learn about an oscillating config when it is
+loaded, not from the fan noise.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>The model ignores the clamping to <code>[0..255]</code> and the anti-windup, which only matter once the output hits a limit.</li>
+<li>It assumes that a cycle takes exactly <code>adjustmentTickRate</code>. A fan whose every update takes longer than the gap
+  threshold (e.g. a slow <code>cmd</code> fan) runs the loop at <code>max(1s, adjustmentTickRate)</code> instead (see
+  <a href="#the-pid-algorithm-doesnt-integrate-over-a-gap">the gap rule</a>). Validation therefore also checks that step
+  (<code>control_loop.GapDt</code>), but only warns if the values are unstable there, because it only affects slow fans: for
+  example, <code>p: 0.05, i: 1.25</code> is stable at <code>200ms</code> and unstable at <code>1s</code>.</li>
+<li>Configs that worked "well enough" with an oscillating fan are now rejected.</li>
+<li>The overshoot threshold of 1 % is a judgement call (about 2.5 PWM for a full-range step).</li>
+</ul>
+<p><strong>Alternatives considered</strong>: A rule of thumb like <code>i * adjustmentTickRate &lt; 1</code>. It ignores <code>p</code> and <code>d</code>, and misses
+the instability for small tick rates.</p>
+<h3 id="omitted-pid-gains-take-their-defaults-100">Omitted PID gains take their defaults (1.0.0)<a class="headerlink" href="#omitted-pid-gains-take-their-defaults-100" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: In the object form <code>controlAlgorithm: {pid: {...}}</code>, each omitted gain takes its default
+(<code>DefaultPidControlAlgorithmConfig</code>, filled in by <code>pidControlAlgorithmDefaultsHookFunc</code> while the config is decoded).
+A gain set to <code>0</code> stays <code>0</code>.</p>
+<p><strong>Why</strong>: Before 1.0.0 an omitted gain was <code>0</code>: <code>pid: {i: 0.5}</code> silently ran with <code>p: 0, d: 0</code>, and <code>pid: {p: 0.1}</code>
+was rejected because <code>i</code> must be <code>&gt; 0</code>. Users expect an omitted key to take the documented default, like the string
+form <code>pid</code> does.</p>
+<p><strong>Trade-offs</strong>: A config that relied on an omitted <code>p</code> or <code>d</code> being <code>0</code> now gets the default (<code>0.05</code> or <code>0.01</code>).</p>
+<ul>
+<li>That changes the response, and the stability check runs with the filled-in values, so the result can change in
+  both directions: with <code>adjustmentTickRate: 20ms</code>, <code>pid: {p: 0.05, i: 0.4}</code> was stable with <code>d: 0</code> and is rejected
+  with <code>d: 0.01</code> (<code>d/T</code> too large); with <code>2.5s</code>, <code>pid: {i: 0.4}</code> was rejected with <code>p: 0, d: 0</code> and is stable (with a
+  warning) with the defaults.</li>
+<li>The decode hook records the filled gains (<code>PidControlAlgorithmConfig.DefaultedGains</code>), and the stability error and
+  warnings name them and how to keep the old behaviour (set them to <code>0</code>).</li>
+<li>The object form of <code>direct</code> is different on purpose: an omitted option there is off, like in the string form
+  <code>direct</code>.</li>
+</ul>
+<h3 id="the-pid-algorithm-starts-at-the-curve-value-552">The <code>pid</code> algorithm starts at the curve value (#552)<a class="headerlink" href="#the-pid-algorithm-starts-at-the-curve-value-552" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The first <code>Cycle</code> returns the curve value directly (clamped to <code>[0..255]</code>) and presets the PID loop as
+if it had settled there: <code>PidLoop.PresetAt(now, output, measured)</code> sets <code>integral = output / i</code>, so the I term alone
+yields the output (bumpless transfer).</p>
+<p><strong>Why</strong>: Before #552 the loop started from 0. The first output was <code>p * target</code> (10 for a target of 200 with the
+default values). On every start and config reload the fan dropped to near its minimum and ramped up over 5-10 s.</p>
+<p><strong>Who benefits</strong>: Everyone on the <code>pid</code> algorithm. Fans no longer dip on start and on config reloads. This also
+matters for systems that reload the config often.</p>
+<p><strong>Alternatives considered</strong>: Users who want a slow start can use <code>direct</code> with <code>rampUp</code> (#552 named
+<code>maxPwmChangePerCycle</code>, which was removed in 1.0.0).</p>
+<p><strong>Trade-offs</strong>: With <code>i: 0</code> the preset couldn't hold the output, because only the I term holds a value at steady
+state. Validation rejects <code>i &lt;= 0</code> (see
+<a href="#validation-computes-the-stability-of-the-pid-algorithm">Validation computes the stability</a>).</p>
+<h3 id="the-pid-algorithm-doesnt-integrate-over-a-gap">The <code>pid</code> algorithm doesn't integrate over a gap<a class="headerlink" href="#the-pid-algorithm-doesnt-integrate-over-a-gap" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: If more than <code>max(2s, 5 x adjustmentTickRate)</code> passed since the last cycle, or the clock went
+backwards, <code>PidControlLoop</code> counts the gap as <code>max(1s, adjustmentTickRate)</code>: it uses that as <code>dt</code> of the cycle
+(<code>PidLoop.ResumeAt</code>), keeps its state, and then takes a normal step. Both values are computed from the tick rate
+passed to <code>NewPidControlLoop</code> (<code>maxCycleGap</code>, <code>GapDt</code>). <code>direct</code> has no gap rule (see
+<a href="#direct-uses-the-real-time-between-two-cycles-without-a-gap-rule"><code>direct</code> uses the real time</a>). The validation
+also checks the gains at this step (see
+<a href="#validation-computes-the-stability-of-the-pid-algorithm">Validation computes the stability</a>), and the <code>pid</code> curve
+has a similar rule for a stale sensor (see
+<a href="../curves/#pid-curve-continues-after-a-stale-period">PID curve continues after a stale period</a>).</p>
+<p><strong>Why</strong>: <code>PidLoop.LoopAt</code> integrates <code>err * dt</code> with no upper bound on <code>dt</code>. After a pause (a curve failure, a
+stalled update loop) the I term saturated at once: with the default values, output 100 before the gap and curve
+value 50 after a gap of 5 s or more gave <code>97.5</code>, then <code>0.0</code>, then a ramp back over about 10 s. Output 0 means PWM 0
+for a fan without <code>neverStop</code>, so the fan stopped briefly. This is defence in depth next to the preset after a curve
+failure (see
+<a href="#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure">The control loop continues from the fan's speed</a>):
+it also covers gaps without a failure. System suspend is not a gap: Go measures <code>dt</code> with a monotonic clock, which
+doesn't advance during suspend on Linux.</p>
+<p>Counting the gap as a short, fixed time, instead of holding the last output, keeps the loop moving towards the
+target when every cycle takes longer than the threshold. That happens if a single update of the fan takes more than
+about 2 s (e.g. a slow <code>cmd</code> fan with a PWM readback). Holding the output would freeze such a fan at its first
+speed, even if the curve went to 255.</p>
+<p>Why 1 s: simulated with the default values and updates every 3 s, a step reaches 90% after:</p>
+<table>
+<thead>
+<tr>
+<th>A gap counts as</th>
+<th>Updates to 90% (step up / down)</th>
+<th>Lowest output for 100 to 50</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>one tick (<code>200ms</code>)</td>
+<td>28 / 28</td>
+<td>50, no overshoot</td>
+</tr>
+<tr>
+<td><code>1s</code></td>
+<td>4 / 4</td>
+<td>46.1 (8% overshoot)</td>
+</tr>
+<tr>
+<td><code>2s</code> (the threshold at <code>200ms</code>)</td>
+<td>3 / 12</td>
+<td>17.5</td>
+</tr>
+<tr>
+<td><code>3s</code> (the whole update)</td>
+<td>2 / never settles</td>
+<td>0.0, oscillates</td>
+</tr>
+</tbody>
+</table>
+<p>1 s is well below the cycle time at which the default values start to oscillate (about 2.64 s). With a tick of
+1 s or more, a gap counts as one tick. A slow fan thus runs the loop at a step of <code>max(1s, adjustmentTickRate)</code>, so
+the <code>pid</code> values must also be stable at that step, not only at <code>adjustmentTickRate</code>. Validation warns if they aren't.</p>
+<p><strong>Who benefits</strong>: Everyone on the <code>pid</code> algorithm. Normal operation is unchanged: evaluator cycles that are
+coalesced or slightly delayed stay far below the threshold as long as one update of the fan takes well under 2 s.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>A gap just below the threshold is still integrated (at <code>200ms</code>, a 2 s gap gives <code>97.5</code>, then <code>57.8</code> for the
+  example above), which is a much smaller effect.</li>
+<li>A fan whose every update takes longer than the threshold moves 1 s worth per update: it gets within 10% of a new
+  curve value after about 4 updates, and may overshoot a step down by about 8%.</li>
+<li>The 1 s fits the default values. With a larger <code>i</code>, a slow fan can overshoot more, or oscillate between <code>0</code> and
+  <code>255</code> without end if the values are unstable at 1 s (e.g. <code>p: 0.05, i: 1.25</code>); validation warns about the latter.</li>
+</ul>
+<h2 id="rules-for-both-algorithms">Rules for both algorithms<a class="headerlink" href="#rules-for-both-algorithms" title="Permanent link">&para;</a></h2>
+<h3 id="non-finite-values-fail-high">Non-finite values fail high<a class="headerlink" href="#non-finite-values-fail-high" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: A target that is NaN or infinite makes <code>Cycle</code> return 255 (full speed), for <code>direct</code> and <code>pid</code>. The
+loop continues from 255 afterwards, like after <code>Preset(255)</code>, so it comes down with the configured smoothing once the
+target is valid again. <code>Preset</code> with a non-finite value counts as 255. If the state of a loop becomes non-finite
+anyway (e.g. NaN gains, which the validation rejects), <code>Cycle</code> returns 255 and starts over from there. <code>direct</code>
+checks its state before the deadband, which would treat a NaN step as within the band. The fan
+controller never passes such a target (it treats it as a curve failure, see
+<a href="../fan-controller/#from-curve-value-to-pwm-value">fan-controller.md</a>), so this is a safety net.</p>
+<p><strong>Why</strong>: Before, <code>util.Coerce</code> passed NaN through. With the default <code>direct</code> options (<code>timeConstant</code> 2 s, <code>deadband</code>
+1 %), a NaN target made the filter state NaN, and the deadband treated every later step as within the band: the
+output froze at its last value forever, even after the curve returned 255. Without smoothing, NaN reached the PWM
+conversion.</p>
+<p><strong>Trade-offs</strong>: After a non-finite target, the fan runs at full speed for at least one cycle, and comes down with the
+time constant or <code>rampDown</code> (immediately without them).</p>
+<h3 id="both-algorithms-clamp-to-0255-and-store-the-clamped-value-552">Both algorithms clamp to [0..255] and store the clamped value (#552)<a class="headerlink" href="#both-algorithms-clamp-to-0255-and-store-the-clamped-value-552" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The first cycle of both algorithms is clamped like every other cycle. The direct algorithm stores the
+clamped value as the base of the next ramp step.</p>
+<p><strong>Why</strong>: Before #552 the direct algorithm stored an out-of-range first target (for example 300). A later drop of
+the target then started the ramp from 300 instead of 255, which delayed the fan's reaction.</p>
+<p><strong>Who benefits</strong>: Safety. The built-in curve types all return values in <code>[0..255]</code> (step values are validated,
+<code>sum</code> and <code>difference</code> function curves are capped, the PID curve clamps its output). The clamp is a defensive
+bound: it keeps the loop state equal to what can be applied if a target is ever out of range. <code>UpdateFanSpeed</code>
+logs a warning for out-of-range values for the same reason.</p>
+<h3 id="the-control-loop-is-not-cycled-while-the-curve-fails">The control loop is not cycled while the curve fails<a class="headerlink" href="#the-control-loop-is-not-cycled-while-the-curve-fails" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>calculateTargetSpeed</code> returns the curve error before it calls <code>Cycle</code>. While the curve can't be
+evaluated, the <code>onSensorFailure</code> action applies (<code>max</code> or <code>restore</code>, #551, see
+<a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>) and the
+control loop keeps its old state. How a stale sensor becomes a curve error is described in <a href="../curves/">curves.md</a>
+and <a href="../sensors/">sensors.md</a>.</p>
+<p><strong>Why</strong>: There is no valid target to feed into the loop. Not cycling keeps the loop state from before the failure.</p>
+<p><strong>Trade-offs</strong>: The loop state from before the failure no longer matches the fan after it. The next decision and
+<a href="#the-pid-algorithm-doesnt-integrate-over-a-gap">the gap rule</a> handle that.</p>
+<h3 id="the-control-loop-continues-from-the-fans-speed-after-a-curve-failure">The control loop continues from the fan's speed after a curve failure<a class="headerlink" href="#the-control-loop-continues-from-the-fans-speed-after-a-curve-failure" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: When the curve can be evaluated again while an <code>onSensorFailure</code> action is active,
+<code>calculateTargetSpeed</code> adjusts the loop before it cycles it (this runs before <code>recoverFromCurveFailure</code>):</p>
+<ul>
+<li><code>max</code> (also the <code>restore</code> fallback to max): <code>Preset</code> at <code>255</code>, the curve value that maps to <code>maxPwm</code>, or the
+  fail-safe speed itself (the configured <code>maxPwm</code>, else 255) with <code>useUnscaledCurveValues</code>. On the first cycle, the
+  <code>pid</code> algorithm returns that value and smooths down from there. So does <code>direct</code> with a time constant or a
+  <code>rampDown</code> (the default algorithm comes down with its time constant of 2 s). <code>direct</code> without them (or with only
+  <code>rampUp</code>) applies the target; a deadband holds it only within the band.</li>
+<li><code>restore</code>: <code>Reset</code>. fan2go doesn't know the speed the fan ran at while it was handed back, so the loop starts at
+  the target like on startup.</li>
+</ul>
+<p><strong>Why</strong>: The fail-safe max write bypasses the control loop (it must not be slowed by it), so the loop doesn't know
+the fan's speed. Before, the output continued from the value before the failure: with <code>direct</code> and
+<code>maxPwmChangePerCycle</code> the fan jumped from <code>maxPwm</code> to near the old value, and <code>pid</code> integrated over the whole
+failure (see <a href="#the-pid-algorithm-doesnt-integrate-over-a-gap">the gap rule</a>).</p>
+<p><strong>Who benefits</strong>: Users with <code>onSensorFailure</code> whose sensors recover: no audible drop or jump of the fan.</p>
+<p><strong>Trade-offs</strong>: With <code>restore</code>, while fan2go waits for the hold time before it takes the fan over again (see
+<a href="../fan-controller/#sensor-and-curve-failures-restore-by-default-max-on-request">Sensor and curve failures</a>) or
+manual control can't be taken back yet, the loop is cycled anyway and its output isn't applied. It is reset again on
+every cycle until manual control is taken back, so this is harmless. If the max write failed during the failure, the
+loop still starts at max, which errs on the side of cooling.</p>
+<h2 id="history-removed-keys">History: removed keys<a class="headerlink" href="#history-removed-keys" title="Permanent link">&para;</a></h2>
+<h3 id="the-deprecated-controlloop-is-removed-100">The deprecated <code>controlLoop</code> is removed (1.0.0)<a class="headerlink" href="#the-deprecated-controlloop-is-removed-100" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: The fan key <code>controlLoop</code> (a <code>pid</code> algorithm with <code>p</code>, <code>i</code>, <code>d</code>, deprecated since 0.9.0 in favour of
+<code>controlAlgorithm</code>) is removed. <code>FanConfig.RemovedControlLoop</code> only catches the key, and validation rejects a config
+that uses it with the replacement block (<code>removedControlLoopError</code>). The example lists all three gains, with <code>0</code> for
+the ones the old config omits, because an omitted <code>controlLoop</code> gain was <code>0</code> while an omitted
+<code>controlAlgorithm.pid</code> gain takes its default (see
+<a href="#omitted-pid-gains-take-their-defaults-100">Omitted PID gains take their defaults</a>). The exception is <code>i</code>: if it is
+omitted or not greater than <code>0</code>, the example uses its default and says why, since <code>controlAlgorithm.pid</code> needs
+<code>i &gt; 0</code>.</p>
+<p><strong>Why</strong>: Every key that ships in 1.0.0 has to keep working until 2.0.0. <code>controlLoop</code> had been deprecated with a
+warning for years. A hard error instead of dropping the key keeps such a config from silently switching to the
+default control algorithm (unknown keys only cause a warning).</p>
+<p><strong>Trade-offs</strong>: A config that still uses <code>controlLoop</code> doesn't start until it is changed. The other deprecated
+config forms were removed the same way (see "Removed config forms are config errors" in <a href="../daemon/">daemon.md</a>).</p>
+<h3 id="maxpwmchangepercycle-is-removed-100"><code>maxPwmChangePerCycle</code> is removed (1.0.0)<a class="headerlink" href="#maxpwmchangepercycle-is-removed-100" title="Permanent link">&para;</a></h3>
+<p><strong>Decision</strong>: <code>maxPwmChangePerCycle</code> limited the change per call of <code>Cycle</code>, in curve value units. It was deprecated
+in favour of <code>rampUp</code>/<code>rampDown</code> and is removed in 1.0.0. <code>DirectControlAlgorithmConfig.RemovedMaxPwmChangePerCycle</code>
+only catches the key, and validation rejects a config that uses it with the <code>rampUp</code> and <code>rampDown</code> that replace it:
+the same limit per second at the configured <code>adjustmentTickRate</code> (<code>maxPwmChangePerCycle / adjustmentTickRate</code>, e.g.
+<code>10</code> at <code>200ms</code> is <code>50</code>). If the config sets <code>rampUp</code> or <code>rampDown</code> as well (which was rejected before), the error
+says to remove it.</p>
+<p><strong>Why</strong>: It was originally named <code>PwmChangePerSecond</code> (#267) and renamed to <code>maxPwmChangePerCycle</code> in the config
+rework, because the limit applied per cycle. So the ramp speed depended on <code>adjustmentTickRate</code>, and slowed down for
+a fan whose updates are slow (a slow <code>cmd</code> fan, a long <code>pwmSetDelay</code>), because its controller skips evaluator cycles.
+<code>rampUp</code>/<code>rampDown</code> replace it with a per-second rate. A hard error, like for <code>controlLoop</code>, keeps a config from
+silently losing its rate limit (unknown keys only cause a warning).</p>
+<p><strong>Trade-offs</strong>: A config that still uses it doesn't start until it is changed. The replacement ramps by time, so it
+differs in details: the first cycle after a preset (e.g. the recovery from <code>onSensorFailure: max</code>) counts as no time
+and keeps the preset value, where the per-cycle limit already moved one step; a fan with slow updates ramps at the
+configured speed instead of slower.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p>Per fan:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">some_fan</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="c1"># omitted: direct with timeConstant: 2s, deadband: 1%</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">other_fan</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="c1"># string form: pass-through (direct) or the default values (pid)</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">    </span><span class="nt">controlAlgorithm</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">direct</span><span class="w">      </span><span class="c1"># or: pid</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">third_fan</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="nt">controlAlgorithm</span><span class="p">:</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">      </span><span class="nt">direct</span><span class="p">:</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">        </span><span class="nt">timeConstant</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2s</span><span class="w">          </span><span class="c1"># optional, low-pass on the output</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">        </span><span class="nt">rampUp</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10%</span><span class="w">               </span><span class="c1"># optional, max increase per second</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">        </span><span class="nt">rampDown</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2%</span><span class="w">              </span><span class="c1"># optional, max decrease per second</span>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">        </span><span class="nt">deadband</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1%</span><span class="w">              </span><span class="c1"># optional, smallest change that is applied</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fourth_fan</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">    </span><span class="nt">controlAlgorithm</span><span class="p">:</span>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">      </span><span class="nt">pid</span><span class="p">:</span>
+</span><span id="__span-4-20"><a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="w">        </span><span class="nt">p</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+</span><span id="__span-4-21"><a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="w">        </span><span class="nt">i</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.4</span>
+</span><span id="__span-4-22"><a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">        </span><span class="nt">d</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.01</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>controlAlgorithm</code></td>
+<td><code>direct</code> with <code>timeConstant: 2s</code>, <code>deadband: 1%</code></td>
+<td>String (<code>pid</code>, <code>direct</code>) or object. The string <code>direct</code> has no options.</td>
+</tr>
+<tr>
+<td><code>controlAlgorithm.direct.timeConstant</code></td>
+<td><code>0</code> (off)</td>
+<td>Duration (<code>2s</code>, <code>500ms</code>). A unit is required, a plain number other than <code>0</code> is rejected. Must be <code>&gt;= 0</code>; warning below <code>100ms</code> (except <code>0</code>) and above <code>1m</code>.</td>
+</tr>
+<tr>
+<td><code>controlAlgorithm.direct.rampUp</code>, <code>.rampDown</code></td>
+<td><code>0</code> (no limit)</td>
+<td>Curve units per second, or <code>"N%"</code> (= <code>N x 2.55</code>). Must be <code>&gt;= 0</code> and finite. <code>rampUp</code> only: warning if a full increase takes more than 60 s.</td>
+</tr>
+<tr>
+<td><code>controlAlgorithm.direct.deadband</code></td>
+<td><code>0</code> (off)</td>
+<td>Curve units or <code>"N%"</code>. Must be <code>&gt;= 0</code>, finite and <code>&lt; 255</code>; warning above 10 %.</td>
+</tr>
+<tr>
+<td><code>controlAlgorithm.direct.maxPwmChangePerCycle</code></td>
+<td>-</td>
+<td>Removed in 1.0.0. Validation rejects it and shows the <code>rampUp</code> and <code>rampDown</code> with the same limit per second at the configured <code>adjustmentTickRate</code>.</td>
+</tr>
+<tr>
+<td><code>controlAlgorithm.pid.p</code>, <code>.i</code>, <code>.d</code></td>
+<td>see above; in the object form, each omitted key takes its default</td>
+<td><code>i</code> must be <code>&gt; 0</code>. Unstable combinations with <code>adjustmentTickRate</code> are rejected, overshoot causes a warning.</td>
+</tr>
+<tr>
+<td><code>controlLoop</code></td>
+<td>-</td>
+<td>Removed in 1.0.0 (deprecated since 0.9.0). Validation rejects it and shows the <code>controlAlgorithm.pid</code> block that replaces it.</td>
+</tr>
+<tr>
+<td><code>fanController.adjustmentTickRate</code> (global)</td>
+<td><code>200ms</code></td>
+<td>Sets the cycle rate. Changes the response of <code>pid</code>, not the options of <code>direct</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Validation rejects a <code>controlAlgorithm</code> with both <code>direct</code> and <code>pid</code>, an empty one (e.g. <code>direct:</code> without a value,
+which would otherwise get the default instead of the pass-through), and the removed <code>controlLoop</code>.</p>
+<h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>No feedback on the fan.</strong> Neither algorithm corrects for a fan that doesn't reach the expected speed. The fan
+  controller acts on the RPM in three places, all after the control algorithm: the <code>neverStop</code> stall detection
+  raises the floor, its tach probe sets the fail-safe speed once, and the kick start writes a higher value until a
+  stopped fan spins (see <a href="../fan-controller-stalls/">Stall detection and kick start</a>).</li>
+<li><strong>Values in the curve value space.</strong> Both algorithms run before the scaling to <code>minPwm</code>..<code>maxPwm</code>. The meaning of
+  the ramps and the deadband in actual PWM depends on the fan's range.</li>
+<li><strong>No per-hardware smoothing defaults.</strong> Every fan gets the same default, whatever its type.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../curves/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Curves">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Curves
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../fan-controller/" class="md-footer__link md-footer__link--next" aria-label="Next: Fan controller">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Fan controller
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Markus Ressel, AGPL-3.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","navigation.footer","navigation.indexes","navigation.instant","navigation.path","navigation.sections","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+        <script src="../../javascripts/terms.js"></script>
+      
+        <script src="../../javascripts/entities.js"></script>
+      
+    
+  </body>
+</html>
