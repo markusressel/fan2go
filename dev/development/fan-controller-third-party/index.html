@@ -1901,7 +1901,7 @@ Now the mode is restored <code>modeRecheckDelay</code> (at most 2 s) plus one up
 <p><strong>Why</strong>: Some BIOSes and tools switch <code>pwm_enable</code> back to automatic while fan2go runs. The throttle avoids a
 <code>pwm_enable</code> read and write every cycle. <code>DisableSanityCheck</code> replaced <code>fan.SetConfig(...)</code>, which swapped the whole
 config while the RPM monitor read it (#544).</p>
-<p><strong>Who benefits</strong>: Users whose BIOS or vendor tools take back fan control; <code>cmd</code>/<code>file</code> fan users (no mode read).</p>
+<p><strong>Who benefits</strong>: Users whose BIOS or vendor tools take back fan control; users of <code>file</code> fans and <code>cmd</code> fans without <code>getMode</code> (no mode read).</p>
 <p><strong>Trade-offs</strong>:</p>
 <ul>
 <li>A config reload creates new fan objects, so the override and its warning come back after each reload.</li>

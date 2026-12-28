@@ -2222,8 +2222,8 @@ A curve with a stale sensor can't be evaluated, and neither can a <code>function
 <p>While a fan's curve can't be evaluated, fan2go applies its <code>onSensorFailure</code> setting:</p>
 <ul>
 <li><code>restore</code> (default): hand the fan back like on exit, usually to the BIOS. If that would leave the fan at a fixed
-  manual PWM value, fan2go uses <code>max</code> instead. That is the case if its original mode was manual, it is a file or cmd
-  fan, <code>controlMode.onExit</code> is <code>none</code> or only sets a <code>speed</code>, or writing the mode fails.</li>
+  manual PWM value, fan2go uses <code>max</code> instead. That is the case if its original mode was manual, it is a file fan or a
+  cmd fan without <code>setMode</code>, <code>controlMode.onExit</code> is <code>none</code> or only sets a <code>speed</code>, or writing the mode fails.</li>
 <li><code>max</code>: set the fan to the <a href="#maxpwm">fail-safe speed</a>.</li>
 </ul>
 <p>With <code>restore</code>, the BIOS curve usually follows the CPU temperature only, so a case fan cooling the GPU may stay slow

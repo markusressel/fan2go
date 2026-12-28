@@ -748,6 +748,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#automatic-control-of-the-device" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Automatic control of the device
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#which-user-a-command-runs-as" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1541,6 +1552,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#automatic-control-of-the-device" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Automatic control of the device
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#which-user-a-command-runs-as" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1711,6 +1733,16 @@ than 0, prints something else or runs longer than its <code>timeout</code> (defa
 <td>the <code>args</code> as configured</td>
 <td>the current RPM, 0 or more</td>
 </tr>
+<tr>
+<td>fan <code>setMode</code></td>
+<td><code>%mode%</code> in <code>args</code>, replaced by <code>pwm</code> (manual control), <code>auto</code> or <code>disabled</code></td>
+<td>nothing, the output is ignored</td>
+</tr>
+<tr>
+<td>fan <code>getMode</code></td>
+<td>the <code>args</code> as configured</td>
+<td>the current mode: <code>pwm</code>, <code>auto</code> or <code>disabled</code> (or <code>1</code>, <code>2</code>, <code>0</code>) instead of a number</td>
+</tr>
 </tbody>
 </table>
 <p>Numbers with decimals are accepted; for <code>getPwm</code> and <code>getRpm</code> the decimal part is dropped. <code>NaN</code> and <code>Inf</code> count as a
@@ -1741,19 +1773,63 @@ model with a <code>fan</code> channel (Kraken X42, X52, X62, X72, Z53, Z63, Z73)
 <p>A sensor script works the same way: it prints the value in milli-units.</p>
 <p><code>liquidctl</code> also needs access to the USB device under the systemd unit, see
 <a href="#running-under-systemd">Running under systemd</a>.</p>
+<h2 id="automatic-control-of-the-device">Automatic control of the device<a class="headerlink" href="#automatic-control-of-the-device" title="Permanent link">&para;</a></h2>
+<p>Some devices control their fans on their own until a program takes over, e.g. servers and many laptops. Tell fan2go how
+to switch between the two with <code>setMode</code>, so that the device controls the fan again when fan2go stops or a sensor
+fails. This script (untested) does it for older Dell PowerEdge servers with <code>ipmitool</code>:</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="ch">#!/bin/sh</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="c1"># $1: the mode from fan2go</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">case</span><span class="w"> </span><span class="s2">"</span><span class="nv">$1</span><span class="s2">"</span><span class="w"> </span><span class="k">in</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span>pwm<span class="o">)</span><span class="w">  </span><span class="nb">exec</span><span class="w"> </span>ipmitool<span class="w"> </span>raw<span class="w"> </span>0x30<span class="w"> </span>0x30<span class="w"> </span>0x01<span class="w"> </span>0x00<span class="w"> </span><span class="p">;;</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span>auto<span class="o">)</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>ipmitool<span class="w"> </span>raw<span class="w"> </span>0x30<span class="w"> </span>0x30<span class="w"> </span>0x01<span class="w"> </span>0x01<span class="w"> </span><span class="p">;;</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>*<span class="o">)</span><span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"unknown mode: </span><span class="nv">$1</span><span class="s2">"</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span><span class="p">;</span><span class="w"> </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="p">;;</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">esac</span>
+</span></code></pre></div>
+<p>Use it as <code>setMode</code>, next to the script that sets the speed (<code>server-fan-speed</code> here):</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">fans</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">server</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">cmd</span><span class="p">:</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">setPwm</span><span class="p">:</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin/server-fan-speed</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"%pwm%"</span><span class="w"> </span><span class="p p-Indicator">]</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">        </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">      </span><span class="nt">setMode</span><span class="p">:</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">        </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin/server-fan-mode</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">        </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="s">"%mode%"</span><span class="w"> </span><span class="p p-Indicator">]</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">        </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">    </span><span class="nt">curve</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu_curve</span>
+</span></code></pre></div>
+<ul>
+<li>fan2go sets <code>pwm</code> before its first PWM value, and <code>auto</code> when it hands the fan back. If the device can report its
+  mode, add <code>getMode</code>: fan2go then restores the mode the fan had before instead of always <code>auto</code>, and sets <code>pwm</code> again
+  if another program changes the mode.</li>
+<li><code>disabled</code> means that nothing controls the fan, which usually makes it run at full speed. Your script only needs it
+  if the config sets it in <a href="../../configuration/fans/#on-exit"><code>controlMode</code></a>, or if your <code>getMode</code> can print it.</li>
+<li>The command must exit with a code other than 0 if it can't set the mode. If <code>pwm</code> fails, fan2go doesn't control the
+  fan. If <code>auto</code> fails, it sets the fan to full speed. Without <code>getMode</code>, it sets the PWM value the fan had before
+  instead, if <code>getPwm</code> could read it.</li>
+<li>Under the systemd unit, <code>ipmitool</code> also needs access to its device, see
+  <a href="#running-under-systemd">Running under systemd</a>.</li>
+</ul>
+<p>Try it with the daemon stopped: <code>sudo fan2go fan --id server mode auto</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Set the mode to <code>auto</code> once before you add <code>getMode</code></p>
+<p>If a script switched the device to manual control earlier, <code>getMode</code> reports <code>pwm</code> when fan2go starts, and fan2go
+restores that manual mode every time it stops. Run the command above once, then start fan2go.</p>
+</div>
 <h2 id="which-user-a-command-runs-as">Which user a command runs as<a class="headerlink" href="#which-user-a-command-runs-as" title="Permanent link">&para;</a></h2>
 <p>The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. fan2go doesn't run your commands
 as root: it starts them as the user <code>fan2go</code>, which has no more rights than any other user. A bug in a script, or a
 script that someone else could change, then can't take over the system. A command that needs root asks for it with
 <code>runAsRoot: true</code>:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">sensors</span><span class="p">:</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ssd</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">cmd</span><span class="p">:</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin/ssd-temp</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="c1"># smartctl needs root for the SMART commands</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">sensors</span><span class="p">:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ssd</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">cmd</span><span class="p">:</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="nt">exec</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin/ssd-temp</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="c1"># smartctl needs root for the SMART commands</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">      </span><span class="nt">runAsRoot</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </span></code></pre></div>
-<p><code>runAsRoot</code> is a key of each command (<code>setPwm</code>, <code>getPwm</code>, <code>getRpm</code> of a fan, <code>cmd</code> of a sensor), so a fan can read its
+<p><code>runAsRoot</code> is a key of each command (<code>setPwm</code>, <code>getPwm</code>, <code>getRpm</code>, <code>setMode</code>, <code>getMode</code> of a fan, <code>cmd</code> of a sensor), so a fan can read its
 RPM as <code>fan2go</code> and set its speed as root.</p>
 <ul>
 <li>The Arch Linux, deb and rpm packages create the user <code>fan2go</code> (with <code>systemd-sysusers</code>). For the binary or a build
@@ -1801,8 +1877,8 @@ RPM as <code>fan2go</code> and set its speed as root.</p>
 </table>
 <p>If a tool only needs one device, give the <code>fan2go</code> group access to that device instead of <code>runAsRoot</code>, with a udev
 rule, e.g. <code>/etc/udev/rules.d/70-fan2go.rules</code> for an NZXT cooler (USB vendor <code>1e71</code>) and the local BMC:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e71", MODE="0660", GROUP="fan2go"
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>KERNEL=="ipmi[0-9]*", MODE="0660", GROUP="fan2go"
+<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e71", MODE="0660", GROUP="fan2go"
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>KERNEL=="ipmi[0-9]*", MODE="0660", GROUP="fan2go"
 </span></code></pre></div>
 <p>Then run <code>sudo udevadm control --reload &amp;&amp; sudo udevadm trigger</code>.</p>
 <div class="admonition note">
@@ -1839,12 +1915,14 @@ it reads just as protected.</p>
 <p>If the config has a <code>cmd</code> fan or sensor, the config file decides what fan2go runs, and which commands run as root, so it
 must pass the same check.
 Otherwise fan2go exits with code 78. The daemon logs:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
+<div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
 </span></code></pre></div>
 <p><code>fan2go config validate</code> prints the same message after <code>Error: configuration validation failed:</code>.</p>
 <h2 id="side-effects">Side effects<a class="headerlink" href="#side-effects" title="Permanent link">&para;</a></h2>
 <p>Commands run often: a sensor command at every sensor reading, <code>getPwm</code> and <code>getRpm</code> while fan2go monitors the fan,
-and <code>setPwm</code> whenever the PWM value changes.</p>
+and <code>setPwm</code> whenever the PWM value changes. <code>getMode</code> runs about every 10 seconds, and more often after an
+unexpected mode or a failed <code>setPwm</code>. <code>setMode</code> runs when fan2go takes control of the fan, hands it back, or finds
+another mode.</p>
 <ul>
 <li>A command can wake up hardware. On a laptop with hybrid graphics, <code>nvidia-settings</code> can wake up the dedicated GPU,
   which uses much more power on battery.</li>
@@ -1882,16 +1960,16 @@ a script that works in a shell may fail under the unit. These restrictions may a
 </ul>
 <p>Lift what your commands need with a drop-in (<code>sudo systemctl edit fan2go</code>), not by editing the unit file, which is
 replaced on the next package upgrade. For example:</p>
-<div class="language-ini highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">[Service]</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="c1"># scripts in /root or /home</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="na">ProtectHome</span><span class="o">=</span><span class="s">false</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="c1"># liquidctl</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-hidraw rw</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-usb_device rw</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="c1"># liquidctl keeps state in /run/liquidctl for some Corsair devices (untested)</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="na">RuntimeDirectory</span><span class="o">=</span><span class="s">liquidctl</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="c1"># ipmitool on the local BMC</span>
-</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-ipmidev rw</span>
+<div class="language-ini highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">[Service]</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="c1"># scripts in /root or /home</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="na">ProtectHome</span><span class="o">=</span><span class="s">false</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># liquidctl</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-hidraw rw</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-usb_device rw</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="c1"># liquidctl keeps state in /run/liquidctl for some Corsair devices (untested)</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="na">RuntimeDirectory</span><span class="o">=</span><span class="s">liquidctl</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="c1"># ipmitool on the local BMC</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="na">DeviceAllow</span><span class="o">=</span><span class="s">char-ipmidev rw</span>
 </span></code></pre></div>
 <p>Then restart fan2go with <code>sudo systemctl restart fan2go</code>.</p>
 

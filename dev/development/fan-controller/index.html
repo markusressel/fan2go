@@ -2507,8 +2507,8 @@ next cycle tries again. How a sensor problem becomes a curve error is in
 <li><code>restore</code> (default, <code>FanConfig.GetOnSensorFailure</code>): hand the fan back once, with the same logic as on exit. It
   only counts as success if the fan is <a href="#glossary">handed back</a> (<code>restoreControlMode</code> returns <code>handedOver</code>).
   Otherwise the fan is set to the fail-safe speed like <code>max</code>, and the failure state is <code>max</code>. That happens with
-  <code>onExit: none</code>, with only <code>onExit.speed</code>, with an original mode of manual PWM, with a mode that is unknown or not
-  writable (e.g. <code>file</code> and <code>cmd</code> fans), and when the original state was never captured. The restore writes the
+  <code>onExit: none</code>, with only <code>onExit.speed</code>, with an original mode of manual PWM, with a mode that is not writable
+  (e.g. <code>file</code> fans and <code>cmd</code> fans without <code>setMode</code>) or can't be written, and when the original state was never captured. The restore writes the
   original mode and PWM value before that, in the same update.<ul>
 <li>If writing the original control mode fails, <code>restoreControlMode</code> sets full speed itself, but doesn't count
   that as handed over: the mode didn't change, and nobody else keeps the fan at full speed (the EC, the driver
@@ -2865,7 +2865,7 @@ fan2go's own state).</p>
 <tr>
 <td><code>fans[].controlMode.active</code></td>
 <td><code>pwm</code></td>
-<td>Mode written when fan2go takes control: <code>pwm</code>/<code>manual</code>, <code>disabled</code>, <code>auto</code>, or an integer &gt;= 0 (0..2 on nvidia fans; validation rejects other integers, also in <code>onExit.mode</code>). See <a href="../fan-controller-handback/#control-modes-take-manual-control-no-fallback">Control modes</a>.</td>
+<td>Mode written when fan2go takes control: <code>pwm</code>/<code>manual</code>, <code>disabled</code>, <code>auto</code>, or an integer &gt;= 0 (0..2 on nvidia fans and cmd fans with <code>setMode</code>; validation rejects other integers, also in <code>onExit.mode</code>). See <a href="../fan-controller-handback/#control-modes-take-manual-control-no-fallback">Control modes</a>.</td>
 </tr>
 <tr>
 <td><code>fans[].controlMode.onExit</code></td>
@@ -2913,7 +2913,12 @@ fan2go's own state).</p>
 <td>0..60 s, a unit is required (<code>3s</code>). The time a kick is held when fan2go can't read the RPM of the fan (default 3 s, at least 1 s). No effect with a working RPM sensor: the kick is held until the fan spins, <code>kickTimeout</code> is derived.</td>
 </tr>
 <tr>
-<td><code>fans[].cmd.setPwm/getPwm/getRpm.timeout</code></td>
+<td><code>fans[].cmd.setMode</code>, <code>getMode</code> (<code>exec</code>, <code>args</code>)</td>
+<td>-</td>
+<td>Cmd fan: <code>%mode%</code> in the <code>args</code> of <code>setMode</code> (required there) is <code>pwm</code>, <code>auto</code> or <code>disabled</code>; without <code>setMode</code> the fan has no control mode, without <code>getMode</code> (needs <code>setMode</code>) the original mode is unknown. See <a href="../fan-controller-handback/#control-modes-of-cmd-fans-setmode-and-getmode">Control modes of cmd fans</a>.</td>
+</tr>
+<tr>
+<td><code>fans[].cmd.setPwm/getPwm/getRpm/setMode/getMode.timeout</code></td>
 <td><code>2s</code></td>
 <td>Command timeout of <code>cmd</code> fans.</td>
 </tr>

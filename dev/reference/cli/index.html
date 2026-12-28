@@ -2121,8 +2121,11 @@ switch it to <code>pwm</code> first and back to <code>auto</code> when you are d
   (its curve, <code>minPwm</code>/<code>maxPwm</code> or <code>controlMode</code>) instead.</li>
 <li>Reading works while the daemon runs.</li>
 <li>If the fan can't provide the value, the command prints an error to stderr and exits with code 69. This happens for
-  <code>fan rpm</code> on a fan without an RPM sensor, and for <code>fan speed</code> on a fan whose PWM value can't be read back. A failed
-  read exits with 1.</li>
+  <code>fan rpm</code> on a fan without an RPM sensor, for <code>fan speed</code> on a fan whose PWM value can't be read back, and for
+  <code>fan mode</code> on a fan whose mode can be set but not read, e.g. a cmd fan with <code>setMode</code> and without <code>getMode</code>. A
+  failed read exits with 1.</li>
+<li><code>fan mode auto</code> and <code>fan mode disabled</code> also exit with 69 on a fan without a control mode: a file fan, or a cmd fan
+  without <code>setMode</code>.</li>
 </ul>
 <h3 id="print-fan-curve-data">Print fan curve data<a class="headerlink" href="#print-fan-curve-data" title="Permanent link">&para;</a></h3>
 <p>The fan analysis measures the RPM of each new fan at each PWM value and saves this RPM curve in the database.
@@ -2244,7 +2247,7 @@ date.</p>
 </tr>
 <tr>
 <td>69</td>
-<td>Not supported: a command that prints a single value can't read it because the device doesn't provide it, e.g. <code>fan2go fan --id &lt;id&gt; rpm</code> for a fan without an RPM sensor</td>
+<td>Not supported: a command that prints a single value can't read it because the device doesn't provide it, e.g. <code>fan2go fan --id &lt;id&gt; rpm</code> for a fan without an RPM sensor. Also <code>fan mode auto</code> for a fan without a control mode</td>
 </tr>
 <tr>
 <td>78</td>
