@@ -2074,7 +2074,8 @@ missing hwmon watcher in <code>internal/hwmon_watcher.go</code> and the webserve
   so it is stale, and it is recorded in the registry (<code>Registry.AddMissingHwmonSensor</code>), see
   <a href="#wait-for-missing-hwmon-devices">Wait for missing hwmon devices</a>. Any other sensor that can't be created is
   skipped with a warning and a notification. Every created sensor gets a first reading to seed its moving
-  average; if that fails, the sensor stays stale until the sensor monitor reads it.</li>
+  average, a function sensor after the sensors it combines; if that fails, the sensor stays stale until the
+  sensor monitor reads it.</li>
 <li>Curves.</li>
 <li>Fans: like sensors, a fan that can't be resolved or created is skipped with a warning and a notification. An
   hwmon fan whose device isn't found is recorded too (<code>Registry.AddMissingHwmonFan</code>).</li>

@@ -1866,6 +1866,8 @@ for what a PID controller is.</p>
 <li><code>difference</code>: the first value minus all others, at least 0.</li>
 <li><code>delta</code>: the highest value minus the lowest.</li>
 </ul>
+<p>To follow the hottest of several disks with a single curve, combine their temperatures with a
+<a href="../sensors/#function">function sensor</a> instead.</p>
 <h2 id="speed-values">Speed values<a class="headerlink" href="#speed-values" title="Permanent link">&para;</a></h2>
 <p>A curve value is a speed from <code>0</code> to <code>255</code>, or from <code>0%</code> to <code>100%</code>. <code>0%</code> is 0, <code>1%</code> is 1, and from there on the
 percentages rise in a straight line to <code>100%</code>, which is 255; so <code>20%</code> is about 50. <code>1%</code> is 1 and not 2.55 because 1

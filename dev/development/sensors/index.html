@@ -1371,6 +1371,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#function-sensors-are-polled-and-combine-the-last-readings-of-other-sensors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        function sensors are polled and combine the last readings of other sensors
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1980,6 +1991,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#function-sensors-are-polled-and-combine-the-last-readings-of-other-sensors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        function sensors are polled and combine the last readings of other sensors
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2216,7 +2238,7 @@ is too old counts as stale.</p>
 <p>All values are in milli-units (millidegrees Celsius for temperatures). Backends that report whole degrees
 (NVIDIA, SMART) multiply by 1000.</p>
 <h2 id="sensor-types">Sensor types<a class="headerlink" href="#sensor-types" title="Permanent link">&para;</a></h2>
-<p>Each entry under <code>sensors:</code> has an <code>id</code> and exactly one of <code>hwmon</code>, <code>nvidia</code>, <code>file</code>, <code>cmd</code> or <code>disk</code>.
+<p>Each entry under <code>sensors:</code> has an <code>id</code> and exactly one of <code>hwmon</code>, <code>nvidia</code>, <code>file</code>, <code>cmd</code>, <code>disk</code> or <code>function</code>.
 <code>sensors.NewSensor</code> picks the type from the sub-config.</p>
 <table>
 <thead>
@@ -2251,6 +2273,11 @@ is too old counts as stale.</p>
 <td><code>disk</code></td>
 <td>sysfs hwmon of the block device, fallback ATA SMART</td>
 <td>millidegrees</td>
+</tr>
+<tr>
+<td><code>function</code></td>
+<td>the last readings of other sensors</td>
+<td>their sum, difference, average, delta, minimum or maximum</td>
 </tr>
 </tbody>
 </table>
@@ -2554,6 +2581,35 @@ smartmontools sources. The PR states that it wasn't tested on hardware.</p>
 <li>It isn't documented whether SMART reads or <code>drivetemp</code> reads wake a sleeping disk.</li>
 <li>Without sysfs hwmon (SMART fallback), the device is still resolved and sysfs globbed on every read.</li>
 </ul>
+<h4 id="function-sensors-are-polled-and-combine-the-last-readings-of-other-sensors">function sensors are polled and combine the last readings of other sensors<a class="headerlink" href="#function-sensors-are-polled-and-combine-the-last-readings-of-other-sensors" title="Permanent link">&para;</a></h4>
+<p><strong>Decision</strong>: A function sensor has a sensor monitor like every other sensor. <code>FunctionSensor.GetValue</code> looks up its
+sensors in the registry (which <code>RegisterSensor</code> binds to it, like <code>RegisterCurve</code> for a function curve) and combines
+their last readings, checked with <code>FreshReading</code> like a curve does. If one of them is missing or stale, the read
+fails. The raw readings are combined, not the moving averages, so the value is smoothed once, by the monitor of the
+function sensor. Unlike a function curve, the result isn't clamped to 0..255: it is a temperature, and a
+<code>difference</code> can be negative. If a read fails because one of its sensors is stale, the monitor marks the function
+sensor as stale right away (<code>ReadingTracker.RecordStale</code>), until its next successful read. <code>initializeSensors</code> reads
+function sensors after the sensors they combine, so they have a first reading too. Validation rejects references to
+itself, to unknown ids and cycles, like for function curves.</p>
+<p><strong>Why</strong>: Many sensors that drive the same fans, e.g. 15 disks in the front bays of a server, otherwise need one curve
+per sensor and a function curve over them (<a href="https://github.com/markusressel/fan2go/pull/484">#484</a>). Combining the
+temperatures first needs one curve. Polling it like the other sensors means the moving average, the staleness check,
+the metrics and the API work for it. Without the stale mark, the last reading of a function sensor would count as
+fresh for another <code>sensorStaleTimeout</code> after one of its sensors went stale, and each further level of function sensors
+would add one more: fans would react to a broken sensor after 20 s or 30 s instead of 10 s, and never to one that can
+only be read now and then.</p>
+<p><strong>Who benefits</strong>: Users with many disks or other sensors that should drive the same fans.</p>
+<p><strong>Alternatives considered</strong>: A function sensor without a monitor, whose last reading, moving average and failures
+are computed from its sensors on every access. It would be stale exactly when one of its sensors is, but the
+monitors, the startup read and <code>fan2go sensor</code> would have to skip it, and its failure counts would have to be made
+up from those of its sensors. Giving the reading the time of the oldest reading it combines, instead of the stale mark:
+a PID curve only steps when its sensor has a newer reading, so while one sensor fails, it would hold its value for up to
+<code>sensorStaleTimeout</code>, even if another sensor gets hotter.</p>
+<p><strong>Trade-offs</strong>:</p>
+<ul>
+<li>The monitors run independently, so the value can lag the readings it combines by up to one <code>tempSensorPollingRate</code>
+  per level of function sensors, and so does the stale mark.</li>
+</ul>
 <h3 id="lifecycle">Lifecycle<a class="headerlink" href="#lifecycle" title="Permanent link">&para;</a></h3>
 <h4 id="sensors-are-recreated-on-reload">Sensors are recreated on reload<a class="headerlink" href="#sensors-are-recreated-on-reload" title="Permanent link">&para;</a></h4>
 <p><strong>Decision</strong>: On a config reload with a valid config, the daemon first stops the old sensor monitors
@@ -2615,7 +2671,7 @@ go through the failure handling.</p>
 <tbody>
 <tr>
 <td><code>id</code></td>
-<td>Unique. Referenced by <code>linear</code>, <code>staircase</code> and <code>pid</code> curves.</td>
+<td>Unique. Referenced by <code>linear</code>, <code>staircase</code> and <code>pid</code> curves, and by function sensors.</td>
 </tr>
 <tr>
 <td><code>hwmon.platform</code></td>
@@ -2653,13 +2709,22 @@ go through the failure handling.</p>
 <td><code>disk.device</code></td>
 <td>Required. Path or by-id name.</td>
 </tr>
+<tr>
+<td><code>function.type</code></td>
+<td>One of <code>sum</code>, <code>difference</code>, <code>average</code>, <code>delta</code>, <code>minimum</code>, <code>maximum</code>.</td>
+</tr>
+<tr>
+<td><code>function.sensors</code></td>
+<td>At least 2 ids of other sensors. No reference to itself, no cycles.</td>
+</tr>
 </tbody>
 </table>
 <p>Per fan, <code>onSensorFailure</code> (<code>restore</code> by default, or <code>max</code>) decides what happens to a fan while its curve can't be
 evaluated, e.g. because its sensor is stale. It is a fan option, not a sensor option. See
 <a href="../fan-controller/">fan controller</a>.</p>
 <p>The CLI command <code>fan2go sensor --id &lt;id&gt;</code> resolves one sensor like the daemon (<a href="https://github.com/markusressel/fan2go/issues/545">#545</a>), reads it once with
-<code>GetValue()</code> and prints the value in °C (the millidegrees divided by 1000, e.g. <code>46.0 °C</code>). It doesn't use the monitor, the average or the staleness check.</p>
+<code>GetValue()</code> and prints the value in °C (the millidegrees divided by 1000, e.g. <code>46.0 °C</code>). It doesn't use the monitor, the average or the staleness check.
+For a function sensor, it reads each of its sensors once first.</p>
 <h2 id="known-limitations-and-open-questions">Known limitations and open questions<a class="headerlink" href="#known-limitations-and-open-questions" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>One stale timeout for all sensors.</strong> Only <code>onSensorFailure: restore</code> has a hold before fan2go takes the fan

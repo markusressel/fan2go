@@ -2218,7 +2218,8 @@ and the size of the steps: <a href="../development/fan-controller-stalls/#kick-s
 <p>Curves don't read sensors; they use the values the sensor monitors recorded. A failed reading leaves the value
 unchanged. Only the first failure in a row and the recovery are logged.</p>
 <p>A sensor value is <strong>stale</strong> when its last good reading is older than <code>sensorStaleTimeout</code>, or when it was never read.
-A curve with a stale sensor can't be evaluated, and neither can a <code>function</code> curve that uses such a curve.</p>
+A <code>function</code> sensor is also stale while one of the sensors it combines is. A curve with a stale sensor can't be
+evaluated, and neither can a <code>function</code> curve that uses such a curve.</p>
 <p>While a fan's curve can't be evaluated, fan2go applies its <code>onSensorFailure</code> setting:</p>
 <ul>
 <li><code>restore</code> (default): hand the fan back like on exit, usually to the BIOS. If that would leave the fan at a fixed
