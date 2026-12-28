@@ -154,7 +154,7 @@ curves:
 	cfg := configuration.FanConfig{ID: "missing_fan", HwMon: &configuration.HwMonFanConfig{
 		Platform: "fan2go-test-platform-that-does-not-exist", RpmChannel: 1, PwmChannel: 1}}
 	p := saveOriginalStateOf(t, dbDir, cfg, persistence.FanOriginalState{
-		Hardware: "hwmon:fan2go-test-platform-that-does-not-exist/0/pwm1", Pwm: &pwm})
+		Hardware: "hwmon:fan2go-test-platform-that-does-not-exist/pwm1", Pwm: &pwm})
 
 	// WHEN
 	err := resetCmd.RunE(resetCmd, []string{})

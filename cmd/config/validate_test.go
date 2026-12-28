@@ -36,15 +36,15 @@ func TestKnownQuirksAdvice(t *testing.T) {
 	config := configuration.Configuration{
 		FanController: configuration.FanControllerConfig{AdjustmentTickRate: 200 * time.Millisecond},
 		Fans: []configuration.FanConfig{
-			{ID: "cpu", HwMon: &configuration.HwMonFanConfig{Platform: "thinkpad"},
+			{ID: "cpu", HwMon: &configuration.HwMonFanConfig{Platform: "thinkpad", RpmChannel: 1},
 				ControlAlgorithm: &configuration.ControlAlgorithmConfig{Direct: &configuration.DirectControlAlgorithmConfig{Deadband: 2.55}}},
-			{ID: "front", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro"}, SetPwmToGetPwmMap: identity},
+			{ID: "front", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro", RpmChannel: 1}, SetPwmToGetPwmMap: identity},
 			// autodetect is the same as no setPwmToGetPwmMap: no advice
-			{ID: "top", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro"}, SetPwmToGetPwmMap: autodetect},
+			{ID: "top", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro", RpmChannel: 1}, SetPwmToGetPwmMap: autodetect},
 			// no entry, not found, quirks disabled, not hwmon: no advice
-			{ID: "case", HwMon: &configuration.HwMonFanConfig{Platform: "nct6798"}, SetPwmToGetPwmMap: identity},
-			{ID: "missing", HwMon: &configuration.HwMonFanConfig{Platform: "d5next"}, SetPwmToGetPwmMap: identity},
-			{ID: "rear", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro"}, SetPwmToGetPwmMap: identity, Quirks: disabledQuirks},
+			{ID: "case", HwMon: &configuration.HwMonFanConfig{Platform: "nct6798", RpmChannel: 1}, SetPwmToGetPwmMap: identity},
+			{ID: "missing", HwMon: &configuration.HwMonFanConfig{Platform: "d5next", RpmChannel: 1}, SetPwmToGetPwmMap: identity},
+			{ID: "rear", HwMon: &configuration.HwMonFanConfig{Platform: "corsaircpro", RpmChannel: 1}, SetPwmToGetPwmMap: identity, Quirks: disabledQuirks},
 			{ID: "file", File: &configuration.FileFanConfig{Path: "/tmp/x"}, SetPwmToGetPwmMap: identity},
 		},
 	}

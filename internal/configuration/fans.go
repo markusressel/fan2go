@@ -368,10 +368,17 @@ func (c FanConfig) QuirksEnabled() bool {
 }
 
 type HwMonFanConfig struct {
-	Platform   string `json:"platform"`
-	Index      int    `json:"index"`
-	RpmChannel int    `json:"rpmChannel"`
-	PwmChannel int    `json:"pwmChannel"`
+	// Platform is a regex for the platform of the fan as printed by 'fan2go detect'
+	Platform string `json:"platform"`
+	// Index is the 1-based position of the fan among the fans of its chip, set by fan2go when the fan is resolved. The
+	// config key was removed in 1.0.0 (use RpmChannel or PwmChannel); it is still decoded, so that the config
+	// validation can reject it.
+	Index int `json:"index"`
+	// RpmChannel is the N of the fanN_input file of the fan. It is not set for a fan without an RPM sensor, which is
+	// found by its PwmChannel, and -1 once such a fan is resolved.
+	RpmChannel int `json:"rpmChannel"`
+	// PwmChannel is the N of the pwmN file that controls the fan (default: RpmChannel)
+	PwmChannel int `json:"pwmChannel"`
 	// SysfsPath, RpmInputPath, PwmPath and PwmEnablePath are the sysfs paths of the hwmon device and the fan's files
 	// (set by fan2go, not configurable)
 	SysfsPath     string `json:"sysfsPath"`

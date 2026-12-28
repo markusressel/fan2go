@@ -42,7 +42,7 @@ the daemon can't find a hwmon fan, it logs:
 couldn't update fan config from hwmon for <id>: no hwmon fan matched fan config: ... Skipping until it appears.
 ```
 
-Compare `platform`, `rpmChannel` or `index` of the fan with the output of `fan2go detect`, see
+Compare `platform`, `rpmChannel` and `pwmChannel` of the fan with the output of `fan2go detect`, see
 [HwMon](../configuration/fans.md#hwmon). If the fan isn't in `fan2go detect` at all, see
 [the entry above](#why-doesnt-my-fan-appear-in-fan2go-detect). fan2go keeps checking for the skipped fan and takes
 control of it once its device appears (e.g. a driver that is loaded late during boot).

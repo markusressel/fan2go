@@ -210,7 +210,7 @@ possible: with `pwmMap` and `setPwmToGetPwmMap` set to non-autodetect modes and 
 mappings and boundaries come from the config, but the RPM curve is still measured once.
 
 **Trade-offs**: The data is keyed by the fan `id` only. It goes stale if the hardware behind an `id` changes (other
-hwmon index, new fan) or if the `pwmMap` config changes. The user has to run `fan2go fan --id <id> init` (or `reset`)
+hwmon channel, new fan) or if the `pwmMap` config changes. The user has to run `fan2go fan --id <id> init` (or `reset`)
 then. A change of the [known hardware quirks](../reference/hardware-quirks.md#persistence) entry of a hwmon fan doesn't delete
 usable data either: fan2go keeps it and logs a warning that recommends `fan init`.
 

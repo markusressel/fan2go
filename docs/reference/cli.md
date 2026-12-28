@@ -65,9 +65,9 @@ $ fan2go detect
 =========== hwmon: ============
 
 > Platform: nct6798-isa-0290
- Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
-          1      1            1            hwmon4/fan1  0     153  Manual  -
-          2      2            2            hwmon4/fan2  1223  104  Manual  -
+ Fans     PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
+          1            1            hwmon4/fan1  0     153  Manual  -
+          2            2            hwmon4/fan2  1223  104  Manual  -
  Sensors  Channel  Label                  Value
           1        SYSTIN (temp1_input)   41000
 ```
@@ -77,7 +77,7 @@ $ fan2go detect
 
 - `Platform` is the name to use as `platform` in the config. If the name in `sensors` differs, it follows in
   brackets, e.g. `nct6798-isa-0290 (sensors: ...)`. Both work.
-- Fans: `Index`, `PWM Channel` and `RPM Channel` identify the fan on the device. `RPM` and `PWM` are the current
+- Fans: `PWM Channel` and `RPM Channel` identify the fan on the device. `RPM` and `PWM` are the current
   readings, `Mode` is the control mode (`Auto`, `Manual`, `Disabled` or `Unknown`). `Quirks` is the id of the
   [known hardware quirks](hardware-quirks.md) entry of the device, `-` if it has none. A value that can't be read is
   `N/A`.

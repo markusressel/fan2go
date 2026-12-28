@@ -223,7 +223,7 @@ When it is saved, used and deleted:
 
 How an entry is matched to its fan:
 
-- The entry stores a hardware key built from stable config values (hwmon `platform/index/pwmChannel`, nvidia
+- The entry stores a hardware key built from stable config values (hwmon `platform/pwmChannel`, nvidia
   `device/index`, file `path`, cmd `setPwm` command), not from resolved sysfs paths. It also stores the part of the
   fan config that is needed to find the device and hand it back (`FanOriginalState.Fan`, see below).
 - An entry belongs to the fan if the key matches and, for hwmon fans, the saved identity of the hwmon device

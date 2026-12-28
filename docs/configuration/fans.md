@@ -44,9 +44,9 @@ the part of `fan2go detect` for one chip:
 
 ```shell
 > Platform: nct6798-isa-0290
- Fans     Index  PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
-          1      1            1            hwmon4/fan1  0     153  Manual  -
-          2      2            2            hwmon4/fan2  1223  104  Manual  -
+ Fans     PWM Channel  RPM Channel  Label        RPM   PWM  Mode    Quirks
+          1            1            hwmon4/fan1  0     153  Manual  -
+          2            2            hwmon4/fan2  1223  104  Manual  -
 ```
 
 ```yaml
@@ -65,12 +65,21 @@ fans:
 - `platform` is a regex for the name of the chip. It is case-insensitive and only has to match a part of the name, so
   `nct6798`, `it8620` or `amdgpu` is enough. See [Platform names](#platform-names).
 - `rpmChannel` is the number of the fan header on the chip, which stays the same as long as you don't plug the fan
-  into another header. Instead of `rpmChannel`, you can set `index` (the Index column), which counts the fans in the
-  order the kernel lists them. It can change when the hardware changes, so prefer `rpmChannel`. A fan needs exactly
-  one of the two.
+  into another header.
 - `pwmChannel` is the output that sets the speed. Linux doesn't know which output drives which fan: one output may
   drive several fans, and a fan may have no output. fan2go uses the output with the number of `rpmChannel`, unless you
   set `pwmChannel`.
+
+For a fan without an RPM sensor, set only `pwmChannel`. fan2go then never reads an RPM for it, also if the chip has an
+RPM sensor with the same number. In `fan2go detect`, the `RPM Channel` of such a fan is `N/A`, and no other row of the
+chip has its `PWM Channel`. If another row has it, both rows are the same fan: use the `rpmChannel` of that row. With
+libsensors before 3.6.1, `fan2go detect` doesn't list fans without an RPM sensor, but `pwmChannel` still works.
+
+```yaml
+    hwmon:
+      platform: nct6798
+      pwmChannel: 7
+```
 
 Some hardware gives limited control over a fan: it may run at 30% or more whatever fan2go sets, even if the BIOS can
 stop it.
@@ -235,7 +244,8 @@ fans:
 
 - `minPwm`: the lowest PWM value at which the fan keeps spinning. Raise it if the fan stops at low curve values.
 - `startPwm`: the lowest PWM value at which the stopped fan starts. With a value that is too small, the fan may not
-  start. Without a configured `minPwm`, `startPwm` is also the `minPwm`, so the fan may then stop at low curve values.
+  start. If you set `startPwm` but not `minPwm`, fan2go uses it as `minPwm` too, so a value that is too small can also
+  make the fan stop at low curve values.
 - `maxPwm`: the PWM value for the highest curve value. Set it lower to make the fan quieter at full speed (every fan
   type). `fan2go fan --id <id> curve` shows the RPM the fan analysis measured at each PWM value, which helps to pick
   one. fan2go also uses a configured `maxPwm` when it needs full cooling: with `onSensorFailure: max`, or for a
@@ -243,7 +253,7 @@ fans:
 - `maxPwmRule`: where `maxPwm` comes from if you don't set it. `fullRange` (default) is 255. `saturation` is the
   saturation point of the fan: the lowest PWM value at which it reaches 98% of its top RPM. Many fans reach it well
   below 255, so higher values hardly make them faster. For a fan at full speed at PWM 150, the curve then spreads over
-  0 to 150. Only hwmon and NVIDIA fans are analyzed; see [maxPwm](../how-it-works.md#maxpwm).
+  `minPwm` to 150. Only hwmon and NVIDIA fans are analyzed; see [maxPwm](../how-it-works.md#maxpwm).
 
 The three values are in `0..255`; `minPwm` and `startPwm` must not be greater than `maxPwm`. A `minPwm` above
 `startPwm` only gives a warning. Like every value of this section, they are target values: fan2go maps them through
@@ -255,7 +265,7 @@ Values you don't set come from the fan analysis:
 
 | | hwmon and NVIDIA fans with an RPM curve | File and cmd fans, fans without an RPM sensor |
 |---|---|---|
-| `minPwm` | configured, else `startPwm` | configured, else the configured `startPwm`, else 0 |
+| `minPwm` | configured, else the configured `startPwm`, else measured | configured, else the configured `startPwm`, else 0 |
 | `startPwm` | configured, else measured | configured (file and cmd fans: else `minPwm`, at least 1) |
 | `maxPwm` | configured, else 255 or the saturation point (`maxPwmRule`) | configured, else 255 |
 
@@ -549,8 +559,8 @@ All three are on by default.
 | `id` | required | [Fans](#fans) |
 | `curve` | required | [Curves](curves.md) |
 | `hwmon.platform` | required | [HwMon](#hwmon) |
-| `hwmon.rpmChannel`, `hwmon.index` | one of them required | [HwMon](#hwmon) |
-| `hwmon.pwmChannel` | `rpmChannel` | [HwMon](#hwmon) |
+| `hwmon.rpmChannel` | required, except for a fan without an RPM sensor | [HwMon](#hwmon) |
+| `hwmon.pwmChannel` | `rpmChannel`; required without it | [HwMon](#hwmon) |
 | `nvidia.device`, `nvidia.index` | required | [NVIDIA](#nvidia) |
 | `file.path` | required | [File](#file) |
 | `file.rpmPath` | none | [File](#file) |
@@ -593,6 +603,10 @@ Durations need a unit (see [Durations](index.md#durations)).
       percent values (`50%`) used to be clamped (from `40%` on, the fan ran at full speed) and now give the speed
       they name, so such fans run slower above 39 %. fan2go converts the saved analysis data of NVIDIA fans on the
       first start.
+    - **`index` of hwmon fans** was removed, because it counted the fans of the chip and could change to another fan.
+      Run `fan2go detect` and use the `RPM Channel` of the fan as `rpmChannel`; it can differ from the old index. If it
+      is `N/A`, see [HwMon](#hwmon): another row may be the same fan, else use its `PWM Channel` as `pwmChannel`. NVIDIA
+      fans keep their `index`.
     - **Keys fan2go fills in itself** (`sysfsPath`, `rpmInputPath`, `pwmPath`, `pwmEnablePath`, `hwmonName` and
       `modalias` of hwmon fans, which the REST API shows) can't be set in the config file. Older versions ignored
       them; fan2go now refuses to start with an error that names the key (exit code 78). Remove them.

@@ -134,5 +134,16 @@
       "a failed setMode with auto sets the fan to full speed, or to its original PWM value if there is no getMode and the value is known",
       "commands run as the user fan2go unless they set runAsRoot: true"
     ]
+  },
+  {
+    "id": "q14",
+    "topic": "hwmon fans",
+    "question": "`fan2go detect` shows RPM Channel N/A for my fan. My old configuration used `index: 8` for it. What do I write in 1.0?",
+    "answer": "`index` of hwmon fans was removed in 1.0.0. A fan with RPM Channel N/A has no RPM sensor: set only `pwmChannel` to the number in its PWM Channel column. If another row has the same PWM Channel and an RPM Channel, it is the same fan: use that `rpmChannel` instead.",
+    "facts": [
+      "hwmon.index is rejected with exit code 78; nvidia.index stays",
+      "pwmChannel without rpmChannel means that fan2go reads no RPM for the fan",
+      "the channel can differ from the old index"
+    ]
   }
 ]

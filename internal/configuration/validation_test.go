@@ -470,7 +470,7 @@ func TestValidateDuplicateSensorId(t *testing.T) {
 	assert.EqualError(t, err, fmt.Sprintf("duplicate sensor id detected: %s", sensorId))
 }
 
-func TestValidateFanHasIndexOrChannel(t *testing.T) {
+func TestValidateFanHasChannel(t *testing.T) {
 	// GIVEN
 	config := Configuration{
 		Fans: []FanConfig{
@@ -505,47 +505,46 @@ func TestValidateFanHasIndexOrChannel(t *testing.T) {
 	err := ValidateConfig(&config, "")
 
 	// THEN
-	assert.EqualError(t, err, "fan fan: must have one of index or rpmChannel, must be >= 1")
+	assert.EqualError(t, err, "fan fan: hwMon.rpmChannel is missing (the RPM Channel column of `fan2go detect`). "+
+		"For a fan without an RPM sensor, set only hwMon.pwmChannel")
 }
 
-func TestValidateFanIndex(t *testing.T) {
-	// GIVEN
-	config := Configuration{
-		Fans: []FanConfig{
-			{
-				ID:    "fan",
-				Curve: "curve",
-				HwMon: &HwMonFanConfig{
-					Index: -1,
-				},
-			},
-		},
-		Curves: []CurveConfig{
-			{
-				ID: "curve",
-				Linear: &LinearCurveConfig{
-					Sensor: "sensor",
-					Min:    0,
-					Max:    100,
-				},
-				Function: nil,
-			},
-		},
-		Sensors: []SensorConfig{
-			{
-				ID: "sensor",
-				File: &FileSensorConfig{
-					Path: "",
-				},
-			},
-		},
+func TestValidateFans_HwmonIndexAndChannels(t *testing.T) {
+	const removed = "fan fan: hwMon.index was removed in 1.0.0, replace it with hwMon.rpmChannel"
+	tests := map[string]struct {
+		hwmon   HwMonFanConfig
+		wantErr string
+	}{
+		"rpmChannel":                         {hwmon: HwMonFanConfig{RpmChannel: 1}},
+		"rpmChannel, pwmChannel":             {hwmon: HwMonFanConfig{RpmChannel: 1, PwmChannel: 2}},
+		"pwmChannel, fan without RPM sensor": {hwmon: HwMonFanConfig{PwmChannel: 2}},
+		"negative pwmChannel alone":          {hwmon: HwMonFanConfig{PwmChannel: -1}, wantErr: "fan fan: invalid pwmChannel, must be >= 1"},
+		"index":                              {hwmon: HwMonFanConfig{Index: 2}, wantErr: removed},
+		"index, pwmChannel":                  {hwmon: HwMonFanConfig{Index: 2, PwmChannel: 3}, wantErr: removed},
+		"negative index":                     {hwmon: HwMonFanConfig{Index: -1}, wantErr: removed},
+		"index, rpmChannel":                  {hwmon: HwMonFanConfig{Index: 2, RpmChannel: 2}, wantErr: "fan fan: hwMon.index was removed in 1.0.0, remove it (hwMon.rpmChannel replaces it)"},
 	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			tt.hwmon.Platform = "nct6798"
+			err := validateFans(&Configuration{Curves: []CurveConfig{{ID: "curve"}}, Fans: []FanConfig{{ID: "fan", Curve: "curve", HwMon: &tt.hwmon}}})
 
-	// WHEN
-	err := ValidateConfig(&config, "")
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
 
-	// THEN
-	assert.EqualError(t, err, "fan fan: invalid index, must be >= 1")
+func TestLoadConfig_RemovedHwmonFanIndex_IsDecoded(t *testing.T) {
+	cfg, err := loadConfigFromYamlWithError(t, "fans:\n  - id: cpu\n    hwMon:\n      platform: nct6798\n      index: 3\n")
+
+	// decoded, so that the validation can reject it
+	require.NoError(t, err)
+	require.Len(t, cfg.Fans, 1)
+	assert.Equal(t, 3, cfg.Fans[0].HwMon.Index)
 }
 
 func TestValidateFanChannel(t *testing.T) {

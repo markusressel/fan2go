@@ -334,7 +334,7 @@ lm-sensors.
 **Trade-offs**:
 
 - Without libsensors, `ignore` and `compute` statements of `/etc/sensors3.conf` don't apply. An `ignore` changes
-  the `index` of the following inputs of a chip (shown for sensors, still configurable for hwmon fans), so it can
+  the `index` of the following inputs of a chip (shown by the REST API), so it can
   differ with and without libsensors. `channel` is not affected. `compute` only changes min, max and the value shown by
   `fan2go detect`.
 - `ignore` statements in `/etc/sensors.d` were never applied, and still aren't.

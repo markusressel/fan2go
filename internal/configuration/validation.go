@@ -551,6 +551,24 @@ func removedHwmonSensorIndexError(sensorConfig SensorConfig) error {
 		sensorConfig.ID, action, sensorConfig.HwMon.Platform)
 }
 
+// removedHwmonFanIndexError returns the error for an hwmon fan that still uses index, which was removed in 1.0.0. The
+// index counted the fans of the chip, so like for sensors (see removedHwmonSensorIndexError), only fan2go detect can
+// tell the channel.
+func removedHwmonFanIndexError(fanConfig FanConfig) error {
+	if fanConfig.HwMon.RpmChannel > 0 {
+		return fmt.Errorf("fan %s: hwMon.index was removed in 1.0.0, remove it (hwMon.rpmChannel replaces it)", fanConfig.ID)
+	}
+	withoutRpmSensor := "set only hwMon.pwmChannel, from the PWM Channel column"
+	if fanConfig.HwMon.PwmChannel > 0 {
+		withoutRpmSensor = "remove hwMon.index and keep hwMon.pwmChannel"
+	}
+	return fmt.Errorf("fan %s: hwMon.index was removed in 1.0.0, replace it with hwMon.rpmChannel. The channel can "+
+		"differ from the index: run `fan2go detect` and use the number in the RPM Channel column of the fan in the table "+
+		"of platform %s (the index counted the rows of that table, from 1). If it is N/A, use the row with the same PWM "+
+		"Channel that has an RPM Channel. Without such a row, the fan has no RPM sensor: %s",
+		fanConfig.ID, fanConfig.HwMon.Platform, withoutRpmSensor)
+}
+
 func isSensorConfigInUse(config SensorConfig, curves []CurveConfig) bool {
 	for _, curveConfig := range curves {
 		if curveConfig.Function != nil {
@@ -904,11 +922,12 @@ func validateFans(config *Configuration) error {
 		}
 
 		if fanConfig.HwMon != nil {
-			if (fanConfig.HwMon.Index != 0 && fanConfig.HwMon.RpmChannel != 0) || (fanConfig.HwMon.Index == 0 && fanConfig.HwMon.RpmChannel == 0) {
-				return fmt.Errorf("fan %s: must have one of index or rpmChannel, must be >= 1", fanConfig.ID)
+			if fanConfig.HwMon.Index != 0 {
+				return removedHwmonFanIndexError(fanConfig)
 			}
-			if fanConfig.HwMon.Index < 0 {
-				return fmt.Errorf("fan %s: invalid index, must be >= 1", fanConfig.ID)
+			if fanConfig.HwMon.RpmChannel == 0 && fanConfig.HwMon.PwmChannel == 0 {
+				return fmt.Errorf("fan %s: hwMon.rpmChannel is missing (the RPM Channel column of `fan2go detect`). "+
+					"For a fan without an RPM sensor, set only hwMon.pwmChannel", fanConfig.ID)
 			}
 			if fanConfig.HwMon.RpmChannel < 0 {
 				return fmt.Errorf("fan %s: invalid rpmChannel, must be >= 1", fanConfig.ID)

@@ -210,7 +210,7 @@ the analysis, and its controller still uses the true original state: it restores
 
 The fan is found with the part of the fan config that was saved with the state (`FanOriginalState.Fan`: the device,
 `controlMode.onExit`, the configured `pwmMap` and `quirks.enabled`), not with the current config. An hwmon fan is
-resolved again from platform, index and channels, but only among the hwmon devices with the saved identity: the
+resolved again from platform and channels, but only among the hwmon devices with the saved identity: the
 `name` and `device/modalias` of the hwmon device and the resolved path of its `device` link (`hwmon.DevicePath`). So a
 platform regex that matches several chips doesn't resolve to another chip that appeared meanwhile. After the
 resolution, the identity is checked again; a device that doesn't match is not touched. There is one hwmon scan, only
@@ -414,6 +414,7 @@ code 78) with an error that names the exact replacement:
 | fan `controlLoop` | `controlAlgorithm.pid` with the same gains (see [control-algorithms.md](control-algorithms.md)) |
 | fan `pwmMap` as a bare map (e.g. `pwmMap: {0: 0, 255: 255}`) | the same points under `pwmMap.values` (step interpolation, as before) |
 | sensor `hwMon.index` | `hwMon.channel`, from the `Channel` column of `fan2go detect` (the index counted its rows; validation doesn't read the hardware, so it can't name the channel) |
+| fan `hwMon.index` | `hwMon.rpmChannel`, or for a fan without an RPM sensor `hwMon.pwmChannel`, from `fan2go detect`. The index counted the fans and PWM outputs of the chip, so an `ignore` statement in `/etc/sensors3.conf`, a missing libsensors, or one before 3.6.1 (which doesn't list PWM outputs) could change it. `pwmChannel` alone is new: before, only `index` could select a PWM output without an RPM sensor |
 | `controlAlgorithm.direct.maxPwmChangePerCycle` | `rampUp` and `rampDown` with the same limit per second at the configured `fanController.adjustmentTickRate` (see [control-algorithms.md](control-algorithms.md)) |
 
 The removed keys are still decoded (`Configuration.RemovedControllerAdjustmentTickRate`,
