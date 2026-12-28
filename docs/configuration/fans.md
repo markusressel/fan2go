@@ -403,8 +403,8 @@ If the mode can't be set, fan2go doesn't control the fan; there is no fallback t
 `onExit` is what fan2go does when it stops, when a fan controller stops because of an error, and with
 `onSensorFailure: restore`:
 
-- `restore` (default): restore the original control mode and PWM value. A control mode fan2go couldn't read when it
-  started is not restored. If the original PWM value is unknown (e.g. a cmd fan without `getPwm`), the fan is set to
+- `restore` (default): restore the original control mode and PWM value. If fan2go couldn't read the control mode when
+  it started, but can set it (e.g. a cmd fan with `setMode` and without `getMode`), it sets `auto`. If the original PWM value is unknown (e.g. a cmd fan without `getPwm`), the fan is set to
   full speed, unless it is handed back to automatic control.
 - `none`: leave the fan at the last speed fan2go set, for hardware controllers that remember their PWM setting (see
   [issue #416](https://github.com/markusressel/fan2go/issues/416)).

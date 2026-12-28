@@ -65,7 +65,7 @@ A sensor script works the same way: it prints the value in milli-units.
 
 Some devices control their fans on their own until a program takes over, e.g. servers and many laptops. Tell fan2go how
 to switch between the two with `setMode`, so that the device controls the fan again when fan2go stops or a sensor
-fails. This script does it for older Dell PowerEdge servers with `ipmitool`:
+fails. This script (untested) does it for older Dell PowerEdge servers with `ipmitool`:
 
 ```sh
 #!/bin/sh
@@ -76,6 +76,8 @@ case "$1" in
   *)    echo "unknown mode: $1" >&2; exit 1 ;;
 esac
 ```
+
+Use it as `setMode`, next to the script that sets the speed (`server-fan-speed` here):
 
 ```yaml
 fans:
@@ -95,10 +97,13 @@ fans:
 - fan2go sets `pwm` before its first PWM value, and `auto` when it hands the fan back. If the device can report its
   mode, add `getMode`: fan2go then restores the mode the fan had before instead of always `auto`, and sets `pwm` again
   if another program changes the mode.
-- A script only needs `disabled` if you set it in [`controlMode`](../configuration/fans.md#on-exit), or if `getMode` can
-  print it.
+- `disabled` means that nothing controls the fan, which usually makes it run at full speed. Your script only needs it
+  if the config sets it in [`controlMode`](../configuration/fans.md#on-exit), or if your `getMode` can print it.
 - The command must exit with a code other than 0 if it can't set the mode. If `pwm` fails, fan2go doesn't control the
-  fan. If `auto` fails, it sets the fan to full speed, or to its original PWM value if it only assumed `auto`.
+  fan. If `auto` fails, it sets the fan to full speed. Without `getMode`, it sets the PWM value the fan had before
+  instead, if `getPwm` could read it.
+- Under the systemd unit, `ipmitool` also needs access to its device, see
+  [Running under systemd](#running-under-systemd).
 
 Try it with the daemon stopped: `sudo fan2go fan --id server mode auto`.
 
