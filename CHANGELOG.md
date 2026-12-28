@@ -45,9 +45,9 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
   See [Which user a command runs as](docs/guides/external-commands.md#which-user-a-command-runs-as).
 - **A failing sensor hands the fan back.** When the curve of a fan can't be evaluated (a sensor without a reading for
   `sensorStaleTimeout`, 10 s by default), the fan goes back to its original mode, usually the BIOS, until the sensor
-  works again. A fan without an automatic mode (e.g. file and cmd fans) runs at full speed instead. 0.16 kept the last
-  value of most failing sensors. Set `onSensorFailure: max` for full speed on every fan, e.g. for a case fan that
-  follows a GPU sensor. See [Sensor failure](docs/configuration/fans.md#sensor-failure).
+  works again. A fan without an automatic mode (file fans, cmd fans without `setMode`) runs at full speed instead.
+  0.16 kept the last value of most failing sensors. Set `onSensorFailure: max` for full speed on every fan, e.g. for a
+  case fan that follows a GPU sensor. See [Sensor failure](docs/configuration/fans.md#sensor-failure).
 - **The default control algorithm is `direct`** with a time constant of 2 s, instead of `pid`. Fans settle about as
   fast and don't overshoot at slow tick rates. Set `controlAlgorithm: pid` to keep the old one; an omitted PID gain
   now takes its default instead of 0. See [Smoothing](docs/configuration/fans.md#smoothing).
@@ -158,8 +158,8 @@ has a documentation site. Many old config forms are gone: run `fan2go config val
 - **it87 chips:** `pwm_enable` 0 at PWM 255 counts as manual mode, and names with a Gigabyte board id are
   recognized. ([#577], [#647])
 - **A fan whose PWM is read-only** is no longer handed back. ([#648])
-- **`onExit.mode: auto` on a file or cmd fan** that has no control mode left it at its last speed on exit. It now gets its
-  original PWM value, or full speed. ([#665])
+- **`onExit.mode: auto` on a fan without a control mode** (e.g. a file fan) left it at its last speed on exit. It now
+  gets its original PWM value, or full speed, and `fan mode auto` prints an error for it. ([#665])
 - **`fan init` panicked** after a successful run. ([#580])
 - **Staircase curves** were missing from `curve list`, and their hysteresis was rounded to whole degrees. ([#599], [#625])
 - **Config errors** name the config key instead of a Go field. ([#631])

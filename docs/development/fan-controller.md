@@ -386,8 +386,8 @@ next cycle tries again. How a sensor problem becomes a curve error is in
 - `restore` (default, `FanConfig.GetOnSensorFailure`): hand the fan back once, with the same logic as on exit. It
   only counts as success if the fan is [handed back](#glossary) (`restoreControlMode` returns `handedOver`).
   Otherwise the fan is set to the fail-safe speed like `max`, and the failure state is `max`. That happens with
-  `onExit: none`, with only `onExit.speed`, with an original mode of manual PWM, with a mode that is unknown or not
-  writable (e.g. `file` and `cmd` fans), and when the original state was never captured. The restore writes the
+  `onExit: none`, with only `onExit.speed`, with an original mode of manual PWM, with a mode that is not writable
+  (e.g. `file` fans and `cmd` fans without `setMode`) or can't be written, and when the original state was never captured. The restore writes the
   original mode and PWM value before that, in the same update.
     - If writing the original control mode fails, `restoreControlMode` sets full speed itself, but doesn't count
       that as handed over: the mode didn't change, and nobody else keeps the fan at full speed (the EC, the driver

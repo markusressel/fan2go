@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/markusressel/fan2go/cmd/global"
 	"github.com/markusressel/fan2go/internal/persistence"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,6 +119,14 @@ func TestFanMode_DaemonRunning_RefusesToWriteButReads(t *testing.T) {
 	assert.ErrorContains(t, err, "can't set the control mode of fan file_fan")
 	assert.ErrorContains(t, err, "Stop the daemon first")
 	assert.NoError(t, modeCmd.RunE(modeCmd, []string{}))
+}
+
+func TestFanMode_FanWithoutControlMode_NotSupported(t *testing.T) {
+	useFileFanConfig(t, t.TempDir())
+
+	assert.ErrorIs(t, modeCmd.RunE(modeCmd, []string{"auto"}), global.ErrNotSupported)
+	assert.ErrorIs(t, modeCmd.RunE(modeCmd, []string{"0"}), global.ErrNotSupported)
+	assert.NoError(t, modeCmd.RunE(modeCmd, []string{"pwm"}), "it is always in manual mode")
 }
 
 func TestFanRpmAndCurve_DaemonRunning_DontTakeTheLock(t *testing.T) {

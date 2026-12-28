@@ -55,6 +55,10 @@ daemon runs, because it controls the fan and would overwrite the value.`,
 				return err
 			}
 			defer release()
+			if controlMode != fans.ControlModePWM && !fan.Supports(fans.FeatureControlModeWrite) {
+				// without this, a file fan or a cmd fan without setMode would ignore the mode
+				return fmt.Errorf("fan %s has no control mode that can be set (a cmd fan needs cmd.setMode): %w", fan.GetId(), global.ErrNotSupported)
+			}
 			err = fan.SetControlMode(controlMode)
 			if err != nil {
 				return err

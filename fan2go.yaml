@@ -200,7 +200,8 @@ fans:
     #   restore (default): hand the fan back like on exit (see controlMode.onExit), e.g. to the BIOS,
     #                      and take control again once the curve has been evaluable for
     #                      2 x sensorStaleTimeout. If that would leave the fan at a fixed PWM value
-    #                      (e.g. its original mode was manual, a file or cmd fan, or onExit: none),
+    #                      (e.g. its original mode was manual, a file fan, a cmd fan
+    #                      without setMode, or onExit: none),
     #                      the fan is set like with max instead.
     #   max:               set the fan to its configured maxPwm, or full speed (255) if
     #                      none is configured. Use this for full cooling whenever a sensor fails.

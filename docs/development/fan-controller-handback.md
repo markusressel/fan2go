@@ -96,7 +96,9 @@ fan2go could only leave such a fan at a fixed PWM on exit, and `onSensorFailure:
   command says whether it worked, and the third-party check finds a wrong mode while fan2go runs.
 
 **Trade-offs**: Taking control and handing back run one more command each, so a hanging `setMode` delays the exit by its
-`timeout`. The mode of a device whose `setPwm` switches to manual control on its own is set twice.
+`timeout`, or twice that without `getMode` (`auto` fails, then `pwm` with the original PWM). If the device is in manual
+mode when fan2go starts for the first time, e.g. because an earlier `setPwm` script left it there, `getMode` makes that
+the original mode, and every exit restores it. The mode of a device whose `setPwm` switches to manual control on its own is set twice.
 
 ### Snapshot the original state, restore it exactly once
 

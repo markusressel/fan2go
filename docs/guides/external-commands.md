@@ -107,6 +107,11 @@ fans:
 
 Try it with the daemon stopped: `sudo fan2go fan --id server mode auto`.
 
+!!! warning "Set the mode to `auto` once before you add `getMode`"
+
+    If a script switched the device to manual control earlier, `getMode` reports `pwm` when fan2go starts, and fan2go
+    restores that manual mode every time it stops. Run the command above once, then start fan2go.
+
 ## Which user a command runs as
 
 The systemd unit runs fan2go as root, because writing PWM values to sysfs needs root. fan2go doesn't run your commands
@@ -206,8 +211,9 @@ config file '/etc/fan2go/fan2go.yaml' has invalid permissions: owner is not root
 ## Side effects
 
 Commands run often: a sensor command at every sensor reading, `getPwm` and `getRpm` while fan2go monitors the fan,
-and `setPwm` whenever the PWM value changes. `getMode` runs about every 10 seconds, `setMode` only when the mode has to
-change.
+and `setPwm` whenever the PWM value changes. `getMode` runs about every 10 seconds, and more often after an
+unexpected mode or a failed `setPwm`. `setMode` runs when fan2go takes control of the fan, hands it back, or finds
+another mode.
 
 - A command can wake up hardware. On a laptop with hybrid graphics, `nvidia-settings` can wake up the dedicated GPU,
   which uses much more power on battery.
