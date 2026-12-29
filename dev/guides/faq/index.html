@@ -1776,8 +1776,7 @@ control of it once its device appears (e.g. a driver that is loaded late during 
 <h2 id="error-no-valid-fan-configurations-exiting">ERROR: no valid fan configurations, exiting<a class="headerlink" href="#error-no-valid-fan-configurations-exiting" title="Permanent link">&para;</a></h2>
 <p>fan2go found none of the configured fans, so it has nothing to control. The warnings before this line name each fan
 and the reason it was skipped: a hwmon fan that wasn't found (see
-<a href="#fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found">the entry above</a>), or <code>unable to process fan
-configuration of '&lt;id&gt;'</code>. This is not a config error (exit code 1, not 78), because the hardware may only be
+<a href="#fan2go-config-validate-says-the-config-is-ok-but-the-fan-isnt-found">the entry above</a>), or <code>unable to process fan configuration of '&lt;id&gt;'</code>. This is not a config error (exit code 1, not 78), because the hardware may only be
 missing for now: the systemd unit starts fan2go again after 10 seconds (see <a href="../../reference/cli/#exit-codes">Exit codes</a>).</p>
 <h2 id="warning-pwm-of-fan-was-changed-by-third-party">WARNING: PWM of <code>&lt;fan&gt;</code> was changed by third party!<a class="headerlink" href="#warning-pwm-of-fan-was-changed-by-third-party" title="Permanent link">&para;</a></h2>
 <p>Another program or the BIOS changes the PWM value of the fan, and fights fan2go for it. Find the other controller and

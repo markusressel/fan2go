@@ -2082,8 +2082,7 @@ value of one reading with the time of another.</p>
    starts from standstill". At or below <code>minPwm</code> it can't be a kick, since every spinning target is at least
    <code>minPwm</code> (the same rule as for fans without a working RPM sensor);</li>
 <li>the breakaway PWM value measured by the analysis plus a margin of 1/32 of the full range (8);</li>
-<li>without a measured value (data from an older version, <code>fan init</code> not run yet), <code>startPwm + (max - startPwm) /
-   4</code>. That value is a guess: it is only used after the target didn't start the fan.</li>
+<li>without a measured value (data from an older version, <code>fan init</code> not run yet), <code>startPwm + (max - startPwm) / 4</code>. That value is a guess: it is only used after the target didn't start the fan.</li>
 </ol>
 </li>
 <li>The first kick value of a run is logged at INFO once the fan is kicked.</li>

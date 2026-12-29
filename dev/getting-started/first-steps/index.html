@@ -1770,9 +1770,7 @@ between: an interrupted measurement starts again on the next start.
 <p>Run fan2go in the foreground first, so you see its log:</p>
 <div class="language-shell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>sudo<span class="w"> </span>fan2go
 </span></code></pre></div>
-<p>The log shows the progress of each fan. The measurement starts with the warning <code>Fan 'cpu' has not yet been analyzed,
-starting initialization sequence...</code> and logs a line when each phase finishes, e.g. <code>Fan cpu: Boundary discovery (start)
-finished in 12.345s</code>. A warning that a fan did not settle is normal. The measurement is done at
+<p>The log shows the progress of each fan. The measurement starts with the warning <code>Fan 'cpu' has not yet been analyzed, starting initialization sequence...</code> and logs a line when each phase finishes, e.g. <code>Fan cpu: Boundary discovery (start) finished in 12.345s</code>. A warning that a fan did not settle is normal. The measurement is done at
 <code>Fan cpu: RPM curve analysis finished in ...</code>. From then on, the fan follows the curve.</p>
 <p>Stop fan2go with Ctrl+C: it hands the fan back to the state it found it in, usually the automatic control of the BIOS
 (<code>controlMode.onExit</code> in <a href="../../configuration/fans/#on-exit">On exit</a> changes that). The results of

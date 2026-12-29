@@ -2302,12 +2302,10 @@ formula, such data counts as <code>("", 0)</code> and is used as before. If the 
    use stale maps. The analysis runs like any first analysis (in parallel, unless
    <code>runFanInitializationInParallel: false</code>).</p>
 <p>A read error other than missing/corrupt data (of the record, the RPM curve or the set→get map) stops the controller,
-like for the other analysis data. <code>fan2go fan reset</code> deletes the record together with the other data; <code>fan2go fan
-init</code> replaces it together with the other data once the analysis succeeded.</p>
+like for the other analysis data. <code>fan2go fan reset</code> deletes the record together with the other data; <code>fan2go fan init</code> replaces it together with the other data once the analysis succeeded.</p>
 <p><strong>Why fan2go doesn't analyze the fan again on its own</strong>: the analysis takes minutes and stops the fan to find its
 start PWM (and again for the breakaway measurement with <code>kickStart.mode: auto</code>). Nobody watches it when the daemon
-starts, and there is no temperature guard during the analysis. With the default <code>runFanInitializationInParallel:
-true</code>, all channels of a device would stop at the same time, and on an Aquacomputer D5 Next one of them is the
+starts, and there is no temperature guard during the analysis. With the default <code>runFanInitializationInParallel: true</code>, all channels of a device would stop at the same time, and on an Aquacomputer D5 Next one of them is the
 coolant pump. fan2go can't tell a pump from a fan.</p>
 <p><strong>Why the kept data is safe</strong>: it is what the fan ran with before the change. The <code>pwmMap</code> is loaded from the
 database, so fan2go writes the same raw values as before for each target. The derived boundaries come from the same

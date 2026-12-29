@@ -1988,8 +1988,7 @@ saves, with the curve, how far the saturation point of that curve can be trusted
 <li><strong>I set <code>maxPwmRule: saturation</code>, why is <code>maxPwm</code> still 255?</strong> The saved rule is <code>unverified</code> (the fan was
   analyzed without the key), <code>fullRange</code> (the analysis found no saturation point it could rely on), or the fan doesn't
   saturate. The start of the fan controller logs which one. <code>fan2go fan --id &lt;id&gt; init</code> analyzes the fan again.</li>
-<li><strong>Why does <code>onSensorFailure: max</code> run the fan faster than the curve does at 100%?</strong> Only with <code>maxPwmRule:
-  saturation</code> and no configured <code>maxPwm</code>: then 100% is the saturation point, but the fail-safe paths use the fail-safe
+<li><strong>Why does <code>onSensorFailure: max</code> run the fan faster than the curve does at 100%?</strong> Only with <code>maxPwmRule: saturation</code> and no configured <code>maxPwm</code>: then 100% is the saturation point, but the fail-safe paths use the fail-safe
   speed (255), never the saturation point.</li>
 </ul>
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
@@ -2225,8 +2224,7 @@ verified.</p>
 <p><strong>Alternatives considered</strong>: Plain 255 for old data: the same result for every curve 0.16 saved (the old rule gives
 255 for a monotonic curve with the peak at 255), but the old rule also reproduces 0.16 for any other curve.
 Analyzing old data again on the first start: makes every upgrade measure all fans, which takes minutes per fan.</p>
-<p><strong>Trade-offs</strong>: A fan that saturates early and was analyzed by an older version, or without <code>maxPwmRule:
-saturation</code>, needs <code>fan init</code> after the key is set. A fan that doesn't saturate usually doesn't: its curve top needs
+<p><strong>Trade-offs</strong>: A fan that saturates early and was analyzed by an older version, or without <code>maxPwmRule: saturation</code>, needs <code>fan init</code> after the key is set. A fan that doesn't saturate usually doesn't: its curve top needs
 no verification, so the analysis saves <code>peakRatio</code> for it anyway.</p>
 <h3 id="ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values">Ignore samples that are faster than the fan at higher PWM values<a class="headerlink" href="#ignore-samples-that-are-faster-than-the-fan-at-higher-pwm-values" title="Permanent link">&para;</a></h3>
 <p><strong>Decision</strong>: The analysis keeps a single bad RPM reading from lowering the saturation point (the <code>maxPwm</code> of
@@ -2334,8 +2332,7 @@ it are bad and two of the next three above it are bad too.</p>
 <li>With <code>maxPwmRule: saturation</code>, a fan that gets slower at high PWM values uses the full range until <code>maxPwm</code> is set
   in the fan config. The analysis only says why if the fan slows down by more than 5%; with heavy tach noise, it
   rarely says so for a fan that doesn't.</li>
-<li>A fan whose output is quantized but whose readback isn't gets an identity <code>pwmMap</code>, and with <code>maxPwmRule:
-  saturation</code> its saturation point can be inside its second highest level. Set <code>maxPwm</code> (and a <code>pwmMap</code>) for such a
+<li>A fan whose output is quantized but whose readback isn't gets an identity <code>pwmMap</code>, and with <code>maxPwmRule: saturation</code> its saturation point can be inside its second highest level. Set <code>maxPwm</code> (and a <code>pwmMap</code>) for such a
   fan.</li>
 </ul>
 

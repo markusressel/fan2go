@@ -2110,8 +2110,7 @@ back), <code>internal/fans/common.go</code> (deriving <code>startPwm</code>/<cod
   measurement up to about 2 minutes more for a large fan, and the verification of the curve top roughly 1 minute
   more for a fan with <code>maxPwmRule: saturation</code> that saturates early. With <code>runFanInitializationInParallel: false</code>
   the fans are analyzed one after the other. A config reload waits until it is done.</li>
-<li><strong>How do I run it again?</strong> Stop the daemon, then run <code>fan2go fan --id &lt;id&gt; init</code>; or run <code>fan2go fan --id &lt;id&gt;
-  reset</code> and start the daemon, which analyzes the fan on its next start. See
+<li><strong>How do I run it again?</strong> Stop the daemon, then run <code>fan2go fan --id &lt;id&gt; init</code>; or run <code>fan2go fan --id &lt;id&gt; reset</code> and start the daemon, which analyzes the fan on its next start. See
   <a href="../persistence/#fan2go-fan-init-fresh-data-replaced-on-success"><code>fan2go fan init</code></a>.</li>
 <li><strong>Why is <code>maxPwm</code> 255?</strong> That is the default: curve value 100% is full speed. See <a href="../max-pwm/"><code>maxPwm</code></a>.</li>
 <li><strong>Why won't the daemon start, or why did one fan stop being controlled?</strong> A database of a newer fan2go (exit code
